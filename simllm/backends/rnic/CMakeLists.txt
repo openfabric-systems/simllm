@@ -29,6 +29,7 @@ add_library(simllm_rnic STATIC
     src/rnic_hw_profile.cpp
     src/rnic_rx_pipeline.cpp
     src/rnic_tx_pipeline.cpp
+    src/scheduled_collective_cmodel.cpp
     src/session_record.cpp
     src/submission.cpp
     src/work_queue.cpp
@@ -229,6 +230,25 @@ if(SIMLLM_RNIC_BUILD_TESTS)
                      "${SIMLLM_RNIC_DOC_DIR}/rnic-anomaly-table.md"
                      "${SIMLLM_RNIC_DOC_DIR}/rnic-cmodel.md"
                      "${CMAKE_CURRENT_BINARY_DIR}")
+
+    add_executable(simllm_rnic_scheduled_collective_cmodel_test
+        tests/scheduled_collective_cmodel_test.cpp
+    )
+    target_link_libraries(simllm_rnic_scheduled_collective_cmodel_test
+                          PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_scheduled_collective_cmodel_test PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_scheduled_collective_cmodel_test PRIVATE -Werror)
+        endif()
+    endif()
+    add_test(NAME simllm_rnic_scheduled_collective_cmodel_test
+             COMMAND simllm_rnic_scheduled_collective_cmodel_test)
 endif()
 
 if(SIMLLM_RNIC_BUILD_TOOLS)

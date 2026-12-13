@@ -1,0 +1,611 @@
+#include "simllm/rnic/scheduled_collective_cmodel.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
+namespace simllm::rnic {
+namespace {
+
+std::uint64_t ceilDiv(std::uint64_t num, std::uint64_t den) {
+    if (den == 0) {
+        throw std::invalid_argument("scheduled collective divisor must be nonzero");
+    }
+    return num / den + (num % den != 0 ? 1ULL : 0ULL);
+}
+
+std::uint64_t checkedAdd(std::uint64_t a, std::uint64_t b) {
+    if (b > std::numeric_limits<std::uint64_t>::max() - a) {
+        throw std::overflow_error("scheduled collective addition overflow");
+    }
+    return a + b;
+}
+
+std::uint64_t checkedMul(std::uint64_t a, std::uint64_t b) {
+    if (a != 0 && b > std::numeric_limits<std::uint64_t>::max() / a) {
+        throw std::overflow_error("scheduled collective multiplication overflow");
+    }
+    return a * b;
+}
+
+void validateHwConfig(const simllm_sched_coll_hw_config& cfg) {
+    if (cfg.version != SIMLLM_SCHED_COLL_ABI_VERSION) {
+        throw std::invalid_argument("unsupported scheduled collective config version");
+    }
+    if (cfg.dual_pcie_endpoints > 1U) {
+        throw std::invalid_argument("dual_pcie_endpoints must be 0 or 1");
+    }
+    if (cfg.rx_pipes == 0U || cfg.rx_pipes > 4U) {
+        throw std::invalid_argument("rx_pipes must be between 1 and 4");
+    }
+    if (cfg.frame_beats < 2U) {
+        throw std::invalid_argument("frame_beats must be at least 2");
+    }
+    if (cfg.core_clock_period_ps == 0ULL || cfg.ep_clock_period_ps == 0ULL) {
+        throw std::invalid_argument("clock periods must be positive");
+    }
+    if (cfg.rank_count < 2U || (cfg.rank_count & (cfg.rank_count - 1U)) != 0U) {
+        throw std::invalid_argument("rank_count must be a power of two >= 2");
+    }
+    if (cfg.lanes_per_rank == 0U || cfg.lane_rate_bps == 0ULL) {
+        throw std::invalid_argument("lane geometry must be positive");
+    }
+    if (cfg.port_buffer_bytes < 4096ULL) {
+        throw std::invalid_argument("port_buffer_bytes must be at least 4096");
+    }
+}
+
+}  // namespace
+
+simllm_sched_coll_hw_config defaultScheduledCollectiveHwConfig() noexcept {
+    simllm_sched_coll_hw_config cfg{};
+    cfg.version = SIMLLM_SCHED_COLL_ABI_VERSION;
+    cfg.dual_pcie_endpoints = 1U;
+    cfg.rx_pipes = 2U;
+    cfg.frame_beats = 17U;
+    cfg.core_clock_period_ps = 6000ULL;
+    cfg.ep_clock_period_ps = 4000ULL;
+    cfg.calendar_flight_cycles = 500ULL;
+    cfg.wire_flight_cycles = 32ULL;
+    cfg.rank_count = 8U;
+    cfg.lanes_per_rank = 4U;
+    cfg.lane_rate_bps = 25'000'000'000ULL;
+    cfg.port_buffer_bytes = 262'144ULL;
+    return cfg;
+}
+
+simllm_sched_coll_op_result simulateScheduledCollectiveOp(
+    const simllm_sched_coll_hw_config& cfg,
+    std::uint32_t mode,
+    std::uint32_t rows) {
+    validateHwConfig(cfg);
+    if (mode > SIMLLM_SCHED_COLL_OWNER_REDUCE) {
+        throw std::invalid_argument("invalid scheduled collective mode");
+    }
+    if (rows < cfg.rank_count || rows > 1024U) {
+        throw std::invalid_argument("rows out of supported collective range");
+    }
+    const std::uint32_t row_quantum =
+        (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) ? 4U : cfg.rank_count;
+    if ((rows % row_quantum) != 0U || (rows % 8U) != 0U) {
+        throw std::invalid_argument("rows must align to collective group quantum");
+    }
+
+    const bool dual = (cfg.dual_pcie_endpoints == 1U);
+    const std::uint64_t bpc = dual ? 64ULL : 32ULL;
+    const std::uint64_t peers = static_cast<std::uint64_t>(cfg.rank_count - 1U);
+
+    std::uint64_t slots = 0;
+    std::uint64_t in_b = 0;
+    std::uint64_t out_b = 0;
+    switch (mode) {
+    case SIMLLM_SCHED_COLL_FULL_ALLREDUCE:
+        slots = 4ULL * peers;
+        in_b = 16384ULL;
+        out_b = 16384ULL;
+        break;
+    case SIMLLM_SCHED_COLL_GROUP_TRANSPOSE:
+        slots = peers;
+        in_b = 8192ULL;
+        out_b = 8192ULL;
+        break;
+    case SIMLLM_SCHED_COLL_OWNER_MULTICAST:
+        slots = 4ULL * static_cast<std::uint64_t>(cfg.rank_count);
+        in_b = 4096ULL;
+        out_b = 4096ULL * static_cast<std::uint64_t>(cfg.rank_count);
+        break;
+    case SIMLLM_SCHED_COLL_OWNER_REDUCE:
+        slots = 4ULL * peers;
+        in_b = 4096ULL * static_cast<std::uint64_t>(cfg.rank_count);
+        out_b = 4096ULL;
+        break;
+    default:
+        throw std::invalid_argument("invalid scheduled collective mode");
+    }
+
+    const std::uint64_t groups = static_cast<std::uint64_t>(rows / row_quantum);
+    const std::uint64_t max_io_b = std::max(in_b, out_b);
+    const std::uint64_t min_slot_cycles = static_cast<std::uint64_t>(cfg.frame_beats);
+    const std::uint64_t slot_cycles =
+        std::max(min_slot_cycles, ceilDiv(max_io_b, checkedMul(slots, bpc)));
+    const std::uint64_t group_cycles = checkedMul(slots, slot_cycles);
+
+    std::uint64_t phase_a = 0;
+    std::uint64_t phase_b = 0;
+    if (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) {
+        phase_a = ceilDiv(checkedAdd(cfg.calendar_flight_cycles, 160ULL), group_cycles);
+        phase_b = phase_a;
+    } else if (mode == SIMLLM_SCHED_COLL_OWNER_REDUCE) {
+        phase_a = ceilDiv(checkedAdd(cfg.calendar_flight_cycles, 480ULL), group_cycles);
+        phase_b = 0;
+    }
+
+    const std::uint64_t lead_cycles =
+        checkedAdd(cfg.calendar_flight_cycles, ceilDiv(in_b, bpc));
+    const std::uint64_t drain_extra =
+        (mode == SIMLLM_SCHED_COLL_OWNER_REDUCE) ? 160ULL : 0ULL;
+    const std::uint64_t drain_cycles =
+        checkedAdd(checkedAdd(1500ULL, ceilDiv(out_b, bpc)), drain_extra);
+    const std::uint64_t active_phases =
+        checkedAdd(checkedAdd(groups - 1ULL, phase_a), phase_b);
+    const std::uint64_t span_cycles =
+        checkedAdd(checkedAdd(checkedMul(active_phases, group_cycles), group_cycles),
+                   drain_cycles);
+
+    const std::uint64_t calendar_interval_cycles =
+        checkedAdd(checkedAdd(lead_cycles, span_cycles), 2ULL);
+    const std::uint64_t tb_calendar_cycles =
+        checkedAdd(lead_cycles, span_cycles) >= 6ULL
+            ? (checkedAdd(lead_cycles, span_cycles) - 6ULL)
+            : 0ULL;
+    const std::uint64_t start_rel_cycles =
+        lead_cycles >= 6ULL ? (lead_cycles - 6ULL) : 0ULL;
+
+    /*
+     * Cycle-level burst pipeline simulation:
+     *   1. Packet slots arrive through the 2x512b RX mux (frame_beats clocks)
+     *      after wire_flight_cycles.
+     *   2. Four-chunk round-robin tree-fold (40 clocks per 1024 B chunk) or
+     *      sliding raw ring (256-chunk ring) publishes 256 B (4 x 64 B) bursts.
+     *   3. Host AXI -> PCIe bridge drains 256 B bursts (4 data clocks + 1/4
+     *      burst publish handshake = 4.25 core clocks/burst when posted write
+     *      buffer absorbs bursts), striping even/odd 256 B blocks across
+     *      EP0 (addr[8]==0) and EP1 (addr[8]==1) when dual_pcie_endpoints==1.
+     *   4. Ordered completion stamps (1 on EP0 in single-EP mode; 2 ordered
+     *      stamps across EP0 +128B and EP1 +384B in dual-EP mode) close the op.
+     */
+    const std::uint64_t clk_ps = cfg.core_clock_period_ps;
+    const std::uint64_t burst_service_ps = (checkedMul(clk_ps, 17ULL)) / 4ULL;
+    const std::uint64_t rx_frame_clks = static_cast<std::uint64_t>(cfg.frame_beats);
+    const std::uint64_t pipe_clks = 8ULL;
+    const std::uint64_t chunk_fold_clks = 40ULL;
+
+    std::uint64_t dma_busy_ps = 0ULL;
+    std::uint64_t total_bursts = 0ULL;
+
+    for (std::uint64_t g = 0; g < groups; ++g) {
+        if (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) {
+            const std::uint64_t p_start =
+                checkedAdd(start_rel_cycles, checkedMul(g + phase_a + phase_b, group_cycles));
+            for (std::uint64_t ch = 0; ch < 4ULL; ++ch) {
+                const std::uint64_t ch_ready =
+                    p_start + (slots - 4ULL + ch) * slot_cycles
+                    + cfg.wire_flight_cycles + rx_frame_clks + pipe_clks;
+                for (std::uint64_t bi = 0; bi < 16ULL; ++bi) {
+                    const std::uint64_t arr_ps =
+                        checkedMul(ch_ready + ch * 64ULL + bi * 4ULL, clk_ps);
+                    dma_busy_ps = std::max(dma_busy_ps, arr_ps) + burst_service_ps;
+                    ++total_bursts;
+                }
+            }
+        } else if (mode == SIMLLM_SCHED_COLL_OWNER_REDUCE) {
+            const std::uint64_t p_start =
+                checkedAdd(start_rel_cycles, checkedMul(g + phase_a, group_cycles));
+            std::uint64_t fold_free_c = 0ULL;
+            for (std::uint64_t ch = 0; ch < 4ULL; ++ch) {
+                /* Local owner chunk pre-fold (40 clks + 2 mux clks) precedes peer tree fold. */
+                const std::uint64_t rx_done =
+                    p_start + (slots - 4ULL + ch) * slot_cycles
+                    + cfg.wire_flight_cycles + rx_frame_clks + pipe_clks + 99ULL;
+                const std::uint64_t fold_done =
+                    std::max(fold_free_c, rx_done) + chunk_fold_clks;
+                fold_free_c = fold_done;
+                for (std::uint64_t bi = 0; bi < 4ULL; ++bi) {
+                    const std::uint64_t arr_ps =
+                        checkedMul(fold_done + bi * 4ULL, clk_ps);
+                    dma_busy_ps = std::max(dma_busy_ps, arr_ps) + burst_service_ps;
+                    ++total_bursts;
+                }
+            }
+        } else if (mode == SIMLLM_SCHED_COLL_GROUP_TRANSPOSE) {
+            const std::uint64_t p_start =
+                checkedAdd(start_rel_cycles, checkedMul(g, group_cycles));
+            const std::uint64_t ready_c =
+                p_start + (slots - 1ULL) * slot_cycles
+                + cfg.wire_flight_cycles + rx_frame_clks + pipe_clks + 38ULL;
+            const std::uint64_t bursts_per_grp = out_b / 256ULL;
+            for (std::uint64_t bi = 0; bi < bursts_per_grp; ++bi) {
+                const std::uint64_t arr_ps = checkedMul(ready_c + bi * 4ULL, clk_ps);
+                dma_busy_ps = std::max(dma_busy_ps, arr_ps) + burst_service_ps;
+                ++total_bursts;
+            }
+        } else {
+            /* SIMLLM_SCHED_COLL_OWNER_MULTICAST */
+            const std::uint64_t p_start =
+                checkedAdd(start_rel_cycles, checkedMul(g, group_cycles));
+            for (std::uint64_t sl = 0; sl < slots; ++sl) {
+                const std::uint64_t ready_c =
+                    p_start + sl * slot_cycles
+                    + cfg.wire_flight_cycles + rx_frame_clks + pipe_clks + 53ULL;
+                for (std::uint64_t bi = 0; bi < 4ULL; ++bi) {
+                    const std::uint64_t arr_ps = checkedMul(ready_c + bi * 4ULL, clk_ps);
+                    dma_busy_ps = std::max(dma_busy_ps, arr_ps) + burst_service_ps;
+                    ++total_bursts;
+                }
+            }
+        }
+    }
+
+    const std::uint64_t stamp_cycles = dual ? 34ULL : 6ULL;
+    const std::uint64_t dma_completion_ps =
+        checkedAdd(dma_busy_ps, checkedMul(stamp_cycles, clk_ps));
+    const std::uint64_t dma_completion_cycles =
+        (dma_completion_ps + clk_ps / 2ULL) / clk_ps;
+
+    const std::uint64_t payload_lines = total_bursts * 4ULL;
+    std::uint64_t ep0_lines = 0ULL;
+    std::uint64_t ep1_lines = 0ULL;
+    if (dual) {
+        const std::uint64_t even_bursts = (total_bursts + 1ULL) / 2ULL;
+        const std::uint64_t odd_bursts = total_bursts / 2ULL;
+        ep0_lines = even_bursts * 4ULL + 1ULL;
+        ep1_lines = odd_bursts * 4ULL + 1ULL;
+    } else {
+        ep0_lines = payload_lines + 1ULL;
+        ep1_lines = 0ULL;
+    }
+
+    const std::uint64_t tx_frames_per_group =
+        (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) ? (2ULL * slots) : slots;
+    const std::uint64_t peak_backlog_bytes =
+        std::min(cfg.port_buffer_bytes, checkedMul(slots, 1088ULL));
+
+    simllm_sched_coll_op_result res{};
+    res.groups = groups;
+    res.slots_per_group = slots;
+    res.slot_cycles = slot_cycles;
+    res.group_cycles = group_cycles;
+    res.lead_cycles = lead_cycles;
+    res.drain_cycles = drain_cycles;
+    res.span_cycles = span_cycles;
+    res.calendar_interval_cycles = calendar_interval_cycles;
+    res.tb_calendar_cycles = tb_calendar_cycles;
+    res.dma_completion_cycles = dma_completion_cycles;
+    res.calendar_interval_ps = checkedMul(calendar_interval_cycles, clk_ps);
+    res.dma_completion_ps = dma_completion_ps;
+    res.input_bytes_per_rank = checkedMul(groups, in_b);
+    res.output_bytes_per_rank = checkedMul(groups, out_b);
+    res.wire_frames_tx_per_rank = checkedMul(groups, tx_frames_per_group);
+    res.ep0_write_lines = ep0_lines;
+    res.ep1_write_lines = ep1_lines;
+    res.ep0_stamps = 1U;
+    res.ep1_stamps = dual ? 1U : 0U;
+    res.peak_switch_backlog_bytes = peak_backlog_bytes;
+    res.tail_amplification_ppm = 1'000'000U;
+    return res;
+}
+
+simllm_sched_rx_mux_result simulateDualPipeRxMux(
+    const simllm_sched_coll_hw_config& cfg,
+    std::uint64_t pipe_a_frames,
+    std::uint64_t pipe_b_frames,
+    bool disjoint_peer_banks) {
+    validateHwConfig(cfg);
+    if (pipe_a_frames == 0ULL && pipe_b_frames == 0ULL) {
+        throw std::invalid_argument("at least one RX pipe must receive frames");
+    }
+    const std::uint64_t payload_beats_per_frame =
+        static_cast<std::uint64_t>(cfg.frame_beats - 1U);
+    const std::uint64_t total_frames = checkedAdd(pipe_a_frames, pipe_b_frames);
+
+    std::uint64_t elapsed_cycles = 0ULL;
+    std::uint64_t collisions = 0ULL;
+    if (cfg.rx_pipes == 1U) {
+        elapsed_cycles = checkedMul(total_frames, cfg.frame_beats);
+    } else {
+        const std::uint64_t max_pipe_frames = std::max(pipe_a_frames, pipe_b_frames);
+        const std::uint64_t concurrent_frames = std::min(pipe_a_frames, pipe_b_frames);
+        elapsed_cycles = checkedMul(max_pipe_frames, cfg.frame_beats);
+        if (!disjoint_peer_banks) {
+            collisions = checkedMul(concurrent_frames, payload_beats_per_frame);
+            elapsed_cycles = checkedAdd(elapsed_cycles, collisions);
+        }
+    }
+
+    const std::uint64_t placed_beats =
+        checkedMul(total_frames, payload_beats_per_frame);
+    const std::uint64_t payload_bytes = checkedMul(placed_beats, 64ULL);
+    const std::uint64_t elapsed_ps =
+        checkedMul(elapsed_cycles, cfg.core_clock_period_ps);
+    const std::uint64_t milli_gbps =
+        elapsed_ps > 0ULL
+            ? checkedMul(payload_bytes, 1'000'000ULL) / elapsed_ps
+            : 0ULL;
+
+    simllm_sched_rx_mux_result res{};
+    res.elapsed_cycles = elapsed_cycles;
+    res.elapsed_ps = elapsed_ps;
+    res.placed_payload_beats = placed_beats;
+    res.payload_bytes = payload_bytes;
+    res.effective_payload_gbps_milli = milli_gbps;
+    res.bank_write_collisions = collisions;
+    return res;
+}
+
+simllm_sched_stage_overlap_result simulateStageResequencedSchedule(
+    const simllm_sched_stage_overlap_config& cfg,
+    const std::vector<simllm_sched_stage_desc>& stages) {
+    if (cfg.version != SIMLLM_SCHED_COLL_ABI_VERSION) {
+        throw std::invalid_argument("unsupported stage overlap config version");
+    }
+    if (cfg.subcohort_count == 0U || cfg.subcohort_count > 64U) {
+        throw std::invalid_argument("subcohort_count must be between 1 and 64");
+    }
+    if (cfg.tail_amplification_ppm < 1'000'000U) {
+        throw std::invalid_argument("tail_amplification_ppm must be >= 1,000,000");
+    }
+    if (cfg.sm_contention_ppm >= 1'000'000U) {
+        throw std::invalid_argument("sm_contention_ppm must be < 1,000,000");
+    }
+    if (stages.empty()) {
+        throw std::invalid_argument("stages must be non-empty");
+    }
+
+    const std::size_t s_cnt = static_cast<std::size_t>(cfg.subcohort_count);
+    std::uint64_t gpu_cursor_ps = 0ULL;
+    std::uint64_t net_cursor_ps = 0ULL;
+    std::vector<std::uint64_t> subcohort_ready_ps(s_cnt, 0ULL);
+
+    std::uint64_t total_compute_ps = 0ULL;
+    std::uint64_t raw_collective_ps = 0ULL;
+    std::uint64_t amplified_collective_ps = 0ULL;
+
+    const auto scalePpm = [](std::uint64_t val, std::uint32_t ppm) -> std::uint64_t {
+        return ceilDiv(checkedMul(val, static_cast<std::uint64_t>(ppm)), 1'000'000ULL);
+    };
+
+    for (const simllm_sched_stage_desc& st : stages) {
+        for (std::size_t s = 0; s < s_cnt; ++s) {
+            /* Stage-resequenced implicit time barrier: single GPU command queue
+             * begins sub-cohort s at stage k only once BOTH the GPU queue is
+             * free AND sub-cohort s's stage-(k-1) collective has finished. */
+            const std::uint64_t start_ps = std::max(gpu_cursor_ps, subcohort_ready_ps[s]);
+
+            std::uint64_t pre_ps = st.pre_collective_compute_ps;
+            if (cfg.sm_contention_ppm > 0U && net_cursor_ps > start_ps) {
+                const std::uint64_t overlap_span =
+                    std::min(pre_ps, net_cursor_ps - start_ps);
+                const std::uint64_t penalty =
+                    scalePpm(overlap_span, cfg.sm_contention_ppm);
+                pre_ps = checkedAdd(pre_ps, penalty);
+            }
+            const std::uint64_t kick_ps = checkedAdd(start_ps, pre_ps);
+            total_compute_ps = checkedAdd(total_compute_ps, pre_ps);
+
+            /* Collective transfer runs on the network/DMA engine concurrently
+             * with subsequent single-queue GPU kernels (local overlap work of
+             * sub-cohort s AND pre-collective compute of sub-cohorts s' != s). */
+            const std::uint64_t amp_wire_ps =
+                scalePpm(st.collective_wire_ps, cfg.tail_amplification_ppm);
+            raw_collective_ps = checkedAdd(raw_collective_ps, st.collective_wire_ps);
+            amplified_collective_ps = checkedAdd(amplified_collective_ps, amp_wire_ps);
+
+            std::uint64_t wire_finish_ps = kick_ps;
+            if (amp_wire_ps > 0ULL) {
+                const std::uint64_t net_start = std::max(net_cursor_ps, kick_ps);
+                wire_finish_ps = checkedAdd(net_start, amp_wire_ps);
+                net_cursor_ps = wire_finish_ps;
+            }
+
+            std::uint64_t local_ps = st.overlap_local_compute_ps;
+            if (cfg.sm_contention_ppm > 0U && local_ps > 0ULL && net_cursor_ps > kick_ps) {
+                const std::uint64_t overlap_span =
+                    std::min(local_ps, net_cursor_ps - kick_ps);
+                local_ps = checkedAdd(local_ps, scalePpm(overlap_span, cfg.sm_contention_ppm));
+            }
+            gpu_cursor_ps = checkedAdd(kick_ps, local_ps);
+            total_compute_ps = checkedAdd(total_compute_ps, local_ps);
+            subcohort_ready_ps[s] = std::max(gpu_cursor_ps, wire_finish_ps);
+        }
+    }
+
+    std::uint64_t total_period_ps = gpu_cursor_ps;
+    for (std::uint64_t rdy : subcohort_ready_ps) {
+        total_period_ps = std::max(total_period_ps, rdy);
+    }
+
+    const std::uint64_t exposed_ps =
+        total_period_ps > total_compute_ps ? (total_period_ps - total_compute_ps) : 0ULL;
+    const std::uint64_t hidden_ps =
+        amplified_collective_ps > exposed_ps ? (amplified_collective_ps - exposed_ps) : 0ULL;
+    const std::uint32_t eff_ppm =
+        amplified_collective_ps > 0ULL
+            ? static_cast<std::uint32_t>(
+                  (checkedMul(hidden_ps, 1'000'000ULL)) / amplified_collective_ps)
+            : 1'000'000U;
+
+    simllm_sched_stage_overlap_result res{};
+    res.total_period_ps = total_period_ps;
+    res.total_compute_ps = total_compute_ps;
+    res.raw_collective_ps = raw_collective_ps;
+    res.amplified_collective_ps = amplified_collective_ps;
+    res.exposed_collective_ps = exposed_ps;
+    res.hidden_collective_ps = hidden_ps;
+    res.overlap_efficiency_ppm = eff_ppm;
+    return res;
+}
+
+simllm_sched_l7_nullnet_result simulateL7PacketizedNullNetwork(
+    const simllm_sched_coll_hw_config& cfg,
+    std::uint32_t mode,
+    std::uint64_t payload_bytes_per_rank) {
+    validateHwConfig(cfg);
+    if (mode > SIMLLM_SCHED_COLL_OWNER_REDUCE) {
+        throw std::invalid_argument("invalid L7 null-network collective mode");
+    }
+    if (payload_bytes_per_rank == 0ULL) {
+        throw std::invalid_argument("payload_bytes_per_rank must be positive");
+    }
+
+    const std::uint64_t payload_per_frame =
+        checkedMul(static_cast<std::uint64_t>(cfg.frame_beats - 1U), 64ULL);
+    const std::uint64_t frame_bytes =
+        checkedMul(static_cast<std::uint64_t>(cfg.frame_beats), 64ULL);
+    const std::uint64_t peers = static_cast<std::uint64_t>(cfg.rank_count - 1U);
+    const std::uint64_t ranks = static_cast<std::uint64_t>(cfg.rank_count);
+
+    /* Per-rank wire payload transmitted across the fabric by collective mode:
+     *   FullAllReduce: 2 * (N-1)/N * B  (reduce-scatter + all-gather)
+     *   GroupTranspose: (N-1)/N * B     (all-to-all peer transpose)
+     *   OwnerMulticast: (N-1) * (B/N)   (owner broadcasts 1/N shard to N-1 peers)
+     *   OwnerReduce:    (N-1)/N * B     (peers send partials to 1/N owners)
+     */
+    std::uint64_t tx_payload = 0ULL;
+    if (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) {
+        tx_payload = ceilDiv(checkedMul(payload_bytes_per_rank, 2ULL * peers), ranks);
+    } else {
+        tx_payload = ceilDiv(checkedMul(payload_bytes_per_rank, peers), ranks);
+    }
+
+    const std::uint64_t frames = std::max<std::uint64_t>(
+        peers, ceilDiv(tx_payload, payload_per_frame));
+    const std::uint64_t wire_bytes = checkedMul(frames, frame_bytes);
+
+    const std::uint64_t aggregate_bps =
+        checkedMul(static_cast<std::uint64_t>(cfg.lanes_per_rank), cfg.lane_rate_bps);
+    /* bits * 1e12 / bps = bytes * 8e12 / bps; divide bps by 1e6 first when exact. */
+    const std::uint64_t bps_mhz = std::max<std::uint64_t>(1ULL, aggregate_bps / 1'000'000ULL);
+    const std::uint64_t serialization_ps =
+        ceilDiv(checkedMul(wire_bytes, 8'000'000ULL), bps_mhz);
+
+    /* PCIe DMA service across single (32..41 B/clk) vs dual striped (64 B/clk) bridge. */
+    const std::uint64_t dma_bpc = (cfg.dual_pcie_endpoints == 1U) ? 64ULL : 32ULL;
+    const std::uint64_t dma_cycles = ceilDiv(payload_bytes_per_rank, dma_bpc) + 34ULL;
+    const std::uint64_t pcie_dma_ps = checkedMul(dma_cycles, cfg.core_clock_period_ps);
+    const std::uint64_t propagation_ps =
+        checkedMul(cfg.calendar_flight_cycles, cfg.core_clock_period_ps);
+
+    /* Pipelined store-and-forward + cut-through DMA overlap: wire serialization
+     * and PCIe DMA stream concurrently chunk-by-chunk after first frame flight. */
+    const std::uint64_t stream_ps = std::max(serialization_ps, pcie_dma_ps);
+    const std::uint64_t first_frame_ps =
+        ceilDiv(checkedMul(frame_bytes, 8'000'000ULL), bps_mhz);
+    const std::uint64_t completion_ps =
+        checkedAdd(checkedAdd(propagation_ps, first_frame_ps), stream_ps);
+
+    const std::uint64_t dwnd_bytes =
+        std::min(cfg.port_buffer_bytes, checkedMul(peers, frame_bytes));
+
+    simllm_sched_l7_nullnet_result res{};
+    res.payload_bytes_per_rank = payload_bytes_per_rank;
+    res.wire_bytes_per_rank = wire_bytes;
+    res.frame_count_per_rank = frames;
+    res.serialization_ps = serialization_ps;
+    res.pcie_dma_ps = pcie_dma_ps;
+    res.propagation_ps = propagation_ps;
+    res.completion_ps = completion_ps;
+    res.pacing_window_bytes = dwnd_bytes;
+    res.zero_drop_guaranteed = (dwnd_bytes <= cfg.port_buffer_bytes) ? 1U : 0U;
+    res.tail_amplification_ppm = 1'000'000U;
+    return res;
+}
+
+}  // namespace simllm::rnic
+
+extern "C" {
+
+void simllm_sched_coll_default_hw_config(simllm_sched_coll_hw_config* out_cfg) {
+    if (out_cfg != nullptr) {
+        *out_cfg = simllm::rnic::defaultScheduledCollectiveHwConfig();
+    }
+}
+
+int simllm_sched_coll_simulate_op(
+    const simllm_sched_coll_hw_config* cfg,
+    uint32_t mode,
+    uint32_t rows,
+    simllm_sched_coll_op_result* out_result) {
+    if (cfg == nullptr || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        *out_result = simllm::rnic::simulateScheduledCollectiveOp(*cfg, mode, rows);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+int simllm_sched_rx_mux_simulate(
+    const simllm_sched_coll_hw_config* cfg,
+    uint64_t pipe_a_frames,
+    uint64_t pipe_b_frames,
+    uint32_t disjoint_peer_banks,
+    simllm_sched_rx_mux_result* out_result) {
+    if (cfg == nullptr || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        *out_result = simllm::rnic::simulateDualPipeRxMux(
+            *cfg, pipe_a_frames, pipe_b_frames, disjoint_peer_banks != 0U);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+int simllm_sched_stage_overlap_simulate(
+    const simllm_sched_stage_overlap_config* cfg,
+    const simllm_sched_stage_desc* stages,
+    size_t stage_count,
+    simllm_sched_stage_overlap_result* out_result) {
+    if (cfg == nullptr || stages == nullptr || stage_count == 0U || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        const std::vector<simllm_sched_stage_desc> vec(stages, stages + stage_count);
+        *out_result = simllm::rnic::simulateStageResequencedSchedule(*cfg, vec);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+int simllm_sched_l7_nullnet_collective(
+    const simllm_sched_coll_hw_config* cfg,
+    uint32_t mode,
+    uint64_t payload_bytes_per_rank,
+    simllm_sched_l7_nullnet_result* out_result) {
+    if (cfg == nullptr || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        *out_result = simllm::rnic::simulateL7PacketizedNullNetwork(
+            *cfg, mode, payload_bytes_per_rank);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+}  // extern "C"

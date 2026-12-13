@@ -12,7 +12,16 @@ remain offline; none runs once per serving step.
 The opt-in `simllm.compute.volta.V100_PCIE_FP16` analytical envelope carries the Tesla V100 PCIe
 nameplate ceilings of 112 TFLOP/s for FP16 tensor arithmetic and 900 GB/s for
 HBM. It is not a BF16 profile or a measured sustained rate. Existing default
-profiles retain their identities and behavior.
+profiles retain their identities and behavior. `V100_STREAM_HMMA_FP16` and
+`volta_pooled_spec` provide an opt-in sustained SM70 tensor-core and STREAM
+HBM2 envelope for multi-rank stage-overlap and roofline studies.
+`simllm.compute.qwen4_hybrid_stages` prices 40-layer hybrid Gated DeltaNet and
+sparse index-scored MoE stages across 8, 16, 32, and 64 ranks under replicated
+or owner-sharded 4-stream hyper-connections and exact active-expert union laws.
+`simllm.compute.stage_overlap` pairs `TailFreeKernelProfile` with
+`PacketizedL7NullNetwork` and `StageResequencedSingleQueuePlanner` to compare
+single-queue stage-resequenced schedules, sub-cohort MoE weight duplication,
+and zero-duplication intra-layer overlap against tail-amplified collectives.
 
 `simllm.calibration.sm70_replay.Sm70OfflineReplay` provides an optional,
 disabled-by-default offline adapter for serial captured SM70 SASS. It checks
@@ -26,6 +35,26 @@ matrix arithmetic and an ordered row sum on one stream and checks a CPU
 oracle. Its timing includes first use and host gaps and is diagnostic only.
 COMP-1 and COMP-51 retain numerical correlation, real capture and reproducible
 dependency-envelope acceptance.
+
+`simllm.compute.hybrid.HybridModelDims` wraps a per-rank `ModelDims` for hybrid
+models whose layers mix gated delta-rule linear attention (Gated DeltaNet) with
+full attention: `linear_attention_layers` and the linear heads and dimensions
+add the linear projections, the delta-rule arithmetic and one read plus one
+write of each scheduled request's fixed recurrent and convolution state per
+step (the `linear_attn` family of `hybrid_step_kernels`), while the KV cache,
+the attention projections and the score passes are charged over the
+full-attention layers only. `attention_output_gate` and
+`shared_expert_intermediate_size` cover the output-gated query projection and
+an always-active shared expert. With none of them, `hybrid_step_kernel` and
+`hybrid_step_kernels` equal the plain step exactly; the plain `step_kernel`
+itself is unchanged (its source is pinned by `decode_hbm_crossover_v1`).
+`simllm.compute.quant` names weight and KV storage formats by their element
+bits and per-group side data (`q4_k` 4.5 bits, `iq4_xs` and `mxfp4` 4.25,
+`nvfp4` 4.5, `int4-g128` 4.156, `q8_0` 8.5, `fp8-e4m3` 8 and others), exact as
+fractions; their `bytes_per_element` feeds `weight_dtype_bytes` and
+`kv_dtype_bytes`. `simllm.compute.hybrid_presets` builds the per-rank text-stack
+geometry of Qwen3.8-27B and Qwen3.6-35B-A3B at caller-named formats and a
+tensor-parallel width; it never picks a format itself.
 
 - `KernelSpec`: fused work plus its stable shape key. A fused transformer step
   also carries the exact `family_kernels` projection used to apportion work
