@@ -12,7 +12,16 @@ remain offline; none runs once per serving step.
 The opt-in `simllm.compute.volta.V100_PCIE_FP16` analytical envelope carries the Tesla V100 PCIe
 nameplate ceilings of 112 TFLOP/s for FP16 tensor arithmetic and 900 GB/s for
 HBM. It is not a BF16 profile or a measured sustained rate. Existing default
-profiles retain their identities and behavior.
+profiles retain their identities and behavior. `V100_STREAM_HMMA_FP16` and
+`volta_pooled_spec` provide an opt-in sustained SM70 tensor-core and STREAM
+HBM2 envelope for multi-rank stage-overlap and roofline studies.
+`simllm.compute.qwen4_hybrid_stages` prices 40-layer hybrid Gated DeltaNet and
+sparse index-scored MoE stages across 8, 16, 32, and 64 ranks under replicated
+or owner-sharded 4-stream hyper-connections and exact active-expert union laws.
+`simllm.compute.stage_overlap` pairs `TailFreeKernelProfile` with
+`PacketizedL7NullNetwork` and `StageResequencedSingleQueuePlanner` to compare
+single-queue stage-resequenced schedules, sub-cohort MoE weight duplication,
+and zero-duplication intra-layer overlap against tail-amplified collectives.
 
 `simllm.calibration.sm70_replay.Sm70OfflineReplay` provides an optional,
 disabled-by-default offline adapter for serial captured SM70 SASS. It checks

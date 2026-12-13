@@ -92,6 +92,12 @@ backend submodules.
   authority. Only continuously ready service is accepted. Original facade ABI1
   layouts and default CX5 semantics remain unchanged. Framework configuration
   and request metric propagation are BACK-76.
+- `simllm/rnic/scheduled_collective_cmodel.h` exposes an additive `extern "C"`
+  and C++17 cycle-level model for schedule-driven packetized collectives,
+  bit-8-striped dual-endpoint PCIe DMA bridges, dual-pipe 2x512-bit RX
+  multiplexers, L7 packetized null-network scaling across 8..64 ranks, and
+  single-queue stage-resequenced overlap without altering any existing ABI v1
+  `rnic_cm_*` structure size or preset hash.
 - `RnicHwProfile` + the RNIC anomaly table + `rnic_cmodel_c.h`: the
   golden-model surface of the native endpoint, specified in
   [the golden-model design](../design/rnic-cmodel.md). The profile is the
