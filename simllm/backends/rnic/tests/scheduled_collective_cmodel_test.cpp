@@ -327,6 +327,46 @@ void testSelectiveSubcohortPingPongAndUnifiedExpertOverlap(TestRunner& tr) {
     tr.check(res256.fits_reserve_table == 0U, "278 ops exceed 256-entry table");
 }
 
+void testDualEpHostBridgeFiveStageCycleModel(TestRunner& tr) {
+    simllm_dual_ep_bridge_config cfg{};
+    simllm_dual_ep_bridge_default_config(&cfg);
+    cfg.source_ring_rows = 256U;
+
+    simllm_dual_ep_bridge_result r_imbal{};
+    tr.check(
+        simllm_dual_ep_bridge_simulate(&cfg, 256U, &r_imbal) == SIMLLM_SCHED_COLL_OK,
+        "1:4 soft-cap dual-EP host bridge simulation succeeded");
+    tr.check(
+        r_imbal.analytical_milli_bpc == 29'700ULL,
+        "exact 29.70 B/clk closed-form rate at T=400, duty=99/128");
+    tr.check(
+        r_imbal.sustained_milli_bpc >= 29'500ULL && r_imbal.sustained_milli_bpc <= 29'900ULL,
+        "5-stage cycle model converges to 29.70 B/clk got="
+            + std::to_string(r_imbal.sustained_milli_bpc));
+    tr.check(
+        r_imbal.max_rreq_fifo_bursts[1] > 0U,
+        "1:4 soft-cap policy oversubscribes EP1 request FIFO");
+
+    simllm_dual_ep_bridge_config cap_cfg = cfg;
+    cap_cfg.policy = SIMLLM_DUAL_EP_POLICY_BOUNDED_CAPACITY;
+    cap_cfg.completion_duty_num = 128U;
+    cap_cfg.completion_duty_den = 128U;
+
+    simllm_dual_ep_bridge_result r_cap{};
+    tr.check(
+        simllm_dual_ep_bridge_simulate(&cap_cfg, 256U, &r_cap) == SIMLLM_SCHED_COLL_OK,
+        "9:16 bounded-capacity dual-EP host bridge simulation succeeded");
+    tr.check(
+        r_cap.analytical_milli_bpc == 48'000ULL,
+        "exact 48.00 B/clk closed-form rate at T=400, 300 active lines");
+    tr.check(
+        r_cap.sustained_milli_bpc >= 47'300ULL && r_cap.sustained_milli_bpc <= 48'200ULL,
+        "9:16 bounded-capacity cycle model converges to ~47.5-48.0 B/clk");
+    tr.check(
+        r_cap.max_rreq_fifo_bursts[0] == 0U && r_cap.max_rreq_fifo_bursts[1] == 0U,
+        "bounded-capacity room check eliminates request FIFO oversubscription");
+}
+
 }  // namespace
 
 int main() {
@@ -337,6 +377,7 @@ int main() {
     testL7NullNetHigherRankScalingAndValidation(tr);
     testDuplexBarServiceCurveAndOscillatorDrift(tr);
     testSelectiveSubcohortPingPongAndUnifiedExpertOverlap(tr);
+    testDualEpHostBridgeFiveStageCycleModel(tr);
     if (tr.failures() != 0U) {
         std::cerr << tr.failures() << " scheduled collective C-model test failure(s)\n";
         return EXIT_FAILURE;

@@ -232,11 +232,58 @@ int simllm_sched_selective_stage_overlap_simulate(
     size_t stage_count,
     simllm_sched_selective_stage_overlap_result* out_result);
 
+enum {
+    SIMLLM_DUAL_EP_POLICY_SOFT_CAP_1TO4 = 0,
+    SIMLLM_DUAL_EP_POLICY_BOUNDED_CAPACITY = 1
+};
+
+typedef struct simllm_dual_ep_bridge_config {
+    uint32_t version;
+    uint32_t policy;
+    uint32_t line_bytes;
+    uint32_t burst_lines;
+    uint32_t src_open_bursts;
+    uint32_t rob_lines;
+    uint32_t ordq_bursts;
+    uint32_t rreq_fifo_entries[2];
+    uint32_t cpl_payload_lines[2];
+    uint32_t soft_ep0_lines;
+    uint32_t imbalanced_weight[2];
+    uint32_t imbalanced_policy_lines;
+    uint32_t bounded_ep_caps[2];
+    uint32_t bounded_weight[2];
+    uint32_t bounded_policy_lines;
+    uint32_t rtt_cycles;
+    uint32_t completion_duty_num;
+    uint32_t completion_duty_den;
+    uint32_t shared_return_lines_per_clk;
+    uint32_t source_ring_rows;
+} simllm_dual_ep_bridge_config;
+
+typedef struct simllm_dual_ep_bridge_result {
+    uint64_t elapsed_cycles;
+    uint64_t first_row_ready_cycle;
+    uint64_t last_row_ready_cycle;
+    uint64_t sustained_milli_bpc;
+    uint64_t analytical_milli_bpc;
+    uint64_t retired_lines;
+    uint32_t max_rreq_fifo_bursts[2];
+    uint32_t max_cpl_inflight_lines[2];
+} simllm_dual_ep_bridge_result;
+
 int simllm_sched_l7_nullnet_collective(
     const simllm_sched_coll_hw_config* cfg,
     uint32_t mode,
     uint64_t payload_bytes_per_rank,
     simllm_sched_l7_nullnet_result* out_result);
+
+void simllm_dual_ep_bridge_default_config(
+    simllm_dual_ep_bridge_config* out_cfg);
+
+int simllm_dual_ep_bridge_simulate(
+    const simllm_dual_ep_bridge_config* cfg,
+    uint32_t total_rows,
+    simllm_dual_ep_bridge_result* out_result);
 
 #ifdef __cplusplus
 }  /* extern "C" */
@@ -251,6 +298,12 @@ simllm_sched_coll_hw_config defaultScheduledCollectiveHwConfig() noexcept;
 simllm_sched_coll_duplex_drift_config defaultDuplexDriftConfig() noexcept;
 
 simllm_sched_coll_duplex_drift_config balancedDuplexDriftConfig() noexcept;
+
+simllm_dual_ep_bridge_config defaultDualEpBridgeConfig() noexcept;
+
+simllm_dual_ep_bridge_result simulateDualEpHostBridge(
+    const simllm_dual_ep_bridge_config& cfg,
+    std::uint32_t total_rows);
 
 simllm_sched_coll_op_result simulateScheduledCollectiveOp(
     const simllm_sched_coll_hw_config& cfg,
