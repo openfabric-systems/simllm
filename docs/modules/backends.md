@@ -96,10 +96,12 @@ backend submodules.
   and C++17 cycle-level model for schedule-driven packetized collectives,
   bit-8-striped dual-endpoint PCIe DMA bridges, full-duplex PCIe BAR
   read-under-write lower service curves with multi-oscillator quartz clock-drift
-  reservations (`simllm_sched_coll_simulate_duplex_op`), dual-pipe 2x512-bit RX
+  reservations (`simllm_sched_coll_simulate_duplex_op` and
+  `simllm_sched_coll_balanced_duplex_drift_config`), dual-pipe 2x512-bit RX
   multiplexers, L7 packetized null-network scaling across 8..64 ranks, and
-  single-queue stage-resequenced overlap without altering any existing ABI v1
-  `rnic_cm_*` structure size or preset hash.
+  stage-selective sub-cohort ping-pong plus unified-pass single-queue overlap
+  (`simllm_sched_selective_stage_overlap_simulate`) without altering any
+  existing ABI v1 `rnic_cm_*` structure size or preset hash.
 - `RnicHwProfile` + the RNIC anomaly table + `rnic_cmodel_c.h`: the
   golden-model surface of the native endpoint, specified in
   [the golden-model design](../design/rnic-cmodel.md). The profile is the

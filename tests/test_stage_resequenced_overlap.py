@@ -14,10 +14,13 @@ from simllm.compute.stage_overlap import (
     DuplexBarClockDriftConfig,
     PacketizedL7NullNetwork,
     ScheduledCollectiveMode,
+    SelectiveStageDescriptor,
     StageDescriptor,
     StageResequencedSingleQueuePlanner,
     StripedDualEndpointPcieConfig,
     TailFreeKernelProfile,
+    balanced_duplex_bar_clock_drift_config,
+    simulate_selective_stage_resequenced_queue,
     simulate_stage_resequenced_queue,
 )
 from simllm.compute.volta import V100_PCIE_FP16, V100_STREAM_HMMA_FP16, volta_pooled_spec
@@ -217,3 +220,49 @@ def test_duplex_bar_service_curve_and_multi_oscillator_clock_drift() -> None:
         ),
     )
     assert r3_scaled.calendar_interval_ps < r3_flat.calendar_interval_ps
+
+
+def test_balanced_duplex_and_selective_4stripe_zero_moe_duplication_overlap() -> None:
+    net = PacketizedL7NullNetwork(ranks=8)
+    bal = balanced_duplex_bar_clock_drift_config()
+    r1_bal = net.simulate_duplex_collective_op(
+        ScheduledCollectiveMode.GROUP_TRANSPOSE, 256, bal
+    )
+    assert r1_bal.slot_cycles == 21
+
+    stages: list[SelectiveStageDescriptor] = []
+    for layer in range(40):
+        stages.append(
+            SelectiveStageDescriptor(
+                stage_subcohort_count=2,
+                collective_ops_per_subcohort=2,
+                pre_collective_compute_ps=220_000_000,
+                overlap_local_compute_ps=115_000_000,
+                collective_wire_ps=110_000_000,
+            )
+        )
+        stages.append(
+            SelectiveStageDescriptor(
+                stage_subcohort_count=1,
+                collective_ops_per_subcohort=1,
+                pre_collective_compute_ps=240_000_000,
+                overlap_local_compute_ps=95_000_000,
+                collective_wire_ps=90_000_000,
+            )
+        )
+        if layer + 1 < 40:
+            stages.append(
+                SelectiveStageDescriptor(
+                    stage_subcohort_count=2,
+                    collective_ops_per_subcohort=1,
+                    pre_collective_compute_ps=25_000_000,
+                    overlap_local_compute_ps=25_000_000,
+                    collective_wire_ps=45_000_000,
+                )
+            )
+    res = simulate_selective_stage_resequenced_queue(
+        tuple(stages), max_subcohorts=2, reserve_table_capacity=512
+    )
+    assert res.total_collective_ops == 278
+    assert res.fits_reserve_table is True
+    assert res.exposed_collective_ps < 1_000_000_000

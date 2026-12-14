@@ -155,9 +155,49 @@ typedef struct simllm_sched_coll_duplex_drift_config {
     uint64_t gmmu_pte_lead_ps;              /* 18,000,000 ps BAR PTE lead/window */
 } simllm_sched_coll_duplex_drift_config;
 
+/*
+ * Stage-selective sub-cohort ping-pong + unified-pass stage descriptor on one
+ * GPU hardware command queue. Stages with stage_subcohort_count > 1 split rows
+ * across sub-cohorts so sub-cohort (s+1) compute hides sub-cohort s wire;
+ * stages with stage_subcohort_count == 1 merge all sub-cohorts into one unified
+ * pass (avoiding weight duplication on expert-routed stages).
+ */
+typedef struct simllm_sched_selective_stage_desc {
+    uint32_t stage_subcohort_count;
+    uint32_t collective_ops_per_subcohort;
+    uint64_t pre_collective_compute_ps;
+    uint64_t overlap_local_compute_ps;
+    uint64_t collective_wire_ps;
+} simllm_sched_selective_stage_desc;
+
+typedef struct simllm_sched_selective_stage_overlap_config {
+    uint32_t version;
+    uint32_t max_subcohorts;
+    uint32_t reserve_table_capacity;
+    uint32_t tail_amplification_ppm;
+    uint32_t sm_contention_ppm;
+    uint32_t reserved0;
+} simllm_sched_selective_stage_overlap_config;
+
+typedef struct simllm_sched_selective_stage_overlap_result {
+    uint64_t total_period_ps;
+    uint64_t total_compute_ps;
+    uint64_t raw_collective_ps;
+    uint64_t amplified_collective_ps;
+    uint64_t exposed_collective_ps;
+    uint64_t hidden_collective_ps;
+    uint32_t total_collective_ops;
+    uint32_t fits_reserve_table;
+    uint32_t overlap_efficiency_ppm;
+    uint32_t reserved0;
+} simllm_sched_selective_stage_overlap_result;
+
 void simllm_sched_coll_default_hw_config(simllm_sched_coll_hw_config* out_cfg);
 
 void simllm_sched_coll_default_duplex_drift_config(
+    simllm_sched_coll_duplex_drift_config* out_cfg);
+
+void simllm_sched_coll_balanced_duplex_drift_config(
     simllm_sched_coll_duplex_drift_config* out_cfg);
 
 int simllm_sched_coll_simulate_op(
@@ -186,6 +226,12 @@ int simllm_sched_stage_overlap_simulate(
     size_t stage_count,
     simllm_sched_stage_overlap_result* out_result);
 
+int simllm_sched_selective_stage_overlap_simulate(
+    const simllm_sched_selective_stage_overlap_config* cfg,
+    const simllm_sched_selective_stage_desc* stages,
+    size_t stage_count,
+    simllm_sched_selective_stage_overlap_result* out_result);
+
 int simllm_sched_l7_nullnet_collective(
     const simllm_sched_coll_hw_config* cfg,
     uint32_t mode,
@@ -203,6 +249,8 @@ namespace simllm::rnic {
 simllm_sched_coll_hw_config defaultScheduledCollectiveHwConfig() noexcept;
 
 simllm_sched_coll_duplex_drift_config defaultDuplexDriftConfig() noexcept;
+
+simllm_sched_coll_duplex_drift_config balancedDuplexDriftConfig() noexcept;
 
 simllm_sched_coll_op_result simulateScheduledCollectiveOp(
     const simllm_sched_coll_hw_config& cfg,
@@ -224,6 +272,10 @@ simllm_sched_rx_mux_result simulateDualPipeRxMux(
 simllm_sched_stage_overlap_result simulateStageResequencedSchedule(
     const simllm_sched_stage_overlap_config& cfg,
     const std::vector<simllm_sched_stage_desc>& stages);
+
+simllm_sched_selective_stage_overlap_result simulateSelectiveStageResequencedSchedule(
+    const simllm_sched_selective_stage_overlap_config& cfg,
+    const std::vector<simllm_sched_selective_stage_desc>& stages);
 
 simllm_sched_l7_nullnet_result simulateL7PacketizedNullNetwork(
     const simllm_sched_coll_hw_config& cfg,
