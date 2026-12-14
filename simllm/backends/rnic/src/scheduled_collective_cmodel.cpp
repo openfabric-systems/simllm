@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace simllm::rnic {
@@ -949,6 +951,270 @@ simllm_sched_l7_nullnet_result simulateL7PacketizedNullNetwork(
     return res;
 }
 
+simllm_dual_ep_bridge_config defaultDualEpBridgeConfig() noexcept {
+    simllm_dual_ep_bridge_config cfg{};
+    cfg.version = SIMLLM_SCHED_COLL_ABI_VERSION;
+    cfg.policy = SIMLLM_DUAL_EP_POLICY_SOFT_CAP_1TO4;
+    cfg.line_bytes = 64U;
+    cfg.burst_lines = 4U;
+    cfg.src_open_bursts = 124U;
+    cfg.rob_lines = 512U;
+    cfg.ordq_bursts = 128U;
+    cfg.rreq_fifo_entries[0] = 512U;
+    cfg.rreq_fifo_entries[1] = 512U;
+    cfg.cpl_payload_lines[0] = 108U;
+    cfg.cpl_payload_lines[1] = 193U;
+    cfg.soft_ep0_lines = 96U;
+    cfg.imbalanced_weight[0] = 1U;
+    cfg.imbalanced_weight[1] = 4U;
+    cfg.imbalanced_policy_lines = 240U;
+    cfg.bounded_ep_caps[0] = 108U;
+    cfg.bounded_ep_caps[1] = 192U;
+    cfg.bounded_weight[0] = 9U;
+    cfg.bounded_weight[1] = 16U;
+    cfg.bounded_policy_lines = 300U;
+    cfg.rtt_cycles = 400U;
+    cfg.completion_duty_num = 99U;
+    cfg.completion_duty_den = 128U;
+    cfg.shared_return_lines_per_clk = 1U;
+    cfg.source_ring_rows = 64U;
+    return cfg;
+}
+
+simllm_dual_ep_bridge_result simulateDualEpHostBridge(
+    const simllm_dual_ep_bridge_config& cfg,
+    std::uint32_t total_rows) {
+    if (cfg.version != SIMLLM_SCHED_COLL_ABI_VERSION) {
+        throw std::invalid_argument("unsupported dual-EP bridge ABI version");
+    }
+    if (cfg.policy > SIMLLM_DUAL_EP_POLICY_BOUNDED_CAPACITY || total_rows == 0U
+        || cfg.line_bytes == 0U || cfg.burst_lines == 0U || cfg.src_open_bursts == 0U
+        || cfg.rob_lines < cfg.burst_lines || cfg.ordq_bursts == 0U
+        || cfg.rtt_cycles == 0U || cfg.completion_duty_num == 0U
+        || cfg.completion_duty_den == 0U
+        || cfg.completion_duty_num > cfg.completion_duty_den
+        || cfg.shared_return_lines_per_clk == 0U || cfg.source_ring_rows == 0U) {
+        throw std::invalid_argument("invalid dual-EP bridge configuration");
+    }
+    const std::uint32_t burst_bytes = cfg.line_bytes * cfg.burst_lines;
+    if (4096U % burst_bytes != 0U) {
+        throw std::invalid_argument("4096 B row must divide evenly into burst_bytes");
+    }
+    const std::uint32_t bursts_per_row = 4096U / burst_bytes;
+    const std::uint32_t lines_per_row = 4096U / cfg.line_bytes;
+    const std::uint32_t total_bursts = total_rows * bursts_per_row;
+    const std::uint64_t total_target_lines =
+        static_cast<std::uint64_t>(total_rows) * lines_per_row;
+
+    const std::uint32_t ep1_aligned_cpl =
+        (cfg.cpl_payload_lines[1] / cfg.burst_lines) * cfg.burst_lines;
+    std::uint32_t eff_cpl_caps[2]{};
+    std::uint32_t policy_lines = 0U;
+    if (cfg.policy == SIMLLM_DUAL_EP_POLICY_SOFT_CAP_1TO4) {
+        if (cfg.imbalanced_policy_lines <= ep1_aligned_cpl) {
+            throw std::invalid_argument("imbalanced_policy_lines must exceed EP1 window");
+        }
+        eff_cpl_caps[0] = cfg.imbalanced_policy_lines - ep1_aligned_cpl;
+        eff_cpl_caps[1] = ep1_aligned_cpl;
+        policy_lines = cfg.imbalanced_policy_lines;
+    } else {
+        eff_cpl_caps[0] = cfg.bounded_ep_caps[0];
+        eff_cpl_caps[1] = cfg.bounded_ep_caps[1];
+        policy_lines = cfg.bounded_policy_lines;
+    }
+
+    const std::uint64_t mux_cap_milli =
+        static_cast<std::uint64_t>(cfg.shared_return_lines_per_clk)
+        * cfg.line_bytes * 1000ULL;
+    const std::uint64_t analytical_raw_milli =
+        (static_cast<std::uint64_t>(cfg.line_bytes) * policy_lines
+         * cfg.completion_duty_num * 1000ULL)
+        / (static_cast<std::uint64_t>(cfg.rtt_cycles) * cfg.completion_duty_den);
+    const std::uint64_t analytical_milli = std::min(mux_cap_milli, analytical_raw_milli);
+
+    /* Scaled integer turnaround in units of completion_duty_num:
+     * turnaround_scaled = rtt_cycles * completion_duty_den (exact rational arithmetic). */
+    const std::uint64_t turnaround_scaled =
+        static_cast<std::uint64_t>(cfg.rtt_cycles) * cfg.completion_duty_den;
+    const std::uint64_t duty_num = cfg.completion_duty_num;
+
+    std::uint32_t outstanding[2]{0U, 0U};
+    std::deque<std::size_t> rreq_fifo[2];
+    std::deque<std::pair<std::uint64_t, std::size_t>> cpl_wire[2];
+    std::deque<std::uint64_t> cpl_credit_rel_scaled[2];
+    std::deque<std::size_t> cpl_ready_lines[2];
+    std::uint32_t cpl_inflight[2]{0U, 0U};
+
+    std::vector<std::uint32_t> rob_valid_lines;
+    rob_valid_lines.reserve(total_bursts);
+    std::size_t rob_head_burst = 0U;
+    std::uint32_t rob_retire_rem = 0U;
+    std::uint64_t retired_lines = 0ULL;
+
+    std::uint32_t return_turn = 0U;
+    std::uint32_t issued_bursts = 0U;
+    std::uint32_t src_open = 0U;
+    std::uint32_t am_busy = 0U;
+    bool ep0_prefer_q = false;
+
+    std::uint64_t first_row_clk = 0ULL;
+    std::uint64_t last_row_clk = 0ULL;
+    std::uint32_t max_rreq[2]{0U, 0U};
+    std::uint32_t max_cpl[2]{0U, 0U};
+
+    const std::uint64_t max_clks =
+        static_cast<std::uint64_t>(total_bursts) * 32ULL
+        + static_cast<std::uint64_t>(cfg.rtt_cycles) * 16ULL + 10000ULL;
+
+    std::uint64_t clk = 0ULL;
+    for (; clk < max_clks; ++clk) {
+        const std::uint64_t clk_scaled = clk * duty_num;
+        for (int ep = 0; ep < 2; ++ep) {
+            while (!cpl_credit_rel_scaled[ep].empty()
+                   && cpl_credit_rel_scaled[ep].front() <= clk_scaled) {
+                cpl_credit_rel_scaled[ep].pop_front();
+                cpl_inflight[ep] -= cfg.burst_lines;
+            }
+            while (!rreq_fifo[ep].empty()
+                   && (cpl_inflight[ep] + cfg.burst_lines <= eff_cpl_caps[ep])) {
+                const std::size_t b_idx = rreq_fifo[ep].front();
+                rreq_fifo[ep].pop_front();
+                cpl_inflight[ep] += cfg.burst_lines;
+                cpl_wire[ep].emplace_back(clk + cfg.rtt_cycles, b_idx);
+                cpl_credit_rel_scaled[ep].push_back(clk_scaled + turnaround_scaled);
+            }
+            max_rreq[ep] = std::max<std::uint32_t>(
+                max_rreq[ep], static_cast<std::uint32_t>(rreq_fifo[ep].size()));
+            max_cpl[ep] = std::max(max_cpl[ep], cpl_inflight[ep]);
+
+            while (!cpl_wire[ep].empty() && cpl_wire[ep].front().first <= clk) {
+                const std::size_t b_idx = cpl_wire[ep].front().second;
+                cpl_wire[ep].pop_front();
+                for (std::uint32_t ln = 0U; ln < cfg.burst_lines; ++ln) {
+                    cpl_ready_lines[ep].push_back(b_idx);
+                }
+            }
+        }
+
+        for (std::uint32_t mux = 0U; mux < cfg.shared_return_lines_per_clk; ++mux) {
+            const bool has0 = !cpl_ready_lines[0].empty();
+            const bool has1 = !cpl_ready_lines[1].empty();
+            if (has0 || has1) {
+                const int ret_ep = (has1 && (!has0 || return_turn == 1U)) ? 1 : 0;
+                return_turn = 1U - static_cast<std::uint32_t>(ret_ep);
+                const std::size_t b_idx = cpl_ready_lines[ret_ep].front();
+                cpl_ready_lines[ret_ep].pop_front();
+                rob_valid_lines[b_idx] += 1U;
+                outstanding[ret_ep] -= 1U;
+            }
+        }
+
+        if (rob_retire_rem > 0U) {
+            rob_retire_rem -= 1U;
+            retired_lines += 1ULL;
+            if (retired_lines == lines_per_row) {
+                first_row_clk = clk;
+            }
+            if (retired_lines == total_target_lines) {
+                last_row_clk = clk;
+            }
+            if (rob_retire_rem == 0U) {
+                src_open -= 1U;
+                rob_head_burst += 1U;
+            }
+        }
+        if (rob_retire_rem == 0U && rob_head_burst < rob_valid_lines.size()
+            && rob_valid_lines[rob_head_burst] == cfg.burst_lines) {
+            rob_retire_rem = cfg.burst_lines;
+        }
+
+        const std::uint32_t ready_rows =
+            static_cast<std::uint32_t>(retired_lines / lines_per_row);
+        const bool prev_prefer = ep0_prefer_q;
+        bool bal_room[2]{true, true};
+        if (cfg.policy == SIMLLM_DUAL_EP_POLICY_SOFT_CAP_1TO4) {
+            ep0_prefer_q =
+                (outstanding[0] < cfg.soft_ep0_lines)
+                && (static_cast<std::uint64_t>(cfg.imbalanced_weight[1]) * outstanding[0]
+                    < static_cast<std::uint64_t>(cfg.imbalanced_weight[0]) * outstanding[1]);
+        } else {
+            ep0_prefer_q =
+                (static_cast<std::uint64_t>(cfg.bounded_weight[1]) * outstanding[0]
+                 < static_cast<std::uint64_t>(cfg.bounded_weight[0]) * outstanding[1]);
+            bal_room[0] =
+                cfg.bounded_ep_caps[0] > 3U
+                && outstanding[0] < (cfg.bounded_ep_caps[0] - 3U);
+            bal_room[1] =
+                cfg.bounded_ep_caps[1] > 3U
+                && outstanding[1] < (cfg.bounded_ep_caps[1] - 3U);
+        }
+
+        const bool rq_room0 =
+            (rreq_fifo[0].size() + cfg.burst_lines) <= cfg.rreq_fifo_entries[0];
+        const bool rq_room1 =
+            (rreq_fifo[1].size() + cfg.burst_lines) <= cfg.rreq_fifo_entries[1];
+        const bool avail0 = rq_room0 && bal_room[0];
+        const bool avail1 = rq_room1 && bal_room[1];
+
+        if (am_busy > 0U) {
+            am_busy -= 1U;
+        } else {
+            const std::uint32_t issue_row = issued_bursts / bursts_per_row;
+            const std::size_t ordq_used = rob_valid_lines.size() - rob_head_burst;
+            const std::uint64_t rob_used_lines =
+                static_cast<std::uint64_t>(ordq_used) * cfg.burst_lines;
+            if (issued_bursts < total_bursts
+                && (issue_row - ready_rows) < cfg.source_ring_rows
+                && src_open < cfg.src_open_bursts
+                && (cfg.rob_lines - rob_used_lines) >= cfg.burst_lines
+                && ordq_used < cfg.ordq_bursts
+                && (avail0 || avail1)) {
+                int ep = 1;
+                if (!avail0) {
+                    ep = 1;
+                } else if (!avail1) {
+                    ep = 0;
+                } else {
+                    ep = prev_prefer ? 0 : 1;
+                }
+                const std::size_t b_idx = rob_valid_lines.size();
+                rob_valid_lines.push_back(0U);
+                outstanding[ep] += cfg.burst_lines;
+                rreq_fifo[ep].push_back(b_idx);
+                issued_bursts += 1U;
+                src_open += 1U;
+                am_busy = 1U;
+            }
+        }
+
+        if (retired_lines == total_target_lines) {
+            break;
+        }
+    }
+
+    const std::uint64_t span_clks =
+        (total_rows > 1U && last_row_clk > first_row_clk)
+            ? (last_row_clk - first_row_clk)
+            : std::max<std::uint64_t>(1ULL, last_row_clk);
+    const std::uint64_t span_bytes =
+        total_rows > 1U
+            ? static_cast<std::uint64_t>(total_rows - 1U) * 4096ULL
+            : 4096ULL;
+
+    simllm_dual_ep_bridge_result res{};
+    res.elapsed_cycles = clk + 1ULL;
+    res.first_row_ready_cycle = first_row_clk;
+    res.last_row_ready_cycle = last_row_clk;
+    res.sustained_milli_bpc = (span_bytes * 1000ULL) / span_clks;
+    res.analytical_milli_bpc = analytical_milli;
+    res.retired_lines = retired_lines;
+    res.max_rreq_fifo_bursts[0] = max_rreq[0];
+    res.max_rreq_fifo_bursts[1] = max_rreq[1];
+    res.max_cpl_inflight_lines[0] = max_cpl[0];
+    res.max_cpl_inflight_lines[1] = max_cpl[1];
+    return res;
+}
+
 }  // namespace simllm::rnic
 
 extern "C" {
@@ -1080,6 +1346,30 @@ int simllm_sched_l7_nullnet_collective(
     try {
         *out_result = simllm::rnic::simulateL7PacketizedNullNetwork(
             *cfg, mode, payload_bytes_per_rank);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+void simllm_dual_ep_bridge_default_config(
+    simllm_dual_ep_bridge_config* out_cfg) {
+    if (out_cfg != nullptr) {
+        *out_cfg = simllm::rnic::defaultDualEpBridgeConfig();
+    }
+}
+
+int simllm_dual_ep_bridge_simulate(
+    const simllm_dual_ep_bridge_config* cfg,
+    uint32_t total_rows,
+    simllm_dual_ep_bridge_result* out_result) {
+    if (cfg == nullptr || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        *out_result = simllm::rnic::simulateDualEpHostBridge(*cfg, total_rows);
         return SIMLLM_SCHED_COLL_OK;
     } catch (const std::overflow_error&) {
         return SIMLLM_SCHED_COLL_ERR_OVERFLOW;

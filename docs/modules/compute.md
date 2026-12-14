@@ -25,7 +25,9 @@ single-queue stage-resequenced schedules, balanced dual-endpoint PCIe BAR
 read-under-write service curves with multi-oscillator clock-drift bounds,
 stage-selective sub-cohort ping-pong with zero-duplication unified expert
 passes, and zero-duplication intra-layer overlap against tail-amplified
-collectives.
+collectives. `simllm.compute.dual_ep_host_bridge` models five-stage cycle-level
+dual-endpoint PCIe BAR read arbitration, per-endpoint completion credit pools,
+request FIFO oversubscription, and ordered reorder-buffer retirement.
 
 `simllm.calibration.sm70_replay.Sm70OfflineReplay` provides an optional,
 disabled-by-default offline adapter for serial captured SM70 SASS. It checks
