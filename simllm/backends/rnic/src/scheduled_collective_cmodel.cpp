@@ -117,6 +117,28 @@ simllm_sched_coll_duplex_drift_config defaultDuplexDriftConfig() noexcept {
     return dcfg;
 }
 
+simllm_sched_coll_duplex_drift_config balancedDuplexDriftConfig() noexcept {
+    simllm_sched_coll_duplex_drift_config dcfg = defaultDuplexDriftConfig();
+    dcfg.read_under_write_bpc = 36U;
+    dcfg.pre_read_bpc = 52U;
+    dcfg.mode1_overflow_bpc = 36U;
+    dcfg.source_ring_bytes = 64ULL * 4096ULL;
+    dcfg.mode1_overflow_tlb_cycles = 0ULL;
+    dcfg.read_rtt_cycles = 140ULL;
+    dcfg.pre_rtt_cycles = 120ULL;
+    dcfg.flight_ns = 1200ULL;
+    dcfg.guard_ns = 900ULL;
+    dcfg.session_horizon_cycles = 120'000'000ULL;
+    dcfg.t0_skew_cycles = 120ULL;
+    dcfg.wrfence_base_cycles[0] = 320ULL;
+    dcfg.wrfence_base_cycles[1] = 520ULL;
+    dcfg.wrfence_base_cycles[2] = 320ULL;
+    dcfg.wrfence_base_cycles[3] = 440ULL;
+    dcfg.wrfence_horizon_drift_cycles = 900ULL;
+    dcfg.gmmu_pte_lead_ps = 2'000'000ULL;
+    return dcfg;
+}
+
 simllm_sched_coll_op_result simulateScheduledCollectiveOp(
     const simllm_sched_coll_hw_config& cfg,
     std::uint32_t mode,
@@ -696,6 +718,162 @@ simllm_sched_stage_overlap_result simulateStageResequencedSchedule(
     return res;
 }
 
+simllm_sched_selective_stage_overlap_result simulateSelectiveStageResequencedSchedule(
+    const simllm_sched_selective_stage_overlap_config& cfg,
+    const std::vector<simllm_sched_selective_stage_desc>& stages) {
+    if (cfg.version != SIMLLM_SCHED_COLL_ABI_VERSION) {
+        throw std::invalid_argument("unsupported selective stage overlap config version");
+    }
+    if (cfg.max_subcohorts == 0U || cfg.max_subcohorts > 64U) {
+        throw std::invalid_argument("max_subcohorts must be between 1 and 64");
+    }
+    if (cfg.reserve_table_capacity == 0U) {
+        throw std::invalid_argument("reserve_table_capacity must be positive");
+    }
+    if (cfg.tail_amplification_ppm < 1'000'000U) {
+        throw std::invalid_argument("tail_amplification_ppm must be >= 1,000,000");
+    }
+    if (cfg.sm_contention_ppm >= 1'000'000U) {
+        throw std::invalid_argument("sm_contention_ppm must be < 1,000,000");
+    }
+    if (stages.empty()) {
+        throw std::invalid_argument("stages must be non-empty");
+    }
+
+    const std::size_t max_s = static_cast<std::size_t>(cfg.max_subcohorts);
+    std::uint64_t gpu_cursor_ps = 0ULL;
+    std::uint64_t net_cursor_ps = 0ULL;
+    std::vector<std::uint64_t> subcohort_ready_ps(max_s, 0ULL);
+
+    std::uint64_t total_compute_ps = 0ULL;
+    std::uint64_t raw_collective_ps = 0ULL;
+    std::uint64_t amplified_collective_ps = 0ULL;
+    std::uint64_t total_ops = 0ULL;
+
+    const auto scalePpm = [](std::uint64_t val, std::uint32_t ppm) -> std::uint64_t {
+        return ceilDiv(checkedMul(val, static_cast<std::uint64_t>(ppm)), 1'000'000ULL);
+    };
+
+    for (const simllm_sched_selective_stage_desc& st : stages) {
+        if (st.stage_subcohort_count != 1U && st.stage_subcohort_count != cfg.max_subcohorts) {
+            throw std::invalid_argument(
+                "stage_subcohort_count must be 1 (unified) or max_subcohorts (split)");
+        }
+        if (st.stage_subcohort_count == 1U) {
+            std::uint64_t all_ready_ps = 0ULL;
+            for (std::uint64_t rdy : subcohort_ready_ps) {
+                all_ready_ps = std::max(all_ready_ps, rdy);
+            }
+            const std::uint64_t start_ps = std::max(gpu_cursor_ps, all_ready_ps);
+
+            std::uint64_t pre_ps = st.pre_collective_compute_ps;
+            if (cfg.sm_contention_ppm > 0U && net_cursor_ps > start_ps) {
+                const std::uint64_t overlap_span = std::min(pre_ps, net_cursor_ps - start_ps);
+                pre_ps = checkedAdd(pre_ps, scalePpm(overlap_span, cfg.sm_contention_ppm));
+            }
+            const std::uint64_t kick_ps = checkedAdd(start_ps, pre_ps);
+            total_compute_ps = checkedAdd(total_compute_ps, pre_ps);
+
+            const std::uint64_t amp_wire_ps =
+                scalePpm(st.collective_wire_ps, cfg.tail_amplification_ppm);
+            raw_collective_ps = checkedAdd(raw_collective_ps, st.collective_wire_ps);
+            amplified_collective_ps = checkedAdd(amplified_collective_ps, amp_wire_ps);
+            total_ops = checkedAdd(
+                total_ops, static_cast<std::uint64_t>(st.collective_ops_per_subcohort));
+
+            std::uint64_t wire_finish_ps = kick_ps;
+            if (amp_wire_ps > 0ULL) {
+                const std::uint64_t net_start = std::max(net_cursor_ps, kick_ps);
+                wire_finish_ps = checkedAdd(net_start, amp_wire_ps);
+                net_cursor_ps = wire_finish_ps;
+            }
+
+            std::uint64_t local_ps = st.overlap_local_compute_ps;
+            if (cfg.sm_contention_ppm > 0U && local_ps > 0ULL && net_cursor_ps > kick_ps) {
+                const std::uint64_t overlap_span = std::min(local_ps, net_cursor_ps - kick_ps);
+                local_ps = checkedAdd(local_ps, scalePpm(overlap_span, cfg.sm_contention_ppm));
+            }
+            gpu_cursor_ps = checkedAdd(kick_ps, local_ps);
+            total_compute_ps = checkedAdd(total_compute_ps, local_ps);
+            const std::uint64_t done_ps = std::max(gpu_cursor_ps, wire_finish_ps);
+            std::fill(subcohort_ready_ps.begin(), subcohort_ready_ps.end(), done_ps);
+        } else {
+            for (std::size_t s = 0; s < max_s; ++s) {
+                const std::uint64_t start_ps = std::max(gpu_cursor_ps, subcohort_ready_ps[s]);
+
+                std::uint64_t pre_ps = st.pre_collective_compute_ps;
+                if (cfg.sm_contention_ppm > 0U && net_cursor_ps > start_ps) {
+                    const std::uint64_t overlap_span = std::min(pre_ps, net_cursor_ps - start_ps);
+                    pre_ps = checkedAdd(pre_ps, scalePpm(overlap_span, cfg.sm_contention_ppm));
+                }
+                const std::uint64_t kick_ps = checkedAdd(start_ps, pre_ps);
+                total_compute_ps = checkedAdd(total_compute_ps, pre_ps);
+
+                const std::uint64_t amp_wire_ps =
+                    scalePpm(st.collective_wire_ps, cfg.tail_amplification_ppm);
+                raw_collective_ps = checkedAdd(raw_collective_ps, st.collective_wire_ps);
+                amplified_collective_ps = checkedAdd(amplified_collective_ps, amp_wire_ps);
+                total_ops = checkedAdd(
+                    total_ops, static_cast<std::uint64_t>(st.collective_ops_per_subcohort));
+
+                std::uint64_t wire_finish_ps = kick_ps;
+                if (amp_wire_ps > 0ULL) {
+                    const std::uint64_t net_start = std::max(net_cursor_ps, kick_ps);
+                    wire_finish_ps = checkedAdd(net_start, amp_wire_ps);
+                    net_cursor_ps = wire_finish_ps;
+                }
+
+                /* Run stage-level independent local overlap work after the final
+                 * sub-cohort kicks its collective, since sub-cohorts 0..S-2 are
+                 * already hidden behind subsequent sub-cohorts' pre-compute. */
+                std::uint64_t local_ps =
+                    (s + 1U == max_s) ? st.overlap_local_compute_ps : 0ULL;
+                if (cfg.sm_contention_ppm > 0U && local_ps > 0ULL && net_cursor_ps > kick_ps) {
+                    const std::uint64_t overlap_span =
+                        std::min(local_ps, net_cursor_ps - kick_ps);
+                    local_ps =
+                        checkedAdd(local_ps, scalePpm(overlap_span, cfg.sm_contention_ppm));
+                }
+                gpu_cursor_ps = checkedAdd(kick_ps, local_ps);
+                total_compute_ps = checkedAdd(total_compute_ps, local_ps);
+                subcohort_ready_ps[s] = std::max(gpu_cursor_ps, wire_finish_ps);
+            }
+        }
+    }
+
+    if (total_ops > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::overflow_error("selective stage collective op count overflow");
+    }
+
+    std::uint64_t total_period_ps = gpu_cursor_ps;
+    for (std::uint64_t rdy : subcohort_ready_ps) {
+        total_period_ps = std::max(total_period_ps, rdy);
+    }
+
+    const std::uint64_t exposed_ps =
+        total_period_ps > total_compute_ps ? (total_period_ps - total_compute_ps) : 0ULL;
+    const std::uint64_t hidden_ps =
+        amplified_collective_ps > exposed_ps ? (amplified_collective_ps - exposed_ps) : 0ULL;
+    const std::uint32_t eff_ppm =
+        amplified_collective_ps > 0ULL
+            ? static_cast<std::uint32_t>(
+                  (checkedMul(hidden_ps, 1'000'000ULL)) / amplified_collective_ps)
+            : 1'000'000U;
+    const auto ops_u32 = static_cast<std::uint32_t>(total_ops);
+
+    simllm_sched_selective_stage_overlap_result res{};
+    res.total_period_ps = total_period_ps;
+    res.total_compute_ps = total_compute_ps;
+    res.raw_collective_ps = raw_collective_ps;
+    res.amplified_collective_ps = amplified_collective_ps;
+    res.exposed_collective_ps = exposed_ps;
+    res.hidden_collective_ps = hidden_ps;
+    res.total_collective_ops = ops_u32;
+    res.fits_reserve_table = (ops_u32 <= cfg.reserve_table_capacity) ? 1U : 0U;
+    res.overlap_efficiency_ppm = eff_ppm;
+    return res;
+}
+
 simllm_sched_l7_nullnet_result simulateL7PacketizedNullNetwork(
     const simllm_sched_coll_hw_config& cfg,
     std::uint32_t mode,
@@ -788,6 +966,13 @@ void simllm_sched_coll_default_duplex_drift_config(
     }
 }
 
+void simllm_sched_coll_balanced_duplex_drift_config(
+    simllm_sched_coll_duplex_drift_config* out_cfg) {
+    if (out_cfg != nullptr) {
+        *out_cfg = simllm::rnic::balancedDuplexDriftConfig();
+    }
+}
+
 int simllm_sched_coll_simulate_op(
     const simllm_sched_coll_hw_config* cfg,
     uint32_t mode,
@@ -857,6 +1042,25 @@ int simllm_sched_stage_overlap_simulate(
     try {
         const std::vector<simllm_sched_stage_desc> vec(stages, stages + stage_count);
         *out_result = simllm::rnic::simulateStageResequencedSchedule(*cfg, vec);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+int simllm_sched_selective_stage_overlap_simulate(
+    const simllm_sched_selective_stage_overlap_config* cfg,
+    const simllm_sched_selective_stage_desc* stages,
+    size_t stage_count,
+    simllm_sched_selective_stage_overlap_result* out_result) {
+    if (cfg == nullptr || stages == nullptr || stage_count == 0U || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        const std::vector<simllm_sched_selective_stage_desc> vec(stages, stages + stage_count);
+        *out_result = simllm::rnic::simulateSelectiveStageResequencedSchedule(*cfg, vec);
         return SIMLLM_SCHED_COLL_OK;
     } catch (const std::overflow_error&) {
         return SIMLLM_SCHED_COLL_ERR_OVERFLOW;

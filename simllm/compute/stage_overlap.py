@@ -94,6 +94,29 @@ class DuplexBarClockDriftConfig:
             raise ValueError("wrfence_base_cycles must have 4 entries")
 
 
+def balanced_duplex_bar_clock_drift_config(
+    *,
+    session_horizon_cycles: int = 120_000_000,
+) -> DuplexBarClockDriftConfig:
+    """Balanced dual-endpoint completion-credit BAR read + 64-row ring preset."""
+    return DuplexBarClockDriftConfig(
+        read_under_write_bpc=36,
+        pre_read_bpc=52,
+        mode1_overflow_bpc=36,
+        source_ring_bytes=64 * 4096,
+        mode1_overflow_tlb_cycles=0,
+        read_rtt_cycles=140,
+        pre_rtt_cycles=120,
+        flight_ns=1200,
+        guard_ns=900,
+        session_horizon_cycles=session_horizon_cycles,
+        t0_skew_cycles=120,
+        wrfence_base_cycles=(320, 520, 320, 440),
+        wrfence_horizon_drift_cycles=900,
+        gmmu_pte_lead_ps=2_000_000,
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class ScheduledCollectiveOpEstimate:
     """Cycle-level reservation and DMA completion projection for one collective."""
@@ -602,6 +625,36 @@ class StageDescriptor:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SelectiveStageDescriptor:
+    """Stage-selective sub-cohort ping-pong or unified-pass stage slice.
+
+    Mirrors ``simllm_sched_selective_stage_desc`` in
+    ``scheduled_collective_cmodel.h``.
+    """
+
+    stage_subcohort_count: int
+    collective_ops_per_subcohort: int
+    pre_collective_compute_ps: int
+    overlap_local_compute_ps: int
+    collective_wire_ps: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class SelectiveStageOverlapResult:
+    """Result of ``simulate_selective_stage_resequenced_queue``."""
+
+    total_period_ps: int
+    total_compute_ps: int
+    raw_collective_ps: int
+    amplified_collective_ps: int
+    exposed_collective_ps: int
+    hidden_collective_ps: int
+    total_collective_ops: int
+    fits_reserve_table: bool
+    overlap_efficiency_ppm: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class StageOverlapEvaluation:
     """Summary of one single-queue stage-resequenced overlap schedule."""
 
@@ -753,6 +806,109 @@ def simulate_stage_resequenced_queue(
     exposed = max(0, total_period - total_compute)
     hidden = max(0, amp_coll - exposed)
     return total_period, total_compute, raw_coll, amp_coll, exposed, hidden
+
+
+def simulate_selective_stage_resequenced_queue(
+    stages: tuple[SelectiveStageDescriptor, ...],
+    *,
+    max_subcohorts: int = 2,
+    reserve_table_capacity: int = 512,
+    tail_amplification_ppm: int = 1_000_000,
+    sm_contention_ppm: int = 0,
+) -> SelectiveStageOverlapResult:
+    """Mirror ``simulateSelectiveStageResequencedSchedule`` in integer picoseconds."""
+    if not stages:
+        raise ValueError("stages must be non-empty")
+    if max_subcohorts < 1 or max_subcohorts > 64:
+        raise ValueError("max_subcohorts must lie in 1..64")
+    if reserve_table_capacity <= 0:
+        raise ValueError("reserve_table_capacity must be positive")
+    if tail_amplification_ppm < 1_000_000:
+        raise ValueError("tail_amplification_ppm must be >= 1_000_000")
+    if sm_contention_ppm < 0 or sm_contention_ppm >= 1_000_000:
+        raise ValueError("sm_contention_ppm must lie in 0..999_999")
+
+    def _scale(val: int, ppm: int) -> int:
+        return (val * ppm + 999_999) // 1_000_000
+
+    gpu_cursor = 0
+    net_cursor = 0
+    ready = [0] * max_subcohorts
+    total_compute = 0
+    raw_coll = 0
+    amp_coll = 0
+    total_ops = 0
+
+    for st in stages:
+        if st.stage_subcohort_count not in (1, max_subcohorts):
+            raise ValueError("stage_subcohort_count must be 1 or max_subcohorts")
+        if st.stage_subcohort_count == 1:
+            start_ps = max([gpu_cursor, *ready])
+            pre_ps = st.pre_collective_compute_ps
+            if sm_contention_ppm > 0 and net_cursor > start_ps:
+                pre_ps += _scale(min(pre_ps, net_cursor - start_ps), sm_contention_ppm)
+            kick_ps = start_ps + pre_ps
+            total_compute += pre_ps
+
+            amp_w = _scale(st.collective_wire_ps, tail_amplification_ppm)
+            raw_coll += st.collective_wire_ps
+            amp_coll += amp_w
+            total_ops += st.collective_ops_per_subcohort
+
+            wire_finish = kick_ps
+            if amp_w > 0:
+                wire_finish = max(net_cursor, kick_ps) + amp_w
+                net_cursor = wire_finish
+
+            loc_ps = st.overlap_local_compute_ps
+            if sm_contention_ppm > 0 and loc_ps > 0 and net_cursor > kick_ps:
+                loc_ps += _scale(min(loc_ps, net_cursor - kick_ps), sm_contention_ppm)
+            gpu_cursor = kick_ps + loc_ps
+            total_compute += loc_ps
+            done_ps = max(gpu_cursor, wire_finish)
+            for idx in range(max_subcohorts):
+                ready[idx] = done_ps
+        else:
+            for s in range(max_subcohorts):
+                start_ps = max(gpu_cursor, ready[s])
+                pre_ps = st.pre_collective_compute_ps
+                if sm_contention_ppm > 0 and net_cursor > start_ps:
+                    pre_ps += _scale(min(pre_ps, net_cursor - start_ps), sm_contention_ppm)
+                kick_ps = start_ps + pre_ps
+                total_compute += pre_ps
+
+                amp_w = _scale(st.collective_wire_ps, tail_amplification_ppm)
+                raw_coll += st.collective_wire_ps
+                amp_coll += amp_w
+                total_ops += st.collective_ops_per_subcohort
+
+                wire_finish = kick_ps
+                if amp_w > 0:
+                    wire_finish = max(net_cursor, kick_ps) + amp_w
+                    net_cursor = wire_finish
+
+                loc_ps = st.overlap_local_compute_ps if (s + 1 == max_subcohorts) else 0
+                if sm_contention_ppm > 0 and loc_ps > 0 and net_cursor > kick_ps:
+                    loc_ps += _scale(min(loc_ps, net_cursor - kick_ps), sm_contention_ppm)
+                gpu_cursor = kick_ps + loc_ps
+                total_compute += loc_ps
+                ready[s] = max(gpu_cursor, wire_finish)
+
+    total_period = max([gpu_cursor, *ready])
+    exposed = max(0, total_period - total_compute)
+    hidden = max(0, amp_coll - exposed)
+    eff_ppm = (hidden * 1_000_000) // amp_coll if amp_coll > 0 else 1_000_000
+    return SelectiveStageOverlapResult(
+        total_period_ps=total_period,
+        total_compute_ps=total_compute,
+        raw_collective_ps=raw_coll,
+        amplified_collective_ps=amp_coll,
+        exposed_collective_ps=exposed,
+        hidden_collective_ps=hidden,
+        total_collective_ops=total_ops,
+        fits_reserve_table=(total_ops <= reserve_table_capacity),
+        overlap_efficiency_ppm=eff_ppm,
+    )
 
 
 class StageResequencedSingleQueuePlanner:

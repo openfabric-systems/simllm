@@ -268,6 +268,63 @@ void testDuplexBarServiceCurveAndOscillatorDrift(TestRunner& tr) {
     tr.check(
         r8_scaled.calendar_interval_ps < r8_flat.calendar_interval_ps,
         "row-scaled session horizon reduces clock-drift reservation");
+
+    /* Balanced dual-endpoint BAR read preset eliminates 32-row Mode-1 overflow at R=256. */
+    simllm_sched_coll_duplex_drift_config bal_dcfg{};
+    simllm_sched_coll_balanced_duplex_drift_config(&bal_dcfg);
+    simllm_sched_coll_op_result r1_bal{};
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &bal_dcfg, 1U, 256U, &r1_bal) == SIMLLM_SCHED_COLL_OK,
+        "balanced duplex mode 1 R=256 succeeded");
+    tr.check(
+        r1_bal.slot_cycles == 21ULL && r1_bal.calendar_interval_ps < r1.calendar_interval_ps,
+        "64-row balanced read ring eliminates Mode-1 R=256 slot stretch");
+}
+
+void testSelectiveSubcohortPingPongAndUnifiedExpertOverlap(TestRunner& tr) {
+    /* 40-layer hybrid pipeline:
+     *   - Attention/recurrent stage splits into S=2 sub-cohorts (2 ops each -> 4 ops/layer)
+     *   - Routed expert stage merges into S=1 unified pass (1 op/layer, 0 weight duplication,
+     *     hiding combine wire under shared-expert + next-layer local compute)
+     *   - Post-expert hyper-connection stage splits into S=2 sub-cohorts on layers 1..39 (2 ops/layer)
+     * Total collective ops = 40*4 + 40*1 + 39*2 = 278 <= 512 reserve table entries. */
+    std::vector<simllm_sched_selective_stage_desc> stages;
+    stages.reserve(40U * 3U);
+    for (std::uint32_t layer = 0; layer < 40U; ++layer) {
+        stages.push_back(simllm_sched_selective_stage_desc{
+            2U, 2U, 220'000'000ULL, 115'000'000ULL, 110'000'000ULL});
+        stages.push_back(simllm_sched_selective_stage_desc{
+            1U, 1U, 240'000'000ULL, 95'000'000ULL, 90'000'000ULL});
+        if (layer + 1U < 40U) {
+            stages.push_back(simllm_sched_selective_stage_desc{
+                2U, 1U, 25'000'000ULL, 25'000'000ULL, 45'000'000ULL});
+        }
+    }
+
+    simllm_sched_selective_stage_overlap_config cfg{};
+    cfg.version = SIMLLM_SCHED_COLL_ABI_VERSION;
+    cfg.max_subcohorts = 2U;
+    cfg.reserve_table_capacity = 512U;
+    cfg.tail_amplification_ppm = 1'000'000U;
+    cfg.sm_contention_ppm = 0U;
+
+    simllm_sched_selective_stage_overlap_result res{};
+    const int rc = simllm_sched_selective_stage_overlap_simulate(
+        &cfg, stages.data(), stages.size(), &res);
+    tr.check(rc == SIMLLM_SCHED_COLL_OK, "selective stage overlap succeeded");
+    tr.check(res.total_collective_ops == 278U, "238 + 40 = 278 collective ops");
+    tr.check(res.fits_reserve_table == 1U, "278 ops fit inside 512-entry calendar");
+    tr.check(
+        res.exposed_collective_ps < 1'000'000'000ULL,
+        "full 4-stripe coverage keeps exposed wire below 1.0 ms");
+
+    cfg.reserve_table_capacity = 256U;
+    simllm_sched_selective_stage_overlap_result res256{};
+    tr.check(
+        simllm_sched_selective_stage_overlap_simulate(
+            &cfg, stages.data(), stages.size(), &res256) == SIMLLM_SCHED_COLL_OK,
+        "256-entry table check succeeded");
+    tr.check(res256.fits_reserve_table == 0U, "278 ops exceed 256-entry table");
 }
 
 }  // namespace
@@ -279,6 +336,7 @@ int main() {
     testStageResequencedSingleQueueOverlap(tr);
     testL7NullNetHigherRankScalingAndValidation(tr);
     testDuplexBarServiceCurveAndOscillatorDrift(tr);
+    testSelectiveSubcohortPingPongAndUnifiedExpertOverlap(tr);
     if (tr.failures() != 0U) {
         std::cerr << tr.failures() << " scheduled collective C-model test failure(s)\n";
         return EXIT_FAILURE;

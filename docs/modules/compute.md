@@ -19,11 +19,13 @@ HBM2 envelope for multi-rank stage-overlap and roofline studies.
 sparse index-scored MoE stages across 8, 16, 32, and 64 ranks under replicated
 or owner-sharded 4-stream hyper-connections and exact active-expert union laws.
 `simllm.compute.stage_overlap` pairs `TailFreeKernelProfile` with
-`PacketizedL7NullNetwork`, `DuplexBarClockDriftConfig`, and
-`StageResequencedSingleQueuePlanner` to compare single-queue stage-resequenced
-schedules, full-duplex PCIe BAR read-under-write service curves with
-multi-oscillator clock-drift bounds, sub-cohort MoE weight duplication, and
-zero-duplication intra-layer overlap against tail-amplified collectives.
+`PacketizedL7NullNetwork`, `DuplexBarClockDriftConfig`,
+`SelectiveStageDescriptor`, and `StageResequencedSingleQueuePlanner` to compare
+single-queue stage-resequenced schedules, balanced dual-endpoint PCIe BAR
+read-under-write service curves with multi-oscillator clock-drift bounds,
+stage-selective sub-cohort ping-pong with zero-duplication unified expert
+passes, and zero-duplication intra-layer overlap against tail-amplified
+collectives.
 
 `simllm.calibration.sm70_replay.Sm70OfflineReplay` provides an optional,
 disabled-by-default offline adapter for serial captured SM70 SASS. It checks
