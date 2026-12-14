@@ -94,7 +94,9 @@ backend submodules.
   and request metric propagation are BACK-76.
 - `simllm/rnic/scheduled_collective_cmodel.h` exposes an additive `extern "C"`
   and C++17 cycle-level model for schedule-driven packetized collectives,
-  bit-8-striped dual-endpoint PCIe DMA bridges, dual-pipe 2x512-bit RX
+  bit-8-striped dual-endpoint PCIe DMA bridges, full-duplex PCIe BAR
+  read-under-write lower service curves with multi-oscillator quartz clock-drift
+  reservations (`simllm_sched_coll_simulate_duplex_op`), dual-pipe 2x512-bit RX
   multiplexers, L7 packetized null-network scaling across 8..64 ranks, and
   single-queue stage-resequenced overlap without altering any existing ABI v1
   `rnic_cm_*` structure size or preset hash.

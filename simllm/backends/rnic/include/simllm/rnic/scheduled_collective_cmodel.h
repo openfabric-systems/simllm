@@ -129,10 +129,46 @@ typedef struct simllm_sched_l7_nullnet_result {
     uint32_t tail_amplification_ppm;
 } simllm_sched_l7_nullnet_result;
 
+/*
+ * Full-duplex PCIe BAR non-posted read-under-write lower service curve and
+ * multi-oscillator quartz clock-drift calendar parameters for multi-lap
+ * deterministic collective sessions.
+ */
+typedef struct simllm_sched_coll_duplex_drift_config {
+    uint32_t version;
+    uint32_t read_under_write_bpc;          /* 16 B/clk lower read service curve */
+    uint32_t pre_read_bpc;                  /* 16 B/clk ring prefill rate */
+    uint32_t mode1_overflow_bpc;            /* 13 B/clk 7-slot transpose overflow */
+    uint64_t source_ring_bytes;             /* 131,072 B (32 x 4,096 B) read ring */
+    uint64_t mode1_overflow_tlb_cycles;     /* 1,000 clks BAR page-table refill */
+    uint64_t read_rtt_cycles;               /* 200 clks non-posted P2P read RTT */
+    uint64_t pre_rtt_cycles;                /* 160 clks tick-0 source pre-read RTT */
+    uint64_t flight_ns;                     /* 3,000 ns default, 1,500 ns tuned */
+    uint64_t guard_ns;                      /* 3,000 ns default, 1,200 ns tuned */
+    uint32_t intra_domain_drift_milli_ppm;  /* 11,300 = 11.30 ppm intra-domain */
+    uint32_t cross_domain_drift_milli_ppm;  /* 14,380 = 14.38 ppm cross-domain */
+    uint64_t session_horizon_cycles;        /* 150,000,000 clks = 900 ms horizon */
+    uint64_t reference_horizon_cycles;      /* 150,000,000 clks reference horizon */
+    uint64_t t0_skew_cycles;                /* 155 clks start-edge alignment skew */
+    uint64_t wrfence_base_cycles[4];        /* {480, 960, 480, 720} B-ack drain */
+    uint64_t wrfence_horizon_drift_cycles;  /* 1,600 clks drift at ref horizon */
+    uint64_t gmmu_pte_lead_ps;              /* 18,000,000 ps BAR PTE lead/window */
+} simllm_sched_coll_duplex_drift_config;
+
 void simllm_sched_coll_default_hw_config(simllm_sched_coll_hw_config* out_cfg);
+
+void simllm_sched_coll_default_duplex_drift_config(
+    simllm_sched_coll_duplex_drift_config* out_cfg);
 
 int simllm_sched_coll_simulate_op(
     const simllm_sched_coll_hw_config* cfg,
+    uint32_t mode,
+    uint32_t rows,
+    simllm_sched_coll_op_result* out_result);
+
+int simllm_sched_coll_simulate_duplex_op(
+    const simllm_sched_coll_hw_config* cfg,
+    const simllm_sched_coll_duplex_drift_config* duplex_cfg,
     uint32_t mode,
     uint32_t rows,
     simllm_sched_coll_op_result* out_result);
@@ -166,8 +202,16 @@ namespace simllm::rnic {
 
 simllm_sched_coll_hw_config defaultScheduledCollectiveHwConfig() noexcept;
 
+simllm_sched_coll_duplex_drift_config defaultDuplexDriftConfig() noexcept;
+
 simllm_sched_coll_op_result simulateScheduledCollectiveOp(
     const simllm_sched_coll_hw_config& cfg,
+    std::uint32_t mode,
+    std::uint32_t rows);
+
+simllm_sched_coll_op_result simulateDuplexScheduledCollectiveOp(
+    const simllm_sched_coll_hw_config& cfg,
+    const simllm_sched_coll_duplex_drift_config& duplex_cfg,
     std::uint32_t mode,
     std::uint32_t rows);
 

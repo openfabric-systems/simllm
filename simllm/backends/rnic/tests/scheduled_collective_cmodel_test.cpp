@@ -211,6 +211,65 @@ void testL7NullNetHigherRankScalingAndValidation(TestRunner& tr) {
         "reject non-power-of-two rank count");
 }
 
+void testDuplexBarServiceCurveAndOscillatorDrift(TestRunner& tr) {
+    simllm_sched_coll_hw_config cfg{};
+    simllm_sched_coll_default_hw_config(&cfg);
+    cfg.dual_pcie_endpoints = 1U;
+
+    simllm_sched_coll_duplex_drift_config dcfg{};
+    simllm_sched_coll_default_duplex_drift_config(&dcfg);
+    dcfg.flight_ns = 1500ULL;
+    dcfg.guard_ns = 1200ULL;
+
+    /* At R = 256, 159-op owner-sharded trunk (40 * Mode1 + 79 * Mode2 + 1 * Mode0 + 39 * Mode3)
+     * equals exactly 34,734,168,000 ps (34.734168 ms). */
+    simllm_sched_coll_op_result r0{}, r1{}, r2{}, r3{};
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &dcfg, 0U, 256U, &r0) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 0 R=256 succeeded");
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &dcfg, 1U, 256U, &r1) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 1 R=256 succeeded");
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &dcfg, 2U, 256U, &r2) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 2 R=256 succeeded");
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &dcfg, 3U, 256U, &r3) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 3 R=256 succeeded");
+
+    const std::uint64_t trunk_256_ps =
+        40ULL * r1.calendar_interval_ps
+        + 79ULL * r2.calendar_interval_ps
+        + 1ULL * r0.calendar_interval_ps
+        + 39ULL * r3.calendar_interval_ps;
+    tr.check(
+        trunk_256_ps == 34'734'168'000ULL,
+        "exact 34.734168 ms 159-op duplex trunk at R=256 got=" + std::to_string(trunk_256_ps));
+
+    /* Mode 1 overflow (> 32 source rows -> rows > 128) stretches slot_cycles above 21. */
+    simllm_sched_coll_op_result r1_small{};
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &dcfg, 1U, 80U, &r1_small) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 1 R=80 succeeded");
+    tr.check(r1_small.slot_cycles == 21ULL, "R=80 fits inside 32-row read ring (slot=21)");
+    tr.check(r1.slot_cycles > 21ULL, "R=256 overflows 32-row read ring (slot stretched)");
+
+    /* Row-scaled shorter session horizon (42.7M cycles vs 150M cycles at R=8) reduces
+     * multi-oscillator drift reservation monotonically. */
+    simllm_sched_coll_op_result r8_flat{}, r8_scaled{};
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &dcfg, 3U, 8U, &r8_flat) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 3 R=8 flat horizon succeeded");
+    simllm_sched_coll_duplex_drift_config scaled_dcfg = dcfg;
+    scaled_dcfg.session_horizon_cycles = 42'700'000ULL;
+    tr.check(
+        simllm_sched_coll_simulate_duplex_op(&cfg, &scaled_dcfg, 3U, 8U, &r8_scaled) == SIMLLM_SCHED_COLL_OK,
+        "duplex mode 3 R=8 row-scaled horizon succeeded");
+    tr.check(
+        r8_scaled.calendar_interval_ps < r8_flat.calendar_interval_ps,
+        "row-scaled session horizon reduces clock-drift reservation");
+}
+
 }  // namespace
 
 int main() {
@@ -219,6 +278,7 @@ int main() {
     testDualPipeRxMux(tr);
     testStageResequencedSingleQueueOverlap(tr);
     testL7NullNetHigherRankScalingAndValidation(tr);
+    testDuplexBarServiceCurveAndOscillatorDrift(tr);
     if (tr.failures() != 0U) {
         std::cerr << tr.failures() << " scheduled collective C-model test failure(s)\n";
         return EXIT_FAILURE;
