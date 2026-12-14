@@ -57,6 +57,21 @@ void validateHwConfig(const simllm_sched_coll_hw_config& cfg) {
     }
 }
 
+void validateDuplexDriftConfig(const simllm_sched_coll_duplex_drift_config& dcfg) {
+    if (dcfg.version != SIMLLM_SCHED_COLL_ABI_VERSION) {
+        throw std::invalid_argument("unsupported duplex drift config version");
+    }
+    if (dcfg.read_under_write_bpc == 0U || dcfg.pre_read_bpc == 0U || dcfg.mode1_overflow_bpc == 0U) {
+        throw std::invalid_argument("duplex BAR read byte-per-clock rates must be positive");
+    }
+    if (dcfg.source_ring_bytes < 4096ULL) {
+        throw std::invalid_argument("source_ring_bytes must be at least one 4 KiB row");
+    }
+    if (dcfg.reference_horizon_cycles == 0ULL) {
+        throw std::invalid_argument("reference_horizon_cycles must be positive");
+    }
+}
+
 }  // namespace
 
 simllm_sched_coll_hw_config defaultScheduledCollectiveHwConfig() noexcept {
@@ -74,6 +89,32 @@ simllm_sched_coll_hw_config defaultScheduledCollectiveHwConfig() noexcept {
     cfg.lane_rate_bps = 25'000'000'000ULL;
     cfg.port_buffer_bytes = 262'144ULL;
     return cfg;
+}
+
+simllm_sched_coll_duplex_drift_config defaultDuplexDriftConfig() noexcept {
+    simllm_sched_coll_duplex_drift_config dcfg{};
+    dcfg.version = SIMLLM_SCHED_COLL_ABI_VERSION;
+    dcfg.read_under_write_bpc = 16U;
+    dcfg.pre_read_bpc = 16U;
+    dcfg.mode1_overflow_bpc = 13U;
+    dcfg.source_ring_bytes = 32ULL * 4096ULL;
+    dcfg.mode1_overflow_tlb_cycles = 1000ULL;
+    dcfg.read_rtt_cycles = 200ULL;
+    dcfg.pre_rtt_cycles = 160ULL;
+    dcfg.flight_ns = 3000ULL;
+    dcfg.guard_ns = 3000ULL;
+    dcfg.intra_domain_drift_milli_ppm = 11'300U;
+    dcfg.cross_domain_drift_milli_ppm = 14'380U;
+    dcfg.session_horizon_cycles = 150'000'000ULL;
+    dcfg.reference_horizon_cycles = 150'000'000ULL;
+    dcfg.t0_skew_cycles = 155ULL;
+    dcfg.wrfence_base_cycles[0] = 480ULL;
+    dcfg.wrfence_base_cycles[1] = 960ULL;
+    dcfg.wrfence_base_cycles[2] = 480ULL;
+    dcfg.wrfence_base_cycles[3] = 720ULL;
+    dcfg.wrfence_horizon_drift_cycles = 1600ULL;
+    dcfg.gmmu_pte_lead_ps = 18'000'000ULL;
+    return dcfg;
 }
 
 simllm_sched_coll_op_result simulateScheduledCollectiveOp(
@@ -294,6 +335,214 @@ simllm_sched_coll_op_result simulateScheduledCollectiveOp(
     res.ep1_stamps = dual ? 1U : 0U;
     res.peak_switch_backlog_bytes = peak_backlog_bytes;
     res.tail_amplification_ppm = 1'000'000U;
+    return res;
+}
+
+simllm_sched_coll_op_result simulateDuplexScheduledCollectiveOp(
+    const simllm_sched_coll_hw_config& cfg,
+    const simllm_sched_coll_duplex_drift_config& duplex_cfg,
+    std::uint32_t mode,
+    std::uint32_t rows) {
+    validateHwConfig(cfg);
+    validateDuplexDriftConfig(duplex_cfg);
+    if (mode > SIMLLM_SCHED_COLL_OWNER_REDUCE) {
+        throw std::invalid_argument("invalid scheduled collective mode");
+    }
+    if (rows < cfg.rank_count || rows > 1024U) {
+        throw std::invalid_argument("rows out of supported collective range");
+    }
+    const std::uint32_t row_quantum =
+        (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) ? 4U : cfg.rank_count;
+    if ((rows % row_quantum) != 0U || (rows % 8U) != 0U) {
+        throw std::invalid_argument("rows must align to collective group quantum");
+    }
+
+    const bool dual = (cfg.dual_pcie_endpoints == 1U);
+    const std::uint64_t bpc = dual ? 64ULL : 32ULL;
+    const std::uint64_t peers = static_cast<std::uint64_t>(cfg.rank_count - 1U);
+    const std::uint64_t ranks = static_cast<std::uint64_t>(cfg.rank_count);
+    const std::uint64_t clk_ps = cfg.core_clock_period_ps;
+    const std::uint64_t flight = ceilDiv(checkedMul(duplex_cfg.flight_ns, 1000ULL), clk_ps);
+    const std::uint64_t guard =
+        std::max<std::uint64_t>(1ULL, ceilDiv(checkedMul(duplex_cfg.guard_ns, 1000ULL), clk_ps));
+
+    std::uint64_t slots = 0ULL;
+    std::uint64_t in_b = 0ULL;
+    std::uint64_t out_b = 0ULL;
+    std::uint64_t src_rows = 0ULL;
+    std::uint64_t free_slots = 0ULL;
+    switch (mode) {
+    case SIMLLM_SCHED_COLL_FULL_ALLREDUCE:
+        slots = 4ULL * peers;
+        in_b = 16384ULL;
+        out_b = 16384ULL;
+        src_rows = static_cast<std::uint64_t>(rows);
+        free_slots = 12ULL;
+        break;
+    case SIMLLM_SCHED_COLL_GROUP_TRANSPOSE:
+        slots = peers;
+        in_b = 8192ULL;
+        out_b = 8192ULL;
+        src_rows = ceilDiv(static_cast<std::uint64_t>(rows), 4ULL);
+        free_slots = 7ULL;
+        break;
+    case SIMLLM_SCHED_COLL_OWNER_MULTICAST:
+        slots = 4ULL * ranks;
+        in_b = 4096ULL;
+        out_b = 4096ULL * ranks;
+        src_rows = ceilDiv(static_cast<std::uint64_t>(rows), ranks);
+        free_slots = 4ULL;
+        break;
+    case SIMLLM_SCHED_COLL_OWNER_REDUCE:
+        slots = 4ULL * peers;
+        in_b = 4096ULL * ranks;
+        out_b = 4096ULL;
+        src_rows = static_cast<std::uint64_t>(rows);
+        free_slots = 24ULL;
+        break;
+    default:
+        throw std::invalid_argument("invalid scheduled collective mode");
+    }
+
+    const std::uint64_t groups = static_cast<std::uint64_t>(rows / row_quantum);
+    const std::uint64_t src_bytes = checkedMul(src_rows, 4096ULL);
+    const std::uint64_t ring_cap = duplex_cfg.source_ring_bytes;
+    const std::uint64_t fb = static_cast<std::uint64_t>(cfg.frame_beats);
+    const std::uint64_t min_slot =
+        (mode == SIMLLM_SCHED_COLL_GROUP_TRANSPOSE)
+            ? (fb + 4ULL)
+            : ((mode == SIMLLM_SCHED_COLL_OWNER_MULTICAST && rows > 64U) ? (fb + 1ULL) : fb);
+
+    const std::uint64_t rate_bytes = dual ? out_b : std::max(in_b, out_b);
+    std::uint64_t slot_cycles =
+        std::max(min_slot, ceilDiv(rate_bytes, checkedMul(slots, bpc)));
+
+    std::uint64_t need_fill = 0ULL;
+    if (src_bytes > ring_cap && groups > 1ULL) {
+        const std::uint64_t total_prev_slots = checkedMul(groups - 1ULL, slots);
+        const std::uint64_t eff_slots =
+            total_prev_slots > free_slots ? (total_prev_slots - free_slots) : 1ULL;
+        const std::uint64_t over_bpc =
+            (mode == SIMLLM_SCHED_COLL_GROUP_TRANSPOSE)
+                ? static_cast<std::uint64_t>(duplex_cfg.mode1_overflow_bpc)
+                : static_cast<std::uint64_t>(duplex_cfg.read_under_write_bpc);
+        const std::uint64_t over_tlb =
+            (mode == SIMLLM_SCHED_COLL_GROUP_TRANSPOSE)
+                ? duplex_cfg.mode1_overflow_tlb_cycles
+                : 0ULL;
+        const std::uint64_t need_clks = checkedAdd(
+            checkedAdd(ceilDiv(src_bytes - ring_cap, over_bpc), duplex_cfg.read_rtt_cycles),
+            over_tlb);
+        slot_cycles = std::max(slot_cycles, ceilDiv(need_clks, eff_slots));
+        need_fill = checkedAdd(
+            duplex_cfg.read_rtt_cycles,
+            ceilDiv(ring_cap, static_cast<std::uint64_t>(duplex_cfg.pre_read_bpc)));
+    }
+
+    std::uint64_t group_cycles = checkedMul(slots, slot_cycles);
+
+    /* Multi-oscillator quartz drift accumulation across session_horizon_cycles. */
+    const std::uint64_t intra_drift = ceilDiv(
+        checkedMul(duplex_cfg.session_horizon_cycles,
+                   static_cast<std::uint64_t>(duplex_cfg.intra_domain_drift_milli_ppm)),
+        1'000'000'000ULL);
+    const std::uint64_t cross_drift = ceilDiv(
+        checkedMul(duplex_cfg.session_horizon_cycles,
+                   static_cast<std::uint64_t>(duplex_cfg.cross_domain_drift_milli_ppm)),
+        1'000'000'000ULL);
+    const std::uint64_t skew_m3 = checkedAdd(intra_drift, duplex_cfg.t0_skew_cycles);
+
+    std::uint64_t phase_a = 0ULL;
+    std::uint64_t phase_b = 0ULL;
+    if (mode == SIMLLM_SCHED_COLL_FULL_ALLREDUCE) {
+        const std::uint64_t skew_a = checkedAdd(skew_m3, 70ULL);
+        const std::uint64_t skew_b =
+            checkedAdd(checkedAdd(cross_drift, duplex_cfg.t0_skew_cycles), 88ULL);
+        const std::uint64_t need_a = checkedAdd(checkedAdd(skew_a, flight), 320ULL);
+        const std::uint64_t need_b = checkedAdd(checkedAdd(skew_b, flight), 320ULL);
+        phase_a = std::max<std::uint64_t>(
+            1ULL, ceilDiv(need_a > slot_cycles ? (need_a - slot_cycles) : 1ULL, group_cycles));
+        phase_b = std::max<std::uint64_t>(
+            1ULL, ceilDiv(need_b > slot_cycles ? (need_b - slot_cycles) : 1ULL, group_cycles));
+    } else if (mode == SIMLLM_SCHED_COLL_OWNER_REDUCE) {
+        const std::uint64_t need_a3 = checkedAdd(checkedAdd(skew_m3, flight), 480ULL);
+        phase_a = std::min<std::uint64_t>(
+            3ULL,
+            std::max<std::uint64_t>(
+                1ULL,
+                ceilDiv(need_a3 > slot_cycles ? (need_a3 - slot_cycles) : 1ULL, group_cycles)));
+        const std::uint64_t span_slots = checkedAdd(checkedMul(3ULL, slots), 1ULL);
+        if (phase_a == 3ULL && checkedMul(span_slots, slot_cycles) < need_a3) {
+            slot_cycles = ceilDiv(need_a3, span_slots);
+            group_cycles = checkedMul(slots, slot_cycles);
+        }
+    }
+
+    const std::uint64_t read_bpc =
+        static_cast<std::uint64_t>(duplex_cfg.read_under_write_bpc);
+    const std::uint64_t need_tick0 =
+        checkedAdd(duplex_cfg.pre_rtt_cycles, ceilDiv(in_b, dual ? 48ULL : 24ULL));
+    const std::uint64_t end_sub = checkedMul(groups - 1ULL, group_cycles);
+    const std::uint64_t rd_all = ceilDiv(src_bytes, read_bpc);
+    const std::uint64_t need_end = checkedAdd(
+        duplex_cfg.read_rtt_cycles, rd_all > end_sub ? (rd_all - end_sub) : 0ULL);
+
+    const std::uint64_t g_cap_n = std::min<std::uint64_t>(groups, ring_cap / in_b);
+    std::uint64_t need_cap = 0ULL;
+    if (g_cap_n > 0ULL) {
+        const std::uint64_t cap_sub = checkedMul(g_cap_n - 1ULL, group_cycles);
+        const std::uint64_t rd_cap = ceilDiv(checkedMul(g_cap_n, in_b), read_bpc);
+        need_cap = checkedAdd(
+            duplex_cfg.read_rtt_cycles, rd_cap > cap_sub ? (rd_cap - cap_sub) : 0ULL);
+    }
+
+    const std::uint64_t base_lead = checkedAdd(flight, ceilDiv(in_b, bpc));
+    const std::uint64_t lead_cycles =
+        std::max({base_lead, need_tick0, need_fill, need_end, need_cap});
+
+    std::uint64_t wrfence_dual = 0ULL;
+    if (dual) {
+        const std::uint64_t scaled_wrfence_drift = ceilDiv(
+            checkedMul(duplex_cfg.wrfence_horizon_drift_cycles,
+                       duplex_cfg.session_horizon_cycles),
+            duplex_cfg.reference_horizon_cycles);
+        wrfence_dual = checkedAdd(duplex_cfg.wrfence_base_cycles[mode], scaled_wrfence_drift);
+    }
+
+    const std::uint64_t drain_extra =
+        (mode == SIMLLM_SCHED_COLL_OWNER_REDUCE) ? 160ULL : 0ULL;
+    const std::uint64_t drain_cycles = checkedAdd(
+        checkedAdd(checkedAdd(checkedAdd(checkedMul(2ULL, flight), ceilDiv(out_b, bpc)),
+                              wrfence_dual),
+                   guard),
+        drain_extra);
+
+    const std::uint64_t active_phases =
+        checkedAdd(checkedAdd(groups - 1ULL, phase_a), phase_b);
+    const std::uint64_t span_cycles = checkedAdd(
+        checkedAdd(checkedMul(active_phases, group_cycles), group_cycles),
+        drain_cycles);
+    const std::uint64_t calendar_interval_cycles =
+        checkedAdd(checkedAdd(lead_cycles, span_cycles), 2ULL);
+
+    /* Physical zero-drift burst DMA service for comparison against reservation. */
+    const simllm_sched_coll_op_result base_dma =
+        simulateScheduledCollectiveOp(cfg, mode, rows);
+
+    simllm_sched_coll_op_result res = base_dma;
+    res.groups = groups;
+    res.slots_per_group = slots;
+    res.slot_cycles = slot_cycles;
+    res.group_cycles = group_cycles;
+    res.lead_cycles = lead_cycles;
+    res.drain_cycles = drain_cycles;
+    res.span_cycles = span_cycles;
+    res.calendar_interval_cycles = calendar_interval_cycles;
+    res.tb_calendar_cycles =
+        checkedAdd(lead_cycles, span_cycles) >= 6ULL
+            ? (checkedAdd(lead_cycles, span_cycles) - 6ULL)
+            : 0ULL;
+    res.calendar_interval_ps = checkedMul(calendar_interval_cycles, clk_ps);
     return res;
 }
 
@@ -532,6 +781,13 @@ void simllm_sched_coll_default_hw_config(simllm_sched_coll_hw_config* out_cfg) {
     }
 }
 
+void simllm_sched_coll_default_duplex_drift_config(
+    simllm_sched_coll_duplex_drift_config* out_cfg) {
+    if (out_cfg != nullptr) {
+        *out_cfg = simllm::rnic::defaultDuplexDriftConfig();
+    }
+}
+
 int simllm_sched_coll_simulate_op(
     const simllm_sched_coll_hw_config* cfg,
     uint32_t mode,
@@ -542,6 +798,26 @@ int simllm_sched_coll_simulate_op(
     }
     try {
         *out_result = simllm::rnic::simulateScheduledCollectiveOp(*cfg, mode, rows);
+        return SIMLLM_SCHED_COLL_OK;
+    } catch (const std::overflow_error&) {
+        return SIMLLM_SCHED_COLL_ERR_OVERFLOW;
+    } catch (const std::exception&) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+}
+
+int simllm_sched_coll_simulate_duplex_op(
+    const simllm_sched_coll_hw_config* cfg,
+    const simllm_sched_coll_duplex_drift_config* duplex_cfg,
+    uint32_t mode,
+    uint32_t rows,
+    simllm_sched_coll_op_result* out_result) {
+    if (cfg == nullptr || duplex_cfg == nullptr || out_result == nullptr) {
+        return SIMLLM_SCHED_COLL_ERR_ARG;
+    }
+    try {
+        *out_result = simllm::rnic::simulateDuplexScheduledCollectiveOp(
+            *cfg, *duplex_cfg, mode, rows);
         return SIMLLM_SCHED_COLL_OK;
     } catch (const std::overflow_error&) {
         return SIMLLM_SCHED_COLL_ERR_OVERFLOW;

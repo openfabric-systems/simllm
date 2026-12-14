@@ -11,6 +11,7 @@ from simllm.compute.qwen4_hybrid_stages import (
     qwen4_moe_split_duplication_bytes_per_rank,
 )
 from simllm.compute.stage_overlap import (
+    DuplexBarClockDriftConfig,
     PacketizedL7NullNetwork,
     ScheduledCollectiveMode,
     StageDescriptor,
@@ -181,3 +182,38 @@ def test_decoupled_multi_rank_planner_prefers_zero_dup_over_moe_split_at_w16(
     assert intra.total_period_ps < non_ov_own.total_period_ps < non_ov_rep.total_period_ps
     assert intra.moe_duplication_penalty_ps == 0
     assert evals["two_subcohort_stage_overlap"].total_period_ps < conv.total_period_ps
+
+
+def test_duplex_bar_service_curve_and_multi_oscillator_clock_drift() -> None:
+    net = PacketizedL7NullNetwork(ranks=8)
+    duplex_tuned = DuplexBarClockDriftConfig(flight_ns=1500, guard_ns=1200)
+    r0 = net.simulate_duplex_collective_op(ScheduledCollectiveMode.FULL_ALLREDUCE, 256, duplex_tuned)
+    r1 = net.simulate_duplex_collective_op(ScheduledCollectiveMode.GROUP_TRANSPOSE, 256, duplex_tuned)
+    r2 = net.simulate_duplex_collective_op(ScheduledCollectiveMode.OWNER_MULTICAST, 256, duplex_tuned)
+    r3 = net.simulate_duplex_collective_op(ScheduledCollectiveMode.OWNER_REDUCE, 256, duplex_tuned)
+
+    trunk_256_ps = (
+        40 * r1.calendar_interval_ps
+        + 79 * r2.calendar_interval_ps
+        + 1 * r0.calendar_interval_ps
+        + 39 * r3.calendar_interval_ps
+    )
+    assert trunk_256_ps == 34_734_168_000
+
+    # 32-row read ring overflow check on Mode 1 (src_rows = ceil(rows / 4)):
+    r1_fit = net.simulate_duplex_collective_op(ScheduledCollectiveMode.GROUP_TRANSPOSE, 80, duplex_tuned)
+    assert r1_fit.slot_cycles == 21
+    assert r1.slot_cycles > 21
+
+    # Row-scaled session horizon reduces multi-oscillator drift bound vs flat 900 ms horizon:
+    r3_flat = net.simulate_duplex_collective_op(ScheduledCollectiveMode.OWNER_REDUCE, 8, duplex_tuned)
+    r3_scaled = net.simulate_duplex_collective_op(
+        ScheduledCollectiveMode.OWNER_REDUCE,
+        8,
+        DuplexBarClockDriftConfig(
+            flight_ns=1500,
+            guard_ns=1200,
+            session_horizon_cycles=42_700_000,
+        ),
+    )
+    assert r3_scaled.calendar_interval_ps < r3_flat.calendar_interval_ps

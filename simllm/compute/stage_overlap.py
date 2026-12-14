@@ -54,6 +54,47 @@ class StripedDualEndpointPcieConfig:
 
 
 @dataclass(frozen=True, kw_only=True)
+class DuplexBarClockDriftConfig:
+    """Full-duplex PCIe BAR read-under-write service curve and clock-drift config.
+
+    Mirrors ``simllm_sched_coll_duplex_drift_config`` in
+    ``scheduled_collective_cmodel.h`` bit-for-bit.
+    """
+
+    read_under_write_bpc: int = 16
+    pre_read_bpc: int = 16
+    mode1_overflow_bpc: int = 13
+    source_ring_bytes: int = 32 * 4096
+    mode1_overflow_tlb_cycles: int = 1000
+    read_rtt_cycles: int = 200
+    pre_rtt_cycles: int = 160
+    flight_ns: int = 3000
+    guard_ns: int = 3000
+    intra_domain_drift_milli_ppm: int = 11_300
+    cross_domain_drift_milli_ppm: int = 14_380
+    session_horizon_cycles: int = 150_000_000
+    reference_horizon_cycles: int = 150_000_000
+    t0_skew_cycles: int = 155
+    wrfence_base_cycles: tuple[int, int, int, int] = (480, 960, 480, 720)
+    wrfence_horizon_drift_cycles: int = 1600
+    gmmu_pte_lead_ps: int = 18_000_000
+
+    def __post_init__(self) -> None:
+        if (
+            self.read_under_write_bpc <= 0
+            or self.pre_read_bpc <= 0
+            or self.mode1_overflow_bpc <= 0
+        ):
+            raise ValueError("duplex BAR read byte-per-clock rates must be positive")
+        if self.source_ring_bytes < 4096:
+            raise ValueError("source_ring_bytes must be >= 4096")
+        if self.reference_horizon_cycles <= 0:
+            raise ValueError("reference_horizon_cycles must be positive")
+        if len(self.wrfence_base_cycles) != 4:
+            raise ValueError("wrfence_base_cycles must have 4 entries")
+
+
+@dataclass(frozen=True, kw_only=True)
 class ScheduledCollectiveOpEstimate:
     """Cycle-level reservation and DMA completion projection for one collective."""
 
@@ -312,6 +353,164 @@ class PacketizedL7NullNetwork:
             ep0_stamps=1,
             ep1_stamps=1 if dual else 0,
             peak_switch_backlog_bytes=backlog,
+        )
+
+    def simulate_duplex_collective_op(
+        self,
+        mode: ScheduledCollectiveMode,
+        rows: int,
+        duplex: DuplexBarClockDriftConfig = DuplexBarClockDriftConfig(),
+    ) -> ScheduledCollectiveOpEstimate:
+        """Simulate full-duplex BAR read-under-write + multi-oscillator drift op."""
+        mode = ScheduledCollectiveMode(mode)
+        if rows < self.ranks or rows > 1024:
+            raise ValueError("rows out of supported collective range")
+        row_quantum = 4 if mode == ScheduledCollectiveMode.FULL_ALLREDUCE else self.ranks
+        if (rows % row_quantum) != 0 or (rows % 8) != 0:
+            raise ValueError("rows must align to collective group quantum")
+
+        dual = self.pcie.dual_pcie_endpoints
+        bpc = 64 if dual else 32
+        peers = self.ranks - 1
+        clk_ps = self.pcie.core_clock_period_ps
+        flight = math.ceil((duplex.flight_ns * 1000) / clk_ps)
+        guard = max(1, math.ceil((duplex.guard_ns * 1000) / clk_ps))
+
+        if mode == ScheduledCollectiveMode.FULL_ALLREDUCE:
+            slots, in_b, out_b = 4 * peers, 16384, 16384
+            src_rows, free_slots = rows, 12
+        elif mode == ScheduledCollectiveMode.GROUP_TRANSPOSE:
+            slots, in_b, out_b = peers, 8192, 8192
+            src_rows, free_slots = math.ceil(rows / 4), 7
+        elif mode == ScheduledCollectiveMode.OWNER_MULTICAST:
+            slots, in_b, out_b = 4 * self.ranks, 4096, 4096 * self.ranks
+            src_rows, free_slots = math.ceil(rows / self.ranks), 4
+        else:
+            slots, in_b, out_b = 4 * peers, 4096 * self.ranks, 4096
+            src_rows, free_slots = rows, 24
+
+        groups = rows // row_quantum
+        src_bytes = src_rows * 4096
+        ring_cap = duplex.source_ring_bytes
+        if mode == ScheduledCollectiveMode.GROUP_TRANSPOSE:
+            min_slot = self.frame_beats + 4
+        elif mode == ScheduledCollectiveMode.OWNER_MULTICAST and rows > 64:
+            min_slot = self.frame_beats + 1
+        else:
+            min_slot = self.frame_beats
+
+        rate_bytes = out_b if dual else max(in_b, out_b)
+        slot_cycles = max(min_slot, math.ceil(rate_bytes / (slots * bpc)))
+
+        need_fill = 0
+        if src_bytes > ring_cap and groups > 1:
+            total_prev = (groups - 1) * slots
+            eff_slots = max(1, total_prev - free_slots)
+            over_bpc = (
+                duplex.mode1_overflow_bpc
+                if mode == ScheduledCollectiveMode.GROUP_TRANSPOSE
+                else duplex.read_under_write_bpc
+            )
+            over_tlb = (
+                duplex.mode1_overflow_tlb_cycles
+                if mode == ScheduledCollectiveMode.GROUP_TRANSPOSE
+                else 0
+            )
+            need_clks = (
+                math.ceil((src_bytes - ring_cap) / over_bpc)
+                + duplex.read_rtt_cycles
+                + over_tlb
+            )
+            slot_cycles = max(slot_cycles, math.ceil(need_clks / eff_slots))
+            need_fill = duplex.read_rtt_cycles + math.ceil(ring_cap / duplex.pre_read_bpc)
+
+        group_cycles = slots * slot_cycles
+        intra_drift = math.ceil(
+            (duplex.session_horizon_cycles * duplex.intra_domain_drift_milli_ppm)
+            / 1_000_000_000
+        )
+        cross_drift = math.ceil(
+            (duplex.session_horizon_cycles * duplex.cross_domain_drift_milli_ppm)
+            / 1_000_000_000
+        )
+        skew_m3 = intra_drift + duplex.t0_skew_cycles
+
+        phase_a = 0
+        phase_b = 0
+        if mode == ScheduledCollectiveMode.FULL_ALLREDUCE:
+            need_a = (skew_m3 + 70) + flight + 320
+            need_b = (cross_drift + duplex.t0_skew_cycles + 88) + flight + 320
+            phase_a = max(1, math.ceil(max(1, need_a - slot_cycles) / group_cycles))
+            phase_b = max(1, math.ceil(max(1, need_b - slot_cycles) / group_cycles))
+        elif mode == ScheduledCollectiveMode.OWNER_REDUCE:
+            need_a3 = skew_m3 + flight + 480
+            phase_a = min(3, max(1, math.ceil(max(1, need_a3 - slot_cycles) / group_cycles)))
+            span_slots = 3 * slots + 1
+            if phase_a == 3 and span_slots * slot_cycles < need_a3:
+                slot_cycles = math.ceil(need_a3 / span_slots)
+                group_cycles = slots * slot_cycles
+
+        read_bpc = duplex.read_under_write_bpc
+        need_tick0 = duplex.pre_rtt_cycles + math.ceil(in_b / (48 if dual else 24))
+        end_sub = (groups - 1) * group_cycles
+        rd_all = math.ceil(src_bytes / read_bpc)
+        need_end = duplex.read_rtt_cycles + max(0, rd_all - end_sub)
+        g_cap_n = min(groups, ring_cap // in_b)
+        need_cap = 0
+        if g_cap_n > 0:
+            cap_sub = (g_cap_n - 1) * group_cycles
+            rd_cap = math.ceil((g_cap_n * in_b) / read_bpc)
+            need_cap = duplex.read_rtt_cycles + max(0, rd_cap - cap_sub)
+
+        lead_cycles = max(
+            flight + math.ceil(in_b / bpc),
+            need_tick0,
+            need_fill,
+            need_end,
+            need_cap,
+        )
+        wrfence_dual = 0
+        if dual:
+            scaled_wrfence_drift = math.ceil(
+                (duplex.wrfence_horizon_drift_cycles * duplex.session_horizon_cycles)
+                / duplex.reference_horizon_cycles
+            )
+            wrfence_dual = duplex.wrfence_base_cycles[int(mode)] + scaled_wrfence_drift
+
+        drain_extra = 160 if mode == ScheduledCollectiveMode.OWNER_REDUCE else 0
+        drain_cycles = 2 * flight + math.ceil(out_b / bpc) + wrfence_dual + guard + drain_extra
+        span_cycles = (
+            (groups - 1 + phase_a + phase_b) * group_cycles + group_cycles + drain_cycles
+        )
+        cal_interval_cycles = lead_cycles + span_cycles + 2
+        tb_cal_cycles = max(0, lead_cycles + span_cycles - 6)
+        base_dma = self.simulate_collective_op(mode, rows)
+
+        return ScheduledCollectiveOpEstimate(
+            mode=mode,
+            rows=rows,
+            dual_pcie_endpoints=dual,
+            groups=groups,
+            slots_per_group=slots,
+            slot_cycles=slot_cycles,
+            group_cycles=group_cycles,
+            lead_cycles=lead_cycles,
+            drain_cycles=drain_cycles,
+            span_cycles=span_cycles,
+            calendar_interval_cycles=cal_interval_cycles,
+            tb_calendar_cycles=tb_cal_cycles,
+            dma_completion_cycles=base_dma.dma_completion_cycles,
+            calendar_interval_ps=cal_interval_cycles * clk_ps,
+            dma_completion_ps=base_dma.dma_completion_ps,
+            input_bytes_per_rank=base_dma.input_bytes_per_rank,
+            output_bytes_per_rank=base_dma.output_bytes_per_rank,
+            wire_frames_tx_per_rank=base_dma.wire_frames_tx_per_rank,
+            ep0_write_lines=base_dma.ep0_write_lines,
+            ep1_write_lines=base_dma.ep1_write_lines,
+            ep0_stamps=base_dma.ep0_stamps,
+            ep1_stamps=base_dma.ep1_stamps,
+            peak_switch_backlog_bytes=base_dma.peak_switch_backlog_bytes,
+            tail_amplification_ppm=1_000_000,
         )
 
     def simulate_dual_pipe_rx_mux(

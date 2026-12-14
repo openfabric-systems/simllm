@@ -178,6 +178,7 @@ from simllm.compute.rnic import (
 from simllm.compute.routed import RoutedComputeConfig, grouped_expert_kernels
 from simllm.compute.stage_overlap import (
     DualPipeRxMuxEstimate,
+    DuplexBarClockDriftConfig,
     L7NullNetCollectiveEstimate,
     PacketizedL7NullNetwork,
     ScheduledCollectiveMode,
@@ -228,6 +229,7 @@ __all__ = [
     "CopyTransfer",
     "CtaTrace",
     "DualPipeRxMuxEstimate",
+    "DuplexBarClockDriftConfig",
     "DurationEstimate",
     "GpuArchitectureProfile",
     "GpuCalibrationProfile",
