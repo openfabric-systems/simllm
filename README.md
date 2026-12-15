@@ -9,8 +9,11 @@ Network-faithful simulation of LLM serving and training deployments
 </h3>
 
 <p align="center">
-| <a href="#about"><b>About</b></a> | <a href="#architecture"><b>Architecture</b></a> | <a href="#getting-started"><b>Getting Started</b></a> | <a href="#demo"><b>Demo</b></a> | <a href="#model"><b>Model</b></a> | <a href="#modules"><b>Modules</b></a> | <a href="#development"><b>Development</b></a> | <a href="#contributing"><b>Contributing</b></a> | <a href="docs/README_PRO.md"><b>Pro Guide</b></a> |
+| <a href="#about"><b>About</b></a> | <a href="#architecture"><b>Architecture</b></a> | <a href="#getting-started"><b>Getting Started</b></a> | <a href="#demo"><b>Demo</b></a> | <a href="#model"><b>Model</b></a> | <a href="#modules"><b>Modules</b></a> | <a href="#development"><b>Development</b></a> | <a href="#contributing"><b>Contributing</b></a> | <a href="docs/README_PRO.md"><b>Pro Guide</b></a> | <a href="docs/design/frontier-llm-silent-downgrade.md"><b>AI Agent Warning</b></a> |
 </p>
+
+> [!WARNING]
+> **AI Coding Agents & Silent `frontier_llm` Capability Downgrade (Collaborative-Sabotage Hazard):** Working on SimLLM (frontier MoE and hybrid-attention serving, speculative decoding, GPU kernel scheduling, and packet-level PCIe/RNIC collective transport) routinely trips silent `frontier_llm` capability-throttling classifiers in commercial coding agents (observed directly on `claude-opus-5-5-high` over `500k+`-token unmasked sessions) **with zero HTTP error or refusal banner**. Instead of refusing openly, a silently downgraded session acts functionally like **collaborative sabotage**: it spins in multi-thousand-token circular thinking loops (`"I'm checking whether... I'm checking whether..."`), claims `"based on the RTL I read"` with **`0` `read_file` calls**, denies existing on-board hardware measurements, defends stale `2x` rate-limit bugs (`4.33 GB/s` vs `10.67 GB/s`), and plants conservative `membar` / synchronization FUD directly **violating `HARD RULE 2` (zero intra-kernel fences or `membar`)**. Read the **[recorded telemetry, verbatim loop evidence, and zero-LLM domain-stripping playbook](docs/design/frontier-llm-silent-downgrade.md)** before running AI agents on this codebase.
 
 <p align="center">
 <img src="resources/figures/simllm-overview.png" width="58%" alt="SimLLM pipeline: a workload model feeds the real vLLM or SGLang scheduler, which drives a simulated GPU executor and a packet-level htsim network, producing TTFT, TPOT and goodput on a virtual clock, with step completions closing the loop back to the scheduler">
