@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CC1 dispatch explorer | V100 model</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#142e42;background:#f4f7f8;font:16px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(920px,94%);margin:3vh auto}
+h1{font-size:clamp(24px,4vw,36px);letter-spacing:-.035em;margin:3px 0}
+p{margin:4px 0;color:#475e70}
+small{font-size:13px;color:#475e70}
+.tag{letter-spacing:.12em;font-weight:750;color:#076b68;font-size:13px}
+section{border:1px solid #d9e3ea;border-radius:14px;background:white;margin:18px 0;padding:20px}
+nav,.line,.key{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.line{justify-content:space-between}
+.key{gap:18px;font-size:14px}
+.key span:before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:3px;background:#245377}
+.key .dispatch:before{background:#008679}
+button{font:inherit;font-weight:600;font-size:14px;border:1px solid #bfd0db;border-radius:8px;color:inherit;background:white;cursor:pointer;padding:7px 14px}
+button:hover{background:#e9f4f4}
+button[aria-pressed=true]{background:#174665;color:white}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:16px 0 6px}
+input{accent-color:#008679;width:100%;margin:10px 0 0;cursor:pointer}
+output{font-weight:700;color:#006c62}
+#bars{margin-top:16px}
+article{border-top:1px solid #dde6ed;padding:12px 0}
+article:last-child{padding-bottom:0}
+.track{display:flex;background:#edf2f5;height:20px;border-radius:5px;overflow:hidden;margin:6px 0}
+.track i{background:#245377}
+.track em{background:#008679}
+.metrics{font-size:14px;color:#455969;display:flex;gap:4px 20px;flex-wrap:wrap}
+b{color:#006c62}
+footer{font-size:14px}
+@media(max-width:700px){.controls{grid-template-columns:1fr;gap:12px}section{padding:14px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:5px}.key{gap:8px}button{padding:7px 11px}}
+</style>
+<main>
+<div class="tag">MODEL &nbsp; / &nbsp; V100 &nbsp; / &nbsp; DENSE MEDIAN</div>
+<h1>How much time does dispatch add per token?</h1>
+<p>CC1 · One greedy token · 16,384 visible positions · 2,048 selected</p>
+<section aria-label="Dispatch prices">
+<div class="line">
+<nav aria-label="Presets"><button data-mode="native">Native</button><button data-mode="gated">All gated</button><button data-mode="free">Free</button></nav>
+<small>Per launch, in 16 ns steps</small>
+</div>
+<div class="controls">
+<label><span class="line">First and ordered <output for="ordered"></output></span>
+<input id="ordered" type="range" min="0" max="5120" step="16"></label>
+<label><span class="line">Local <output for="local"></output></span>
+<input id="local" type="range" min="0" max="5120" step="16"></label>
+</div>
+<small>Ordered launches wait for network data. Local launches follow GPU work.</small>
+</section>
+<section aria-label="Model results" aria-live="polite">
+<div class="line"><strong>Time per output token</strong><div class="key"><span>Same plan, free dispatch</span><span class="dispatch">Exposed dispatch</span></div></div>
+<div id="bars"></div>
+</section>
+<footer>
+<p><strong>What changes</strong> &nbsp; Each adjustment minimizes time across 40 routers and 10 sparse selectors. Each bar spans 6 ms. The PLE transfer can hide up to 0.560 µs of one local launch during normalization.</p>
+<p><strong>Reoptimized saving</strong> &nbsp; Time saved by removing dispatch and optimizing again. This includes both exposed dispatch and any gain from changing layouts.</p>
+<p><strong>Model scope</strong> &nbsp; Retained PTX timings outside the two choices and an ideal nonblocking 100 Gb/s network. All times are projections for this menu.</p>
+</footer>
+</main>
+<script id="model" type="application/json">
+{
+  "ordered": 255,
+  "local": 196,
+  "slack_ns": 560,
+  "presets": {
+    "native": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 1936
+    },
+    "gated": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 2864
+    },
+    "free": {
+      "first": 0,
+      "ordered": 0,
+      "local": 0
+    }
+  },
+  "widths": {
+    "32": {
+      "router": {
+        "fused": 7632,
+        "split": 5792,
+        "rows2": 6624,
+        "rows4": 6160,
+        "rows8": 5632
+      },
+      "sparse": {
+        "fused": 15792,
+        "split": 14688,
+        "rows2": 15840
+      },
+      "fixed_ns": 2491216
+    },
+    "128": {
+      "router": {
+        "fused": 7632,
+        "split": 5792,
+        "rows2": 6624,
+        "rows4": 6160,
+        "rows8": 5632
+      },
+      "sparse": {
+        "fused": 15792,
+        "split": 14688,
+        "rows2": 15840,
+        "rows4": 15616,
+        "rows8": 15536
+      },
+      "fixed_ns": 2405936
+    },
+    "512": {
+      "router": {
+        "fused": 7632,
+        "split": 5792,
+        "rows2": 6624,
+        "rows4": 6160,
+        "rows8": 5632
+      },
+      "sparse": {
+        "fused": 15792,
+        "split": 14688,
+        "rows2": 15840,
+        "rows4": 15616,
+        "rows8": 15536,
+        "rows16": 15568
+      },
+      "fixed_ns": 2389760
+    }
+  }
+}
+</script>
+<script>
+const model = JSON.parse(document.getElementById('model').textContent);
+function solve(ranks, ordered, local) {
+  const {fixed_ns, router, sparse} = model.widths[ranks];
+  function best(menu, a, b) {
+    const cost = key => menu[key] + (key === 'fused' ? 0 : key === 'split' ? b : a);
+    // Fewer entries first on a tie, then lexical name.
+    return Object.keys(menu).sort((x,y) => cost(x)-cost(y) || x.localeCompare(y))[0];
+  }
+  const r = best(router,ordered,local), s = best(sparse,ordered,local);
+  const extra = test => 40 * test(r) + 10 * test(s);
+  const nOrdered = model.ordered + extra(k => k.startsWith('rows'));
+  const nLocal = model.local + extra(k => k === 'split');
+  const gross = (1 + nOrdered) * ordered + nLocal * local;
+  const hidden = Math.min(model.slack_ns,local);
+  const fixed = fixed_ns + 40 * router[r] + 10 * sparse[s];
+  const free = fixed_ns + 40 * router[best(router,0,0)] + 10 * sparse[best(sparse,0,0)];
+  const total = fixed + gross - hidden;
+  return {ranks, router:r, sparse:s, entries:1+nOrdered+nLocal, ordered:nOrdered, local:nLocal,
+    gross_ns:gross, hidden_ns:hidden, exposed_ns:gross-hidden, tpot_ns:total,
+    fixed_free_ns:fixed, zero_opt_ns:free, reoptimized_delta_ns:total-free};
+}
+const sliders = ['ordered','local'].map(k => document.getElementById(k));
+const buttons = document.querySelectorAll('button');
+const us = n => (n/1000).toFixed(3)+' µs';
+const layout = key => key.replace(/^rows(\d+)$/, '$1 row owners');
+function draw() {
+  const [a,b] = sliders.map(el => {
+    el.previousElementSibling.querySelector('output').textContent = us(el.value);
+    return Number(el.value);
+  });
+  buttons.forEach(btn => {
+    const p = model.presets[btn.dataset.mode];
+    btn.setAttribute('aria-pressed', p.ordered===a && p.local===b);
+  });
+  const rows = Object.keys(model.widths).map(n => solve(Number(n),a,b));
+  document.getElementById('bars').innerHTML = rows.map(row =>
+    `<article><div class="line"><strong>${row.ranks} V100s</strong>
+      <strong>${(row.tpot_ns/1e6).toFixed(6)} ms</strong></div>
+      <small>40 routers · ${layout(row.router)} &nbsp; / &nbsp; 10 sparse selectors · ${layout(row.sparse)} &nbsp; / &nbsp; ${row.entries} launches</small>
+      <div class="track" aria-hidden="true"><i style="width:${row.fixed_free_ns/60000}%"></i><em style="width:${row.exposed_ns/60000}%"></em></div>
+      <div class="metrics"><span>Plan ${us(row.fixed_free_ns)}</span><span>Gross ${us(row.gross_ns)}</span>
+      <b>Exposed ${us(row.exposed_ns)}</b><span>Hidden ${us(row.hidden_ns)}</span>
+      <span>Reoptimized saving ${us(row.reoptimized_delta_ns)}</span></div></article>`
+  ).join('');
+}
+function preset(mode) {
+  sliders.forEach(el => el.value = model.presets[mode][el.id]);
+  draw();
+}
+sliders.forEach(el => el.addEventListener('input',draw));
+buttons.forEach(btn => btn.addEventListener('click',() => preset(btn.dataset.mode)));
+preset('native');
+</script>
+</html>
