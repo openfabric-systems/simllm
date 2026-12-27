@@ -197,3 +197,23 @@ To vary assumptions use `--ddr-gbps`, `--pcie-gbps`, `--flight-ns`,
 `--mhz`, `--issue-gap`, `--conversion-stages`, `--ordered-ns` and
 `--local-ns`. A two-cycle issue gap models additional per-cell spacing.
 The example does not program hardware or certify a firmware image.
+
+## Replay the observed layer variation
+
+Use `--ffn-by-layer` with the original weight layout. This option selects
+the 40 medians of the maximum rank duration at each position in the
+original low_dec replay. It can also be supplied through the Python API
+as `Config(ffn_ns=tuple_of_40_integer_ns)`. The prices include both native
+launches. Layer one is the first element. Change the allocation, number
+of channels, or FFN graph and these measurements may cease to apply.
+
+**DERIVED, exploratory.** The heatmap of receipts showed that the same
+layer positions were often slow across trials. On the original lean
+schedule, the mean absolute difference from its 40 observed layer medians
+fell from 255.29 ns with one 24.208 µs price to 76.44 ns with the rounded
+per-layer prices. Across seven other calendars excluding the fit, the
+corresponding differences were 264.02 and 62.40 ns. The comparison is
+retrospective. All calendars share identical fixture contents and
+allocation order. The [layer observations](layer_medians_ns.json) give
+the medians of 100 trial maxima in ns. Their sum differs from the median
+of trial sums. Keep the latter as the default for total period estimates.

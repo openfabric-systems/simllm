@@ -15,7 +15,7 @@ from simllm.compute.stage_overlap import (
 )
 
 from .fabric import refill_gbps
-from .model import NATIVE, SLOT_NS, TICK, Config, solve
+from .model import LAYER_NS, NATIVE, SLOT_NS, TICK, Config, solve
 
 CASES = {
     "gpu": {"mixer": False, "router": False},
@@ -167,12 +167,19 @@ def main():
     p.add_argument(
         "--ffn-ns", type=int, help="FFN pair including native ordered and internal launches"
     )
+    p.add_argument(
+        "--ffn-by-layer",
+        action="store_true",
+        help="Use the 40 measured layer medians for this allocation pattern",
+    )
     args = p.parse_args()
-    if args.archive and args.ffn_ns is not None:
+    if sum((args.archive, args.ffn_by_layer, args.ffn_ns is not None)) > 1:
         p.error("choose one FFN source")
     if min(args.local_ns, args.ordered_ns) < 0:
         p.error("negative dispatch time")
     graph = json.loads(args.graph.read_text()) if args.graph else {}
+    if (args.ffn_by_layer or args.ffn_ns is not None) and "ffn" in graph.get("fragments", {}):
+        p.error("an explicit FFN fragment replaces pair pricing")
     output = {}
     args.out.mkdir(exist_ok=True, parents=True)
     selected = args.case or [name for name in CASES if name != "packed"]
@@ -184,6 +191,8 @@ def main():
             values["mhz"] = args.mhz
         dispatch = Dispatch(NATIVE.first, (args.ordered_ns + 15) // 16, (args.local_ns + 15) // 16)
         pair = SLOT_NS if args.ffn_ns is None else args.ffn_ns
+        if args.ffn_by_layer:
+            pair = LAYER_NS
         c = Config(
             **values,
             delivered=args.ddr_gbps,

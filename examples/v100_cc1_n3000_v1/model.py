@@ -19,6 +19,8 @@ TICK = 16
 # Charge a single incoming release plus one internal transition in this slot.
 # The measured service includes both, as well as the final card receipt.
 SLOT_NS = math.ceil(OBS["slots"]["low_dec"]["sum40_max8_ns"]["median"] / 40)
+LAYER_MEDIANS = json.loads((ROOT / "layer_medians_ns.json").read_text())
+LAYER_NS = tuple(math.ceil(p) for p in LAYER_MEDIANS["slots_low_dec"])
 GPU = json.loads((ROOT / "gpu.json").read_text())
 GPU["router"] = next(q.work * TICK for q in Calibration().menu(32)["router"] if q.name == "fused")
 
@@ -38,7 +40,7 @@ class Config:
     issue_gap: int = 1
     packed: bool = False
     conversion_stages: int = 9
-    ffn_ns: int | None = SLOT_NS
+    ffn_ns: int | tuple[int, ...] | None = SLOT_NS
     dispatch: Dispatch = NATIVE
     latency: int = 6
     extra: Resources = field(default_factory=Resources)
@@ -51,10 +53,12 @@ class Config:
                 raise ValueError("invalid transport latency")
         if self.lanes not in (256, 512, 1024) or type(self.latency) is not int or self.latency < 1:
             raise ValueError("invalid engine shape")
-        if self.ffn_ns is not None and (
-            type(self.ffn_ns) is not int or self.ffn_ns <= TICK * (NATIVE.ordered + NATIVE.local)
-        ):
-            raise ValueError("FFN service must include the native release and local transition")
+        if self.ffn_ns is not None:
+            prices = self.ffn_ns if isinstance(self.ffn_ns, tuple) else (self.ffn_ns,) * 40
+            if len(prices) != 40 or any(
+                type(p) is not int or p <= TICK * (NATIVE.ordered + NATIVE.local) for p in prices
+            ):
+                raise ValueError("supply one or forty FFN prices including both native launches")
         if type(self.issue_gap) is not int or self.issue_gap < 1:
             raise ValueError("reserve at least one non-payload cycle per cell")
         if self.packed and not self.mixer:
@@ -152,13 +156,16 @@ class Builder:
                 )
             )
 
-    def pair(self):
+    def pair(self, layer_index):
         if self.c.ffn_ns is None:
             self.kernels(FFN)
             return
         # Decompose once at reference prices, then apply this scenario's
         # release policy. No per-kernel measurement is inferred from the pair.
-        body = math.ceil(self.c.ffn_ns / TICK) - NATIVE.ordered - NATIVE.local
+        price = self.c.ffn_ns
+        if isinstance(price, tuple):
+            price = price[layer_index]
+        body = math.ceil(price / TICK) - NATIVE.ordered - NATIVE.local
         cost = getattr(self.c.dispatch, self.origin) + self.c.dispatch.local
         self.add(Event("ffn_pair", body, "gpu", cost, entries=2))
 
@@ -239,7 +246,7 @@ def segment(c, site, owner, local, mix, route, gpu, fragments):
     elif "ffn" in fragments:
         b.kernels(fragments["ffn"])
     else:
-        b.pair()
+        b.pair(site // 2)
     b.partials(attention)
     if owner != mix:
         b.io("migrate", 16392)

@@ -125,3 +125,22 @@ def test_public_table_and_replacement_example():
     row, _, _ = replay(Config(**CASES["route"]), **proposal)
     assert row["period_ns"] == 4906272
     assert row["gpu_entries"] == 374
+
+
+def test_recorded_layer_order_and_other_calendars():
+    from examples.v100_cc1_n3000_v1.model import LAYER_MEDIANS, LAYER_NS
+
+    c = Config(ffn_ns=LAYER_NS)
+    _, events, _ = replay(c)
+    slots = [(e["end"] - e["start"]) * TICK for e in events if e["key"] == "ffn_pair"]
+    assert slots == [((p + 15) // 16) * 16 for p in LAYER_NS]
+    assert sum(slots) == 966752
+    errors = [
+        abs(p - y)
+        for key, observed in LAYER_MEDIANS.items()
+        if key != "slots_low_dec"
+        for p, y in zip(slots, observed, strict=True)
+    ]
+    assert len(errors) == 280 and sum(errors) / len(errors) == 62.4
+    with pytest.raises(ValueError):
+        Config(ffn_ns=LAYER_NS[:-1])
