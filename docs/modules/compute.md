@@ -19,6 +19,12 @@ HBM2 envelope for multi-rank stage-overlap and roofline studies.
 sparse index-scored MoE stages across 8, 16, 32, and 64 ranks under replicated
 or owner-sharded 4-stream hyper-connections and exact active-expert union laws.
 
+The [CC1 optimizer example](../../examples/v100_cc1_tpot_v1/RESULTS.md)
+uses the two V100 profiles below. Reprice the same plan with and without
+dispatch to measure its critical path in the simulator. Optimize again
+to allow the 40 router and ten sparse sites to change implementation.
+The example supports 32, 128 and 512 ranks.
+
 The [V100 timing study](../../examples/v100_timing_v1/RESULTS.md) supplies
 an optional `simllm.compute.v100_timing.V100TimingProvider`. Load the
 versioned profile once. For a single token use `projection(outputs, width)`
@@ -1530,6 +1536,11 @@ curves. The original study stays void; this separate prospective protocol
 qualifies the corrected existing graph without rewriting that history.
 
 ## Status
+
+The CC1 example replays a reconstructed one-token calendar against three
+reference periods. Its launch attribution, unchanged PTX sections and
+nonblocking fabric are model inputs. Optional egglog and CP-SAT checks
+cover the supported partitions and serial site choices.
 
 The V100 timing example includes a fitted 1,005 MHz profile, an independent
 shape and device split, and a paired ten-launch sensitivity calculation.
