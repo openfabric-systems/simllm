@@ -23,6 +23,8 @@ runs/
 !examples/nvlink_rnic_comparison_v1/dispersion.csv
 !tests/data/*.csv
 !examples/gpu_task_mix/results.csv
+!examples/v100_dispatch_v1/primary.csv
+!examples/v100_dispatch_v1/spans.csv
 !examples/gpu_task_mix/nccl_convergence.csv
 !examples/gpu_task_mix/diagnostics.csv
 !examples/rnic_wq_v1/results.csv

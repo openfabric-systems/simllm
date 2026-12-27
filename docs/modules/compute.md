@@ -29,6 +29,13 @@ collectives. `simllm.compute.dual_ep_host_bridge` models five-stage cycle-level
 dual-endpoint PCIe BAR read arbitration, per-endpoint completion credit pools,
 request FIFO oversubscription, and ordered reorder-buffer retirement.
 
+The [V100 dependent dispatch study](../../examples/v100_dispatch_v1/RESULTS.md)
+loads measured costs for one extra dependent kernel and two ten-entry
+comparisons through `ProfileTableProvider`. The example models how much
+time a concurrent transfer hides. Apply these costs only to dependencies
+whose durations exclude dispatch. Host initiation and the default compute
+profiles remain unchanged.
+
 `simllm.calibration.sm70_replay.Sm70OfflineReplay` provides an optional,
 disabled-by-default offline adapter for serial captured SM70 SASS. It checks
 the official source pins, hashes the input closure and executable, requires
