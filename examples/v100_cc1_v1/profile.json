@@ -1,0 +1,528 @@
+{
+  "schema": "simllm-profile-table-v1",
+  "provenance": {
+    "source": "capture",
+    "version": "v100_cc1_v1",
+    "gpu": "v100-stream-hmma-fp16",
+    "created": "2026-12-27",
+    "references": [
+      "kernel.csv",
+      "fabric.csv",
+      "expectations.md"
+    ]
+  },
+  "entries": [
+    {
+      "kernel": "cc1_dense_empty_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 2322464,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_empty_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 2343430,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_project_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 5190768,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_project_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 5266793,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_router_fused_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 9942839,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_router_fused_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 10005046,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_router_split_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 10033571,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_router_split_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 10081377,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_score_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 5912607,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_score_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 6010073,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_select_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 13463964,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_select_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 13549716,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_sparse_fused_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 18112982,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_sparse_fused_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 18253129,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_sparse_split_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 18927321,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_dense_sparse_split_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 19039757,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_empty_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 2322429,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_empty_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 2347714,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_project_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 5191714,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_project_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 5266986,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_router_fused_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 9942304,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_router_fused_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 10007246,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_router_split_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 10033179,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_router_split_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 10082188,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_score_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 5913464,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_score_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 6013398,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_select_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 11849786,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_select_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 11920575,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_sparse_fused_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 16477661,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_sparse_fused_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 16600979,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_sparse_split_p50",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 17302821,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "cc1_striped_sparse_split_p95",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 17414802,
+      "uncertainty": 0.05
+    }
+  ]
+}
