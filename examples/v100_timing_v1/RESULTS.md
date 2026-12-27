@@ -146,6 +146,6 @@ using device medians. For 5.440 µs of extra work the respective break-even
 exposures are 24.15% and 32.20%. These comparisons use the paired deltas
 in the tables. Subtracting aggregate train medians changes the estimator.
 
-Run the command above with `--write /tmp/v100-fit` to regenerate
+Run the command above with `--write build/v100-fit` to regenerate
 `profile.json` and `holdout.json` from the four tables. The tests compare
 the saved profile, validate the splits and reject unsupported queries.
