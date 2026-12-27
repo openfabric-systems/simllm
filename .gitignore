@@ -32,6 +32,7 @@ runs/
 !examples/v100_cc1_v1/kernel.csv
 !examples/v100_cc1_v1/fabric.csv
 !examples/v100_cc1_v1/swapped.csv
+!examples/v100_timing_v1/*.csv
 !examples/vllm_skeleton_v1/results.csv
 !examples/rnic_device_v1/results.csv
 !examples/rnic_device_v1/native_tests.csv

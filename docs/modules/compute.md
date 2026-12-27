@@ -19,6 +19,14 @@ HBM2 envelope for multi-rank stage-overlap and roofline studies.
 sparse index-scored MoE stages across 8, 16, 32, and 64 ranks under replicated
 or owner-sharded 4-stream hyper-connections and exact active-expert union laws.
 
+The [V100 timing study](../../examples/v100_timing_v1/RESULTS.md) supplies
+an optional `simllm.compute.v100_timing.V100TimingProvider`. Load the
+versioned profile once. For a single token use `projection(outputs, width)`
+or `score(keys)`, with explicit clocks for `KernelSpec` requests. Both
+windows include dispatch. Use `transfer(groups)` for a scheduled direct
+transfer and `marker_train(backend, entries, metric)` for separate launch
+experiments. The study covers device holdouts and unsupported inputs.
+
 The [CC1 calibration](../../examples/v100_cc1_v1/RESULTS.md) uses captured
 one-token V100 router and sparse selection windows and paired 1 KiB FPGA
 transfer times. It prices all four kernel layouts in the single-queue
@@ -1529,6 +1537,10 @@ curves. The original study stays void; this separate prospective protocol
 qualifies the corrected existing graph without rewriting that history.
 
 ## Status
+
+The V100 timing example includes a fitted 1,005 MHz profile, an independent
+shape and device split, and a paired ten-launch sensitivity calculation.
+Existing compute provider selection is unchanged.
 
 The module exposes one vendor-neutral offline calibration contract from real
 framework DAG capture through a content-addressed evidence bundle to a compact

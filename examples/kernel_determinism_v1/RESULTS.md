@@ -73,7 +73,7 @@ Reported as a state, never as a fraction.
 | G2 | a freshly constructed provider or `SmSchedulerModel` produces the same byte string | 7 |
 | G3 | the ideal host profile leaves the duration unchanged and exposes zero picoseconds | 4 |
 | G4 | no module under `simllm/compute` imports a random-number source, a wall clock or an environment reader | 1 |
-| G5 | no pricing entry point accepts a rank, worker, adapter or device-index parameter, across 13 entry points | 1 |
+| G5 | no pricing entry point accepts a rank, worker, adapter or device-index parameter, across 19 entry points | 1 |
 | G6 | xGMI and UALink are rejected at configuration time naming COMP-35, and NVLink is unaffected | 3 |
 
 Delivered instance counts, against the freeze's own minimum. The freeze scoped
@@ -230,10 +230,10 @@ and ranks 6 and 7 with three. Those ranks stream different weight bytes and
 their decode steps legitimately cost different amounts. A test that asserted
 "every rank prices a step identically" would fail on a correct model. The
 enforced invariant is instead that no provider accepts or reads a caller
-identity, which G5 audits across 13 pricing entry points. (That figure read 11
-when this report was first written, which was a stale residue of the run that
-preceded finding F6's fix; the guard table, F6 and observation OBS-4 now all
-read 13, matching `results.json`.)
+identity, which G5 now audits across 19 pricing entry points. The V100
+timing provider added six to the previous 13, including its five direct
+timing methods. The additional coverage changes the list in OBS-4.
+The offender set remains empty and all scored rows are unchanged.
 
 **F2. The two adapter geometry readers agree on every value the cost model reads
 and disagree on how two of them are stored.** The vLLM reader resolves
@@ -289,7 +289,7 @@ before sweeping and keeps only `simllm.` classes, so a study fixture cannot
 change what the audit covers, and
 `test_the_audited_entry_points_do_not_depend_on_import_order` pins it. The
 correction changed no scored row: G5 measured an empty offender set before and
-after, and the sweep now reports 13 shipped entry points, listed in observation
+after, and the original sweep reported 13 shipped entry points, listed in observation
 OBS-4. It is recorded here rather than quietly folded in, because the harness
 was edited after a run had been observed.
 
