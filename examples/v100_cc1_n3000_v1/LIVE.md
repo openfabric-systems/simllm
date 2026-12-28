@@ -1,7 +1,7 @@
 # Eight-rank CC1 with live transfers
 
-The [updated GPU and broadcast timetable](RETIMED.md) reached **5.810533 ms**
-at the median over five synthetic CC1 steps with reduced recording.
+The [restructured projection timetable](RESHAPE.md) reached **5.097039 ms**
+at the median over six live synthetic CC1 steps with reduced recording.
 It includes eight-rank transfers and a replayable egglog and CP-SAT search.
 
 **MEASURED. The fastest complete campaign in this report took 7.209769 ms per

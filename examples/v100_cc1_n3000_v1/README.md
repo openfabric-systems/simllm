@@ -1,6 +1,11 @@
 # Eight-rank CC1 inference on V100 and N3000
 
-The [updated GPU and broadcast timetable](RETIMED.md) reached **5.810533 ms**
+The [restructured CC1 timetable](RESHAPE.md) reached a **5.097039 ms**
+median over six live synthetic steps with reduced recording. It prices
+three projection families and the fitted eight-rank broadcast calendar.
+Use [reshape.py](reshape.py) to rerun egglog and CP-SAT on these measurements.
+
+The [previous GPU and broadcast timetable](RETIMED.md) reached **5.810533 ms**
 at the median over five synthetic CC1 steps with reduced recording.
 It includes eight-rank transfers and a replayable egglog and CP-SAT search.
 

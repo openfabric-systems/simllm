@@ -1,5 +1,7 @@
 # Measured GPU and broadcast schedules for CC1
 
+Follow the [projection search and live measurements](RESHAPE.md) for the next round.
+
 **5.810533 ms with reduced recording, 5.928885 ms with full recording.**
 Each is the median of five live steps with 1,380 MHz V100s. Each step
 includes 89 real broadcasts across eight ranks. Every GPU group met its
