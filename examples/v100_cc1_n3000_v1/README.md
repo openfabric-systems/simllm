@@ -1,5 +1,8 @@
 # Eight-rank CC1 inference on V100 and N3000
 
+For the latest GPU measurements and graph search, use the
+[adaptive selector and 91-group timetable](TIMETABLE.md).
+
 For the 512-lane timetable, see the [matched 258-entry GPU experiments](MATCHED.md)
 and [V100 and N3000 component measurements](STAGING.md).
 
