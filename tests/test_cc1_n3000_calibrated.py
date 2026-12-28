@@ -57,10 +57,14 @@ def test_all_profiles_run(name):
         ("holdout_bulk", "holdout_bulk", 2_972_992, 3604),
         ("board", "board", 2_696_752, 2834),
         ("board_holdout_bulk", "board_bulk", 2_972_992, 3636),
+        ("board_p95", "board_p95", 2_756_544, 352),
+        ("board_peak", "board_peak", 2_807_008, 88),
     ],
 )
 def test_frozen_hardware_schedule(mode, profile, predicted, late):
     name = "staging_board_holdout.csv" if mode.startswith("board") else "staging_holdout.csv"
+    if profile in cal.TAILS:
+        name = "staging_tail_holdout.csv"
     with (cal.HERE / name).open() as f:
         rows = [r for r in csv.DictReader(f) if r["mode"] == mode]
     params = cal.configuration(profile)
@@ -133,3 +137,39 @@ def test_fpga_override_and_rate_sweep():
         assert len(waves) == 4
         assert e.start >= max(w.end for w in waves)
         assert e.end - e.start == 97
+
+
+def test_tail_prices_keep_the_same_graph_and_fpga_samples():
+    spaced = cal.configuration("spaced")["receipt_ns"]
+    p95 = cal.configuration("board_p95")
+    peak = cal.configuration("board_peak")
+    assert p95["fpga_ns"] == peak["fpga_ns"] == cal.fpga_prices(statistic="maximum")
+    assert p95["receipt_ns"].keys() == peak["receipt_ns"].keys() == spaced.keys()
+    for key, sites in spaced.items():
+        for median, high, maximum in zip(
+            sites, p95["receipt_ns"][key], peak["receipt_ns"][key], strict=True
+        ):
+            assert 0 < median <= high <= maximum
+    assert cal.run("board_p95").period_ns == 4_441_600
+    assert cal.run("board_peak").period_ns == 4_491_888
+
+
+@pytest.mark.parametrize(
+    ("profile", "gpu_sum", "late", "affected", "worst"),
+    [
+        ("board", 2675692, 2834, 100, 3097),
+        ("board_p95", 2675181.5, 352, 88, 1681),
+        ("board_peak", 2683657.5, 88, 48, 743),
+    ],
+)
+def test_fresh_trials(profile, gpu_sum, late, affected, worst):
+    from statistics import median
+
+    with (cal.HERE / "staging_trials.csv").open() as f:
+        rows = [r for r in csv.DictReader(f) if r["profile"] == profile]
+    assert [int(r["trial"]) for r in rows] == list(range(100))
+    assert median(int(r["gpu_sum_ns"]) for r in rows) == gpu_sum
+    assert sum(int(r["late_groups"]) for r in rows) == late
+    delays = [int(r["max_end_minus_deadline_ns"]) for r in rows]
+    assert max(delays) == worst
+    assert sum(d > 0 for d in delays) == affected

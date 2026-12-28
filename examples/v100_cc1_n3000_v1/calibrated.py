@@ -14,7 +14,8 @@ from .staging import replay
 HERE = Path(__file__).parent
 DATA = json.loads((HERE / "staging_receipts.json").read_text())
 BOARD = json.loads((HERE / "fpga_receipts.json").read_text())
-BOARD_PROFILES = ("board", "board12", "concurrent", "board_max", "board_bulk")
+TAILS = json.loads((HERE / "staging_tail_ns.json").read_text())
+BOARD_PROFILES = (*TAILS, "board", "board12", "concurrent", "board_max", "board_bulk")
 PROFILES = ("archive", "model", "holdout_bulk", "transition", *BOARD_PROFILES, *DATA["receipt_ns"])
 
 
@@ -44,6 +45,9 @@ def fpga_prices(capture=BOARD, *, statistic="median", memory=True, concurrent=Fa
 
 def configuration(profile="board"):
     """Return independent keyword arguments suitable for editing before replay."""
+    if profile in TAILS:
+        prices = {k: list(v) for k, v in TAILS[profile].items()}
+        return configuration("board_max") | {"receipt_ns": prices}
     if profile in BOARD_PROFILES:
         prices = fpga_prices(
             statistic="maximum" if profile == "board_max" else "median",
@@ -76,7 +80,8 @@ def parameters(profile="board", **overrides):
     if "ddr_gbps" in overrides and profile in BOARD_PROFILES:
         # An explicit bandwidth requests a rate sweep while keeping the router.
         params["fpga_ns"] = fpga_prices(
-            statistic="maximum" if profile == "board_max" else "median", memory=False
+            statistic="maximum" if profile == "board_max" or profile in TAILS else "median",
+            memory=False,
         )
     for key, value in overrides.items():
         if key in ("fpga_ns", "gpu_ns", "receipt_ns") and isinstance(value, dict):
@@ -174,6 +179,7 @@ def compare():
         "board_stream": configuration("board") | {"stream": True},
         "board_bulk": configuration("board_bulk"),
         "board_max": configuration("board_max"),
+        **{profile: configuration(profile) for profile in TAILS},
         "spaced": configuration("spaced"),
         "transition": configuration("transition"),
         "transition_no_local": configuration("transition") | {"local_ns": 0},

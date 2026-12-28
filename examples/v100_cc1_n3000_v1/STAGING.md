@@ -42,6 +42,8 @@ python -m examples.v100_cc1_n3000_v1.calibrated --stream --out build/early
 | Spaced plus measured local transition proxy, `transition` | 4.330320 |
 | Measured GPU, local proxy, N3000 router and A+B, `board` (default) | 4.381728 |
 | Same with measured FPGA maxima, `board_max` | 4.381728 |
+| FPGA maxima and site p95 GPU prices, `board_p95` | 4.441600 |
+| FPGA maxima and site maximum GPU prices, `board_peak` | 4.491888 |
 | Same with 12 GB/s modeled DDR, `board12` | 4.381728 |
 | Board, zero staging lead | 4.381728 |
 | Board, speculative early publication | 4.331808 |
@@ -115,10 +117,34 @@ to 0.305 µs for the 218 supplied entries.
 | `board_bulk`, 40 substitute projections | 2,972.992 | 2,945.415 | +0.94% | 3,636 | 3 |
 
 The hardware CSV calls the second schedule `board_holdout_bulk`.
-Across all five acquisitions, 1,576,640 tags were recorded and
+Across the first five acquisitions, 1,576,640 tags were recorded and
 83,984 output comparisons passed, 75,456 byte-exact. The single-card
 FPGA experiment and eight-rank GPU runs were separate. Live inter-rank
 packets and the full mixer remain simulated.
+
+## How frequently does a complete set of GPU groups fit?
+
+On the peak schedule only 88 of 9,100 GPU receipts were late, yet
+**48 of 100 trials had at least one late group**. A high slot success
+rate can conceal a much lower probability of meeting every deadline.
+No group was outstanding at the next release in these three captures.
+
+| Profile | MODEL ms/token, unbuilt | MEASURED GPU sum µs | Late / 9,100 | Trials with a miss / 100 | Worst miss ns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `board` | 4.381728 | 2,675.692 | 2,834 | 100 | 3,097 |
+| `board_p95` | 4.441600 | 2,675.1815 | 352 | 88 | 1,681 |
+| `board_peak` | 4.491888 | 2,683.6575 | 88 | 48 | 743 |
+
+The sixth acquisition used [two new schedules](staging_tail_holdout.csv)
+frozen from the third capture's spaced trials alone. For each of the
+91 groups take the slowest rank in each of 100 trials, then the
+linearly interpolated p95 or maximum at that site. Both
+[price sets](staging_tail_ns.json) use the FPGA maxima and no extra
+margin. The [per-trial data](staging_trials.csv) record the sum of
+GPU group durations and the largest signed difference between receipt
+and deadline across all 91 groups. A negative difference means time
+remained. These measured misses apply only to the 218 available GPU
+entries. No empirical profile establishes a hard bound.
 
 ## Measured GPU intervals
 
