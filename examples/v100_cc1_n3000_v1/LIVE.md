@@ -1,6 +1,10 @@
 # Eight-rank CC1 with live transfers
 
-**MEASURED. The fastest complete campaign took 7.209769 ms per
+The [updated GPU and broadcast timetable](RETIMED.md) reached **5.810533 ms**
+at the median over five synthetic CC1 steps with reduced recording.
+It includes eight-rank transfers and a replayable egglog and CP-SAT search.
+
+**MEASURED. The fastest complete campaign in this report took 7.209769 ms per
 connected synthetic step at the median.** All six steps passed. The
 slowest took 7.209905 ms. The 3.8 ms target remains open.
 

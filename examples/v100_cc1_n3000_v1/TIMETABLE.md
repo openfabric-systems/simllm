@@ -1,5 +1,9 @@
 # A 3.789072 ms calendar for eight V100s at CC1
 
+The [updated GPU and broadcast timetable](RETIMED.md) reached **5.810533 ms**
+at the median over five synthetic CC1 steps with reduced recording.
+It includes eight-rank transfers and a replayable egglog and CP-SAT search.
+
 For measured connected steps with GPU mixing and actual eight-rank transfers,
 see the [live CC1 timetable](LIVE.md).
 
