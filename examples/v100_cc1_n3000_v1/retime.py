@@ -9,8 +9,19 @@ from . import live
 
 DATA = Path(__file__).with_name("retimed.csv")
 # Each triple is the lead, drain and consumer join in 6 ns ticks.
-WIRE = {"base": (840, 744, 64), "wide": (704, 744, 64)}
+WIRE = {"base": (840, 744, 64), "wide": (704, 744, 64), "compact": (640, 688, 36)}
 STARTUP_NS = 132000
+
+
+def geometry(wire: str, first: bool, size: int) -> tuple[int, int, int]:
+    """Return lead, drain and consumer join in six-nanosecond card ticks."""
+    if first:
+        return WIRE["base"]
+    if size > 4096:
+        if wire == "compact":
+            return 760, 688, 36
+        return WIRE["base"]
+    return WIRE[wire]
 
 
 def campaigns(path: Path = DATA) -> dict[str, list[list[live.Window]]]:
@@ -37,22 +48,39 @@ def schedule(
     times = live.price(rows, worst=True)
     if len({w.implementation for row in rows for w in row}) != 1:
         raise ValueError("inconsistent implementation")
+    return calendar(rows[0], times, wire=wire, guard_ns=guard_ns, commit_guard_ns=commit_guard_ns)
+
+
+def calendar(
+    windows: Sequence[live.Window],
+    times: Sequence[int],
+    *,
+    wire: str,
+    guard_ns: int,
+    commit_guard_ns: int = 0,
+) -> tuple[int, list[int], list[int]]:
+    """Apply a fitted broadcast plan to explicit per-site GPU prices, in ns."""
+    if any(type(g) is not int or g < 0 for g in (guard_ns, commit_guard_ns)) or any(
+        type(t) is not int or t <= 0 for t in times
+    ):
+        raise ValueError("invalid price or guard")
     if wire not in WIRE:
         raise ValueError("unknown communication plan")
     slots = []
-    for w in rows[0]:
+    for w in windows:
+        if w.payload_bytes < 0 or w.groups != (w.payload_bytes + 1023) // 1024 or w.groups > 31:
+            raise ValueError("inconsistent 1 KiB broadcast shape")
         if w.groups:
             if w.frame_bytes != 1024 or w.slot_cycles != 17:
                 raise ValueError("requires 1 KiB frames")
-            lead, drain, join = WIRE[
-                "base" if not w.group or (wire == "wide" and w.payload_bytes > 4096) else wire
-            ]
+            lead, drain, join = geometry(wire, not w.group, w.payload_bytes)
             w = replace(w, lead_cycles=lead, drain_cycles=drain, join_cycles=join)
         slots.append(w)
     # The two adjacent GPU-only budgets share a boundary. The compiler
     # rounds their releases, and advances the nominal end by the exact
     # price. Charge that few-ns rounding once, the same way as the device.
     end = 0
+    retired = 0
     releases, arms = [], []
     for w, cost in zip(slots, times, strict=True):
         releases.append(live.align(end))
@@ -61,7 +89,10 @@ def schedule(
         arm = live.align(end) if w.groups else 0
         arms.append(arm)
         if w.groups:
+            if arm < retired + 64 * live.TICK_NS:
+                raise ValueError("broadcast arm inside stamp guard")
             end = arm + w.reserved_ns
+            retired = end - w.join_cycles * live.TICK_NS
     return live.align(end), releases, arms
 
 
