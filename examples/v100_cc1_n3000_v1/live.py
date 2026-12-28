@@ -33,6 +33,15 @@ class Window:
     arm_ns: int
     dispatch_ns: int
     ranks_ns: tuple[int, ...]
+    sm_mhz: int = 1005
+    kernel_mask: int = 0
+    snapshots: int = 1
+    tied: int | None = None
+
+    @property
+    def implementation(self) -> tuple[int, int, int]:
+        """Clock, kernel set and recording scope for compatible measurements."""
+        return self.sm_mhz, self.kernel_mask, self.snapshots
 
     @property
     def measured_ns(self) -> int:
@@ -127,7 +136,16 @@ def price(rows: Sequence[Sequence[Window]], *, worst: bool = False) -> list[int]
         if (
             len(
                 {
-                    (w.group, w.key, w.payload_bytes, w.frame_bytes, w.groups, w.fusion, w.packed)
+                    (
+                        w.group,
+                        w.key,
+                        w.payload_bytes,
+                        w.frame_bytes,
+                        w.groups,
+                        w.fusion,
+                        w.packed,
+                        w.implementation,
+                    )
                     for w in group
                 }
             )
@@ -157,7 +175,15 @@ def choose_consumers(rows: Sequence[Sequence[Window]]) -> tuple[list[str], list[
     allowed, blocked = optimize.ORDINARY, optimize.SPECIAL_INPUT
     options, costs = [], []
     for i, group in enumerate(zip(*rows, strict=True)):
-        if len({(w.key, w.payload_bytes, w.frame_bytes, w.groups, w.packed) for w in group}) != 1:
+        if (
+            len(
+                {
+                    (w.key, w.payload_bytes, w.frame_bytes, w.groups, w.packed, w.implementation)
+                    for w in group
+                }
+            )
+            != 1
+        ):
             raise ValueError("different layout, graph or framing")
         prior = rows[0][i - 1].key if i else None
         reduced = prior in {"ffn_pair", "sparse_project", "gdn_project"}
