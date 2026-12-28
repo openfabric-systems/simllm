@@ -1,6 +1,6 @@
 """Retime the eight-rank CC1 model with early weight staging.
 
-This is a fixed graph for a 40-layer decode and 512-lane mixer. Each timing
+This is a fixed graph for a 40-layer decode and a default 512-lane mixer. Each timing
 change reschedules producers and consumers, including DMA, network issue and
 DDR retirement. Multiply packet counts by eight for the symmetric fabric.
 Times use 16 ns ticks except where a field explicitly indicates ns.
@@ -15,7 +15,7 @@ from functools import cache
 from math import ceil, isfinite
 
 from .fabric import capacity, cells
-from .model import NATIVE, TICK
+from .model import NATIVE, TICK, tree
 
 # Producer ticks for each remote 256 B cell and the final local 1024 B
 # stripe in the simulated output projection. PCIe visibility is unverified.
@@ -177,10 +177,62 @@ def _row(size):
 _WAVES = tuple(_row(512)[i : i + 4] for i in range(0, 14, 4))
 
 
+@dataclass(frozen=True)
+class Mixer:
+    """Unbuilt 200 MHz arithmetic variants. Keep the original reduction order."""
+
+    lanes: int = 512
+    rows: int = 768
+    split: bool = False
+
+    def __post_init__(self):
+        if type(self.lanes) is not int or self.lanes <= 0:
+            raise ValueError("positive integer lane count required")
+        if type(self.rows) is not int or not 512 <= self.rows < 1024 or self.rows % 8:
+            raise ValueError("the leading batch must contain at least 512 rows in sets of eight")
+        if type(self.split) is not bool:
+            raise ValueError("split must be boolean")
+
+    def down(self, width):
+        return tree(4 * width, 2048, 4, self.lanes, 6) + 53
+
+    def part(self, rows, leaves=16):
+        return 8 * max(6, ceil(rows * leaves / self.lanes))
+
+    def finish(self, rows):
+        # Reuse the 16 leaves already evaluated on the first low multicast.
+        return tree(rows, 256, 8, self.lanes, 6) - self.part(rows, 32) + self.part(rows)
+
+
+def _ticks(cycles):
+    return ceil(5 * cycles / TICK)
+
+
 class _Plan:
     def __init__(
-        self, release, local, stream, lead, ddr, flight, setup, bridge, gap, gpu, receipts, fpga
+        self,
+        release,
+        local,
+        stream,
+        lead,
+        ddr,
+        flight,
+        setup,
+        bridge,
+        gap,
+        gpu,
+        receipts,
+        fpga,
+        ffn_lead,
+        down_first,
+        prepost,
+        ordering,
+        mixer,
+        gpu_floors,
     ):
+        self.gpu_floors = gpu_floors
+        self.gpu_index = 0
+        self.mixer = mixer
         self.release, self.stream, self.lead = release, stream, lead
         self.ddr, self.flight, self.setup, self.bridge = ddr, flight, setup, bridge
         self.gpu, self.receipts, self.fpga = gpu, receipts, fpga
@@ -193,6 +245,8 @@ class _Plan:
         self.port = [0] * 4
         self.retire = ()
         self.up_free = None
+        self.ffn_lead, self.down_first = ffn_lead, down_first
+        self.prepost, self.ordering = prepost, ordering
 
     def emit(self, kind, label, key, work, *deps, size=0, launch=0, floor=0):
         parents = tuple(sorted(set(deps))) or self.boundary
@@ -213,7 +267,13 @@ class _Plan:
             launch = 0
         else:
             ticks = self.gpu.ticks(key, ticks)
-        idx = self.emit("GPU", label, key, ticks, *self.last_gpu, *deps, launch=launch)
+        floor = 0
+        if self.gpu_floors is not None:
+            if self.gpu_index >= len(self.gpu_floors):
+                raise ValueError("too few GPU release floors")
+            floor = self.gpu_floors[self.gpu_index]
+            self.gpu_index += 1
+        idx = self.emit("GPU", label, key, ticks, *self.last_gpu, *deps, launch=launch, floor=floor)
         self.last_gpu = (idx,)
         return idx
 
@@ -382,22 +442,43 @@ class _Plan:
             acc = self.arithmetic("inject", f"Inject wave {n}", 10 if n < 3 else 5, acc, arrival)
         scale = self.arithmetic("rms", "Norm tree + scale", 42, acc)
         gate = self.site != 79
+        spec = self.mixer
         a = self.arithmetic(
-            "low", "Down 16 + gate" if gate else "Down 16", 139 if gate else 132, scale
+            "low", "Down 16 + gate" if gate else "Down 16", _ticks(spec.down(16 + gate)), scale
         )
         first = self.row("Low A", 34 if gate else 32, a)
-        b = self.arithmetic("low", "Down 16", 132, a)
+        b = self.arithmetic("low", "Down 16", _ticks(spec.down(16)), a)
         second = self.row("Low B", 32, b)
         self.retire = lower, upper, a, first, b, second
-        early = self.arithmetic("early", "Up A · 16 leaves", 80, upper, first, b)
-        wide = self.arithmetic("up", "Up finish 768", 83, early, second)
-        sigmoid = self.arithmetic("sig", "Sigmoid A", 30, wide)
-        tail = self.arithmetic("up", "Up finish 256", 33, wide)
-        drain = self.arithmetic("sig", "Sigmoid B + drain", 22, sigmoid, tail)
-        mixed = self.arithmetic("mix", "Finish mix", 6, drain, tail)
+        early = self.arithmetic(
+            "early", "Up A · 16 leaves", _ticks(spec.part(1024)), upper, first, b
+        )
+        rows, rest = spec.rows, 1024 - spec.rows
+        wide = self.arithmetic("up", f"Up finish {rows}", _ticks(spec.finish(rows)), early, second)
+        sigmoid = self.arithmetic("sig", "Sigmoid A", _ticks(rows // 8), wide)
+        tail = self.arithmetic("up", f"Up finish {rest}", _ticks(spec.finish(rest)), wide)
+        drain = self.arithmetic("sig", "Sigmoid B + drain", _ticks(36 + rest // 8), sigmoid, tail)
+        if spec.split:
+            # Four streams of 128 channels fit in the leading batch. The
+            # first half still needs the complete sigmoid drain and can only
+            # reuse the dot lanes once the last up rows have finished.
+            ready = self.emit("Pipeline", "Sigmoid A drain", "sigmoid_ready", _ticks(36), sigmoid)
+            left = self.arithmetic("mix", "Mix first 128", _ticks(18), ready, tail)
+            mixed = self.arithmetic("mix", "Mix last 128", _ticks(18), left, drain)
+            packets = _row(512)
+            groups = (
+                (packets[:4], left),
+                (packets[4:7], left),
+                (packets[7:11], mixed),
+                (packets[11:], mixed),
+            )
+        else:
+            mixed = self.arithmetic("mix", "Finish mix", _ticks(18), drain, tail)
+            groups = tuple((wave, mixed) for wave in _WAVES)
         self.up_free = mixed
         waves = [
-            self.network("mixed", f"Mix wave {n}", wave, mixed) for n, wave in enumerate(_WAVES)
+            self.network("mixed", f"Mix wave {n}", wave, producer)
+            for n, (wave, producer) in enumerate(groups)
         ]
         return mixed, waves
 
@@ -406,7 +487,57 @@ class _Plan:
         selection = self.arithmetic("top", "Top 8 and softmax", 38, logits, received)
         self.transfer("Publish route", 64, selection)
 
+    def arm(self):
+        """Reserve an early GPU launch and wait for the ordered input epoch."""
+        previous = next(e for e in reversed(self.events) if e.kind == "GPU")
+        busy = []
+        for packet in reversed(self.packets):
+            if packet.site < previous.site:
+                break
+            end = packet.issue_ns + 6 * (packet.wire_payload // 64 + self.gap)
+            busy.append((packet.issue_ns, end))
+
+        def free(t):
+            # The launch takes eleven 6 ns issue slots. Multiples of three
+            # 16 ns ticks are the intersection of the two issue grids.
+            return all(t * TICK >= end or t * TICK + 66 <= start for start, end in busy)
+
+        start = (self.begin - self.prepost) // 3 * 3
+        while start >= previous.end and not free(start):
+            start -= 3
+        if start < previous.end:
+            start = (previous.end + 2) // 3 * 3
+            while not free(start):
+                start += 3
+        arm = self.emit("Arm", "Prepost group", "arm", self.prepost, previous.id, floor=start)
+        valid = self.transfer("Ready epoch", 4, *self.boundary, key="epoch")
+        if self.ordering:
+            valid = self.emit("Ordering", "Ordering delay", "ordered", self.ordering, valid)
+        wait = self.events[valid].end - self.events[arm].end
+        if wait > 0:
+            arm = self.emit("Wait", "Await epoch", "wait", wait, arm)
+        self.last_gpu = (arm, valid)
+
+    def ffn_load(self):
+        floor = self.begin - self.ffn_lead
+        router = next(e for e in reversed(self.events) if e.key == "logits")
+        if not self.down_first:
+            return self.load("Norm, gate, down", 180224, router.id, floor=floor)
+        # One contiguous lower transfer. Down weights use retired storage.
+        # The side data may not occupy the router's bank until its last read.
+        last = next(e for e in reversed(self.events) if e.kind == "DDR")
+        down_ticks = 147456 // 192  # 12 GB/s, omit setup for a conservative floor
+        return self.load(
+            "Norm, gate, down",
+            180224,
+            *self.retire,
+            last.id,
+            floor=max(floor, router.end - down_ticks),
+        )
+
     def layer(self):
+        if self.prepost:
+            self.arm()
         attention = self.site % 2 == 0
         self.migration = ()
         if self.site == 0:
@@ -416,6 +547,8 @@ class _Plan:
                 lower = self.load(
                     "Norm, gate, down", 180224, *self.retire, floor=self.begin - self.lead
                 )
+            elif self.ffn_lead:
+                lower = self.ffn_load()
             else:
                 lower = self.load("Norm, gate, down", 180224)
             # The next down bank can fill early. Never reuse the up bank
@@ -470,6 +603,8 @@ class _Plan:
             self.begin = end
         for source in (self.gpu, self.receipts, self.fpga):
             source.check()
+        if self.gpu_floors is not None and self.gpu_index != len(self.gpu_floors):
+            raise ValueError("unused GPU release floors")
         return Replay(tuple(self.events), tuple(self.packets), tuple(self.sites))
 
 
@@ -480,6 +615,12 @@ def replay(
     issue_gap=1,
     stream=False,
     lead_ns=3008,
+    ffn_lead_ns=0,
+    down_first=False,
+    prepost_ns=0,
+    ordering_ns=0,
+    mixer=None,
+    gpu_floors_ns=None,
     ddr_gbps=12,
     gpu_ns=None,
     receipt_ns=None,
@@ -489,6 +630,17 @@ def replay(
     bridge_gbps=6,
 ):
     """Retime a fixed CC1 placement with 16 ns ticks and four 25 Gb/s planes.
+
+    With prepost_ns, reserve the launch before the site boundary and
+    charge a 4-byte epoch plus ordering_ns after it. Supply complete
+    group prices from the first valid poll through the final tag.
+    ffn_lead_ns lets the next static FFN load overlap the previous site.
+    down_first reorders one lower burst at 12 GB/s, assuming independent
+    down and router storage. The mixer mapping accepts lanes, rows and
+    split (publish the leading 128 channels separately at each site).
+    gpu_floors_ns optionally sets one earliest GPU start per group in
+    event order. It requires bulk publication and ordinary releases.
+    These options are modeling assumptions.
 
     Set release_ns=1936, stream=True for the simulated early-publication
     scenario. release_ns applies to the 80 attention and FFN starts only.
@@ -524,9 +676,38 @@ def replay(
         raise ValueError("group prices require receipt_ns with all launches included")
     if type(issue_gap) is not int or issue_gap < 1:
         raise ValueError("reserve at least one non-payload issue cycle")
-    for ns in (release_ns, local_ns, lead_ns, flight_ns, io_setup_ns):
+    for ns in (
+        release_ns,
+        local_ns,
+        lead_ns,
+        flight_ns,
+        io_setup_ns,
+        ffn_lead_ns,
+        prepost_ns,
+        ordering_ns,
+    ):
         if type(ns) is not int or ns < 0:
             raise ValueError("latencies must be nonnegative integer nanoseconds")
+    if type(down_first) is not bool:
+        raise ValueError("down_first must be boolean")
+    if down_first and (not ffn_lead_ns or ddr_gbps != 12 or "Norm, gate, down" in (fpga_ns or {})):
+        raise ValueError("down_first requires an FFN lead and the 12 GB/s lower transfer model")
+    if ffn_lead_ns and "router_project" not in (fpga_ns or {}):
+        raise ValueError("FFN staging requires the full-input router_project")
+    if ordering_ns and not prepost_ns:
+        raise ValueError("ordering requires a preposted launch")
+    if prepost_ns and (
+        prepost_ns < 66
+        or not {"gdn_project", "sparse_project", "ffn_pair"}.issubset(receipt_ns or {})
+    ):
+        raise ValueError("preposting requires 66 ns for issue and complete group prices")
+    floors = None
+    if gpu_floors_ns is not None:
+        if stream or prepost_ns:
+            raise ValueError("GPU floors require ordinary bulk releases")
+        if any(type(n) is not int or n < 0 for n in gpu_floors_ns):
+            raise ValueError("invalid GPU release floor")
+        floors = [ceil(n / TICK) for n in gpu_floors_ns]
     ddr = capacity(delivered_gbps=_positive(ddr_gbps, "DDR"))
     bridge = Fraction(str(_positive(bridge_gbps, "PCIe"))) * TICK
     return _Plan(
@@ -542,4 +723,10 @@ def replay(
         _Prices(gpu_ns),
         _Prices(receipt_ns),
         _Prices(fpga_ns),
+        ffn_lead_ns // TICK,
+        down_first,
+        ceil(prepost_ns / TICK),
+        ceil(ordering_ns / TICK),
+        Mixer(**({} if mixer is None else mixer)),
+        floors,
     ).run()

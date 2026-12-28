@@ -1,5 +1,8 @@
 # Weight staging on eight ranks
 
+For the latest GPU measurements and graph search, use the
+[adaptive selector and 91-group timetable](TIMETABLE.md).
+
 See the [matched projection study](MATCHED.md) for the follow-up with
 all 258 GPU entries timed, a crossover experiment and fresh deadline trials.
 

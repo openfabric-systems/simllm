@@ -25,7 +25,10 @@ CAPTURES = {
 
 
 def deadlines(rows, profile):
-    windows = projection.slots(profile)
+    return deadline_summary(rows, profile, projection.slots(profile))
+
+
+def deadline_summary(rows, profile, windows):
     budgets = [int(w["deadline_ns"]) - int(w["release_ns"]) for w in windows]
     late = Counter()
     misses = []

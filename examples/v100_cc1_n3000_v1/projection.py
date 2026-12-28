@@ -27,8 +27,8 @@ class Trial:
     durations: tuple[int, ...]  # Each value is the maximum of eight ranks.
 
 
-def trials(capture=None):
-    with (HERE / "matched_trials.csv").open() as f:
+def trials(capture=None, *, path=HERE / "matched_trials.csv"):
+    with path.open() as f:
         reader = csv.reader(f)
         next(reader)
         for name, position, arm, repeat, *values in reader:

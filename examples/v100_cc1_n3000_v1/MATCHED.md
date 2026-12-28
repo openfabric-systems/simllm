@@ -1,6 +1,9 @@
 # Eight V100s with all 40 output projections
 
-**MODEL, combined design unbuilt.** Use `matched_bulk` for graph exploration.
+For the latest GPU measurements and graph search, use the
+[adaptive selector and 91-group timetable](TIMETABLE.md).
+
+**MODEL, combined design unbuilt.** Use `matched_bulk` to replay this earlier placement.
 Its period is **4.372816 ms** for one greedy Qwen4-35B-A3B decode row
 with 16,384 visible positions and 2,048 selected. The model charges all 258
 GPU entries, including launches, in 91 groups. Each of the 30 GDN and
