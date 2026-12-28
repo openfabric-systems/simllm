@@ -25,12 +25,13 @@ def test_profile_isolation():
 
 def test_export_preserves_times_and_provenance(tmp_path):
     params = cal.configuration()
-    summary = cal.export(tmp_path, "spaced", params)
+    summary = cal.export(tmp_path, "board", params)
     assert summary == json.loads((tmp_path / "parameters.json").read_text())
     assert summary["packets_all_ranks"] == 43_456
     with (tmp_path / "events.csv").open() as f:
         events = list(csv.DictReader(f))
     measured = [e for e in events if e["source"] == "receipt_ns"]
+    assert sum(e["source"] == "fpga_ns" for e in events) == 276
     assert len(measured) == 91
     assert all(e["start"] == e["body"] for e in measured)
     modeled = [e for e in events if e["kind"] == "GPU" and e["source"] == "model"]
@@ -51,10 +52,16 @@ def test_all_profiles_run(name):
 
 @pytest.mark.parametrize(
     ("mode", "profile", "predicted", "late"),
-    [("holdout", "spaced", 2_696_752, 2816), ("holdout_bulk", "holdout_bulk", 2_972_992, 3604)],
+    [
+        ("holdout", "spaced", 2_696_752, 2816),
+        ("holdout_bulk", "holdout_bulk", 2_972_992, 3604),
+        ("board", "board", 2_696_752, 2834),
+        ("board_holdout_bulk", "board_bulk", 2_972_992, 3636),
+    ],
 )
 def test_frozen_hardware_schedule(mode, profile, predicted, late):
-    with (cal.HERE / "staging_holdout.csv").open() as f:
+    name = "staging_board_holdout.csv" if mode.startswith("board") else "staging_holdout.csv"
+    with (cal.HERE / name).open() as f:
         rows = [r for r in csv.DictReader(f) if r["mode"] == mode]
     params = cal.configuration(profile)
     events = [
@@ -87,3 +94,42 @@ def test_only_unpriced_transitions_exposed():
     order = cal.sensitivity("transition")
     assert list(order)[:3] == ["ffn_pair", "sparse", "gdn"]
     assert order["ffn_pair"] == 97_952
+
+
+def test_board_counters_and_deadlines():
+    from statistics import median
+
+    for row in cal.BOARD["cycles"].values():
+        assert len(row["samples"]) == 100
+        assert median(row["samples"]) * 5 == row["median_ns"]
+        assert max(row["samples"]) == row["maximum"]
+    costs = cal.fpga_prices()
+    assert costs["router_project"] == 1550
+    assert costs["Top 8 and softmax"] == 1620
+    assert costs["Load weights"] == costs["Router weights"] == 7125
+    rows = cal.deadlines()
+    assert len(rows) == 8
+    assert {k: r["late"] for k, r in rows.items() if r["late"]} == {"router": 100, "top": 100}
+    assert rows["router"]["budget_ns"] == 1280
+    assert rows["router_initial"]["budget_ns"] == 1728
+    assert rows["top"]["budget_ns"] == 608
+    assert not any(r["late_at_board_max"] for r in rows.values())
+
+
+def test_fpga_override_and_rate_sweep():
+    z = cal.run()
+    assert z.period_ns == cal.run("board12").period_ns == 4_381_728
+    assert cal.run("board_bulk").period_ns == 4_376_304
+    assert z.period_ns == cal.run(lead_ns=0).period_ns
+    assert cal.run(ddr_gbps=12) == cal.run("board12")
+    assert cal.run(ddr_gbps=9).period_ns > z.period_ns
+    assert cal.run(fpga_ns={"Top 8 and softmax": 608}).period_ns < z.period_ns
+    assert cal.run("board_max").period_ns == z.period_ns
+    # Every projection has to wait for the last fragment of its input.
+    later = [e for e in z.events if e.label == "router_project" and e.site > 0]
+    assert len(later) == 39
+    for e in later:
+        waves = [z.events[i] for i in e.parents if z.events[i].key == "mixed"]
+        assert len(waves) == 4
+        assert e.start >= max(w.end for w in waves)
+        assert e.end - e.start == 97

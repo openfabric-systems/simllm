@@ -1,11 +1,11 @@
 # Weight staging on eight ranks
 
-**MODEL, full token unverified.** The simulated 3.786496 ms timetable
-uses optimistic dispatch and in-kernel publication. On the same placement,
-changing to bulk publication and loading the measured GPU prices gives
-**4.319328 ms**. At 12 GB/s, starting the next weight transfer 3.008 µs
-earlier now saves zero ticks. This is a useful place to revisit the GPU
-kernels before spending more RAM on prefetch.
+**MODEL, full design unbuilt.** The same placement now projects
+**4.381728 ms** per token, 15.72% above the original 3.786496 ms.
+The N3000 met all three weight transfer budgets. Projection after
+the last input and top-eight selection both missed their deadlines.
+The calibrated replay charges for both stages. Starting the next
+transfer 3.008 µs earlier saves zero ticks with these prices.
 
 The workload is one greedy Qwen4-35B-A3B decode row, 40 layers, 16,384
 visible positions and 2,048 selected, on eight V100s with four 25 Gb/s
@@ -15,13 +15,14 @@ that placement. The GPU trials used synthetic fixtures.
 
 ## Run from the repository root
 
-Python 3.10 or later. The replay requires no archive, solver or device.
+Python 3.10 or later with NumPy. The replay requires no archive, solver or device.
 One output directory holds the resolved inputs, all events with their
 dependencies and price sources, per-rank packet reservations, and site
 times. Tick columns are 16 ns. Fields ending in _ns are nanoseconds.
 
 ```sh
 python -m examples.v100_cc1_n3000_v1.calibrated --compare
+python -m examples.v100_cc1_n3000_v1.calibrated --deadlines
 python -m examples.v100_cc1_n3000_v1.calibrated --out build/staged
 python -m examples.v100_cc1_n3000_v1.calibrated --profile archive --out build/original
 python -m examples.v100_cc1_n3000_v1.calibrated --lead-ns 0 --ddr-gbps 12 --out build/no-lead
@@ -38,6 +39,13 @@ python -m examples.v100_cc1_n3000_v1.calibrated --stream --out build/early
 | Same, speculative early publication | 4.269408 |
 | Spaced, bulk, 10 GB/s | 4.319712 |
 | Spaced, bulk, 9 GB/s | 4.557632 |
+| Spaced plus measured local transition proxy, `transition` | 4.330320 |
+| Measured GPU, local proxy, N3000 router and A+B, `board` (default) | 4.381728 |
+| Same with measured FPGA maxima, `board_max` | 4.381728 |
+| Same with 12 GB/s modeled DDR, `board12` | 4.381728 |
+| Board, zero staging lead | 4.381728 |
+| Board, speculative early publication | 4.331808 |
+| Board, substitute bulk projection, `board_bulk` | 4.376304 |
 
 The original 16 ns calendar reproduces all 6,554 intervals, 11,541
 dependencies, 82 site intervals and 5,432 per-rank packet reservations
@@ -47,7 +55,72 @@ DDR bank lifetimes. The 188-tick lead applies to static down, gate and
 normalization weights only. The previous up weights must survive their
 last reader. Gaps in one resource can absorb changes in another.
 
-## Measured intervals
+## Measured FPGA deadlines
+
+One N3000 ran [100 trials per case](fpga_receipts.json) at 200 MHz.
+Each number spans FPGA issue to observed completion, excluding the
+host scan. The fixed fixture includes 224 preloaded peer logits.
+Projection consumes a complete 2,048-element vector and computes 33
+logits. Selection scans all 256 experts, orders eight and evaluates
+the softmax and shared sigmoid. Test outputs matched 32,768 auxiliary
+bytes, 1,024 lane sums and 33 logits exactly. All 100 selections had
+the expected IDs. Maximum probability error was 2.55 × 10⁻⁷.
+
+| Interval | Archive µs | Median µs | Maximum µs | Late / 100 | Revised slot µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 135,168 B router weights | 11.344 | 7.125 | 7.140 | 0 | 7.152 |
+| 180,224 B norm, gate and down | 15.104 | 12.285 | 12.310 | 0 | 12.320 |
+| 147,456 B up | 12.368 | 10.380 | 10.805 | 0 | 10.816 |
+| First projection | 1.728 | 1.550 | 1.550 | 0 | 1.552 |
+| Later projection after final input | 1.280 | 1.550 | 1.550 | 100 | 1.552 |
+| Top eight and normalization | 0.608 | 1.620 | 1.620 | 100 | 1.632 |
+
+The two projection rows compare the same samples against distinct
+budgets. The archive overlaps partial dot products with input arrival
+at 39 of 40 sites. The new model waits for all four input waves before
+starting the full projection. Top eight takes 324 clocks, of which at
+least 256 clocks are needed for one logit per clock. The original
+608 ns allowance cannot fit even that scan. A faster implementation
+would need more parallel input or earlier work before the last logit.
+Using these two measured stages adds 51.408 µs to the period relative
+to `transition`.
+
+The revised column is the `board_max` scenario. Round each observed
+maximum up to 16 ns. All observed samples fit those derived slots.
+Those slots are empirical, with no worst-case guarantee. The median
+`board` and maximum `board_max` replays give the same GPU releases.
+Weight loading ends on the last decoded Q4 block or last returned
+router stripe. The latter commits locally one 5 ns cycle later.
+Concurrent down and up transfers had maxima of 12.300 and 10.800 µs
+while a 512-lane 2.615 µs scan read the opposite bank. This exercises
+a fraction of the transfer and does not establish full mixer overlap.
+
+Use `fpga_prices(statistic="maximum")` or `--profile board_max` to
+price the observed extrema. `concurrent` uses the overlapping down
+load measurements at sites 4, 6, …, 78. Passing `--ddr-gbps` to the
+board profiles replaces all measured transfer times with the rate model
+and leaves the measured arithmetic in place.
+
+## GPU validation after FPGA calibration
+
+A [fifth acquisition](staging_board_holdout.csv) issued the GPU groups
+at the retimed starts from the 4.381728 ms schedule. The sum is a
+median over 100 trials of the slowest rank at each site. It excludes
+all modeled gaps. The per-group mean absolute error fell from 5.644
+to 0.305 µs for the 218 supplied entries.
+
+| Profile | Predicted GPU µs | Measured GPU µs | Error | Late / 9,100 | Prior group outstanding |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `board`, supplied entries | 2,696.752 | 2,675.692 | +0.79% | 2,834 | 0 |
+| `board_bulk`, 40 substitute projections | 2,972.992 | 2,945.415 | +0.94% | 3,636 | 3 |
+
+The hardware CSV calls the second schedule `board_holdout_bulk`.
+Across all five acquisitions, 1,576,640 tags were recorded and
+83,984 output comparisons passed, 75,456 byte-exact. The single-card
+FPGA experiment and eight-rank GPU runs were separate. Live inter-rank
+packets and the full mixer remain simulated.
+
+## Measured GPU intervals
 
 The N3000 issued prebound graphs on eight V100s at 1,005 MHz core and
 877 MHz HBM. The source simulation used 850 MHz HBM. For each slot take
@@ -56,7 +129,7 @@ then the median over 100 trials, after four warmups. The devices align
 trial numbers before arming. Each duration uses its own card clock.
 All launches internal to a measured group are already included.
 
-The default `spaced` prices cover **218 of the 258 GPU entries** with
+The `spaced` prices used by `board` cover **218 of the 258 GPU entries** with
 91 groups. Each group had at least 32 µs additional planned separation
 from the previous one. No sampled group was outstanding at the next
 release. At the original `scheduled` offsets there were 588 overlaps
@@ -73,7 +146,7 @@ visible over PCIe before return remains an assumption in `--stream`.
 | Fused experts and local reduction | 40 | 24.475 |
 | Four vocabulary slices and local pick | 1 | 91.590 |
 
-## Independent eight-rank validation
+## Earlier validation with the source FPGA prices
 
 The [holdout](staging_holdout.csv) uses 91 predicted starts and ends
 frozen before the fourth acquisition. Release is rounded up to the
@@ -135,7 +208,7 @@ alone have a smaller effect when dispatch stays fixed.
 from examples.v100_cc1_n3000_v1.calibrated import configuration
 from examples.v100_cc1_n3000_v1.staging import replay
 
-args = configuration("spaced")
+args = configuration("board")
 print(replay(**args).period_ns)
 # Example only. Replace the entire recurrent pair with a hypothetical
 # 18 us fused job, including its incoming dispatch.
@@ -170,3 +243,31 @@ a reconstruction. Neither proves the latency of the missing projection.
 [placement search](README.md) for the earlier GPU and FPGA choices.
 A different producer shape, packet topology or visibility contract
 requires explicit dependency changes and independent evidence.
+
+## Hardware cost of adding the subsystem
+
+The 200 MHz subsystem fits the Arria 10 GT 1150 with 51,027 ALMs,
+882 M20Ks and 866 DSP blocks needed. All eight operating conditions met
+timing with zero unconstrained paths. Across the fast conditions the
+smallest setup and hold slacks are +1.129 and +0.016 ns. Across the
+slow conditions they are +0.251 and +0.039 ns. The hardware experiment
+uses a dedicated image with diagnostic PCIe endpoints.
+
+Use `fabric.subsystem_resources` to add the post-route entity counts
+to a candidate shell. Four channels and two memory interfaces cost a
+combined 68 M20Ks. Local projection, logit storage and selection cost
+210 M20Ks and 290 DSPs. Conversion, auxiliary storage, two Q20 matrices
+and 512 multiply-accumulate lanes cost 538 M20Ks and 576 DSPs.
+
+| DERIVED subtotal with reference shell, combined design unbuilt | ALMs | M20K | DSP | M20K left below 75% |
+| --- | ---: | ---: | ---: | ---: |
+| Router and ports | 291,345 | 1,831 | 438 | 203 |
+| Staging and ports | 296,983 | 2,159 | 724 | −125 |
+| Both with shared ports | 316,260 | 2,369 | 1,014 | −335 |
+
+The subtotals omit the new controller, the remaining mixer operations
+and wiring changes. They use DSP blocks needed after theoretical
+merging as reported by the fitter. Physical placement used 930 DSPs
+in the subsystem image. Use the analytic `capacity` function separately
+for alternative storage layouts. Adding the two estimates would count
+the same datapath twice.
