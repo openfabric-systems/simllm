@@ -1,5 +1,10 @@
 # Eight-rank CC1 inference on V100 and N3000
 
+The [per-layer GPU and FPGA timetable](GRAPH.md) reached a **4.890385 ms** median
+over five live synthetic CC1 steps. It includes the updated
+egglog and CP-SAT model, a firmware feasibility study and vertical resource
+timelines for all eight ranks.
+
 The [restructured CC1 timetable](RESHAPE.md) reached a **5.097039 ms**
 median over six live synthetic steps with reduced recording. It prices
 three projection families and the fitted eight-rank broadcast calendar.
