@@ -1,5 +1,7 @@
 # Eight-rank CC1 inference on V100 and N3000
 
+For the newer 512-lane timetable, see the [staging replay with V100 and N3000 measurements](STAGING.md).
+
 The largest opportunity that stays inside the preliminary memory budget
 is a change to the weight layout. For a first firmware experiment,
 **offload just the router**. The router uses fewer resources, avoids the

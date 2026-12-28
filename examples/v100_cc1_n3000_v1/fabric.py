@@ -240,3 +240,41 @@ def refill_gbps(bytes_: int, ticks: int, *, setup_ticks: int = 5) -> float:
     if ticks <= setup_ticks:
         raise ValueError("no data cycles remain after setup")
     return bytes_ * 1000 / ((ticks - setup_ticks) * TICK_PS)
+
+
+# Final post-route entity counts, Arria 10 GT 1150, Quartus Pro 26.1.
+# Round ALMs up by entity and use the fitter's DSP Blocks Needed column.
+# The traffic generator, JTAG, diagnostic PCIe and top wrapper are excluded.
+# The channel totals include the asynchronous command and response FIFOs.
+# Charge all four even for a router-only build.
+FITTED_AB = Resources(47, 8, 0) + Resources(1650, 60, 0)
+FITTED_ROUTER = Resources(17956, 208, 288) + Resources(1321, 2, 2)
+FITTED_STAGING = Resources(24915, 538, 576)
+
+
+def subsystem_resources(
+    *,
+    shell: Resources = REFERENCE_SHELL,
+    router: bool = True,
+    staging: bool = True,
+    other: Resources = Resources(),
+) -> Resources:
+    """Sum the shell and selected component fits, excluding integration and missing logic.
+
+    Staging includes two Q20 matrices, a converter, auxiliary memory and 512 MAC
+    lanes with scalar broadcast. The remaining global mixer is unpriced. Router
+    includes the local projection, logit RAM and 256-way selection. Each build
+    that fetches weights pays for the same four ports once. This separate
+    estimate must not be added to the analytic estimates from capacity().
+    """
+    for item in (shell, other):
+        for count in (item.alm, item.m20k, item.dsp):
+            _integer(count, 0)
+    total = shell + other
+    if router or staging:
+        total += FITTED_AB
+    if router:
+        total += FITTED_ROUTER
+    if staging:
+        total += FITTED_STAGING
+    return total

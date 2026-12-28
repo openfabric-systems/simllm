@@ -116,3 +116,21 @@ def test_infeasible_transport(options):
 def test_infeasible_capacity(options):
     with pytest.raises(ValueError):
         capacity(**options)
+
+
+def test_fitted_costs_do_not_duplicate_ports_or_endpoint_shell():
+    from examples.v100_cc1_n3000_v1.fabric import (
+        FITTED_AB,
+        FITTED_ROUTER,
+        FITTED_STAGING,
+        LIMIT75,
+        REFERENCE_SHELL,
+        subsystem_resources,
+    )
+
+    assert subsystem_resources(staging=False, router=False) == REFERENCE_SHELL
+    both = subsystem_resources()
+    assert both == REFERENCE_SHELL + FITTED_AB + FITTED_ROUTER + FITTED_STAGING
+    assert both - subsystem_resources(staging=False) == FITTED_STAGING
+    assert both - subsystem_resources(router=False) == FITTED_ROUTER
+    assert (LIMIT75 - both).m20k == -335
