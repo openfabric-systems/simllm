@@ -1,6 +1,6 @@
 """Replay measured V100 group timings with a revised 1 KiB broadcast calendar."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
 from statistics import median
@@ -117,6 +117,83 @@ def select(
             for wire in profiles
         }
     )
+
+
+def scaled_ns(w: live.Window, basis_points: int) -> int:
+    """Scale the group after reserving its maximum release-to-send component."""
+    if type(basis_points) is not int or not 0 <= basis_points <= 10000:
+        raise ValueError("fraction must be between 0 and 10000 basis points")
+    if not 0 <= w.dispatch_ns <= w.measured_ns:
+        raise ValueError("invalid dispatch time")
+    return w.dispatch_ns + ((w.measured_ns - w.dispatch_ns) * basis_points + 9999) // 10000
+
+
+def target(
+    training: Sequence[Sequence[live.Window]],
+    template: Sequence[live.Window],
+    keys: Collection[str],
+    *,
+    guard_ns: int,
+    deadline_ns: int = live.TARGET_NS,
+) -> tuple[int, list[int], int, list[int], list[int]] | None:
+    """Find the largest share of selected GPU work that a fixed wire plan allows.
+
+    The result is (basis points, budgets, period, releases, arms) or None
+    if even zero selected work beyond dispatch cannot meet the deadline.
+    This is an inverse design constraint. It supplies no measured speedup.
+    """
+    from ortools.sat.python import cp_model as cp
+
+    if guard_ns < 0 or deadline_ns <= 0:
+        raise ValueError("invalid guard or deadline")
+    if not keys or set(keys).difference(w.key for w in template):
+        raise ValueError("unknown or missing GPU groups")
+    if {row[0].tied for row in training if row} != {0, 1}:
+        raise ValueError("need both input classes")
+    # Compare graph, layout and implementation. Never price the template
+    # as a training sample. Its only role is to fix the wire reservations.
+    live.price([*training, template], worst=True)
+    for row in [*training, template]:
+        if live.summarize(row)["missed"] or len({(w.tied, w.implementation) for w in row}) != 1:
+            raise ValueError("inconsistent input, implementation or missed budget")
+
+    model = cp.CpModel()
+    share = model.new_int_var(0, 10000, "share")
+    groups = list(zip(*training, strict=True))
+    ticks = []
+    for i, g in enumerate(groups):
+        duration = model.new_int_var(1, max(1, deadline_ns // live.TICK_NS), f"ticks_{i}")
+        ticks.append(duration)
+        if i == 0:
+            model.add(live.TICK_NS * duration >= STARTUP_NS)
+        x = share if g[0].key in keys else 10000
+        for w in g:
+            if not 0 <= w.dispatch_ns <= w.measured_ns:
+                raise ValueError("invalid dispatch time")
+            model.add(
+                10000 * (live.TICK_NS * duration - w.dispatch_ns - guard_ns)
+                >= (w.measured_ns - w.dispatch_ns) * x
+            )
+    fixed = sum(w.reserved_ns for w in template)
+    model.add(live.TICK_NS * sum(ticks) + fixed < deadline_ns)
+    model.maximize(share)
+    solver = cp.CpSolver()
+    solver.parameters.num_search_workers = 1
+    status = solver.solve(model)
+    if status == cp.INFEASIBLE:
+        return None
+    if status != cp.OPTIMAL:
+        raise RuntimeError("no proven optimum")
+    best = solver.value(share)
+    budgets = []
+    for i, g in enumerate(groups):
+        fraction = best if g[0].key in keys else 10000
+        cost = max(scaled_ns(w, fraction) for w in g)
+        budgets.append(max(STARTUP_NS if i == 0 else 1, cost + guard_ns))
+    period, starts, arms = live.replay(template, budgets)
+    if period >= deadline_ns:
+        raise RuntimeError("inconsistent target replay")
+    return best, budgets, period, starts, arms
 
 
 def report(rows: Sequence[Sequence[live.Window]]) -> dict:

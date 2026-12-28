@@ -109,3 +109,49 @@ def test_commit_allowance(data):
     assert before[1:] == after[1:]
     assert after[0] == 7010862
     assert abs(after[0] - before[0] - 1750) < 6
+
+
+def test_inverse_calendar_limits(data):
+    pytest.importorskip("ortools.sat.python.cp_model")
+    groups = ["ffn_pair", "gdn_project", "sparse_project"]
+    training = data["run20"]
+    wire = data["run22"][0]
+    assert retime.target(training, wire, groups[:1], guard_ns=1800) is None
+    for keys, share, period, margin in [
+        (groups[:2], 3884, 3799842, 560),
+        (groups, 5059, 3799920, 1173),
+    ]:
+        result = retime.target(training, wire, keys, guard_ns=1800)
+        best, budgets, p, starts, arms = result
+        assert (best, p) == (share, period)
+        assert live.replay(wire, budgets) == (p, starts, arms)
+        assert (
+            min(
+                b - retime.scaled_ns(w, best if w.key in keys else 10000)
+                for row in data["run22"]
+                for w, b in zip(row, budgets, strict=True)
+            )
+            == margin
+        )
+        # Test the next basis point with an independent integer replay.
+        higher = [
+            max(retime.scaled_ns(v, best + 1 if v.key in keys else 10000) for v in g)
+            for g in zip(*training, strict=True)
+        ]
+        assert live.replay(wire, higher, startup_ns=132000, guard_ns=1800)[0] >= live.TARGET_NS
+        # Template times are not part of calibration.
+        assert retime.target(training, data["run22"][1], keys, guard_ns=1800) == result
+    with pytest.raises(ValueError, match="different graph"):
+        retime.target(training, data["run21"][0], groups, guard_ns=1800)
+    with pytest.raises(ValueError, match="unknown"):
+        retime.target(training, wire, ["missing"], guard_ns=1800)
+
+
+def test_scaled_ns_preserves_dispatch(data):
+    w = data["run20"][0][4]
+    assert retime.scaled_ns(w, 0) == w.dispatch_ns
+    assert retime.scaled_ns(w, 10000) == w.measured_ns
+    with pytest.raises(ValueError):
+        retime.scaled_ns(w, -1)
+    with pytest.raises(ValueError):
+        retime.scaled_ns(replace(w, dispatch_ns=w.measured_ns + 1), 5000)

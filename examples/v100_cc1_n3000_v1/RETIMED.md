@@ -140,3 +140,41 @@ first compiled reduction required local stack space. Run 23 missed the
 final commit budget once by 168 ns. The optional `commit_guard_ns` sets
 a separate minimum allowance for the final group. The calendars are
 empirical and provide no hard latency guarantee.
+
+## Solve for the required GPU budgets
+
+**MODEL, not built.** The following inverse calculation keeps run 22's
+broadcast plan, 132 µs startup floor, 1.8 µs allowance per GPU group and
+the maximum card release-to-send cost within each trial. For the selected
+groups, CP-SAT finds the largest common fraction of the remaining work
+that can fit strictly below 3.8 ms. It considers all run 20 training
+observations. It rounds each group up to a 6 ns tick and uses integer
+basis points (0.01%). The per-trial maximum dispatch and the maximum
+GPU interval may be on different ranks. This decomposition is a model
+assumption. The fixed release-to-send component is only part of dispatch.
+
+| GPU groups scaled together | Share retained after dispatch | Required cut | Model period, not built |
+| --- | ---: | ---: | ---: |
+| FFN only | Infeasible even at zero | Infeasible | Outside budget |
+| FFN and recurrent projection | 38.84% | 61.16% | 3.799842 ms |
+| FFN, recurrent and sparse projections | 50.59% | 49.41% | 3.799920 ms |
+
+For example, this produces the last row's 91 budgets, releases and arms.
+The template supplies the network reservations. The GPU times used for
+pricing come from the training data alone.
+
+```python
+from examples.v100_cc1_n3000_v1 import retime
+
+runs = retime.campaigns()
+keys = ["ffn_pair", "gdn_project", "sparse_project"]
+share, budgets, period, releases, arms = retime.target(
+    runs["run20"], runs["run22"][0], keys, guard_ns=1800
+)
+```
+
+Applying that hypothetical scaling to the five run 22 traces yields a
+minimum modeled margin of 1,173 ns. These numbers are design targets.
+The measured GPU kernels cannot execute this calendar. When a change
+moves work between groups or changes a broadcast, model the new
+dependencies before using the solver again.
