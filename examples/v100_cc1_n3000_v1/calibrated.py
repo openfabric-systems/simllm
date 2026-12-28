@@ -9,6 +9,7 @@ from dataclasses import asdict
 from math import ceil
 from pathlib import Path
 
+from . import projection
 from .staging import replay
 
 HERE = Path(__file__).parent
@@ -16,7 +17,17 @@ DATA = json.loads((HERE / "staging_receipts.json").read_text())
 BOARD = json.loads((HERE / "fpga_receipts.json").read_text())
 TAILS = json.loads((HERE / "staging_tail_ns.json").read_text())
 BOARD_PROFILES = (*TAILS, "board", "board12", "concurrent", "board_max", "board_bulk")
-PROFILES = ("archive", "model", "holdout_bulk", "transition", *BOARD_PROFILES, *DATA["receipt_ns"])
+PROFILES = (
+    "archive",
+    "model",
+    "holdout_bulk",
+    "transition",
+    *BOARD_PROFILES,
+    *DATA["receipt_ns"],
+    *projection.PROFILES,
+    "guard_218",
+    "peak_218",
+)
 
 
 def fpga_prices(capture=BOARD, *, statistic="median", memory=True, concurrent=False):
@@ -45,6 +56,19 @@ def fpga_prices(capture=BOARD, *, statistic="median", memory=True, concurrent=Fa
 
 def configuration(profile="board"):
     """Return independent keyword arguments suitable for editing before replay."""
+    if profile in projection.PROFILES:
+        return {
+            "lead_ns": 0,
+            "ddr_gbps": 12,
+            "fpga_ns": fpga_prices(memory=False),
+            "receipt_ns": projection.prices(profile),
+        }
+    if profile in ("guard_218", "peak_218"):
+        params = parameters("board_peak", ddr_gbps=12, lead_ns=0)
+        if profile == "guard_218":
+            for key, values in params["receipt_ns"].items():
+                params["receipt_ns"][key] = [x + projection.MARGIN_NS for x in values]
+        return params
     if profile in TAILS:
         prices = {k: list(v) for k, v in TAILS[profile].items()}
         return configuration("board_max") | {"receipt_ns": prices}
@@ -179,7 +203,10 @@ def compare():
         "board_stream": configuration("board") | {"stream": True},
         "board_bulk": configuration("board_bulk"),
         "board_max": configuration("board_max"),
-        **{profile: configuration(profile) for profile in TAILS},
+        **{
+            profile: configuration(profile)
+            for profile in (*TAILS, "peak_218", "guard_218", *projection.PROFILES)
+        },
         "spaced": configuration("spaced"),
         "transition": configuration("transition"),
         "transition_no_local": configuration("transition") | {"local_ns": 0},

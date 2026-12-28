@@ -1,5 +1,8 @@
 # Weight staging on eight ranks
 
+See the [matched projection study](MATCHED.md) for the follow-up with
+all 258 GPU entries timed, a crossover experiment and fresh deadline trials.
+
 **MODEL, full design unbuilt.** The same placement now projects
 **4.381728 ms** per token, 15.72% above the original 3.786496 ms.
 The N3000 met all three weight transfer budgets. Projection after

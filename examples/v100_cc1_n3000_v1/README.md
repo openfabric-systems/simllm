@@ -1,6 +1,7 @@
 # Eight-rank CC1 inference on V100 and N3000
 
-For the newer 512-lane timetable, see the [staging replay with V100 and N3000 measurements](STAGING.md).
+For the 512-lane timetable, see the [matched 258-entry GPU experiments](MATCHED.md)
+and [V100 and N3000 component measurements](STAGING.md).
 
 The largest opportunity that stays inside the preliminary memory budget
 is a change to the weight layout. For a first firmware experiment,
