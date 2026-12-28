@@ -103,6 +103,32 @@ absolute site error fell from 4.163 to 0.356 µs. There were still
 7,154 late receipts in 8,000 slots. A median is unsuitable as a hard
 deadline. A receipt alone cannot establish consumer visibility.
 
+## Which GPU changes help most?
+
+At the original starts the 30 GDN projections took a median 13.626 µs
+with the paired-row implementation, 14.180 µs with register prefetch and
+14.534 µs with packed conversion. For the ten QKV sites the base and
+prefetch kernels took 15.548 and 15.618 µs. The within-rank difference
+ranged from −0.534 to +1.788 µs at p05 and p95. Keep both candidates.
+Packed conversion took 16.487 µs. These are whole release-to-tag times.
+
+The `transition` profile applies the 2.208 µs paired incremental blank
+cost as a proxy for the 40 remaining local transitions. At 12 GB/s the
+period is 4.330320 ms. Removing just these transitions gives 4.242000 ms,
+so 88.320 µs is exposed in that counterfactual. Dispatch within the other
+91 groups cannot be isolated from their receipts. The 62 ns median from
+release to command sent only measures the first part of dispatch.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.calibrated --profile transition --sensitivity
+```
+
+Shortening each group's inclusive service by 10% in turn saves 97.952 µs
+for the expert pairs, 80.640 µs for the sparse groups and 70.128 µs for
+GDN. Each number comes from retiming the complete graph with one change.
+They are modeled opportunities on this placement. Kernel-body speedups
+alone have a smaller effect when dispatch stays fixed.
+
 ## Change the graph or costs
 
 ```python
@@ -122,8 +148,10 @@ Use `receipt_ns` for whole launches or groups, `gpu_ns` for body-only
 times and `fpga_ns` for DDR or arithmetic service times. The key
 `router_project` replaces the local projection after full input
 arrival. `Top 8 and softmax` overrides the selection stage. Use
-`--overrides path.json` to replace whole keyword arguments in a CLI
-profile. The Python API accepts scalars and ordered lists per occurrence.
+`--overrides path.json` to patch individual labels in a CLI profile.
+A null price removes a group, for example
+`{"receipt_ns": {"gdn": null, "joint": 18000}}`.
+Use `parameters(profile, **changes)` for the same merge in Python. The Python API accepts scalars and ordered lists per occurrence.
 An overlapping or unused price is an error. Changing a measured group
 requires removing that group before substituting its constituent kernels.
 

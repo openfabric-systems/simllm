@@ -66,3 +66,24 @@ def test_frozen_hardware_schedule(mode, profile, predicted, late):
     for e, r in zip(events, rows, strict=True):
         assert (e.key, e.start * 16, e.end * 16) == (r["key"], int(r["start_ns"]), int(r["end_ns"]))
         assert int(r["release_ns"]) == (e.start * 16 + 5) // 6 * 6
+
+
+def test_patch_only_one_group():
+    control = cal.configuration("spaced")["receipt_ns"]
+    params = cal.parameters("spaced", receipt_ns={"gdn": None, "joint": 18_000})
+    prices = params["receipt_ns"]
+    assert "gdn" not in prices and prices["joint"] == 18_000
+    assert prices["ffn_pair"] == control["ffn_pair"]
+    assert "joint" not in cal.configuration("spaced")["receipt_ns"]
+    assert cal.replay(**params).period_ns < cal.run("spaced").period_ns
+
+
+def test_only_unpriced_transitions_exposed():
+    profile = cal.configuration("transition")
+    assert profile["local_ns"] == 2208
+    assert cal.run("transition").period_ns == 4_330_320
+    assert cal.run("transition", local_ns=0).period_ns == 4_242_000
+    assert cal.run("holdout_bulk", local_ns=0) == cal.run("holdout_bulk")
+    order = cal.sensitivity("transition")
+    assert list(order)[:3] == ["ffn_pair", "sparse", "gdn"]
+    assert order["ffn_pair"] == 97_952
