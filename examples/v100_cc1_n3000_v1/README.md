@@ -1,5 +1,8 @@
 # Eight-rank CC1 inference on V100 and N3000
 
+For measured connected steps with GPU mixing and actual eight-rank transfers,
+see the [live CC1 timetable](LIVE.md).
+
 For the latest GPU measurements and graph search, use the
 [adaptive selector and 91-group timetable](TIMETABLE.md).
 

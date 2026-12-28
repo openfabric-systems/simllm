@@ -1,5 +1,8 @@
 # A 3.789072 ms calendar for eight V100s at CC1
 
+For measured connected steps with GPU mixing and actual eight-rank transfers,
+see the [live CC1 timetable](LIVE.md).
+
 **Use `fast_guard` for the tested GPU release times.** The same 215-entry
 GPU chain met **18,200 of 18,200** deadlines across two synthetic
 score distributions. The slowest receipt had **630 ns** left.
