@@ -10,18 +10,27 @@ import csv
 from collections import Counter
 from pathlib import Path
 
-from . import live, pipeline, retime
+from . import graph, live, pipeline, retime
 
 DATA = Path(__file__).with_name("strict.csv")
 TARGET_NS = 2_000_000
 FIELDS = {"image_id", "paired", "append_bytes", "variant_id"}
 PROJECTIONS = {"ffn_pair": 40, "gdn_project": 30, "sparse_project": 10}
+APPENDED_RETURN = 1 << 44
 
 # These command layouts have separate paired dense and tied observations.
 COMMANDS = {9: "forward", 16: "text", 20: "selective", 21: "childinvalidate", 22: "l2children"}
 # Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
 # reservation from run154, independently of the holdout and the GPU price.
 TEXT_SOURCE_NS = 43_938
+
+
+def unqualified_wave(w: live.Window) -> bool:
+    """Image 9 retains full returns at 8 and 12 and on every appended sum."""
+    return w.image_id == live.FOUR_SENDER_IMAGE and (
+        (w.advance_cycles > 0 and (w.paired == 1 or w.group in (8, 12)))
+        or (w.key == "sparse_project" and w.advance_cycles > 400)
+    )
 
 
 def source_floor_ns(w: live.Window) -> int:
@@ -57,7 +66,7 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
     if signed:
         stripe = 0
     gate = (v >> 16) & 7
-    mixer, appended = bool(mask & (1 << 45)), bool(mask & (1 << 44))
+    mixer, appended = bool(mask & (1 << 45)), bool(mask & APPENDED_RETURN)
     if up == 3 or (up == 2 and key != "gdn_project") or ((split or up) and not mixer):
         raise ValueError("incompatible mixer")
     if phase > 10 or (phase and not appended) or (appended and (not mixer or mask & (1 << 43))):
@@ -211,7 +220,15 @@ def shape(row):
     ):
         raise ValueError("incomplete CC1 workload")
     for w in row:
-        site(w)
+        mask, _ = site(w)
+        if w.image_id == live.FOUR_SENDER_IMAGE:
+            incoming = bool(w.group and row[w.group - 1].paired)
+            if w.paired and not mask & graph.PUSH:
+                raise ValueError("paired delivery requires a posted source")
+            if incoming != bool(mask & APPENDED_RETURN) or (
+                incoming and w.key not in (*PROJECTIONS, "vocab_pick")
+            ):
+                raise ValueError("incompatible return")
         if (
             len(w.ranks_ns) != 8
             or min(w.ranks_ns) <= 0
@@ -287,6 +304,8 @@ def price(training):
         costs = live.price(rows, worst=True)
         for row in rows:
             profile = shape(row)
+            if any(map(unqualified_wave, row)):
+                raise ValueError("unsafe producer advance in image 9 training profile")
             if any(w.budget_ns < source_floor_ns(w) for w in row):
                 raise ValueError("unqualified source reservation in training profile")
             if reference is None:

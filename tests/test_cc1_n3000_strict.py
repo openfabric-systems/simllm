@@ -80,7 +80,8 @@ def test_measured_profiles():
                     assert nxt.release_ns == w.arm_ns + w.reserved_ns - w.overlap_ns
                 if w.paired:
                     assert w.append_bytes == 4096
-                    assert w.slots_ns == ((w.groups - 1) * 128 + 98) * live.TICK_NS
+                    stride, final = (76, 34) if w.image_id == 9 else (128, 98)
+                    assert w.slots_ns == ((w.groups - 1) * stride + final) * live.TICK_NS
                 assert view["groups"][w.group]["variant"] == str(w.variant_id)
 
 
@@ -116,7 +117,7 @@ def test_group_price_cannot_cross_layout_or_firmware():
     from dataclasses import replace
 
     ref = strict.campaigns()["run136"]
-    for diff in ({"image_id": 7}, {"front_end": 20}):
+    for diff in ({"image_id": 7}, {"image_id": 9}, {"front_end": 20}):
         changed = [[replace(w, **diff) for w in row] for row in ref]
         with pytest.raises(ValueError, match="profile"):
             strict.price({"first": ref, "second": changed})

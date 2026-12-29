@@ -134,11 +134,12 @@ def equivalent(keys, example):
 
 
 def visibility_exclusions(row):
-    """Return producers excluded because a repeat exposed stale loads."""
+    """Exclude unsafe producer releases, including unverified advances on new waves."""
     return tuple(
         i
         for i, w in enumerate(row)
-        if (w.paired and (w.image_id == 4 or w.advance_cycles))
+        if strict.unqualified_wave(w)
+        or (w.paired and (w.image_id == 4 or w.advance_cycles))
         or (
             w.image_id == 4
             and (

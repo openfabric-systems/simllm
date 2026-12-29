@@ -80,7 +80,7 @@ class Window:
 
     @property
     def offsets(self):
-        return live.sender_offsets_ns(self.frames, self.slot // TICK, self.paired)
+        return live.sender_offsets_ns(self.frames, self.slot // TICK, self.paired, self.image_id)
 
     @property
     def phases(self):
@@ -331,6 +331,7 @@ def exchange_shapes(windows):
 
 def exchange(p, windows, offset=0):
     """Render up to seven distinct reservations at a common scale per page."""
+    image_id = windows[0].image_id
     by_shape = exchange_shapes(windows)
     shapes = list(by_shape)[offset : offset + 7]
     p.text(
@@ -372,7 +373,7 @@ def exchange(p, windows, offset=0):
         start = top + lead * scale
         for r in RANKS:
             p.box(x + pitch * r, start, pitch - 1, tx * scale, PALE)
-        for j, delta in enumerate(live.sender_offsets_ns(n, slot // TICK, paired)):
+        for j, delta in enumerate(live.sender_offsets_ns(n, slot // TICK, paired, image_id)):
             p.box(x + pitch * (j % 8), start + delta * scale, pitch - 1, slot * scale, TX)
         p.box(x, start + tx * scale, pitch * 8, drain * scale, DRAIN)
         p.box(x, start + (tx + drain) * scale, pitch * 8, join * scale, JOIN)
@@ -383,14 +384,16 @@ def exchange(p, windows, offset=0):
     p.box(LEFT, 811, 720, 0.7, LINE)
     p.box(LEFT, 846, 720, 88, PALE)
     p.text(50, 870, "Sender order", 12, INK, BOLD)
-    p.text(
-        50,
-        891,
-        "Paired waves launch ranks (0,2), (1,3), (4,6), (5,7). Send includes gaps. Drain covers the appended sum."
-        if any(s[2] for s in shapes)
-        else "Eight sender slots run in rank order in each serial wave. Slot is one sender's scheduled width in µs.",
-        10.5,
-    )
+    if any(s[2] for s in shapes):
+        stride, starts = live.paired_wave(image_id)
+        order = ", ".join(
+            "(" + ",".join(str(r) for r in RANKS if starts[r] == t) + ")"
+            for t in sorted(set(starts))
+        )
+        note = f"{stride}-tick paired waves launch {order}. Send includes gaps. Drain covers the appended sum."
+    else:
+        note = "Eight sender slots run in rank order in each serial wave. Slot is one sender's scheduled width in µs."
+    p.text(50, 891, note, 10.5)
     p.text(
         50,
         910,

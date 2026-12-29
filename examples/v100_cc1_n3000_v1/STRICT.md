@@ -309,7 +309,7 @@ The original schema remains readable by live.captures.
 | Field | Meaning |
 | --- | --- |
 | image_id | Stable positive identifier of the tested FPGA image. Zero denotes the older schema. |
-| paired | One if this outgoing exchange sends ranks in pairs, zero for serial or local groups. |
+| paired | One for an outgoing exchange with simultaneous senders and an appended sum, zero for serial or local groups. |
 | append_bytes | Bytes of the additional result per receiver. Exactly 4,096 when paired and zero otherwise. |
 | variant_id | Stable ID for the physical implementation at this site, including launch choices beyond site_mask. |
 
@@ -321,13 +321,21 @@ release, arm, lead, drain, join and advance fields as in the raw export.
 
 ## Timing
 
-A serial wave assigns 17 ticks to each rank in order. A paired wave sends
-ranks (0,2), (1,3), (4,6) and (5,7) at ticks 0, 17, 64 and 81. Waves
-start 128 ticks apart. Each tick is 6 ns. For four or eight paired waves
-the elapsed sender phase is 482 or 994 ticks, including gaps. A single
-sender owns 68 or 136 ticks respectively. Summing all eight senders
-would double-count simultaneous slots. The HTML and PDF use the same
-per-rank offsets and leave the gaps visible.
+Each sender occupies one 17-tick slot per wave. Each tick is 6 ns.
+The image and paired flag determine the schedule together. Image 9
+with `paired=1` denotes the 76-tick schedule exclusively. Its serial
+exchanges retain the ordinary rank order.
+
+| Schedule | Ranks in successive slots | Start ticks within wave | Ticks between waves | Elapsed ticks for 4 / 8 waves |
+| --- | --- | --- | ---: | ---: |
+| Serial | 0 through 7 individually | 0 through 119 in steps of 17 | 136 | 544 / 1,088 |
+| Earlier paired | (0,2), (1,3), (4,6), (5,7) | 0, 17, 64, 81 | 128 | 482 / 994 |
+| Image 9 paired, MODEL | (0,1,2,3), (4,5,6,7) | 0, 17 | 76 | 262 / 566 |
+
+Elapsed time ends at the last slot's exclusive end. A single sender
+owns 68 or 136 ticks for four or eight waves respectively. Summing all
+eight senders would overcount simultaneous slots. The HTML and PDF
+use the same per-rank offsets and leave the gaps visible.
 
 Charge the full recorded drain once. It includes delivery of the additional
 sum. The append adds no frame to the raw broadcast. Each window reserves
@@ -337,6 +345,30 @@ refers to aligned schedule budgets. The CSV does not measure packet
 arrival times or the duration of the append alone. The account reports
 each component's median separately. For exact per-trial arithmetic, call
 live.summarize on one row.
+
+### Image 9 projection at unchanged GPU budgets
+
+**MODEL, not built.** The projection uses the restored eight-rank CC1
+calendar of run267. It replaces 78 posted broadcasts at sites 11 through
+88, retains the lead and join and assumes drains of 985 and 1,193 ticks
+for four and eight waves. It leaves the other exchanges unchanged and
+gives no GPU saving to the new consumers. The resulting exposed network
+time is 835,248 ns, up from 517,776 ns. The scheduled period increases
+from 4,054,422 ns to 4,371,894 ns. Losing overlap costs more than the
+shorter sender phase saves.
+
+```python
+from examples.v100_cc1_n3000_v1 import fold, strict
+
+print(fold.wave9(strict.campaigns()["run267"][0]))
+```
+
+This calculation supplies no training prices. For image 9, both searches
+require zero advance for each appended sum and full returns at sites 8
+and 12. Raw sparse advances retain the 400-tick cap. An appended sum
+requires a posted source and a matching reader. Future captures must
+supply their own drain and both input classes to price a schedule.
+No image 9 timing has been measured in this dataset.
 
 ## Measured pricing
 

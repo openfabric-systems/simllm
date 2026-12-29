@@ -13,17 +13,26 @@ TARGET_NS = 3_800_000
 APPEND_BYTES = 4096
 PAIRED_TICKS = (0, 17, 0, 17, 64, 81, 64, 81)
 PAIRED_STRIDE = 128
+FOUR_SENDER_IMAGE = 9
+
+
+def paired_wave(image_id: int) -> tuple[int, tuple[int, ...]]:
+    """Wave spacing and first slot for each rank, in 6 ns ticks."""
+    if image_id == FOUR_SENDER_IMAGE:
+        return 76, (0, 0, 0, 0, 17, 17, 17, 17)
+    return PAIRED_STRIDE, PAIRED_TICKS
 
 
 @lru_cache(maxsize=128)
-def sender_offsets_ns(groups: int, slot_cycles: int, paired: int) -> tuple[int, ...]:
+def sender_offsets_ns(
+    groups: int, slot_cycles: int, paired: int, image_id: int = 0
+) -> tuple[int, ...]:
     """Offsets from end of lead in frame-major, then rank-major order."""
     if paired:
         if groups not in (4, 8) or slot_cycles != 17:
             raise ValueError("paired windows require four or eight 17-cycle waves")
-        return tuple(
-            (g * PAIRED_STRIDE + tick) * TICK_NS for g in range(groups) for tick in PAIRED_TICKS
-        )
+        stride, starts = paired_wave(image_id)
+        return tuple((g * stride + tick) * TICK_NS for g in range(groups) for tick in starts)
     return tuple(i * slot_cycles * TICK_NS for i in range(8 * groups))
 
 
@@ -81,7 +90,7 @@ class Window:
 
     @property
     def sender_offsets_ns(self) -> tuple[int, ...]:
-        return sender_offsets_ns(self.groups, self.slot_cycles, self.paired)
+        return sender_offsets_ns(self.groups, self.slot_cycles, self.paired, self.image_id)
 
     @property
     def sender_ns(self) -> int:

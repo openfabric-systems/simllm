@@ -9,9 +9,9 @@ from . import graph, live, pipeline
 
 # Two independent receive paths carry two of the eight sources at a time.
 # Starts are 0, 17, 64 and 81. The final packet occupies 17 cycles.
-WAVE_CYCLES = 128
+WAVE_CYCLES = live.PAIRED_STRIDE
 LAST_WAVE_CYCLES = 98
-SUM_BYTES = 2048 * 2
+SUM_BYTES = live.APPEND_BYTES
 STAMP_GUARD_NS = 64 * live.TICK_NS
 
 
@@ -89,6 +89,46 @@ def _eligible(i, row, masks):
         and masks[i + 1] & graph.COLLECT
         and not masks[i + 1] & graph.NORM_DOWN
     )
+
+
+def wave9(row):
+    """MODEL the 76-tick schedule at fixed GPU budgets without creating prices.
+
+    Only the projected exchanges replace their recorded sender and drain.
+    Keep the ordinary lead and join, remove all paired advances and preserve
+    other exchanges. No projected window is returned as a capture.
+    """
+    from . import strict, strict_search
+
+    strict.shape(row)
+    if any(w.paired or w.prearm_cycles for w in row):
+        raise ValueError("requires a serial capture without prearm")
+    if strict_search.visibility_exclusions(row) or any(row[i].advance_cycles for i in (8, 12)):
+        raise ValueError("requires qualified advances and full returns at 8 and 12")
+    masks = [w.site_mask for w in row]
+    sites = [i for i in range(len(row)) if _eligible(i, row, masks)]
+    if sites != list(range(11, 89)):
+        raise ValueError("requires the 78 eligible posted exchanges")
+
+    # MODEL, from the end of the final sender slot through retirement,
+    # including the extra 4096-byte result. Capture replay uses CSV drains.
+    drain_ticks = {4: 985, 8: 1193}
+    change = 0
+    for i in sites:
+        w = row[i]
+        offsets = live.sender_offsets_ns(w.groups, w.slot_cycles, 1, live.FOUR_SENDER_IMAGE)
+        send = offsets[-1] + w.slot_cycles * live.TICK_NS
+        cost = send + (w.lead_cycles + drain_ticks[w.groups] + w.join_cycles) * live.TICK_NS
+        change += cost - (w.reserved_ns - w.overlap_ns)
+    raw = sum(w.reserved_ns - w.overlap_ns for w in row)
+    return {
+        "status": "MODEL, not built",
+        "sites": sites,
+        "appended_bytes_per_rank": len(sites) * SUM_BYTES,
+        "raw_exposed_ns": raw,
+        "exposed_ns": raw + change,
+        "period_ns": live.replay(row)[0] + change,
+    }
 
 
 def _consumer_work(training, index, mask):
