@@ -70,7 +70,7 @@ function focus(i,scroll){
  el('exchange').setAttribute('y',w.arm*unit/1000);
  el('exchange').setAttribute('height',(w.end-w.arm)*unit/1000);
  el('readout').innerHTML='<b>Group '+i+' · '+names[w.key]+'</b> &nbsp; Release '+us(w.start)+' µs &nbsp; · &nbsp; Last tag on GPU '+r+' at '+us(w.start+slow)+' µs &nbsp; · &nbsp; '+(w.budget-slow)+' ns slack'+(w.arm?' &nbsp; · &nbsp; '+(w.direct?'Direct page write':w.post?'GPU page copy':'FPGA read')+' · '+w.size.toLocaleString('en-US')+' B per rank':' · Local only');
- if(step.image) el('readout').append(' · Image '+step.image+' · Variant '+w.variant+(w.paired?' · Paired senders · '+w.append.toLocaleString('en-US')+' B sum appended per receiver':''));
+ if(step.image) el('readout').append(' · Image '+step.image+' · Variant '+w.variant+(w.paired?' · '+w.waveTicks+'-tick waves · '+w.append.toLocaleString('en-US')+' B sum appended per receiver':''));
  if(scroll) el('scroll').scrollTop=(w.start*unit/1000)*el('plot').getBoundingClientRect().height/(Number(el('plot').getAttribute('data-height')))-24;
  el('barsTitle').textContent='Group '+i+' · GPU time inside the budget';
  el('bars').innerHTML=w.gpu.map((n,j)=>'<div class="track">GPU '+j+'<span><i style="width:'+pct(n/w.budget)+'"></i></span><b>'+us(n)+' µs</b></div>').join('');
@@ -78,7 +78,7 @@ function focus(i,scroll){
  const box=el('inset');
  box.setAttribute('viewBox','0 0 480 258');
  if(!wire){box.innerHTML=text(240,108,'This group has no broadcast.');return}
- let body=text(5,18,'µs','#48617a','start')+text(470,18,w.count+' × 8 slots  ·  '+w.slot+' ns each'+(w.paired?'  ·  paired':''),'#48617a','end');
+ let body=text(5,18,'µs','#48617a','start')+text(470,18,w.count+' × 8 slots  ·  '+w.slot+' ns each'+(w.paired?'  ·  '+w.waveTicks+'-tick waves':''),'#48617a','end');
  for(const k of ranks){
    const x=88+k*48;
    body+=text(x+19,42,'R'+k)+rr(x,52,38,192,'#f1f4f6');
@@ -165,7 +165,7 @@ function label({group:w,exchange,t,x}){
    if(t<last){
      const rank=ranks.find(j=>src(j)<=x&&x<src(j)+33);
      const active=w.offsets.flatMap((d,k)=>first+d<=t&&t<first+d+w.slot&&(rank===undefined||k%8===rank)?[slotLabel(w,k)]:[]);
-     return title+(active.length?active.join('\n'):rank===undefined?'Scheduled gap between sender pairs':'Sender '+rank+' has no scheduled slot here');
+     return title+(active.length?active.join('\n'):rank===undefined?'Scheduled gap between slots':'Sender '+rank+' has no scheduled slot here');
    }
    if(t<last+w.drain)return title+'Scheduled drain'+(w.append?' including '+w.append+' B sum':'')+' · '+interval(last,last+w.drain);
    return title+'Scheduled join · '+interval(last+w.drain,w.end);

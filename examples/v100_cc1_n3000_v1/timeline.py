@@ -9,6 +9,17 @@ from . import graph, live, retime, strict
 TEMPLATE = Path(__file__).with_name("timeline.template")
 
 
+def sender_schedule(w):
+    """Use the same rank order and time units as replay."""
+    return {
+        "paired": bool(w.paired),
+        "append": w.append_bytes,
+        "send": w.slots_ns,
+        "offsets": w.sender_offsets_ns,
+        "waveTicks": live.paired_wave(w.image_id)[0] if w.paired else 0,
+    }
+
+
 def series(row):
     stats = live.summarize(row)
     if stats["missed"]:
@@ -45,10 +56,7 @@ def series(row):
                 # Keep all bits even when IDs exceed JavaScript's safe integer range.
                 "mask": str(bits) if image else bits,
                 "variant": str(w.variant_id),
-                "paired": bool(w.paired),
-                "append": w.append_bytes,
-                "send": w.slots_ns,
-                "offsets": w.sender_offsets_ns,
+                **sender_schedule(w),
             }
         )
     return {

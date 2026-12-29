@@ -154,3 +154,26 @@ def test_partition_and_page_prices_remain_separate(captures, name):
     else:
         plan = delivery.search(train, guard_ns=1460)
         assert [strict.site(w) for w in train[name][0]] == plan["profiles"]
+
+
+def test_guard_floor_is_local_and_never_removes_coverage(captures):
+    training = {name: captures[name] for name in ("run247", "run248", "run267", "run286")}
+    original = delivery.search(training, guard_ns=1000)
+    policy = {10: 1460, 14: 1460, 79: 1460, 33: 500}
+    result = delivery.search(training, guard_ns=1000, site_guards=policy)
+    assert result["period_ns"] == 4_045_206
+    obs = delivery.holdout(training, result, "run301", captures["run301"])
+    assert obs["steps"] == 6
+    assert obs["median_ns"] == 4_043_436
+    assert obs["min_slack_ns"] == 48
+    assert result["exposed_ns"] == 517_776
+    assert result["site_guard_ns"] == [1460 if i in (10, 14, 79) else 1000 for i in range(91)]
+    assert result["profiles"] == original["profiles"]
+    assert [
+        i
+        for i, (a, b) in enumerate(zip(original["budget_ns"], result["budget_ns"], strict=True))
+        if a != b
+    ] == [10, 14, 79]
+    for invalid in ({91: 20}, {-1: 20}, {15: -2}):
+        with pytest.raises(ValueError, match="site guard"):
+            delivery.search(training, guard_ns=1000, site_guards=invalid)

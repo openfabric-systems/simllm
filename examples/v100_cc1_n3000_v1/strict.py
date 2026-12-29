@@ -10,18 +10,27 @@ import csv
 from collections import Counter
 from pathlib import Path
 
-from . import live, pipeline, retime
+from . import graph, live, pipeline, retime
 
 DATA = Path(__file__).with_name("strict.csv")
 TARGET_NS = 2_000_000
 FIELDS = {"image_id", "paired", "append_bytes", "variant_id"}
 PROJECTIONS = {"ffn_pair": 40, "gdn_project": 30, "sparse_project": 10}
+APPENDED_RETURN = 1 << 44
 
 # These command layouts have separate paired dense and tied observations.
 COMMANDS = {9: "forward", 16: "text", 20: "selective", 21: "childinvalidate", 22: "l2children"}
 # Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
 # reservation from run154, independently of the holdout and the GPU price.
 TEXT_SOURCE_NS = 43_938
+
+
+def unqualified_wave(w: live.Window) -> bool:
+    """Image 9 retains full returns at 8 and 12 and on every appended sum."""
+    return w.image_id == live.FOUR_SENDER_IMAGE and (
+        (w.advance_cycles > 0 and (w.paired == 1 or w.group in (8, 12)))
+        or (w.key == "sparse_project" and w.advance_cycles > 400)
+    )
 
 
 def source_floor_ns(w: live.Window) -> int:
@@ -46,18 +55,54 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
     split, up = v & 1, (v >> 7) & 3
     phase = (v >> 10) & 15
     page, stripe, router, lut, block, order = ((v >> shift) & 3 for shift in range(20, 32, 2))
+    # The signed paths preserve the FMA order. The first-word path
+    # reuses the split kernel's block-width bits for the bank layout.
+    signed, post = (v >> 9) & 1, (v >> 14) & 1
+    if post and not signed:
+        raise ValueError("post-scaling requires the signed bank")
+    if signed and (not split or stripe > 1 or router or lut or block):
+        raise ValueError("incompatible signed mixer layout")
+    leaf = 1 + post + 2 * stripe if signed else 0
+    if signed:
+        stripe = 0
     gate = (v >> 16) & 7
-    mixer, appended = bool(mask & (1 << 45)), bool(mask & (1 << 44))
+    mixer, appended = bool(mask & (1 << 45)), bool(mask & APPENDED_RETURN)
     if up == 3 or (up == 2 and key != "gdn_project") or ((split or up) and not mixer):
         raise ValueError("incompatible mixer")
     if phase > 10 or (phase and not appended) or (appended and (not mixer or mask & (1 << 43))):
         raise ValueError("incompatible return")
+    # The permuted Up, query/key projection, vote and KV readers form a
+    # single lowering. Its split form records one extra dependent command.
+    projection = 0
+    readers = 0
+    if key == "sparse_project" and (router or lut):
+        if (
+            (not router and lut & 1)
+            or page != 1
+            or stripe
+            or up
+            or signed
+            or (v & 127) != 47
+            or not mask & (1 << 48)
+        ):
+            raise ValueError("invalid sparse projection")
+        if router == 3:
+            projection = 5 + lut
+        else:
+            readers = int(bool(router) != bool(lut & 2))
+            projection = 1 + 2 * (router - 1) + (lut & 1) if router else 0
+        router = lut = 0
     if sum(bool(x) for x in (page, stripe, router, lut, block)) > 1:
         raise ValueError("multiple tile changes in one site")
     if (stripe or router or lut or block) and not split:
         raise ValueError("block layout requires the split projection")
     if lut and up != 1:
         raise ValueError("LUT block requires table Up")
+    sparse_page = page if key == "sparse_project" else 0
+    if sparse_page:
+        if sparse_page != 1 or mask & (1 << 50):
+            raise ValueError("invalid sparse sector")
+        page = 0
     if page and (key != "gdn_project" or page == 3):
         raise ValueError("invalid recurrent output")
     if (
@@ -66,11 +111,16 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         or ((gate or router or block or order) and key != "ffn_pair")
     ):
         raise ValueError("invalid FFN variant")
+    # The 32-thread two-winner election uses the same keys and tie repair.
+    pairs = block == 1 and gate == 5 and order == 0
+    if pairs:
+        block = 0
     if order == 3 or (order and not block) or block == 1 or (block and gate not in (0, 3)):
         raise ValueError("invalid gate block or interleave")
-    allowed = 1 | (3 << 7) | (15 << 10) | (7 << 16) | (0xFFF << 20)
+    allowed = 1 | (7 << 7) | (31 << 10) | (7 << 16) | (0xFFF << 20)
     fields = {
         "dot": split,
+        "leaf": leaf,
         "up": up,
         "delivery": int(appended),
         "phase": phase,
@@ -104,7 +154,7 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         if (gate or router or block) and (not packed or keyed or co_grid):
             raise ValueError("alternate gate or router requires packed 100 layout")
         fields.update(
-            gate=gate,
+            gate=7 if pairs else gate,
             router=router,
             gate_block=1 + 3 * (block - 2) + order if block else 0,
             wide=5 if lookup else 4 if duo and columns > 2 else wide + duo + grouped,
@@ -130,6 +180,9 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
             split_kv=separated,
             vote=(mask >> 48) & 1,
             sparse_gate=(mask >> 50) & 1,
+            sparse_page=sparse_page,
+            projection=projection,
+            readers=readers,
         )
     else:
         allowed |= 0x3E
@@ -167,7 +220,15 @@ def shape(row):
     ):
         raise ValueError("incomplete CC1 workload")
     for w in row:
-        site(w)
+        mask, _ = site(w)
+        if w.image_id == live.FOUR_SENDER_IMAGE:
+            incoming = bool(w.group and row[w.group - 1].paired)
+            if w.paired and not mask & graph.PUSH:
+                raise ValueError("paired delivery requires a posted source")
+            if incoming != bool(mask & APPENDED_RETURN) or (
+                incoming and w.key not in (*PROJECTIONS, "vocab_pick")
+            ):
+                raise ValueError("incompatible return")
         if (
             len(w.ranks_ns) != 8
             or min(w.ranks_ns) <= 0
@@ -243,6 +304,8 @@ def price(training):
         costs = live.price(rows, worst=True)
         for row in rows:
             profile = shape(row)
+            if any(map(unqualified_wave, row)):
+                raise ValueError("unsafe producer advance in image 9 training profile")
             if any(w.budget_ns < source_floor_ns(w) for w in row):
                 raise ValueError("unqualified source reservation in training profile")
             if reference is None:

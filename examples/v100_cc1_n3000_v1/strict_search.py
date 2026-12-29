@@ -17,6 +17,7 @@ def equivalent(keys, example):
 
     families = {
         "dot": ("Dot", "DotLeaves"),
+        "leaf": ("Offset5", "Signed5", "Signed5Post", "First5", "First5Post"),
         "up": ("Pair", "Table", "Wide"),
         "rank": (
             "Rank",
@@ -50,7 +51,16 @@ def equivalent(keys, example):
             "PageQuad8",
             "PageQuad16",
         ),
-        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier", "RouteTail", "Prepack4"),
+        "gate": (
+            "Gate",
+            "Dual",
+            "Compact",
+            "Tier",
+            "DualTier",
+            "RouteTail",
+            "Prepack4",
+            "PairElect",
+        ),
         "wide": (
             "PlainPost",
             "WidePost",
@@ -69,6 +79,19 @@ def equivalent(keys, example):
         "phase": ("FullRms", "ExchangeRms", *(f"Rms{i}{j}" for i in (1, 2, 4) for j in (1, 2, 4))),
         "post": ("Post2", "Post4", "Post8"),
         "page": ("Page", "DualPage", "TwoRows"),
+        "sparse_page": ("PackedScale", "SignedSector"),
+        "readers": ("OrderedKV", "SectorKV"),
+        "projection": (
+            "NaturalUp",
+            "Q4Inline",
+            "Q4Split",
+            "ByteInline",
+            "ByteSplit",
+            "Q4All",
+            "Q4Vote",
+            "Q4Separate",
+            "OriginalVote",
+        ),
         "stripe": ("Stripe32", "Stripe64", "Stripe128", "Stripe256"),
         "router": ("Router32", "Router64", "Router128", "Router256"),
         "lut": ("Lut32", "Lut64", "Lut128", "Lut256"),
@@ -121,11 +144,12 @@ def equivalent(keys, example):
 
 
 def visibility_exclusions(row):
-    """Return producers excluded because a repeat exposed stale loads."""
+    """Exclude unsafe producer releases, including unverified advances on new waves."""
     return tuple(
         i
         for i, w in enumerate(row)
-        if (w.paired and (w.image_id == 4 or w.advance_cycles))
+        if strict.unqualified_wave(w)
+        or (w.paired and (w.image_id == 4 or w.advance_cycles))
         or (
             w.image_id == 4
             and (

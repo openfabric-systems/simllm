@@ -80,7 +80,8 @@ def test_measured_profiles():
                     assert nxt.release_ns == w.arm_ns + w.reserved_ns - w.overlap_ns
                 if w.paired:
                     assert w.append_bytes == 4096
-                    assert w.slots_ns == ((w.groups - 1) * 128 + 98) * live.TICK_NS
+                    stride, final = (76, 34) if w.image_id == 9 else (128, 98)
+                    assert w.slots_ns == ((w.groups - 1) * stride + final) * live.TICK_NS
                 assert view["groups"][w.group]["variant"] == str(w.variant_id)
 
 
@@ -116,7 +117,7 @@ def test_group_price_cannot_cross_layout_or_firmware():
     from dataclasses import replace
 
     ref = strict.campaigns()["run136"]
-    for diff in ({"image_id": 7}, {"front_end": 20}):
+    for diff in ({"image_id": 7}, {"image_id": 9}, {"front_end": 20}):
         changed = [[replace(w, **diff) for w in row] for row in ref]
         with pytest.raises(ValueError, match="profile"):
             strict.price({"first": ref, "second": changed})
@@ -355,3 +356,111 @@ def test_best_holdout_and_complete_tree_and_ffn_prices(forward):
         measured = {name: forward[name]}
         plan = strict_search.search(measured, guard_ns=2000, startup_ns=14500)
         assert plan["profiles"] == [strict.site(w) for w in forward[name][0]]
+
+
+def test_signed_weight_layouts_keep_separate_prices(forward):
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    row = forward["run267"][0]
+    keys = set()
+    for i in (12, 13, 15, 89):
+        w = row[i]
+        for front in (0, 1):
+            for post in (0, 1):
+                v = w.variant_id | (1 << 9) | (post << 14) | (front << 22)
+                fields = strict.lowering(w.key, w.site_mask, v)
+                assert fields["leaf"] == 1 + post + 2 * front
+                assert fields["stripe"] == 0
+                keys.add((i, w.site_mask, v))
+        for bits in (1 << 14, (1 << 9) | (2 << 22), (1 << 9) | (1 << 26)):
+            with pytest.raises(ValueError):
+                strict.lowering(w.key, w.site_mask, w.variant_id | bits)
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, (w.variant_id & ~1) | (1 << 9))
+    assert strict_search.equivalent(keys, row) == keys
+
+
+def test_gate_tournament_and_static_sparse_scale(forward):
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    row = forward["run267"][0]
+    ffn, sparse = row[12], row[15]
+    pairs = ffn.variant_id | (1 << 28)
+    sector = sparse.variant_id | (1 << 20)
+    assert strict.lowering(ffn.key, ffn.site_mask, pairs)["gate"] == 7
+    assert strict.lowering(sparse.key, sparse.site_mask, sector)["sparse_page"] == 1
+    keys = {(12, ffn.site_mask, pairs), (15, sparse.site_mask, sector)}
+    assert strict_search.equivalent(keys, row) == keys
+    with pytest.raises(ValueError):
+        strict.lowering(ffn.key, ffn.site_mask, pairs | (1 << 30))
+    with pytest.raises(ValueError):
+        strict.lowering(sparse.key, sparse.site_mask | (1 << 50), sector)
+    with pytest.raises(ValueError):
+        strict.lowering(sparse.key, sparse.site_mask, sector | (2 << 20))
+
+
+def test_slowdown_extends_to_following_groups(forward):
+    from examples.v100_cc1_n3000_v1 import layout_cost
+
+    control = forward["run267"]
+    signed = layout_cost.compare(control, forward["run276"])
+    assert signed["changed"]["sites"] == list(range(12, 90))
+    assert signed["changed"]["delta_ns"] == 17_291.5
+    trial = layout_cost.compare(control, forward["run283"])
+    assert len(trial["changed"]["sites"]) == 39
+    assert trial["successor"]["sites"] == [i + 1 for i in trial["changed"]["sites"]]
+    assert trial["changed"]["delta_ns"] == 27_365
+    assert trial["successor"]["delta_ns"] == 32_777
+    assert trial["whole"]["delta_ns"] == 58_896
+    with pytest.raises(ValueError, match="proportions"):
+        layout_cost.compare(control, forward["run283"][:-1])
+    with pytest.raises(ValueError, match="different image"):
+        layout_cost.compare(control, forward["run240"])
+    with pytest.raises(ValueError, match="unsafe"):
+        layout_cost.compare(forward["run240"], forward["run240"])
+
+
+def test_sparse_layout_tracks_consumers_and_command_count(forward):
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    row = forward["run286"][0]
+    w = row[15]
+    layouts = set()
+    keys = set()
+    for front in (0, 1, 2):
+        for extra in range(4 if front else 2):
+            code = extra if front else 2 * extra
+            v = w.variant_id | (front << 24) | (code << 26)
+            f = strict.lowering(w.key, w.site_mask, v)
+            layouts.add((f["projection"], f["readers"]))
+            keys.add((15, w.site_mask, v))
+    assert layouts == {(x, y) for x in range(5) for y in range(2)}
+    assert strict_search.equivalent(keys, row) == keys
+    for opt in range(4):
+        v = w.variant_id | (3 << 24) | (opt << 26)
+        assert strict.lowering(w.key, w.site_mask, v)["projection"] == opt + 5
+    for v in (w.variant_id | (1 << 26), 47 | (1 << 24)):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, v)
+
+
+def test_remaining_requirement_is_a_sensitivity(forward):
+    from examples.v100_cc1_n3000_v1 import target_cost
+
+    control = forward["run267"]
+    groups = target_cost.requirements(control)
+    free = target_cost.requirements(control, wire_ns=0)
+    assert groups["groups"] == [12, 89]
+    for r, x, y in zip(control, groups["trials"], free["trials"], strict=True):
+        assert x["current_ns"] == sum(w.measured_ns for w in r[12:90])
+        assert x["available_ns"] == y["available_ns"] - 517_776
+        assert x["available_ns"] + x["other_service_ns"] + x["exposed_ns"] == 2_000_000
+        assert x["current_ns"] / x["required_speedup"] == pytest.approx(x["available_ns"])
+    bounded = target_cost.requirements(control, first=12, last=12)
+    assert all(x["required_speedup"] is None for x in bounded["trials"])
+    for bad in ({"first": 91}, {"target_ns": 0}, {"wire_ns": -1}):
+        with pytest.raises(ValueError):
+            target_cost.requirements(control, **bad)
