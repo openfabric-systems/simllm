@@ -534,15 +534,17 @@ def _run_child_cell(args: argparse.Namespace) -> None:
     step_rows: list[dict[str, Any]] = []
 
     for rec, res, obs in zip(records, results, per_step_observations, strict=True):
-        eff_sampled = list(sampled_request_ids(rec))
+        eff_sampled_set = sampled_request_ids(rec)
+        grew_list = obs["grew_in_sched_order"]
+        grew_set = set(grew_list)
         if sample_identity:
             if (
                 rec.sampled_request_ids is None
                 or rec.num_sampled is None
-                or list(rec.sampled_request_ids) != obs["grew_in_sched_order"]
-                or int(rec.num_sampled) != len(obs["grew_in_sched_order"])
-                or eff_sampled != obs["grew_in_sched_order"]
-                or obs["pump_output_grew"] != obs["grew_in_sched_order"]
+                or list(rec.sampled_request_ids) != grew_list
+                or int(rec.num_sampled) != len(grew_list)
+                or eff_sampled_set != grew_set
+                or obs["pump_output_grew"] != grew_list
                 or bool(obs["unscheduled_grew"])
                 or bool(obs["invalid_deltas"])
             ):
@@ -551,19 +553,19 @@ def _run_child_cell(args: argparse.Namespace) -> None:
             if rec.num_sampled is not None or rec.sampled_request_ids is not None:
                 in_memory_none_fields_ok = False
             if (
-                eff_sampled != obs["grew_in_sched_order"]
-                or obs["pump_output_grew"] != obs["grew_in_sched_order"]
+                eff_sampled_set != grew_set
+                or obs["pump_output_grew"] != grew_list
                 or bool(obs["unscheduled_grew"])
                 or bool(obs["invalid_deltas"])
             ):
                 step_mismatches += 1
 
-        if len(eff_sampled) == 0:
+        if len(eff_sampled_set) == 0:
             zero_sampled_steps += 1
         mode_upper = obs["forward_mode"].upper()
         if "MIXED" in mode_upper:
             mixed_batch_steps += 1
-            if 0 < len(eff_sampled) < len(rec.scheduled):
+            if 0 < len(eff_sampled_set) < len(rec.scheduled):
                 mixed_partial_sample_steps += 1
 
         for item in rec.scheduled:
@@ -571,14 +573,14 @@ def _run_child_cell(args: argparse.Namespace) -> None:
             if rid not in first_scheduled_completed_ps:
                 first_scheduled_completed_ps[rid] = int(res.completed_at_ps)
             if item.phase.value == "prefill":
-                if rid not in eff_sampled:
+                if rid not in eff_sampled_set:
                     mid_prompt_unsampled_rows += 1
                     if obs["retracted_before"].get(rid, 0) > 0:
                         post_retraction_unsampled_chunks += 1
                 elif rid not in first_sampled_prefill_completed_ps:
                     first_sampled_prefill_completed_ps[rid] = int(res.completed_at_ps)
 
-        for rid in eff_sampled:
+        for rid in eff_sampled_set:
             sampled_step_counts[rid] += 1
 
         step_attr = attribute_step(res, None)
@@ -600,7 +602,11 @@ def _run_child_cell(args: argparse.Namespace) -> None:
             {
                 "attribution": _attribution_json(step_attr),
                 "completed_at_ps": int(res.completed_at_ps),
-                "effective_sampled_request_ids": eff_sampled,
+                "effective_sampled_request_ids": [
+                    s.request_id
+                    for s in rec.scheduled
+                    if s.request_id in eff_sampled_set
+                ],
                 "forward_mode": obs["forward_mode"],
                 "grew_request_ids": obs["grew_in_sched_order"],
                 "num_sampled": rec.num_sampled,
