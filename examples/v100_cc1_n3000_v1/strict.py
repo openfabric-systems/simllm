@@ -23,6 +23,7 @@ FUSED_UP = 3 << 50
 EARLY_LOWER = 3 << 52
 UPPER_HINT = 3 << 54
 INTERLEAVE_UP = 3 << 58
+ROW_FOUR = 3 << 60
 FFN_SLICE = 3 << 56
 FFN_PULL = 7 << 44
 # Only these complete FFN parents use the matching input and output banks.
@@ -42,7 +43,15 @@ OCTET_MASKS = {
 }
 
 # These command layouts have separate paired dense and tied observations.
-COMMANDS = {9: "forward", 16: "text", 20: "selective", 21: "childinvalidate", 22: "l2children"}
+COMMANDS = {
+    9: "forward",
+    16: "text",
+    20: "selective",
+    21: "childinvalidate",
+    22: "l2children",
+    23: "l2root",
+    24: "l2mixer",
+}
 # Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
 # reservation from run154, independently of the holdout and the GPU price.
 TEXT_SOURCE_NS = 43_938
@@ -151,7 +160,7 @@ def schedule_floor_ns(w: live.Window) -> int:
     """Source reservation for new schedules, independent of measured GPU time."""
     # Run375 starved an image 8 sender despite all eight tags being on
     # time. Preserve successful observations at their original dates.
-    if w.image_id in SUM_IMAGES and (w.front_end, w.group) == (21, 5):
+    if w.image_id in SUM_IMAGES and w.front_end in (21, 23, 24) and w.group == 5:
         return 43_146
     return source_floor_ns(w)
 
@@ -172,6 +181,14 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         if key != "ffn_pair" or (mask, v) != paired_site(12, True, False, True, 2, 3, 1):
             raise ValueError("incompatible joint selector and lookup")
         return dict(lowering(key, mask, v & ~FFN_SLICE), ffn_slice=1)
+
+    if v & ROW_FOUR:
+        parent = v & ~ROW_FOUR
+        group = {"ffn_pair": 12, "gdn_project": 13, "sparse_project": 15, "vocab_pick": 89}[key]
+        pulls = (0, 2) if key == "ffn_pair" else (0,)
+        if (mask, parent) not in {paired_site(group, True, False, True, p, 3) for p in pulls}:
+            raise ValueError("four-row mixer requires the signed lookup parent")
+        return dict(lowering(key, mask, parent), row_four=(v & ROW_FOUR) >> 60)
 
     if v & (EARLY_LOWER | UPPER_HINT | INTERLEAVE_UP):
         # Only the complete two-row folded parent, including the FFN post,
