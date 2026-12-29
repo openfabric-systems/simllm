@@ -422,10 +422,10 @@ fidelity plan).
       modeling. The vLLM and SGLang disaggregated sessions over a shared
       virtual clock (`pd_session_v1`, `sglang_pd_session_v1`), the
       448-rank (16 prefill plus 40 decode nodes) physical target topology
-      (PLACE-4, PLACE-5), the bounded packet-rendered KV handoff
-      (TRAF-62) and independent-engine completion timing (CORE-68) have
-      landed; target-topology packet KV handoff qualification (TRAF-64,
-      closing TRAF-61), live 56-engine / 448-worker host-scale retention
+      (PLACE-4, PLACE-5), the bounded and 448-rank target-topology
+      packet-rendered KV handoff with tail-free Ring-CAM sizing (TRAF-61,
+      TRAF-62, TRAF-64) and independent-engine completion timing (CORE-68)
+      have landed; live 56-engine / 448-worker host-scale retention
       (CORE-52), kernel-cycle lookup pricing (CORE-53) and SGLang
       curve-shape residuals (SGL-33, SGL-36) remain
 - [ ] M7 (in progress): the rest of the RNIC module set and deep
