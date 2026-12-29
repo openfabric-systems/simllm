@@ -89,6 +89,24 @@ def append_progress(path, row):
         os.fsync(stream.fileno())
 
 
+def _process_status_rss_kib() -> tuple[int, int]:
+    """Read current VmRSS and high-water VmHWM from one /proc/self/status snapshot."""
+    reason = baseline.scale_memory_probe_unavailability_reason()
+    if reason is not None:
+        raise RuntimeError(reason)
+    status = Path("/proc/self/status").read_text(encoding="utf-8")
+    current_rss: int | None = None
+    peak_rss: int | None = None
+    for line in status.splitlines():
+        if line.startswith("VmRSS:"):
+            current_rss = int(line.split()[1])
+        elif line.startswith("VmHWM:"):
+            peak_rss = int(line.split()[1])
+    if current_rss is None or peak_rss is None:
+        raise RuntimeError("/proc/self/status is missing VmRSS or VmHWM")
+    return current_rss, peak_rss
+
+
 def source_snapshot(package, frozen):
     return {
         name: sha((package / name.removeprefix("vllm/")).read_bytes())
@@ -289,8 +307,7 @@ def execute(args):
     clock = ObservedClock()
     weak_objects = []
     construction = []
-    current_before = baseline._rss_kib()
-    peak_before = baseline._peak_rss_kib()
+    current_before, peak_before = _process_status_rss_kib()
     cuda_before = torch.cuda.is_initialized()
     construction_start = time.perf_counter_ns()
 
@@ -304,13 +321,14 @@ def execute(args):
                 *engine.executor._workers,
             )
         )
+        current_rss, peak_rss = _process_status_rss_kib()
         row = {
             "index": len(construction),
             "identity": engine_identity(engine),
             "native_constructor_seconds": engine.construction_seconds,
             "elapsed_ns": time.perf_counter_ns() - construction_start,
-            "current_rss_kib": baseline._rss_kib(),
-            "peak_rss_kib": baseline._peak_rss_kib(),
+            "current_rss_kib": current_rss,
+            "peak_rss_kib": peak_rss,
             "clock_ps": clock.now_ps,
             "all_observed_objects_alive": all(
                 ref() is not None for ref in weak_objects
@@ -332,7 +350,7 @@ def execute(args):
     ) as session:
         construction_ns = time.perf_counter_ns() - construction_start
         retention_before = [engine_identity(engine) for engine in all_engines(session)]
-        current_constructed = baseline._rss_kib()
+        current_constructed, _ = _process_status_rss_kib()
         controls = (
             baseline_control(session, frozen, args.output_root)
             if scale["id"] == frozen["baseline_control"]["scale"]
@@ -370,6 +388,7 @@ def execute(args):
                 for row in engine.step_sink.collective_timing_outcomes
             }
         )
+        current_after, peak_after = _process_status_rss_kib()
         value = {
             "schema": "simllm-pd-session-target-scale-native-v2",
             "scale_id": scale["id"],
@@ -428,8 +447,8 @@ def execute(args):
                 "current_rss_before_kib": current_before,
                 "peak_rss_before_kib": peak_before,
                 "current_rss_constructed_kib": current_constructed,
-                "current_rss_after_requests_kib": baseline._rss_kib(),
-                "peak_rss_after_requests_kib": baseline._peak_rss_kib(),
+                "current_rss_after_requests_kib": current_after,
+                "peak_rss_after_requests_kib": peak_after,
                 "construction_wall_time_ns": construction_ns,
                 "request_wall_time_ns": sum(
                     row["wall_time_ns"] for row in [*serial, burst]
