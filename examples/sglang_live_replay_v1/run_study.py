@@ -264,7 +264,6 @@ def _child_live_arm(connection: Any, spec: dict[str, Any]) -> None:
                 step_records_path=step_records_path.as_posix(),
                 replay_run_path=spec["replay_run_path"],
             ),
-            clock=VirtualClock(),
         )
         scheduler = build_in_process_scheduler(
             model_path=spec["model_path"],
@@ -282,6 +281,7 @@ def _child_live_arm(connection: Any, spec: dict[str, Any]) -> None:
         worker = latest_worker()
         if worker is None or not isinstance(worker, SimTpModelWorker):
             raise RuntimeError("SGLang did not construct SimTpModelWorker")
+        worker.clock = VirtualClock()
         if type(scheduler).__name__ != "Scheduler":
             raise RuntimeError(f"unexpected scheduler type {type(scheduler).__name__!r}")
         if spec["replay_run_path"] is not None:
