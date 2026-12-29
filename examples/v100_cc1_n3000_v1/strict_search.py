@@ -17,8 +17,17 @@ def equivalent(keys, example):
 
     families = {
         "dot": ("Dot", "DotLeaves"),
-        "leaf": ("Offset5", "Signed5", "Signed5Post", "First5", "First5Post"),
+        "leaf": (
+            "Offset5",
+            "Signed5",
+            "Signed5Post",
+            "First5",
+            "First5Post",
+            "ScaleLeafOne",
+            "ScaleLeafTwo",
+        ),
         "up": ("Pair", "Table", "Wide"),
+        "axis": ("RegularInput", "JoinedInput", "PickJoined", "MaskJoined"),
         "rank": (
             "Rank",
             "Sort",
@@ -50,6 +59,10 @@ def equivalent(keys, example):
             "PageVector8",
             "PageQuad8",
             "PageQuad16",
+            "RelayTwo",
+            "CarryFour",
+            "TurnFour",
+            "CarryFourK",
         ),
         "gate": (
             "Gate",
@@ -68,6 +81,7 @@ def equivalent(keys, example):
             "PairedBlock",
             "VectorStore",
             "Lookup8",
+            "HalfPair8",
         ),
         "co_grid": ("Separate", "CoGrid"),
         "split_kv": ("FusedKV", "SplitKV"),
@@ -143,12 +157,35 @@ def equivalent(keys, example):
     }
 
 
+def early_grid(row, i):
+    """Only the two-row FFN and recurrent readers have shorter live returns."""
+    w = row[i]
+    if not w.advance_cycles or i + 1 == len(row):
+        return False
+    reader = row[i + 1]
+    leaf = strict.lowering(reader.key, *strict.site(reader)).get("leaf", 0)
+    if leaf not in (5, 6):
+        return False
+    # Run332 matched the final raw bytes yet consumed stale sums. Run343
+    # paid the full return at 12 and used no more than 485 ticks elsewhere.
+    return (
+        w.image_id != 4
+        or w.front_end != 21
+        or w.paired
+        or i == 12
+        or leaf == 5
+        or reader.key not in ("ffn_pair", "gdn_project")
+        or w.advance_cycles > 485
+    )
+
+
 def visibility_exclusions(row):
     """Exclude unsafe producer releases, including unverified advances on new waves."""
     return tuple(
         i
         for i, w in enumerate(row)
         if strict.unqualified_wave(w)
+        or early_grid(row, i)
         or (w.paired and (w.image_id == 4 or w.advance_cycles))
         or (
             w.image_id == 4

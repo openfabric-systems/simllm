@@ -81,6 +81,20 @@ longer end-to-end times include the unused reservations.
 | run306 | 4 | 4.4006440 | 3034 | 1,441,167.0 | 1,068,001.0 | 652,778.5 |
 | run307 | 4 | 4.5024310 | 3427 | 1,442,446.0 | 1,074,553.5 | 651,111.5 |
 | run308 | 4 | 4.5430075 | 4340 | 1,427,507.5 | 1,055,216.5 | 651,148.5 |
+| run320 | 4 | 4.3398155 | 2076 | 1,441,844.5 | 1,035,825.5 | 633,282.0 |
+| run321 | 4 | 4.3399290 | 1950 | 1,441,982.5 | 1,023,089.5 | 628,150.5 |
+| run322 | 4 | 4.3401370 | 2695 | 1,442,368.0 | 1,032,192.0 | 632,491.0 |
+| run323 | 4 | 4.3398545 | 2601 | 1,438,967.0 | 1,036,280.0 | 632,337.5 |
+| run326 | 6 | 4.0342865 | 508 | 1,438,591.0 | 1,022,366.5 | 627,721.0 |
+| run335 | 4 | 4.6759385 | 5420 | 1,444,779.0 | 1,036,480.5 | 630,553.0 |
+| run339 | 4 | 4.8250535 | 4775 | 1,433,077.0 | 1,014,239.5 | 634,624.5 |
+| run340 | 4 | 4.8252110 | 4866 | 1,413,791.0 | 999,101.5 | 633,410.0 |
+| run341 | 4 | 4.8251645 | 5043 | 1,438,718.5 | 1,035,845.5 | 628,930.5 |
+| run343 | 4 | 4.6208275 | 1444 | 1,463,522.0 | 1,004,563.5 | 671,700.0 |
+| run351 | 4 | 4.4821585 | 1792 | 1,429,405.5 | 1,039,020.0 | 658,160.5 |
+| run352 | 4 | 4.5118960 | 2646 | 1,414,210.0 | 1,023,079.5 | 641,167.5 |
+| run354 | 4 | 4.6207770 | 3174 | 1,394,396.5 | 1,003,027.0 | 686,315.0 |
+| run358 | 6 | 4.0180085 | 332 | 1,415,885.0 | 1,024,251.5 | 640,178.5 |
 
 Run214 used two-column FFN output stores, a packed recurrent page
 and byte-striped sparse voting. Run216 changed the FFN block size,
@@ -158,6 +172,17 @@ differ, so the comparison cannot isolate a single GPU instruction.
 | run306 | run286 | Vector rotary and vote only | +4,176.5 | -4,127.5 | +40,092.0 |
 | run307 | run286 | Permuted Q4 and vector rotary | +2,509.5 | +222.5 | +45,469.5 |
 | run308 | run286 | Separate vector rotation and vote | +2,546.5 | -7,678.5 | +12,361.0 |
+| run320 | run301 | Two partitions | +5,335.5 | +8,023.5 | +1,683.5 |
+| run321 | run301 | Four partitions, shared Q and K | -7,400.5 | +6,642.5 | -16,163.5 |
+| run322 | run301 | Four partitions, early normalization | +1,702.0 | +9,546.0 | -1,971.0 |
+| run323 | run301 | Four partitions, original normalization | +5,790.0 | +6,010.5 | -1,498.0 |
+| run326 | run301 | Shared Q and K, retimed | -8,123.5 | +5,899.0 | -19,367.0 |
+| run339 | run341 | One-row fused normalization | -20,497.5 | -111.0 | -19,113.0 |
+| run340 | run341 | Two-row fused normalization | -57,930.5 | +46.5 | -55,707.0 |
+| run351 | run335 | Reordered recurrent input and Up | +2,539.5 | -5,569.0 | +13,665.0 |
+| run352 | run335 | Paired FFN decoder | -29,998.5 | -4,365.0 | -32,519.5 |
+| run354 | run343 | Paired FFN decoder with selective fusion | -69,247.5 | +12,615.0 | -56,183.0 |
+| run358 | run335 | Paired FFN decoder retimed | -27,435.0 | -7,570.5 | -33,571.5 |
 
 The signed lower projection keeps the same chronological FP32 operations
 on finite FP16 inputs. Its five-bit codes store signed integers instead of
@@ -182,6 +207,113 @@ from the selected operator. Run287 completed all six steps with correct
 output but missed two deadlines by 253 ns and 62 ns. None of these four
 campaigns supplies a price.
 
+### Keeping recurrent state in registers
+
+The four layouts partition the state update between lanes and relay
+the partial dot products through warp shuffles. The emitters preserve
+the sequence of rounded operations, update 262,144 bytes of state per
+recurrent group and produce the same 4,096 bytes for the page kernel.
+The layout IDs 20, 22, 21 and 23 in runs320 through 323 respectively
+distinguish the four implementations. The commands per group and the
+1,380 MHz GPU clock are held fixed across these choices.
+
+**SIMULATED** on a single recurrent fixture, the two-partition form
+was fastest for the three-kernel input, update and page sequence.
+**MEASURED** on the full graph it cost 5,335.5 ns more than run301
+across 30 recurrent groups. The form in run321 shared query and key
+normalization work across paired rows. It saved 7,400.5 ns across
+those groups, but the following groups took 6,642.5 ns longer. Use
+the measured predecessor and consumer together when selecting a plan.
+
+Run324 missed recurrent group 13 by 179 ns. Run325 missed FFN group 84
+by 61 ns. Both matched the application on all six steps. Exclude both
+from training. The subsequent empirical schedule raised the allowance
+for each FFN group following a recurrent group from consumer 13 onwards
+to at least 1,380 ns. The per-group floors are shown in the command
+below. These changes were chosen after examining earlier misses.
+
+**MEASURED** run326 completed six restored steps in 4.034099 to
+4.034606 ms with median **4.0342865 ms**. The minimum observed
+margin was 508 ns. The nearest-rank p99 is the maximum.
+Each step returned one identical token. Logits, routes, reductions,
+payload and mutable state matched the control. Its 4,035,990 ns
+calendar has no worst-case guarantee.
+
+**DERIVED** the median release-to-send sum was 7,796.0 ns within
+GPU service. Scheduled net wire time was 517,776 ns. With those wire
+costs and no unused time, keeping everything outside groups 12 through
+89 fixed would require their average to reach
+16.053 µs. The median required speedup is
+2.46 times. This scenario is not built.
+
+### Which fusions merit a shorter schedule?
+
+The two-row kernel normalizes the residual and computes partial
+lower projections in one grid. Other warps publish normalized values
+for the following Up stage. A separate root operator preserves the
+addition and rounding order. This removes one command per affected
+group. The paired FFN decoder converts two four-bit coefficients to
+binary16 at once before the original ordered FP32 accumulation.
+
+Run330 failed to complete the final exchange. Beginning with run335's
+control, this series budgets 1,264 clocks for that drain and waits
+through the full final return. This adds 6,702 ns to network exposure
+relative to run326. The optimizer prices the two geometries separately.
+Run332 met all deadlines, yet its indexed reader observed wrong sums
+while the final raw receive bytes matched. Run333 stopped at group 4.
+Neither issued a valid complete campaign. Run342 missed the sparse
+source at 47 after a change to the preceding FFN. Neither the missing
+trials nor the completed portions of these failures supply prices.
+
+**MEASURED** against run341 with the same dates and full central
+returns, the two-row layout in run340 reduced the median sum of slowest
+rank service by 55,707 ns. It saved 49,910 to 61,520 ns across the
+four paired steps. The one-row alternative in run339 saved 19,113 ns
+across the medians. All three calendars reserved the same end time,
+so neither number represents an end-to-end saving. These trials use
+629 commands with fusion and 707 without it.
+
+Run343 uses the two-row layout on 67 FFN and recurrent groups, with
+the original sparse and vocabulary readers. It limits consumer advance
+to 485 ticks, 400 after a sparse group, and zero at groups 8 and 12.
+Run354 keeps these same dates and changes the FFN decoder. Median
+total service fell by 56,183 ns. The network exposure of 597,240 ns in
+these two runs remains a cost of that profile. The measured graph has
+640 commands. Each accepted step matched the reference including
+mutable state and all output and return comparisons.
+
+Run355 stopped on the first step at group 11. Run356 missed groups 19
+and 71. These attempts supplied failure evidence for the local
+allowances and no performance prices.
+
+### Which timetable was fastest?
+
+**MEASURED** run358 used the paired FFN decoder and the original
+normalization grid. It used the reordered recurrent input at group 5 only.
+All six restored steps passed with a median of
+**4.0180085 ms**, a range of 4.017915 to 4.018289 ms and
+minimum margin 332 ns. The maximum is the nearest-rank
+p99 in this small sample. It retained 707 commands. All ranks emitted
+one identical token per trial and matched the complete reference.
+The calendar is empirical. Its 4,019,838 ns scheduled period
+includes 524,478 ns of exposed network time after overlap. The
+release-to-send sum had median 7,802 ns within GPU service.
+
+The solver took prices from runs335, 351 and 352. Run352 reduced
+the sum of FFN service by 29,998.5 ns against 335, while the recurrent
+input change in 351 cost 2,539.5 ns on the changed groups. A 485-clock
+advance on the two-row fused reader costs more exposed time than its
+GPU savings here. Treat a change to the first read, output order or
+command count as a new program when measuring delivery.
+
+**DERIVED** under the same wire exposure, even eliminating every unused
+calendar interval would still require removing
+1,793,490 to 1,862,185 ns
+from the 80 projection groups for 2 ms. Keeping the GPU service outside
+groups 12 through 89 fixed instead requires the 78 groups to average
+15.897 µs at the median, requiring a
+2.47-fold speedup. These are sensitivity estimates, not built.
+
 ### Reproduce held-out calendars
 
 Run the following from the repository root. The first command reproduces
@@ -196,9 +328,14 @@ python -m examples.v100_cc1_n3000_v1.delivery_search --training run236 --guard-n
 python -m examples.v100_cc1_n3000_v1.delivery_search --training run247 --guard-ns 1460 --holdout run248 --out plan248.json
 python -m examples.v100_cc1_n3000_v1.delivery_search --training run247 run248 --guard-ns 1080 --holdout run267 --out plan267.json
 python -m examples.v100_cc1_n3000_v1.delivery_search --training run247 run248 run267 run286 --guard-ns 1000 --site-guard 10 1460 --site-guard 14 1460 --site-guard 79 1460 --holdout run301 --out plan301.json
+python -m examples.v100_cc1_n3000_v1.delivery_search --training run335 run351 run352 --guard-ns 1000 --edge-guard 13 gdn_project ffn_pair 1380 --site-guard 10 1460 --site-guard 14 1460 --site-guard 79 1460 --site-guard 13 1880 --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 --site-guard 84 1650 --site-guard 30 1460 --site-guard 4 11500 --site-guard 11 5600 --site-guard 12 2600 --site-guard 19 2280 --site-guard 71 2480 --site-guard 33 1460 --site-guard 72 1460 --site-guard 51 1460 --site-guard 14 1880 --holdout run358 --out plan358.json
+python -m examples.v100_cc1_n3000_v1.layout_cost run341 run339 run340 --matched
+python -m examples.v100_cc1_n3000_v1.layout_cost run343 run354 --matched
+python -m examples.v100_cc1_n3000_v1.delivery_search --training run247 run248 run267 run286 run301 run321 --guard-ns 1000 --edge-guard 13 gdn_project ffn_pair 1380 --site-guard 10 1460 --site-guard 14 1460 --site-guard 79 1460 --site-guard 13 1880 --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 --site-guard 84 1650 --site-guard 30 1460 --holdout run326 --out plan326.json
+python -m examples.v100_cc1_n3000_v1.layout_cost run301 run320 run321 run322 run323 run326
 python -m examples.v100_cc1_n3000_v1.layout_cost run286 run293 run297 run299 run300
-python -m examples.v100_cc1_n3000_v1.target_cost run301
-python -m examples.v100_cc1_n3000_v1.timeline timetable.html --strict examples/v100_cc1_n3000_v1/strict.csv --default run301
+python -m examples.v100_cc1_n3000_v1.target_cost run358
+python -m examples.v100_cc1_n3000_v1.timeline timetable.html --strict examples/v100_cc1_n3000_v1/strict.csv --default run358
 ```
 
 ### Remaining time to the 2 ms target

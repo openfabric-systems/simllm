@@ -177,3 +177,78 @@ def test_guard_floor_is_local_and_never_removes_coverage(captures):
     for invalid in ({91: 20}, {-1: 20}, {15: -2}):
         with pytest.raises(ValueError, match="site guard"):
             delivery.search(training, guard_ns=1000, site_guards=invalid)
+
+
+def test_transition_floors_cover_consumers_only(captures):
+    training = {
+        k: captures[k] for k in ("run247", "run248", "run267", "run286", "run301", "run321")
+    }
+    edge = (13, "gdn_project", "ffn_pair", 1380)
+    sites = {
+        10: 1460,
+        14: 1460,
+        79: 1460,
+        13: 1880,
+        17: 1460,
+        20: 1460,
+        78: 1650,
+        84: 1650,
+        30: 1460,
+    }
+    plan = delivery.search(training, guard_ns=1000, site_guards=sites, edge_guards=[edge])
+    assert plan["period_ns"] == 4_035_990
+    obs = delivery.holdout(training, plan, "run326", captures["run326"])
+    assert obs["median_ns"] == 4_034_286.5
+    assert obs["min_slack_ns"] == 508
+    assert obs["steps"] == 6
+    prices = plan["site_guard_ns"]
+    assert prices[12] == 1000
+    assert prices[14] == 1460
+    assert prices[16] == 1000
+    assert prices[18] == 1380
+    assert prices[84] == 1650
+    for invalid in [
+        (0, *edge[1:]),
+        (91, *edge[1:]),
+        (*edge[:3], -1),
+        (13, "gdn_project", "gdn_project", 1000),
+    ]:
+        with pytest.raises(ValueError, match="edge guard"):
+            delivery.search({"run321": captures["run321"]}, guard_ns=1000, edge_guards=[invalid])
+
+
+def test_retime_decoder_after_recurrent_input(captures):
+    train = {k: captures[k] for k in ("run335", "run351", "run352")}
+    guards = {
+        4: 11500,
+        10: 1460,
+        11: 5600,
+        12: 2600,
+        13: 1880,
+        14: 1880,
+        17: 1460,
+        19: 2280,
+        20: 1460,
+        30: 1460,
+        33: 1460,
+        51: 1460,
+        71: 2480,
+        72: 1460,
+        78: 1650,
+        79: 1460,
+        84: 1650,
+    }
+    plan = delivery.search(
+        train,
+        guard_ns=1000,
+        site_guards=guards,
+        edge_guards=[(13, "gdn_project", "ffn_pair", 1380)],
+    )
+    assert plan["period_ns"] == 4_019_838
+    assert plan["exposed_ns"] == 524_478
+    assert plan["profiles"][5][1] == 65580
+    assert sum(key[1] == 851997 for key in plan["profiles"]) == 39
+    obs = delivery.holdout(train, plan, "run358", captures["run358"])
+    assert obs["median_ns"] == 4_018_008.5
+    assert obs["min_slack_ns"] == 332
+    assert obs["steps"] == 6

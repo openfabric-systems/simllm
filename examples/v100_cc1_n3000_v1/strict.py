@@ -60,13 +60,28 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
     signed, post = (v >> 9) & 1, (v >> 14) & 1
     if post and not signed:
         raise ValueError("post-scaling requires the signed bank")
-    if signed and (not split or stripe > 1 or router or lut or block):
+    # Field 2 selects a collector that publishes the residual pairs
+    # followed by a single combined normalization and projection grid.
+    # The second bit selects one or two rows per warp for this layout.
+    combined = signed and stripe == 2
+    if signed and (not split or stripe > 2 or router or lut or block):
         raise ValueError("incompatible signed mixer layout")
     leaf = 1 + post + 2 * stripe if signed else 0
     if signed:
         stripe = 0
     gate = (v >> 16) & 7
+    axis = gate if key == "gdn_project" else 0
+    if axis:
+        if axis > 3 or up or mask & ((1 << 40) | (1 << 31) | (1 << 21)):
+            raise ValueError("incompatible recurrent projection")
+        gate = 0
     mixer, appended = bool(mask & (1 << 45)), bool(mask & APPENDED_RETURN)
+    if axis > 1 and not mixer:
+        raise ValueError("paired input requires a mixer")
+    if combined and (
+        mask & (1 << 43) or (appended and phase != 2) or (not appended and not (mask & (1 << 18)))
+    ):
+        raise ValueError("incompatible normalization and projection grid")
     if up == 3 or (up == 2 and key != "gdn_project") or ((split or up) and not mixer):
         raise ValueError("incompatible mixer")
     if phase > 10 or (phase and not appended) or (appended and (not mixer or mask & (1 << 43))):
@@ -131,9 +146,15 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
     if key == "gdn_project":
         allowed |= 31 << 1
         state = (v >> 1) & 31
-        if not 1 <= state <= 17 or (state >= 10 and page) or not mask & (1 << 46):
+        # A register-only replacement keeps the original page kernel.
+        # Codes 18 and 19 have no public page layout or observations.
+        if (
+            not (1 <= state <= 17 or 20 <= state <= 23)
+            or (state >= 10 and page)
+            or not mask & (1 << 46)
+        ):
             raise ValueError("invalid recurrent state")
-        fields.update(state=state - 1, page=page)
+        fields.update(state=state - (3 if state >= 20 else 1), page=page, axis=axis)
     elif key == "ffn_pair":
         allowed |= 0x7E | (1 << 19) | (1 << 15)
         duo = (v >> 19) & 1
@@ -142,12 +163,13 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         grouped = (v >> 15) & 1
         if (grouped and not duo) or (duo and not wide):
             raise ValueError("paired coefficients require the wide post")
-        # Column code 1 identifies eight outputs with a warp lookup
-        # for each signed nibble. Other column codes are literal widths.
+        # Codes 1 and 3 select eight outputs with different decoders.
+        # The other codes give literal column widths.
         lookup = columns == 1
-        if lookup:
+        half_pair = columns == 3
+        if lookup or half_pair:
             if not (duo and wide and not grouped):
-                raise ValueError("invalid lookup store")
+                raise ValueError("invalid eight-column decoder")
             columns = 8
         if columns not in (2, 4, 8) or (wide and columns != 2 and (not duo or grouped)):
             raise ValueError("invalid FFN post layout")
@@ -157,7 +179,13 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
             gate=7 if pairs else gate,
             router=router,
             gate_block=1 + 3 * (block - 2) + order if block else 0,
-            wide=5 if lookup else 4 if duo and columns > 2 else wide + duo + grouped,
+            wide=6
+            if half_pair
+            else 5
+            if lookup
+            else 4
+            if duo and columns > 2
+            else wide + duo + grouped,
             co_grid=co_grid,
             packed=packed,
             keyed=keyed,
