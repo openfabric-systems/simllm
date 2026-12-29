@@ -1408,3 +1408,119 @@ inputs above gives respective reservations of 4,059,858, 4,104,972
 and 4,053,234 ns. The upper lookup remains the minimum. Pricing
 one complete bank at a time keeps a useful result on a subset of
 sites from being mistaken for a gain on the complete workload.
+
+### Changing how consecutive kernels share work
+
+**MEASURED** on image 8b with eight V100s at 1,380 MHz. These are
+restored synthetic 40-layer greedy steps on one dense and one tied
+input each. All 89 exchanges complete before the corresponding
+reader. Each comparison uses the same 617 commands per rank and the
+same logical data as run631, with distinct compiled programs and
+separately fitted reservations. The service columns use the slowest
+rank at each group. A positive change means more time elapsed.
+
+| Run | Changed computation | Affected groups | Change in affected service (ns) | Total service median (ns) | Last receipt median (ns) |
+|---|---|---:|---:|---:|---:|
+| run753 | Compute and reuse normalized values in the first command | 78 folded | +127,242 | 3,129,742 | 4,729,868.5 |
+| run762 | Compute three causal history terms before the upper projection | 28 recurrent | +8,639 | 3,021,201 | 4,771,324 |
+| run772 | Reuse four rotated queries over two sets of eight keys | 10 sparse | +7,870 | 3,008,107 | 4,737,485.5 |
+| run801 | Request the next lower weights before broadcast | 78 folded readers | +1,413.5 | 3,007,492.5 | 4,746,560.5 |
+
+Run753 removes repeated half rounding in the lower projection by
+recomputing the inverse independently in each writer. Run762 passes
+the ordered prefix and fourth coefficient in an extra 8 KiB buffer
+per affected site. The remaining mixer roots use the same compiled
+program with a null history argument. Run772 halves query normalization
+work but also halves the number of warps computing scores. In run801
+each of 78 producers requests the first KiB of each of 260 immutable
+coefficient rows for its successor. The folded subtotal covers the
+readers. The total includes the issuing commands as well. The whole
+step and the changed groups can move by different amounts. Run752
+failed the transport counter requirement and supplies no data.
+
+**MODEL** adding these four captures and runs721, 731 and 741 to the
+eight full-return inputs in the bank search above gives 4,175,748 ns,
+4,071,630 ns, 4,053,378 ns and 4,054,038 ns for the four new programs
+in table order.
+The lowest reservation among the fifteen programs remains 4,046,082 ns
+for run711. Only the full-return paths are qualified by this comparison.
+
+Run781 stopped during the first input. Run782 completed both inputs
+with diagnostic entry timestamps enabled. Neither campaign supplies
+a price or an earlier release.
+
+### Retiming the 617 commands
+
+**MEASURED** on eight V100s at 1,380 MHz and eight N3000s on image 8b.
+Run795 alternated six dense and six tied restored synthetic CC1 steps.
+Each used 40 layers, 16,384 visible and 2,048 selected positions.
+From the common epoch to the last GPU token receipt the range was
+3,765,040 to 3,765,351 ns, with a median of **3,765,162.5 ns**.
+The minimum margin across 8,736 rank deadlines was 46 ns. The 89
+broadcasts per step retained all 31,813,888 raw bytes and 78 appended
+sums per rank. Restoring inputs and collecting outputs took place
+outside the interval. This experiment establishes neither sustained
+TPOT nor an absolute bound.
+
+Egglog constrains the incoming and outgoing implementations. CP-SAT
+selects among the observed edges in runs638 and 634 at the same
+front end. Retain the 6 ns clock, sender floors and all group guards.
+The per-rank epoch corrections in parts per billion were
+`[0, -42, -16, 105, -71, -164, 7, 198]`. Replay matches each budget,
+release, arm and the scheduled 3,766,800 ns period on all 12 steps.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search --training run638 run634 --guard-ns 780 \
+  --site-guard 4 11500 \
+  --site-guard 11 5600 \
+  --site-guard 12 1650 \
+  --site-guard 5 1450 \
+  --site-guard 8 1650 \
+  --site-guard 2 1280 \
+  --site-guard 90 1260 \
+  --site-guard 89 1750 \
+  --site-guard 49 1430 \
+  --site-guard 48 1100 \
+  --site-guard 24 1030 \
+  --site-guard 43 1030 \
+  --site-guard 37 990 \
+  --site-guard 58 890 \
+  --site-guard 34 890 \
+  --site-guard 81 1220 \
+  --site-guard 68 1220 \
+  --site-guard 80 1450 \
+  --site-guard 45 1090 \
+  --site-guard 57 1090 \
+  --site-guard 65 1090 \
+  --site-guard 38 950 \
+  --site-guard 27 1350 \
+  --site-guard 41 1350 \
+  --site-guard 70 1100 \
+  --site-guard 61 990 \
+  --site-guard 33 990 \
+  --site-guard 59 1320 \
+  --site-guard 60 2230 \
+  --holdout run795 --out holdout.json
+```
+
+Runs791, 792 and 793 had one, two and two late groups respectively.
+The largest misses were 286, 56 and 210 ns. Run794 stopped during
+the sixth step at group 60. None supplies a cost. Their failures
+informed the empirical guards used for run795.
+
+**DERIVED** from the 12 steps, with medians taken separately.
+The sum of the slowest rank per group was 3,005,756 ns. It includes
+7,898.5 ns from card release to command send. Later dispatch work is
+part of the GPU intervals. The network reservation was 863,172 ns,
+including 283,086 ns of overlap, leaving **580,086 ns exposed**.
+Unused reservation through the last receipt was 179,399 ns.
+The 1,836.5 ns improvement over run638 came from a shorter timetable.
+Median GPU service actually rose by 5,470 ns.
+
+The 2 ms objective remains open. Even with every unused interval and
+all communication removed, run795 would need to save 1,005,756 ns
+of service at the median. Across 185 captures and 594 steps,
+`site_relaxation` gives 2,824,882 ns with independent fastest ranks
+or 2,893,206 ns using the slowest rank of each chosen group.
+These optimistic sums ignore compatibility and all network exposure.
+They show why the current menu needs new implementations.

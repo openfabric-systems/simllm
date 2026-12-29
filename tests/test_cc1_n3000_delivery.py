@@ -604,3 +604,62 @@ def test_run499_replay_uses_only_the_earlier_capture(captures):
         "max_ns": 3798388,
         "min_slack_ns": 190,
     }
+
+
+def test_run795_keeps_the_full_eight_rank_schedule(captures):
+    from statistics import median
+
+    from examples.v100_cc1_n3000_v1 import live
+
+    assert {"run791", "run792", "run793", "run794"}.isdisjoint(captures)
+    training = {n: captures[n] for n in ("run638", "run634")}
+    plan = delivery.search(
+        training,
+        guard_ns=780,
+        site_guards={
+            2: 1280,
+            4: 11500,
+            5: 1450,
+            8: 1650,
+            11: 5600,
+            12: 1650,
+            24: 1030,
+            27: 1350,
+            33: 990,
+            34: 890,
+            37: 990,
+            38: 950,
+            41: 1350,
+            43: 1030,
+            45: 1090,
+            48: 1100,
+            49: 1430,
+            57: 1090,
+            58: 890,
+            59: 1320,
+            60: 2230,
+            61: 990,
+            65: 1090,
+            68: 1220,
+            70: 1100,
+            80: 1450,
+            81: 1220,
+            89: 1750,
+            90: 1260,
+        },
+    )
+    assert plan["period_ns"] == 3_766_800
+    assert plan["exposed_ns"] == 580_086
+    rows = captures["run795"]
+    assert delivery.holdout(training, plan, "run795", rows) == {
+        "capture": "run795",
+        "steps": 12,
+        "median_ns": 3_765_162.5,
+        "min_ns": 3_765_040,
+        "max_ns": 3_765_351,
+        "min_slack_ns": 46,
+    }
+    records = [live.summarize(row) for row in rows]
+    assert {r["reserved_ns"] - r["overlap_ns"] for r in records} == {580_086}
+    assert median(r["sum_group_max_ns"] for r in records) == 3_005_756
+    assert median(r["sum_dispatch_max_ns"] for r in records) == 7_898.5
