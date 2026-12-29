@@ -445,3 +445,22 @@ def test_sparse_layout_tracks_consumers_and_command_count(forward):
     for v in (w.variant_id | (1 << 26), 47 | (1 << 24)):
         with pytest.raises(ValueError):
             strict.lowering(w.key, w.site_mask, v)
+
+
+def test_remaining_requirement_is_a_sensitivity(forward):
+    from examples.v100_cc1_n3000_v1 import target_cost
+
+    control = forward["run267"]
+    groups = target_cost.requirements(control)
+    free = target_cost.requirements(control, wire_ns=0)
+    assert groups["groups"] == [12, 89]
+    for r, x, y in zip(control, groups["trials"], free["trials"], strict=True):
+        assert x["current_ns"] == sum(w.measured_ns for w in r[12:90])
+        assert x["available_ns"] == y["available_ns"] - 517_776
+        assert x["available_ns"] + x["other_service_ns"] + x["exposed_ns"] == 2_000_000
+        assert x["current_ns"] / x["required_speedup"] == pytest.approx(x["available_ns"])
+    bounded = target_cost.requirements(control, first=12, last=12)
+    assert all(x["required_speedup"] is None for x in bounded["trials"])
+    for bad in ({"first": 91}, {"target_ns": 0}, {"wire_ns": -1}):
+        with pytest.raises(ValueError):
+            target_cost.requirements(control, **bad)
