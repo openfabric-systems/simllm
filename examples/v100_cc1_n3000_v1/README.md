@@ -1,5 +1,10 @@
 # Eight-rank CC1 inference on V100 and N3000
 
+The [pipelined timetable](PIPELINE.md) measured **3.796832 ms** at the
+median of eight restored synthetic steps with 89 live exchanges. The
+minimum group margin was 137 ns. The model includes early releases,
+physical reservations and a vertical eight-rank timeline.
+
 The [per-layer GPU and FPGA timetable](GRAPH.md) reached a **4.890385 ms** median
 over five live synthetic CC1 steps. It includes the updated
 egglog and CP-SAT model, a firmware feasibility study and vertical resource
