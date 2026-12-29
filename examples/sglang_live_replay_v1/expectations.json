@@ -1,0 +1,169 @@
+{
+  "behavioral_bands": {
+    "B1_wave2_ttft_delta_ps": [
+      1890000000,
+      1925000000
+    ],
+    "B1_wave2_ttft_ratio": [
+      0.835,
+      0.845
+    ],
+    "B2_makespan_delta_ps": [
+      3780000000,
+      3850000000
+    ],
+    "B2_makespan_ratio": [
+      0.828,
+      0.838
+    ],
+    "B3_tpot_ratio": [
+      0.999,
+      1.001
+    ]
+  },
+  "cells": [
+    {
+      "arrivals_ps": {
+        "length-cap": 0
+      },
+      "cell_id": "v1-single",
+      "chunked_prefill_size": -1,
+      "comparison": "matched-off-path-byte-identical",
+      "max_running_requests": 8,
+      "off_path_max_new_tokens": 1,
+      "request_ids": [
+        "length-cap"
+      ],
+      "trace_key": "v1_granite_length_cap"
+    },
+    {
+      "arrivals_ps": {
+        "p0": 0,
+        "p1": 0,
+        "p2": 0,
+        "p3": 0
+      },
+      "cell_id": "v2-batch4-unchunked",
+      "chunked_prefill_size": -1,
+      "comparison": "matched-off-path-byte-identical",
+      "max_running_requests": 8,
+      "off_path_max_new_tokens": 20,
+      "request_ids": [
+        "p0",
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "trace_key": "v2_sglang_granite_routing"
+    },
+    {
+      "arrivals_ps": {
+        "p0": 0,
+        "p1": 600000000,
+        "p2": 1200000000,
+        "p3": 1800000000
+      },
+      "cell_id": "v2-batch4-staggered-chunk4",
+      "chunked_prefill_size": 4,
+      "comparison": "matched-off-path-byte-identical",
+      "max_running_requests": 8,
+      "off_path_max_new_tokens": 20,
+      "request_ids": [
+        "p0",
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "trace_key": "v2_sglang_granite_routing"
+    },
+    {
+      "arrivals_ps": {
+        "p0": 0,
+        "p1": 0,
+        "p2": 0,
+        "p3": 0
+      },
+      "cell_id": "v2-cap2-declared24-vs-joined20",
+      "chunked_prefill_size": -1,
+      "comparison": "declared-24-vs-joined-20",
+      "max_running_requests": 2,
+      "off_path_max_new_tokens": 24,
+      "request_ids": [
+        "p0",
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "trace_key": "v2_sglang_granite_routing"
+    }
+  ],
+  "denominators": {
+    "behavioral_families": 3,
+    "behavioral_instances": 7,
+    "exact_oracle_rows": 18,
+    "fatal_guard_families": 4,
+    "refusal_controls": 4
+  },
+  "frontend": {
+    "commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "python_version": "3.10.18",
+    "version": "0.5.19.dev345+gbfeae4e79"
+  },
+  "geometry": {
+    "dtype_bytes": 2,
+    "fabricated_token_id": 512,
+    "gpu_envelope": "b100",
+    "head_size": 64,
+    "hidden_size": 1024,
+    "intermediate_size": 512,
+    "local_num_experts": 32,
+    "moe_intermediate_size": 512,
+    "num_experts": 32,
+    "num_heads": 16,
+    "num_kv_heads": 8,
+    "num_layers": 24,
+    "roofline_efficiency": 0.7,
+    "step_latency_bounds_ps": [
+      400000000,
+      600000000
+    ],
+    "top_k": 8,
+    "vocab_size": 49155,
+    "weight_floor_ps": 320864256
+  },
+  "model": {
+    "config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445"
+  },
+  "refusal_controls": [
+    "unknown-request-id",
+    "mismatched-max-new-tokens",
+    "early-stop-token",
+    "logprob-refused"
+  ],
+  "scheduler": {
+    "context_length": 256,
+    "device": "cpu",
+    "dtype": "float32",
+    "max_total_tokens": 512,
+    "page_size": 1,
+    "random_seed": 173,
+    "tp_size": 1
+  },
+  "schema": "simllm-sglang-live-replay-expectations-v1",
+  "status": "EXPECTATIONS_ONLY",
+  "task_id": "PLAY-16",
+  "traces": {
+    "v1_granite_length_cap": {
+      "path": "examples/preplay_trace_v1/granite_length_cap.jsonl",
+      "schema": "simllm-preplay-trace-v1",
+      "sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341"
+    },
+    "v2_sglang_granite_routing": {
+      "path": "examples/sglang_composed_deployment_v1/fixtures/routing-trace.jsonl",
+      "schema": "simllm-preplay-trace-v2",
+      "sha256": "da0096b696564f365003d11565f4cbc5bed33ab47f7236c52b3ca7c989fd4982"
+    }
+  }
+}
