@@ -223,6 +223,7 @@ class PacketKvHandoffPolicy:
     decode_node_id: str | None = None
     prbs_seed: int = 1
     ring_wire_capacity_bytes: int | None = None
+    ring_window_ps: int | None = None
     artifacts: list[PacketKvHandoffArtifact] = field(
         default_factory=list,
         init=False,
@@ -250,6 +251,8 @@ class PacketKvHandoffPolicy:
         _nonnegative_int("prbs_seed", self.prbs_seed)
         if self.ring_wire_capacity_bytes is not None:
             _positive_int("ring_wire_capacity_bytes", self.ring_wire_capacity_bytes)
+        if self.ring_window_ps is not None:
+            _positive_int("ring_window_ps", self.ring_window_ps)
 
         if self.deployment is None:
             if self.prefill_node_id is not None or self.decode_node_id is not None:
@@ -259,6 +262,10 @@ class PacketKvHandoffPolicy:
             if self.ring_wire_capacity_bytes is not None:
                 raise ValueError(
                     "ring_wire_capacity_bytes requires a physical target deployment"
+                )
+            if self.ring_window_ps is not None:
+                raise ValueError(
+                    "ring_window_ps requires a physical target deployment"
                 )
             self.prefill_ranks = _rank_tuple("prefill_ranks", self.prefill_ranks)
             self.decode_ranks = _rank_tuple("decode_ranks", self.decode_ranks)
@@ -309,6 +316,10 @@ class PacketKvHandoffPolicy:
             if self.profile == "rnic-nn" and self.ring_wire_capacity_bytes is not None:
                 raise ValueError(
                     "ring_wire_capacity_bytes is valid only for profile='rnic-cn'"
+                )
+            if self.profile == "rnic-nn" and self.ring_window_ps is not None:
+                raise ValueError(
+                    "ring_window_ps is valid only for profile='rnic-cn'"
                 )
             projection = project_disaggregated_clos(
                 self.deployment.fabric, linkspeed_bps=self.linkspeed_bps
@@ -528,6 +539,8 @@ class PacketKvHandoffPolicy:
                     "latency_source=topology-file",
                 ]
             )
+            if self.ring_window_ps is not None:
+                required_tokens.append(f"ring_window_ps={self.ring_window_ps}")
         for token in required_tokens:
             if token not in joined:
                 raise RuntimeError(
@@ -593,6 +606,8 @@ class PacketKvHandoffPolicy:
                 )
                 extra_flags["-rnic_cn_prbs_seed"] = str(self.prbs_seed)
                 extra_flags["-rnic_cn_ring_capacity_bytes"] = str(ring_bytes)
+                if self.ring_window_ps is not None:
+                    extra_flags["-rnic_cn_ring_window_ps"] = str(self.ring_window_ps)
             else:
                 propagations = {path.propagation_delay_ps for path in resolved_paths}
                 if len(propagations) != 1:
@@ -632,6 +647,8 @@ class PacketKvHandoffPolicy:
                     extra_flags["-rnic_cn_ring_capacity_bytes"]
                 )
                 target_summary["prbs_seed"] = self.prbs_seed
+                if self.ring_window_ps is not None:
+                    target_summary["ring_window_ps"] = self.ring_window_ps
             else:
                 target_summary["resolved_forward_propagation_ps"] = int(
                     extra_flags["-rnic_nn_propagation_ps"]

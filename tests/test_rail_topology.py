@@ -187,6 +187,11 @@ def test_disaggregated_clos_projects_16_and_448_rank_manifests():
     assert target_proj.spine_count == 8
     assert target_proj.endpoint_by_rank == tuple(range(448))
     assert target_proj.required_ring_wire_capacity_bytes() == 2_096_640
+    assert target_proj.subcritical_voq_burst_delay_ps() == 1_684_480
+    assert (
+        project_disaggregated_clos(target.fabric).subcritical_voq_burst_delay_ps()
+        == 842_240
+    )
     assert "Nodes 448\nTiers 2\nPodsize 448\n" in target_proj.topology_text
     assert "Downlink_speed_Gbps 200\n" in target_proj.topology_text
     assert "Radix_Down 56\n" in target_proj.topology_text

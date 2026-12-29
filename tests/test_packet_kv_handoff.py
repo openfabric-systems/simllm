@@ -254,3 +254,112 @@ def test_target_topology_packet_policy_derives_ranks_paths_and_clos_topo(
     manifest = json.loads(artifact.manifest_path.read_text())
     assert manifest["target_topology"]["rank_count"] == 448
     assert manifest["artifacts"]["topology"] == "target-clos.topo"
+
+
+def test_target_topology_packet_policy_forwards_and_verifies_ring_window_ps(
+    tmp_path,
+    monkeypatch,
+):
+    import pytest
+
+    from simllm.placement import disaggregated_manifests
+
+    txt2bin = tmp_path / "txt2bin"
+    htsim = tmp_path / "htsim_rnic"
+    txt2bin.touch()
+    htsim.touch()
+    deployment = disaggregated_manifests(
+        prefill_nodes=16, decode_nodes=40, render_physical_topology=True
+    )
+
+    with pytest.raises(ValueError, match="ring_window_ps requires"):
+        PacketKvHandoffPolicy(
+            artifact_dir=tmp_path / "bounded-ring-window",
+            linkspeed_bps=400_000_000_000,
+            txt2bin=txt2bin,
+            htsim_rnic=htsim,
+            ring_window_ps=2_000_000,
+        )
+
+    with pytest.raises(ValueError, match="valid only for profile='rnic-cn'"):
+        PacketKvHandoffPolicy(
+            artifact_dir=tmp_path / "nn-ring-window",
+            linkspeed_bps=400_000_000_000,
+            txt2bin=txt2bin,
+            htsim_rnic=htsim,
+            profile="rnic-nn",
+            deployment=deployment,
+            prefill_node_id="prefill-node-7",
+            decode_node_id="decode-node-19",
+            ring_window_ps=2_000_000,
+        )
+
+    captured_cfg = {}
+
+    def convert(goal_path, binary_path, *, tool):
+        del goal_path, tool
+        Path(binary_path).write_bytes(b"goal-binary-448")
+        return Path(binary_path)
+
+    def run(config, *, binary, timeout_s):
+        del binary, timeout_s
+        captured_cfg["config"] = config
+        flows = [
+            FlowCompletion(
+                profile="rnic-cn",
+                flow_id=index,
+                source=56 + index,
+                destination=280 + index,
+                tag=6_200,
+                payload_bytes=135_168,
+                start_time_ps=20_000_000,
+                completion_time_ps=30_000_000 + index,
+                fct_ps=10_000_000 + index,
+            )
+            for index in range(8)
+        ]
+        return RnicRunResult(
+            flows=flows,
+            manifest=[
+                "[RNIC manifest] schema=rnic-atlahs-model-v1 profile=rnic-cn",
+                (
+                    "[RNIC manifest] resolved_rank_mapping=gpu-rank "
+                    "ranks=448 cpus=1 nics=1 physical_nodes=448 "
+                    "endpoint_link_bps=400000000000"
+                ),
+                (
+                    f"[RNIC manifest] topology={config.topology} "
+                    "clos_tiers=2 switch=ns-tm3 latency_source=topology-file"
+                ),
+                "[RNIC manifest] ring_window_ps=2000000 ring_tick_ps=16000",
+                "[RNIC manifest] physical_quiescence=verified",
+            ],
+            quiescent=True,
+            goal_completion_time_ps=30_001_000,
+        )
+
+    monkeypatch.setattr(kv_handoff_module, "to_binary", convert)
+    from simllm.backends import htsim_rnic as htsim_rnic_module
+
+    monkeypatch.setattr(htsim_rnic_module, "run_htsim_rnic", run)
+
+    policy = PacketKvHandoffPolicy(
+        artifact_dir=tmp_path / "tail-free-mid",
+        linkspeed_bps=400_000_000_000,
+        txt2bin=txt2bin,
+        htsim_rnic=htsim,
+        profile="rnic-cn",
+        deployment=deployment,
+        prefill_node_id="prefill-node-7",
+        decode_node_id="decode-node-19",
+        ring_wire_capacity_bytes=4_194_304,
+        ring_window_ps=2_000_000,
+    )
+    assert policy.prefill_ranks == tuple(range(56, 64))
+    assert policy.decode_ranks == tuple(range(280, 288))
+    clock = VirtualClock()
+    event = policy.apply(clock, request_id="mid-22", kv_bytes=1_081_344)
+    assert event.completed_at_ps == 30_000_007
+    assert captured_cfg["config"].extra_flags["-rnic_cn_ring_window_ps"] == "2000000"
+    manifest = json.loads(policy.artifacts[0].manifest_path.read_text())
+    assert manifest["target_topology"]["ring_window_ps"] == 2_000_000

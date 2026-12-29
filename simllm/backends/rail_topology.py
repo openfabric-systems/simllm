@@ -203,6 +203,31 @@ class DisaggregatedClosProjection:
         ) * max_wire_packet_bytes
         return q_final + q_mid + max_wire_packet_bytes
 
+    def subcritical_voq_burst_delay_ps(
+        self,
+        *,
+        max_wire_packet_bytes: int = 4_160,
+        control_wire_bytes: int = 64,
+    ) -> int:
+        """Transient eight-rail 1:1 node-handoff VoQ burst delay bound in picoseconds."""
+        if (
+            isinstance(max_wire_packet_bytes, bool)
+            or type(max_wire_packet_bytes) is not int
+            or max_wire_packet_bytes <= 0
+        ):
+            raise ValueError("max_wire_packet_bytes must be a positive integer")
+        if (
+            isinstance(control_wire_bytes, bool)
+            or type(control_wire_bytes) is not int
+            or control_wire_bytes <= 0
+        ):
+            raise ValueError("control_wire_bytes must be a positive integer")
+        oversubscription = 8 // self.spine_count
+        burst_wire_bytes = (
+            10 * oversubscription * max_wire_packet_bytes + 8 * control_wire_bytes
+        )
+        return (burst_wire_bytes * 8 * 10**12) // self.uplink_rate_bps
+
 
 def project_disaggregated_clos(
     fabric: FabricTopologyManifest,
