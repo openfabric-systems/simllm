@@ -74,4 +74,6 @@ def test_measurements_cover_the_three_signed_return_offsets():
                 else:
                     assert sender.advance_cycles == ticks
                     assert strict.qualified_pair(sender, reader)
-                    assert not strict.qualified_pair(sender, replace(reader, variant_id=reader.variant_id ^ (3 << 52)))
+                    assert not strict.qualified_pair(
+                        sender, replace(reader, variant_id=reader.variant_id ^ (1 << 52))
+                    )
