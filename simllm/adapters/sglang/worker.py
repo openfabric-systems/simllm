@@ -1644,14 +1644,29 @@ class SimTpModelWorker(_TpWorkerBase):
         )
         result = self.step_sink(record) if self.step_sink is not None else None
         if result is None:
-            latency_ps = estimate_step_latency_ps(
-                self.dims,
-                record,
-                num_sampled,
-                self.compute_provider,
-                self.sim_gpu,
-                self.host_model,
-            )
+            if not self.host_model.is_ideal and self.step_sink is not None:
+                fallback = getattr(
+                    self.step_sink,
+                    "noncollective_step_latency_ps",
+                    None,
+                )
+                if not callable(fallback):
+                    raise RuntimeError(
+                        "a nonideal step sink that returns None must implement "
+                        "noncollective_step_latency_ps"
+                    )
+                latency_ps = fallback(record)
+            else:
+                latency_ps = estimate_step_latency_ps(
+                    self.dims,
+                    record,
+                    num_sampled,
+                    self.compute_provider,
+                    self.sim_gpu,
+                    self.host_model,
+                )
+                if self.host_model.is_calibrated:
+                    latency_ps = ((latency_ps + 999) // 1000) * 1000
             result = StepResult(
                 step_index=record.step_index,
                 step_latency_ps=latency_ps,
