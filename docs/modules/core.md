@@ -728,6 +728,21 @@ evidence. HTSIM-18 is also delivered in the paired backend commit. BRIDGE-2
 remains the graph-level client, lifecycle translation, ledger-cursor and
 transactional-publication layer above these two foundations.
 
+CORE-45 is complete. `simllm-run-provenance-v2` and `simllm-step-result-v3`
+bind heterogeneous per-device `DeviceModel` tuples (model ID, model SHA-256,
+acceptance status, target basis and operating-envelope SHA-256) plus the
+graph-total `simllm-resolved-device-binding-closure-v1` digest to the canonical
+`simllm-execution-graph-v1` identity and complete `PrecisionConfig`.
+`DeviceRuntimeStepSink` validates the content-addressed closure and publishes
+newline-terminated v2 provenance bytes plus a verified v3 `run_provenance_ref`
+atomically before callbacks or TTFT/TPOT publication, while framed
+out-of-process transactions verify the leading provenance frame before terminal
+publication and `group_compatible_provenance_v2` /
+`assert_compatible_provenance_v2` preserve heterogeneous tuples across
+aggregation ([frozen study](../../examples/device_model_provenance_v1/RESULTS.md):
+8/8 fatal guards, 5/5 live publication rows, 4/4 v1/v2 byte-compatibility locks
+and 12/12 prospective refusals).
+
 BRIDGE-3 is complete. Native simulator invocations now pass through one owned
 child boundary. Linux uses a handshake launcher that arms a parent-death
 signal before replacing itself with the simulator, with a unique process group
@@ -1683,21 +1698,6 @@ capture exists.
   those two levels from its own components and must name them explicitly. Add
   an observable selector for each, resolve it through
   `check_precision_selection`, and keep every current spelling byte-identical.
-- CORE-45 (Completeness; P1; M): emit device-model provenance from a live run.
-  `simllm-run-provenance-v1` round-trips and the precision surface study stamps
-  its own result, but no sink or backend run writes one. Add the strict
-  `simllm-run-provenance-v2` device-model selection tuple and the required
-  provenance reference in `simllm-step-result-v3`. Bind every selected model
-  ID and hash, acceptance status, target basis, operating envelope and total
-  resolved-device-binding-closure digest to the source graph and complete precision
-  configuration before publishing TTFT or TPOT. Reject an incomplete model
-  selection, more than one model for one device instance, missing closure
-  digest or provenance hash disagreement. Heterogeneous device instances may
-  select different models; aggregators group compatible provenance or reject
-  cross-envelope aggregation rather than erasing that tuple. The strict v1
-  provenance reader, strict v2 step-result
-  reader and every accepted v1/v2 byte remain unchanged; the explicit path
-  with no live provenance continues to emit v2 rather than an empty v3 record.
 - CORE-50 (Completeness; P1; M): extend completion and bookkeeping resource
   references with the strict registered-device wire variant defined above.
   Add the closed in-memory `ResourceReference` union without widening

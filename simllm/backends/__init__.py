@@ -17,7 +17,13 @@ from simllm.backends.dependency_cross_check import (
     complete_dependency_cross_check,
     plan_dependency_cross_check,
 )
-from simllm.backends.device_step_sink import DeviceRuntimeStepSink, DeviceStepOutcome
+from simllm.backends.device_step_sink import (
+    CompactDeviceStepProvenanceInput,
+    DeviceRuntimeStepSink,
+    DeviceStepOutcome,
+    PublishedProvenanceStepBatch,
+    bind_live_device_model_provenance,
+)
 
 # `fabric_profile` and `nic_profile` each own an `EVIDENCE_CLASSES` and a
 # `MODEL_FIELDS` for their own carrier, so those two names stay module-local
@@ -260,6 +266,7 @@ __all__ = [
     "CollectiveArtifactTiming",
     "CollectiveFloorArtifactTiming",
     "CollectiveFloorTransferError",
+    "CompactDeviceStepProvenanceInput",
     "ComposedRnicCell",
     "ComposedRnicObservationError",
     "ComposedRnicObservations",
@@ -339,6 +346,7 @@ __all__ = [
     "NvlinkTxConfig",
     "NvlinkVisibilityEvent",
     "ObservedStepLowerer",
+    "PublishedProvenanceStepBatch",
     "RequestLatencyTotals",
     "RnicAuthorityCounters",
     "RnicBookkeepingProjection",
@@ -364,6 +372,7 @@ __all__ = [
     "assert_bypass_artifact_identity",
     "attribute_step",
     "attribute_step_detail",
+    "bind_live_device_model_provenance",
     "build_htsim_dcqcn_command",
     "build_htsim_rnic_command",
     "build_htsim_uec_command",
