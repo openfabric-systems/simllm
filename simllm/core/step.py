@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import enum
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from simllm.core.precision import PrecisionConfig
 
 #: closed-loop wire-format schema names for StepRecord / StepResult
 STEP_SCHEMA = "atlahs-closed-loop-step-v1"
@@ -534,12 +537,24 @@ def step_record_from_json(payload: dict[str, Any]) -> StepRecord:
     )
 
 
-def step_records_from_jsonl(path: str | Path) -> list[StepRecord]:
+def step_records_from_jsonl(
+    path: str | Path,
+    *,
+    precision: PrecisionConfig | None = None,
+) -> list[StepRecord]:
     """Load a newline-delimited step-record dump (the adapters' JSONL format).
 
     Every non-blank line must be one schema-tagged record; a bad line names
     its line number so a truncated or foreign file fails with a usable error.
     """
+    if precision is not None:
+        from simllm.core.precision import FrameworkLevel, check_precision_selection
+
+        check_precision_selection(
+            precision,
+            framework=FrameworkLevel.RECORDED_STEPS,
+            selection_source="step_records_from_jsonl",
+        )
     records: list[StepRecord] = []
     with open(Path(path)) as handle:
         for line_number, line in enumerate(handle, start=1):
@@ -550,6 +565,55 @@ def step_records_from_jsonl(path: str | Path) -> list[StepRecord]:
             except (TypeError, ValueError, KeyError) as exc:
                 raise ValueError(f"{path}:{line_number}: {exc}") from exc
     return records
+
+
+class RecordedStepSource:
+    """Observable recorded-step entry point routed through :class:`PrecisionConfig`."""
+
+    precision_framework_level: Any = "recorded-steps"
+
+    def __init__(
+        self,
+        source: str | Path | Sequence[StepRecord],
+        *,
+        precision: PrecisionConfig | None = None,
+    ) -> None:
+        from simllm.core.precision import FrameworkLevel, check_precision_selection
+
+        if not isinstance(source, (str, Path)):
+            if isinstance(source, (bytes, bytearray)) or not isinstance(
+                source, Sequence
+            ):
+                raise TypeError(
+                    "source must be a path or a sequence of StepRecord values"
+                )
+            if any(not isinstance(item, StepRecord) for item in source):
+                raise TypeError("source sequence must contain StepRecord values")
+        self.precision = precision
+        self.selected_precision_levels = check_precision_selection(
+            precision,
+            framework=FrameworkLevel.RECORDED_STEPS,
+            selection_source="RecordedStepSource",
+        )
+        self._path: Path | None = (
+            Path(source) if isinstance(source, (str, Path)) else None
+        )
+        self._inline: tuple[StepRecord, ...] | None = (
+            None if isinstance(source, (str, Path)) else tuple(source)
+        )
+
+    @property
+    def path(self) -> Path | None:
+        return self._path
+
+    def records(self) -> tuple[StepRecord, ...]:
+        if self._inline is not None:
+            return self._inline
+        assert self._path is not None
+        return tuple(step_records_from_jsonl(self._path, precision=self.precision))
+
+    def __iter__(self) -> Iterator[StepRecord]:
+        return iter(self.records())
 
 
 def write_step_records(records: Sequence[StepRecord], path: str | Path) -> Path:

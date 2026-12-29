@@ -15,6 +15,8 @@ import numpy as np
 class FixedLengths:
     """Every request has the same length."""
 
+    precision_length_mode = "deterministic"
+
     def __init__(self, length: int):
         if length <= 0:
             raise ValueError("length must be positive")
@@ -26,6 +28,8 @@ class FixedLengths:
 
 class LogNormalLengths:
     """Heavy-tailed lengths, parameterized by their actual mean and sigma."""
+
+    precision_length_mode = "sampled"
 
     def __init__(self, mean: float, sigma: float, seed: int = 0, minimum: int = 1):
         if mean <= 0 or sigma <= 0:
@@ -44,6 +48,8 @@ class LogNormalLengths:
 
 class TraceLengths:
     """Replay lengths from a one-column text file, cycling if exhausted."""
+
+    precision_length_mode = "deterministic"
 
     def __init__(self, path: str | Path):
         self.lengths = np.loadtxt(Path(path), dtype=np.int64, ndmin=1)

@@ -73,7 +73,13 @@ from simllm.compute import (
     RooflineProvider,
 )
 from simllm.compute.nccl_stack import NcclStackConfig
-from simllm.core import ExecutionObservations, VirtualClock
+from simllm.core import (
+    ExecutionObservations,
+    FrameworkLevel,
+    PrecisionConfig,
+    VirtualClock,
+    check_precision_selection,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +319,8 @@ class _ExecuteModelState:
 
 class SimModelRunner:
     """GPUModelRunner-shaped copy whose model computation is empty."""
+
+    precision_framework_level = FrameworkLevel.MODEL_RUNNER
 
     def __init__(
         self,
@@ -617,6 +625,25 @@ def latest_worker() -> SimWorker | None:
 class SimWorker(_GpuWorkerBase):
     """vLLM GPU Worker subclass whose selected path creates no GPU state."""
 
+    precision_framework_level = FrameworkLevel.MODEL_RUNNER
+
+    @classmethod
+    def selected_framework_precision_levels(
+        cls,
+        config: SimExecutorConfig | None = None,
+        precision: PrecisionConfig | None = None,
+    ) -> dict[str, Any]:
+        """Report the model-runner framework seam and any supplied config seams."""
+
+        extra = config.selected_precision_levels() if config is not None else {}
+        return check_precision_selection(
+            precision,
+            framework=cls.precision_framework_level,
+            request_outcome=extra.get("request_outcome"),
+            dependency=extra.get("dependency"),
+            selection_source="SimWorker",
+        )
+
     def __init__(
         self,
         vllm_config: Any,
@@ -627,6 +654,7 @@ class SimWorker(_GpuWorkerBase):
         *,
         _simllm_clock: VirtualClock | None = None,
         _simllm_config: SimExecutorConfig | None = None,
+        _simllm_precision: PrecisionConfig | None = None,
     ) -> None:
         _require_skeleton_mode()
         if bool(getattr(vllm_config, "use_v2_model_runner", False)):
@@ -678,6 +706,13 @@ class SimWorker(_GpuWorkerBase):
             _simllm_config
             if _simllm_config is not None
             else (_HOOKS.config or self._config_from_env())
+        )
+        self.precision = (
+            _simllm_precision if _simllm_precision is not None else _HOOKS.precision
+        )
+        self.selected_precision_levels = self.selected_framework_precision_levels(
+            self.sim_config,
+            self.precision,
         )
         self.dims = model_dims_from_vllm_config(vllm_config)
         self.gpu = _HOOKS.gpu or self.sim_config.gpu_spec()

@@ -126,6 +126,7 @@ from simllm.compute import (
 from simllm.core import (
     DependencyLevel,
     ExecutionObservations,
+    FrameworkLevel,
     PrecisionConfig,
     RequestOutcomeLevel,
     RequestPhase,
@@ -435,6 +436,7 @@ class SimExecutorHooks:
     host_model: HostInitiationModel | None = None
     config: SimExecutorConfig | None = None
     clock: VirtualClock | None = None
+    precision: PrecisionConfig | None = None
 
 
 _HOOKS = SimExecutorHooks()
@@ -450,6 +452,7 @@ def configure(
     host_model: HostInitiationModel | None = None,
     config: SimExecutorConfig | None = None,
     clock: VirtualClock | None = None,
+    precision: PrecisionConfig | None = None,
 ) -> SimExecutorHooks:
     """Set the hooks the next :class:`SimExecutor` in this process picks up.
 
@@ -470,6 +473,8 @@ def configure(
         if not isinstance(clock, VirtualClock):
             raise TypeError("clock must be a VirtualClock")
         _HOOKS.clock = clock
+    if precision is not None:
+        _HOOKS.precision = precision
     return _HOOKS
 
 
@@ -487,6 +492,7 @@ def reset_configuration() -> SimExecutorHooks:
     _HOOKS.host_model = None
     _HOOKS.config = None
     _HOOKS.clock = None
+    _HOOKS.precision = None
     return _HOOKS
 
 
@@ -1559,6 +1565,24 @@ class SimExecutor(_ExecutorBase):
     #: before resolving it, so --pipeline-parallel-size > 1 fails in
     #: EngineArgs regardless of this attribute.
     supports_pp = False
+    precision_framework_level = FrameworkLevel.EXECUTOR_RPC
+
+    @classmethod
+    def selected_framework_precision_levels(
+        cls,
+        config: SimExecutorConfig | None = None,
+        precision: PrecisionConfig | None = None,
+    ) -> dict[str, Any]:
+        """Report the framework seam and, when ``config`` is supplied, its env seams."""
+
+        extra = config.selected_precision_levels() if config is not None else {}
+        return check_precision_selection(
+            precision,
+            framework=cls.precision_framework_level,
+            request_outcome=extra.get("request_outcome"),
+            dependency=extra.get("dependency"),
+            selection_source="SimExecutor",
+        )
 
     def __init__(
         self,
@@ -1570,6 +1594,7 @@ class SimExecutor(_ExecutorBase):
         host_model: HostInitiationModel | None = None,
         config: SimExecutorConfig | None = None,
         clock: VirtualClock | None = None,
+        precision: PrecisionConfig | None = None,
     ) -> None:
         if _VLLM_IMPORT_ERROR is not None:
             raise _missing_vllm_error()
@@ -1577,6 +1602,11 @@ class SimExecutor(_ExecutorBase):
             config
             if config is not None
             else (_HOOKS.config or SimExecutorConfig.from_env())
+        )
+        self.precision = precision if precision is not None else _HOOKS.precision
+        self.selected_precision_levels = self.selected_framework_precision_levels(
+            self.config,
+            self.precision,
         )
         self.gpu = gpu or _HOOKS.gpu or self.config.gpu_spec()
         self.compute_provider: ComputeProvider = (

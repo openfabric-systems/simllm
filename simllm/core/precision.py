@@ -13,6 +13,7 @@ import enum
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,20 @@ _LEVEL_TYPES = {
 #: name the level it implements. A provider that omits it stays unresolved
 #: rather than being assumed to be any particular level.
 COMPUTE_LEVEL_ATTRIBUTE = "precision_compute_level"
+
+#: class attribute an arrival provider may declare to name its workload level
+WORKLOAD_ARRIVAL_LEVEL_ATTRIBUTE = "precision_workload_level"
+
+#: class attribute a length sampler may declare ("deterministic" or "sampled")
+WORKLOAD_LENGTH_MODE_ATTRIBUTE = "precision_length_mode"
+
+#: class attribute a framework entry surface may declare to name its seam level
+FRAMEWORK_LEVEL_ATTRIBUTE = "precision_framework_level"
+
+#: attribute or zero-argument method returning a component's observed seam map
+SELECTED_PRECISION_LEVELS_ATTRIBUTE = "selected_precision_levels"
+
+_KNOWN_LENGTH_MODES = frozenset({"deterministic", "sampled"})
 
 #: backend profile spelling to the network level it selects
 PROFILE_NETWORK_LEVELS = {
@@ -451,6 +466,92 @@ def compute_level_for_provider(provider: object) -> ComputeLevel | None:
     )
 
 
+def workload_level_for_sources(
+    arrivals: object,
+    prompt_lengths: object | None = None,
+    output_lengths: object | None = None,
+) -> WorkloadLevel | None:
+    """Return the combined workload level declared by arrival and length sources.
+
+    Callers may pass either ``(arrivals, prompt_lengths, output_lengths)`` or a
+    single combined selector carrying ``arrivals``, ``prompt_lengths`` and
+    ``output_lengths`` attributes (such as :class:`~simllm.workload.WorkloadSpec`).
+    Any custom arrival or length source that omits its precision attribute
+    leaves the seam unresolved (``None``) rather than guessing a level. Pairing
+    deterministic ``'fixed-trace'`` arrivals with a ``'sampled'`` length
+    distribution raises :class:`ValueError`.
+    """
+
+    if (
+        prompt_lengths is None
+        and output_lengths is None
+        and hasattr(arrivals, "arrivals")
+        and hasattr(arrivals, "prompt_lengths")
+        and hasattr(arrivals, "output_lengths")
+    ):
+        spec = arrivals
+        arrivals = spec.arrivals
+        prompt_lengths = spec.prompt_lengths
+        output_lengths = spec.output_lengths
+
+    arrival_declared = getattr(arrivals, WORKLOAD_ARRIVAL_LEVEL_ATTRIBUTE, None)
+    if arrival_declared is None:
+        return None
+    arrival_level = (
+        arrival_declared
+        if isinstance(arrival_declared, WorkloadLevel)
+        else _enum_value(
+            WorkloadLevel,
+            arrival_declared,
+            f"arrivals.{WORKLOAD_ARRIVAL_LEVEL_ATTRIBUTE}",
+        )
+    )
+    if prompt_lengths is None or output_lengths is None:
+        return None
+
+    modes: list[str] = []
+    for label, sampler in (
+        ("prompt_lengths", prompt_lengths),
+        ("output_lengths", output_lengths),
+    ):
+        mode = getattr(sampler, WORKLOAD_LENGTH_MODE_ATTRIBUTE, None)
+        if mode is None:
+            return None
+        mode_str = _string(mode, f"{label}.{WORKLOAD_LENGTH_MODE_ATTRIBUTE}")
+        if mode_str not in _KNOWN_LENGTH_MODES:
+            choices = ", ".join(sorted(_KNOWN_LENGTH_MODES))
+            raise ValueError(
+                f"{label}.{WORKLOAD_LENGTH_MODE_ATTRIBUTE}: unsupported mode "
+                f"{mode_str!r}; expected one of {choices}"
+            )
+        modes.append(mode_str)
+
+    if arrival_level is WorkloadLevel.FIXED_TRACE:
+        if any(mode != "deterministic" for mode in modes):
+            raise ValueError(
+                "workload: deterministic 'fixed-trace' arrivals cannot combine "
+                "with sampled length distributions; use deterministic lengths or "
+                "'poisson-arrivals'"
+            )
+        return WorkloadLevel.FIXED_TRACE
+    return WorkloadLevel.POISSON_ARRIVALS
+
+
+def framework_level_for_surface(surface: object) -> FrameworkLevel | None:
+    """Return the framework level an entry surface declares, or ``None``."""
+
+    declared = getattr(surface, FRAMEWORK_LEVEL_ATTRIBUTE, None)
+    if declared is None:
+        return None
+    if isinstance(declared, FrameworkLevel):
+        return declared
+    return _enum_value(
+        FrameworkLevel,
+        declared,
+        f"surface.{FRAMEWORK_LEVEL_ATTRIBUTE}",
+    )
+
+
 def check_precision_selection(
     precision: PrecisionConfig | None = None,
     *,
@@ -546,6 +647,125 @@ def resolve_precision_config(
     return precision
 
 
+def _component_name(component: object) -> str:
+    if isinstance(component, type):
+        return component.__name__
+    return type(component).__name__
+
+
+def _extract_component_levels(component: object) -> dict[str, Any]:
+    name = _component_name(component)
+    observed: dict[str, Any] = {}
+    selected_attr = getattr(component, SELECTED_PRECISION_LEVELS_ATTRIBUTE, None)
+    if isinstance(selected_attr, Mapping):
+        observed.update(selected_attr)
+    elif callable(selected_attr) and not (
+        isinstance(component, type) and not hasattr(selected_attr, "__self__")
+    ):
+        result = selected_attr()
+        if not isinstance(result, Mapping):
+            raise TypeError(
+                f"{name}.{SELECTED_PRECISION_LEVELS_ATTRIBUTE} must return a mapping"
+            )
+        observed.update(result)
+    elif isinstance(component, type) and callable(
+        getattr(component, "selected_framework_precision_levels", None)
+    ):
+        observed.update(component.selected_framework_precision_levels())
+
+    fw_level = framework_level_for_surface(component)
+    if fw_level is not None:
+        existing_fw = observed.get("framework")
+        if existing_fw is not None and existing_fw is not fw_level:
+            raise ValueError(
+                f"{name}: declared framework level {fw_level.value!r} conflicts "
+                f"with selected {getattr(existing_fw, 'value', existing_fw)!r}"
+            )
+        observed["framework"] = fw_level
+
+    if (
+        "workload" not in observed
+        and hasattr(component, "arrivals")
+        and hasattr(component, "prompt_lengths")
+        and hasattr(component, "output_lengths")
+    ):
+        wl_level = workload_level_for_sources(component)
+        if wl_level is not None:
+            observed["workload"] = wl_level
+
+    if "request_outcome" not in observed:
+        ro_declared = getattr(component, "precision_request_outcome_level", None)
+        if ro_declared is not None and not isinstance(ro_declared, property):
+            observed["request_outcome"] = (
+                ro_declared
+                if isinstance(ro_declared, RequestOutcomeLevel)
+                else _enum_value(
+                    RequestOutcomeLevel,
+                    ro_declared,
+                    f"{name}.precision_request_outcome_level",
+                )
+            )
+
+    if "compute" not in observed:
+        comp_level = compute_level_for_provider(component)
+        if comp_level is not None:
+            observed["compute"] = comp_level
+
+    if "locality" not in observed and name == "PlacementManifest":
+        observed["locality"] = locality_level_for_placement(component)
+
+    if "dependency" not in observed and name == "ExecutionObservations":
+        observed["dependency"] = dependency_level_for_observations(component)
+
+    return observed
+
+
+def observe_component_precision(
+    *components: object,
+    precision: PrecisionConfig | None = None,
+) -> dict[str, Any]:
+    """Return the union of seams observed across ``components``, refusing conflicts."""
+
+    merged: dict[str, Any] = {}
+    owners: dict[str, str] = {}
+    for component in components:
+        if component is None:
+            continue
+        name = _component_name(component)
+        comp_observed = _extract_component_levels(component)
+        checked = check_precision_selection(
+            precision,
+            **comp_observed,
+            selection_source=name,
+        )
+        for seam, level in checked.items():
+            if seam in merged and merged[seam] is not level:
+                raise ValueError(
+                    f"component precision conflict on {seam}: {owners[seam]} "
+                    f"selects {merged[seam].value!r}, while {name} selects "
+                    f"{level.value!r}"
+                )
+            merged[seam] = level
+            owners[seam] = name
+    if precision is not None and not merged:
+        _validate_precision(precision)
+    return merged
+
+
+def resolve_precision_from_components(
+    *components: object,
+    precision: PrecisionConfig | None = None,
+) -> PrecisionConfig:
+    """Derive and validate a complete :class:`PrecisionConfig` from run components."""
+
+    observed = observe_component_precision(*components, precision=precision)
+    return resolve_precision_config(
+        precision,
+        **observed,
+        selection_source="component composition",
+    )
+
+
 def _canonical_json(value: object) -> bytes:
     return json.dumps(
         value,
@@ -559,10 +779,14 @@ def _canonical_json(value: object) -> bytes:
 __all__ = [
     "AUTHORITY_MODE_RNIC_LEVELS",
     "COMPUTE_LEVEL_ATTRIBUTE",
+    "FRAMEWORK_LEVEL_ATTRIBUTE",
     "PRECISION_CONFIG_SCHEMA",
     "PRECISION_SEAMS",
     "PROFILE_NETWORK_LEVELS",
     "RUN_PROVENANCE_SCHEMA",
+    "SELECTED_PRECISION_LEVELS_ATTRIBUTE",
+    "WORKLOAD_ARRIVAL_LEVEL_ATTRIBUTE",
+    "WORKLOAD_LENGTH_MODE_ATTRIBUTE",
     "ComputeLevel",
     "DependencyLevel",
     "FrameworkLevel",
@@ -576,18 +800,22 @@ __all__ = [
     "check_precision_selection",
     "compute_level_for_provider",
     "dependency_level_for_observations",
+    "framework_level_for_surface",
     "locality_level_for_placement",
     "network_level_for_profile",
+    "observe_component_precision",
     "precision_config_from_json",
     "precision_config_sha256",
     "precision_config_to_bytes",
     "precision_config_to_json",
     "read_run_provenance",
     "resolve_precision_config",
+    "resolve_precision_from_components",
     "rnic_hardware_level_for_authority_mode",
     "run_provenance_from_bytes",
     "run_provenance_from_json",
     "run_provenance_to_bytes",
     "run_provenance_to_json",
+    "workload_level_for_sources",
     "write_run_provenance",
 ]
