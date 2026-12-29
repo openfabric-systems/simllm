@@ -1,0 +1,2062 @@
+{
+  "accepted_live_replay_lock": {
+    "cell_id": "v2-batch4-unchunked",
+    "final_clock_ps": 9539371877,
+    "held": true,
+    "step_count": 20,
+    "step_records_bytes": 13195,
+    "step_records_sha256": "ede0e1c2cdde192110925b5eaa5d42bba0a56e7eb1aceeb9cceaa4e9e48c3058",
+    "tpot_ps": {
+      "denominator": 19,
+      "numerator": 9062736815
+    },
+    "ttft_ps": 476635062
+  },
+  "authority_settlement": {
+    "calibrated_authority": "serial-lowerer-whole-nanosecond-enclosure",
+    "custom_nonideal_sink_without_hook": "refuse-runtime-error",
+    "formula": "1000 * ceil(max(C, N * g) / 1000)",
+    "ideal_off_path": "untouched-byte-identical",
+    "sink_fallback_method": "noncollective_step_latency_ps"
+  },
+  "behavioral_relations": {
+    "evaluated": 8,
+    "passed": 8,
+    "rows": [
+      {
+        "bound_cell": "graph123",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 396936,
+        "masked_bound": "memory",
+        "masked_cell": "graph122",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 0,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "graph123",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 361827,
+        "masked_bound": "memory",
+        "masked_cell": "graph122",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 1,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "graph123",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 326718,
+        "masked_bound": "memory",
+        "masked_cell": "graph122",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 2,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "graph123",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 291610,
+        "masked_bound": "memory",
+        "masked_cell": "graph122",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 3,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "eager42",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 151008,
+        "masked_bound": "memory",
+        "masked_cell": "eager41",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 0,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "eager42",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 115899,
+        "masked_bound": "memory",
+        "masked_cell": "eager41",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 1,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "eager42",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 80790,
+        "masked_bound": "memory",
+        "masked_cell": "eager41",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 2,
+        "tpot_increased": true,
+        "ttft_increased": true
+      },
+      {
+        "bound_cell": "eager42",
+        "bound_cell_bound": "host-initiation",
+        "bound_exposed_host_ps": 45682,
+        "masked_bound": "memory",
+        "masked_cell": "eager41",
+        "masked_exposed_host_ps": 0,
+        "passed": true,
+        "step_index": 3,
+        "tpot_increased": true,
+        "ttft_increased": true
+      }
+    ],
+    "status": "HELD"
+  },
+  "calibration_claim": false,
+  "cells_summary": {
+    "ep8_reference_preseam": {
+      "artifact_summary": {
+        "artifact_count": 576,
+        "goal_files": 192,
+        "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+      },
+      "final_clock_ps": 1386320832,
+      "step_records_sha256": "f4db704e80020b2dca71027215a406e0957c071ca1d0d4f3b84360405f5c62e4",
+      "steps": [
+        {
+          "completed_at_ps": 635545968,
+          "enclosed_calc_ns": 99144,
+          "exposed_host_ps": 0,
+          "num_flows": 336,
+          "provider_compute_ps": 99147702,
+          "represented_bound": "memory",
+          "step_index": 0,
+          "step_latency_ps": 635545968,
+          "total_new_tokens": 32,
+          "virtual_time_ps": 0
+        },
+        {
+          "completed_at_ps": 885764256,
+          "enclosed_calc_ns": 99168,
+          "exposed_host_ps": 0,
+          "num_flows": 336,
+          "provider_compute_ps": 99182811,
+          "represented_bound": "memory",
+          "step_index": 1,
+          "step_latency_ps": 250218288,
+          "total_new_tokens": 4,
+          "virtual_time_ps": 635545968
+        },
+        {
+          "completed_at_ps": 1136030544,
+          "enclosed_calc_ns": 99216,
+          "exposed_host_ps": 0,
+          "num_flows": 336,
+          "provider_compute_ps": 99217920,
+          "represented_bound": "memory",
+          "step_index": 2,
+          "step_latency_ps": 250266288,
+          "total_new_tokens": 4,
+          "virtual_time_ps": 885764256
+        },
+        {
+          "completed_at_ps": 1386320832,
+          "enclosed_calc_ns": 99240,
+          "exposed_host_ps": 0,
+          "num_flows": 336,
+          "provider_compute_ps": 99253028,
+          "represented_bound": "memory",
+          "step_index": 3,
+          "step_latency_ps": 250290288,
+          "total_new_tokens": 4,
+          "virtual_time_ps": 1136030544
+        }
+      ],
+      "tpot_ps": {
+        "denominator": 1,
+        "numerator": 250258288
+      },
+      "ttft_ps": 635545968
+    },
+    "ep8_sink": {
+      "eager41": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 1386355832,
+        "gpu_name": "gtx1660-ti-sm75",
+        "host_profile": "turing-eager-host",
+        "launch_count": 41,
+        "launch_floor_ps": 96934455,
+        "provider_envelope": "b100",
+        "step_records_sha256": "3eb57f64b705450e526b21ce25d346e5c7babfc44ccb23591234bb8419b0caa0",
+        "steps": [
+          {
+            "completed_at_ps": 635549968,
+            "enclosed_calc_ns": 99148,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "memory",
+            "step_index": 0,
+            "step_latency_ps": 635549968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 885783256,
+            "enclosed_calc_ns": 99183,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "memory",
+            "step_index": 1,
+            "step_latency_ps": 250233288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 635549968
+          },
+          {
+            "completed_at_ps": 1136051544,
+            "enclosed_calc_ns": 99218,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "memory",
+            "step_index": 2,
+            "step_latency_ps": 250268288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 885783256
+          },
+          {
+            "completed_at_ps": 1386355832,
+            "enclosed_calc_ns": 99254,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "memory",
+            "step_index": 3,
+            "step_latency_ps": 250304288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1136051544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 750805864
+        },
+        "ttft_ps": 635549968
+      },
+      "eager42": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 1386748832,
+        "gpu_name": "gtx1660-ti-sm75",
+        "host_profile": "turing-eager-host",
+        "launch_count": 42,
+        "launch_floor_ps": 99298710,
+        "provider_envelope": "b100",
+        "step_records_sha256": "9c3c457c3a980cedb9f710cdfe30b2487ff5ab2ce4941cd5475bdcd509491281",
+        "steps": [
+          {
+            "completed_at_ps": 635700968,
+            "enclosed_calc_ns": 99299,
+            "exposed_host_ps": 151008,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "host-initiation",
+            "step_index": 0,
+            "step_latency_ps": 635700968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 886050256,
+            "enclosed_calc_ns": 99299,
+            "exposed_host_ps": 115899,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "host-initiation",
+            "step_index": 1,
+            "step_latency_ps": 250349288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 635700968
+          },
+          {
+            "completed_at_ps": 1136399544,
+            "enclosed_calc_ns": 99299,
+            "exposed_host_ps": 80790,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "host-initiation",
+            "step_index": 2,
+            "step_latency_ps": 250349288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 886050256
+          },
+          {
+            "completed_at_ps": 1386748832,
+            "enclosed_calc_ns": 99299,
+            "exposed_host_ps": 45682,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "host-initiation",
+            "step_index": 3,
+            "step_latency_ps": 250349288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1136399544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 250349288
+        },
+        "ttft_ps": 635700968
+      },
+      "eager567": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 6351684832,
+        "gpu_name": "gtx1660-ti-sm75",
+        "host_profile": "turing-eager-host",
+        "launch_count": 567,
+        "launch_floor_ps": 1340532585,
+        "provider_envelope": "b100",
+        "step_records_sha256": "2634e1eb3c8da26fc731f29ef2d8f1e6a9673e2762a5189a1df51349929e8601",
+        "steps": [
+          {
+            "completed_at_ps": 1876934968,
+            "enclosed_calc_ns": 1340533,
+            "exposed_host_ps": 1241384883,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "host-initiation",
+            "step_index": 0,
+            "step_latency_ps": 1876934968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 3368518256,
+            "enclosed_calc_ns": 1340533,
+            "exposed_host_ps": 1241349774,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "host-initiation",
+            "step_index": 1,
+            "step_latency_ps": 1491583288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1876934968
+          },
+          {
+            "completed_at_ps": 4860101544,
+            "enclosed_calc_ns": 1340533,
+            "exposed_host_ps": 1241314665,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "host-initiation",
+            "step_index": 2,
+            "step_latency_ps": 1491583288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 3368518256
+          },
+          {
+            "completed_at_ps": 6351684832,
+            "enclosed_calc_ns": 1340533,
+            "exposed_host_ps": 1241279557,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "host-initiation",
+            "step_index": 3,
+            "step_latency_ps": 1491583288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 4860101544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 1491583288
+        },
+        "ttft_ps": 1876934968
+      },
+      "graph122": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 1386355832,
+        "gpu_name": "gtx1660-ti-sm75",
+        "host_profile": "turing-cuda-graph",
+        "launch_count": 122,
+        "launch_floor_ps": 98735332,
+        "provider_envelope": "b100",
+        "step_records_sha256": "3eb57f64b705450e526b21ce25d346e5c7babfc44ccb23591234bb8419b0caa0",
+        "steps": [
+          {
+            "completed_at_ps": 635549968,
+            "enclosed_calc_ns": 99148,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "memory",
+            "step_index": 0,
+            "step_latency_ps": 635549968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 885783256,
+            "enclosed_calc_ns": 99183,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "memory",
+            "step_index": 1,
+            "step_latency_ps": 250233288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 635549968
+          },
+          {
+            "completed_at_ps": 1136051544,
+            "enclosed_calc_ns": 99218,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "memory",
+            "step_index": 2,
+            "step_latency_ps": 250268288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 885783256
+          },
+          {
+            "completed_at_ps": 1386355832,
+            "enclosed_calc_ns": 99254,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "memory",
+            "step_index": 3,
+            "step_latency_ps": 250304288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1136051544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 750805864
+        },
+        "ttft_ps": 635549968
+      },
+      "graph123": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 1387732832,
+        "gpu_name": "gtx1660-ti-sm75",
+        "host_profile": "turing-cuda-graph",
+        "launch_count": 123,
+        "launch_floor_ps": 99544638,
+        "provider_envelope": "b100",
+        "step_records_sha256": "54f3745f9858d9c422d0e12d9a02b17ff198363fc070b9b342e6760d52bb3f29",
+        "steps": [
+          {
+            "completed_at_ps": 635946968,
+            "enclosed_calc_ns": 99545,
+            "exposed_host_ps": 396936,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "host-initiation",
+            "step_index": 0,
+            "step_latency_ps": 635946968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 886542256,
+            "enclosed_calc_ns": 99545,
+            "exposed_host_ps": 361827,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "host-initiation",
+            "step_index": 1,
+            "step_latency_ps": 250595288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 635946968
+          },
+          {
+            "completed_at_ps": 1137137544,
+            "enclosed_calc_ns": 99545,
+            "exposed_host_ps": 326718,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "host-initiation",
+            "step_index": 2,
+            "step_latency_ps": 250595288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 886542256
+          },
+          {
+            "completed_at_ps": 1387732832,
+            "enclosed_calc_ns": 99545,
+            "exposed_host_ps": 291610,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "host-initiation",
+            "step_index": 3,
+            "step_latency_ps": 250595288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1137137544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 250595288
+        },
+        "ttft_ps": 635946968
+      },
+      "graph440": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 2413932832,
+        "gpu_name": "gtx1660-ti-sm75",
+        "host_profile": "turing-cuda-graph",
+        "launch_count": 440,
+        "launch_floor_ps": 356094640,
+        "provider_envelope": "b100",
+        "step_records_sha256": "b2e6769a34bc59dcf742c89fac4aa199bef356fd463fe878918545bec75b5755",
+        "steps": [
+          {
+            "completed_at_ps": 892496968,
+            "enclosed_calc_ns": 356095,
+            "exposed_host_ps": 256946938,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "host-initiation",
+            "step_index": 0,
+            "step_latency_ps": 892496968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 1399642256,
+            "enclosed_calc_ns": 356095,
+            "exposed_host_ps": 256911829,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "host-initiation",
+            "step_index": 1,
+            "step_latency_ps": 507145288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 892496968
+          },
+          {
+            "completed_at_ps": 1906787544,
+            "enclosed_calc_ns": 356095,
+            "exposed_host_ps": 256876720,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "host-initiation",
+            "step_index": 2,
+            "step_latency_ps": 507145288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1399642256
+          },
+          {
+            "completed_at_ps": 2413932832,
+            "enclosed_calc_ns": 356095,
+            "exposed_host_ps": 256841612,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "host-initiation",
+            "step_index": 3,
+            "step_latency_ps": 507145288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1906787544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 507145288
+        },
+        "ttft_ps": 892496968
+      },
+      "ideal": {
+        "artifact_summary": {
+          "artifact_count": 576,
+          "goal_files": 192,
+          "rollup_sha256": "972086f294e7b742f77fc3b7244ca16ed5cf27c88178e0bac4d9b6bc1a47b142"
+        },
+        "final_clock_ps": 1386320832,
+        "gpu_name": "b100",
+        "host_profile": "ideal",
+        "launch_count": 0,
+        "launch_floor_ps": 0,
+        "provider_envelope": "b100",
+        "step_records_sha256": "f4db704e80020b2dca71027215a406e0957c071ca1d0d4f3b84360405f5c62e4",
+        "steps": [
+          {
+            "completed_at_ps": 635545968,
+            "enclosed_calc_ns": 99144,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99147702,
+            "represented_bound": "memory",
+            "step_index": 0,
+            "step_latency_ps": 635545968,
+            "total_new_tokens": 32,
+            "virtual_time_ps": 0
+          },
+          {
+            "completed_at_ps": 885764256,
+            "enclosed_calc_ns": 99168,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99182811,
+            "represented_bound": "memory",
+            "step_index": 1,
+            "step_latency_ps": 250218288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 635545968
+          },
+          {
+            "completed_at_ps": 1136030544,
+            "enclosed_calc_ns": 99216,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99217920,
+            "represented_bound": "memory",
+            "step_index": 2,
+            "step_latency_ps": 250266288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 885764256
+          },
+          {
+            "completed_at_ps": 1386320832,
+            "enclosed_calc_ns": 99240,
+            "exposed_host_ps": 0,
+            "num_flows": 336,
+            "provider_compute_ps": 99253028,
+            "represented_bound": "memory",
+            "step_index": 3,
+            "step_latency_ps": 250290288,
+            "total_new_tokens": 4,
+            "virtual_time_ps": 1136030544
+          }
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 250258288
+        },
+        "ttft_ps": 635545968
+      }
+    },
+    "single_rank_nosink": {
+      "eager41": {
+        "final_clock_ps": 396803000,
+        "step_latencies_ps": [
+          99148000,
+          99183000,
+          99218000,
+          99254000
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 297655000
+        },
+        "ttft_ps": 99148000
+      },
+      "eager42": {
+        "final_clock_ps": 397196000,
+        "step_latencies_ps": [
+          99299000,
+          99299000,
+          99299000,
+          99299000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 99299000
+        },
+        "ttft_ps": 99299000
+      },
+      "eager567": {
+        "final_clock_ps": 5362132000,
+        "step_latencies_ps": [
+          1340533000,
+          1340533000,
+          1340533000,
+          1340533000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 1340533000
+        },
+        "ttft_ps": 1340533000
+      },
+      "graph122": {
+        "final_clock_ps": 396803000,
+        "step_latencies_ps": [
+          99148000,
+          99183000,
+          99218000,
+          99254000
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 297655000
+        },
+        "ttft_ps": 99148000
+      },
+      "graph123": {
+        "final_clock_ps": 398180000,
+        "step_latencies_ps": [
+          99545000,
+          99545000,
+          99545000,
+          99545000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 99545000
+        },
+        "ttft_ps": 99545000
+      },
+      "graph440": {
+        "final_clock_ps": 1424380000,
+        "step_latencies_ps": [
+          356095000,
+          356095000,
+          356095000,
+          356095000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 356095000
+        },
+        "ttft_ps": 356095000
+      },
+      "ideal": {
+        "final_clock_ps": 396801461,
+        "step_latencies_ps": [
+          99147702,
+          99182811,
+          99217920,
+          99253028
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 297653759
+        },
+        "ttft_ps": 99147702
+      }
+    },
+    "single_rank_sink": {
+      "eager41": {
+        "final_clock_ps": 396803000,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          99148000,
+          99183000,
+          99218000,
+          99254000
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 297655000
+        },
+        "ttft_ps": 99148000
+      },
+      "eager42": {
+        "final_clock_ps": 397196000,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          99299000,
+          99299000,
+          99299000,
+          99299000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 99299000
+        },
+        "ttft_ps": 99299000
+      },
+      "eager567": {
+        "final_clock_ps": 5362132000,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          1340533000,
+          1340533000,
+          1340533000,
+          1340533000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 1340533000
+        },
+        "ttft_ps": 1340533000
+      },
+      "graph122": {
+        "final_clock_ps": 396803000,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          99148000,
+          99183000,
+          99218000,
+          99254000
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 297655000
+        },
+        "ttft_ps": 99148000
+      },
+      "graph123": {
+        "final_clock_ps": 398180000,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          99545000,
+          99545000,
+          99545000,
+          99545000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 99545000
+        },
+        "ttft_ps": 99545000
+      },
+      "graph440": {
+        "final_clock_ps": 1424380000,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          356095000,
+          356095000,
+          356095000,
+          356095000
+        ],
+        "tpot_ps": {
+          "denominator": 1,
+          "numerator": 356095000
+        },
+        "ttft_ps": 356095000
+      },
+      "ideal": {
+        "final_clock_ps": 396801461,
+        "sink_outcome_count": 0,
+        "step_latencies_ps": [
+          99147702,
+          99182811,
+          99217920,
+          99253028
+        ],
+        "tpot_ps": {
+          "denominator": 3,
+          "numerator": 297653759
+        },
+        "ttft_ps": 99147702
+      }
+    }
+  },
+  "exact_oracle": {
+    "E1_live_vs_offline_replay": {
+      "evaluated": 28,
+      "passed": 28,
+      "rows": [
+        {
+          "cell": "ideal",
+          "live_step_latency_ps": 635545968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 635545968,
+          "step_index": 0
+        },
+        {
+          "cell": "ideal",
+          "live_step_latency_ps": 250218288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 250218288,
+          "step_index": 1
+        },
+        {
+          "cell": "ideal",
+          "live_step_latency_ps": 250266288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 250266288,
+          "step_index": 2
+        },
+        {
+          "cell": "ideal",
+          "live_step_latency_ps": 250290288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 250290288,
+          "step_index": 3
+        },
+        {
+          "cell": "graph122",
+          "live_step_latency_ps": 635549968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 635549968,
+          "step_index": 0
+        },
+        {
+          "cell": "graph122",
+          "live_step_latency_ps": 250233288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 250233288,
+          "step_index": 1
+        },
+        {
+          "cell": "graph122",
+          "live_step_latency_ps": 250268288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 250268288,
+          "step_index": 2
+        },
+        {
+          "cell": "graph122",
+          "live_step_latency_ps": 250304288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 250304288,
+          "step_index": 3
+        },
+        {
+          "cell": "graph123",
+          "live_step_latency_ps": 635946968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 635946968,
+          "step_index": 0
+        },
+        {
+          "cell": "graph123",
+          "live_step_latency_ps": 250595288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 250595288,
+          "step_index": 1
+        },
+        {
+          "cell": "graph123",
+          "live_step_latency_ps": 250595288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 250595288,
+          "step_index": 2
+        },
+        {
+          "cell": "graph123",
+          "live_step_latency_ps": 250595288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 250595288,
+          "step_index": 3
+        },
+        {
+          "cell": "graph440",
+          "live_step_latency_ps": 892496968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 892496968,
+          "step_index": 0
+        },
+        {
+          "cell": "graph440",
+          "live_step_latency_ps": 507145288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 507145288,
+          "step_index": 1
+        },
+        {
+          "cell": "graph440",
+          "live_step_latency_ps": 507145288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 507145288,
+          "step_index": 2
+        },
+        {
+          "cell": "graph440",
+          "live_step_latency_ps": 507145288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 507145288,
+          "step_index": 3
+        },
+        {
+          "cell": "eager41",
+          "live_step_latency_ps": 635549968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 635549968,
+          "step_index": 0
+        },
+        {
+          "cell": "eager41",
+          "live_step_latency_ps": 250233288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 250233288,
+          "step_index": 1
+        },
+        {
+          "cell": "eager41",
+          "live_step_latency_ps": 250268288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 250268288,
+          "step_index": 2
+        },
+        {
+          "cell": "eager41",
+          "live_step_latency_ps": 250304288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 250304288,
+          "step_index": 3
+        },
+        {
+          "cell": "eager42",
+          "live_step_latency_ps": 635700968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 635700968,
+          "step_index": 0
+        },
+        {
+          "cell": "eager42",
+          "live_step_latency_ps": 250349288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 250349288,
+          "step_index": 1
+        },
+        {
+          "cell": "eager42",
+          "live_step_latency_ps": 250349288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 250349288,
+          "step_index": 2
+        },
+        {
+          "cell": "eager42",
+          "live_step_latency_ps": 250349288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 250349288,
+          "step_index": 3
+        },
+        {
+          "cell": "eager567",
+          "live_step_latency_ps": 1876934968,
+          "passed": true,
+          "provider_compute_ps": 99147702,
+          "replay_step_latency_ps": 1876934968,
+          "step_index": 0
+        },
+        {
+          "cell": "eager567",
+          "live_step_latency_ps": 1491583288,
+          "passed": true,
+          "provider_compute_ps": 99182811,
+          "replay_step_latency_ps": 1491583288,
+          "step_index": 1
+        },
+        {
+          "cell": "eager567",
+          "live_step_latency_ps": 1491583288,
+          "passed": true,
+          "provider_compute_ps": 99217920,
+          "replay_step_latency_ps": 1491583288,
+          "step_index": 2
+        },
+        {
+          "cell": "eager567",
+          "live_step_latency_ps": 1491583288,
+          "passed": true,
+          "provider_compute_ps": 99253028,
+          "replay_step_latency_ps": 1491583288,
+          "step_index": 3
+        }
+      ]
+    },
+    "E2_ep8_step_deltas": {
+      "evaluated": 24,
+      "passed": 24,
+      "rows": [
+        {
+          "cell": "eager41",
+          "expected_delta_ps": 4000,
+          "observed_delta_ps": 4000,
+          "passed": true,
+          "step_index": 0
+        },
+        {
+          "cell": "eager41",
+          "expected_delta_ps": 15000,
+          "observed_delta_ps": 15000,
+          "passed": true,
+          "step_index": 1
+        },
+        {
+          "cell": "eager41",
+          "expected_delta_ps": 2000,
+          "observed_delta_ps": 2000,
+          "passed": true,
+          "step_index": 2
+        },
+        {
+          "cell": "eager41",
+          "expected_delta_ps": 14000,
+          "observed_delta_ps": 14000,
+          "passed": true,
+          "step_index": 3
+        },
+        {
+          "cell": "eager42",
+          "expected_delta_ps": 155000,
+          "observed_delta_ps": 155000,
+          "passed": true,
+          "step_index": 0
+        },
+        {
+          "cell": "eager42",
+          "expected_delta_ps": 131000,
+          "observed_delta_ps": 131000,
+          "passed": true,
+          "step_index": 1
+        },
+        {
+          "cell": "eager42",
+          "expected_delta_ps": 83000,
+          "observed_delta_ps": 83000,
+          "passed": true,
+          "step_index": 2
+        },
+        {
+          "cell": "eager42",
+          "expected_delta_ps": 59000,
+          "observed_delta_ps": 59000,
+          "passed": true,
+          "step_index": 3
+        },
+        {
+          "cell": "eager567",
+          "expected_delta_ps": 1241389000,
+          "observed_delta_ps": 1241389000,
+          "passed": true,
+          "step_index": 0
+        },
+        {
+          "cell": "eager567",
+          "expected_delta_ps": 1241365000,
+          "observed_delta_ps": 1241365000,
+          "passed": true,
+          "step_index": 1
+        },
+        {
+          "cell": "eager567",
+          "expected_delta_ps": 1241317000,
+          "observed_delta_ps": 1241317000,
+          "passed": true,
+          "step_index": 2
+        },
+        {
+          "cell": "eager567",
+          "expected_delta_ps": 1241293000,
+          "observed_delta_ps": 1241293000,
+          "passed": true,
+          "step_index": 3
+        },
+        {
+          "cell": "graph122",
+          "expected_delta_ps": 4000,
+          "observed_delta_ps": 4000,
+          "passed": true,
+          "step_index": 0
+        },
+        {
+          "cell": "graph122",
+          "expected_delta_ps": 15000,
+          "observed_delta_ps": 15000,
+          "passed": true,
+          "step_index": 1
+        },
+        {
+          "cell": "graph122",
+          "expected_delta_ps": 2000,
+          "observed_delta_ps": 2000,
+          "passed": true,
+          "step_index": 2
+        },
+        {
+          "cell": "graph122",
+          "expected_delta_ps": 14000,
+          "observed_delta_ps": 14000,
+          "passed": true,
+          "step_index": 3
+        },
+        {
+          "cell": "graph123",
+          "expected_delta_ps": 401000,
+          "observed_delta_ps": 401000,
+          "passed": true,
+          "step_index": 0
+        },
+        {
+          "cell": "graph123",
+          "expected_delta_ps": 377000,
+          "observed_delta_ps": 377000,
+          "passed": true,
+          "step_index": 1
+        },
+        {
+          "cell": "graph123",
+          "expected_delta_ps": 329000,
+          "observed_delta_ps": 329000,
+          "passed": true,
+          "step_index": 2
+        },
+        {
+          "cell": "graph123",
+          "expected_delta_ps": 305000,
+          "observed_delta_ps": 305000,
+          "passed": true,
+          "step_index": 3
+        },
+        {
+          "cell": "graph440",
+          "expected_delta_ps": 256951000,
+          "observed_delta_ps": 256951000,
+          "passed": true,
+          "step_index": 0
+        },
+        {
+          "cell": "graph440",
+          "expected_delta_ps": 256927000,
+          "observed_delta_ps": 256927000,
+          "passed": true,
+          "step_index": 1
+        },
+        {
+          "cell": "graph440",
+          "expected_delta_ps": 256879000,
+          "observed_delta_ps": 256879000,
+          "passed": true,
+          "step_index": 2
+        },
+        {
+          "cell": "graph440",
+          "expected_delta_ps": 256855000,
+          "observed_delta_ps": 256855000,
+          "passed": true,
+          "step_index": 3
+        }
+      ]
+    },
+    "E3_ep8_ttft_tpot_deltas": {
+      "evaluated": 12,
+      "passed": 12,
+      "rows": [
+        {
+          "cell": "eager41",
+          "expected": 4000,
+          "metric": "ttft_delta_ps",
+          "observed": 4000,
+          "passed": true
+        },
+        {
+          "cell": "eager41",
+          "expected": {
+            "denominator": 3,
+            "numerator": 31000
+          },
+          "metric": "tpot_delta_ps",
+          "observed": {
+            "denominator": 3,
+            "numerator": 31000
+          },
+          "passed": true
+        },
+        {
+          "cell": "eager42",
+          "expected": 155000,
+          "metric": "ttft_delta_ps",
+          "observed": 155000,
+          "passed": true
+        },
+        {
+          "cell": "eager42",
+          "expected": {
+            "denominator": 1,
+            "numerator": 91000
+          },
+          "metric": "tpot_delta_ps",
+          "observed": {
+            "denominator": 1,
+            "numerator": 91000
+          },
+          "passed": true
+        },
+        {
+          "cell": "eager567",
+          "expected": 1241389000,
+          "metric": "ttft_delta_ps",
+          "observed": 1241389000,
+          "passed": true
+        },
+        {
+          "cell": "eager567",
+          "expected": {
+            "denominator": 1,
+            "numerator": 1241325000
+          },
+          "metric": "tpot_delta_ps",
+          "observed": {
+            "denominator": 1,
+            "numerator": 1241325000
+          },
+          "passed": true
+        },
+        {
+          "cell": "graph122",
+          "expected": 4000,
+          "metric": "ttft_delta_ps",
+          "observed": 4000,
+          "passed": true
+        },
+        {
+          "cell": "graph122",
+          "expected": {
+            "denominator": 3,
+            "numerator": 31000
+          },
+          "metric": "tpot_delta_ps",
+          "observed": {
+            "denominator": 3,
+            "numerator": 31000
+          },
+          "passed": true
+        },
+        {
+          "cell": "graph123",
+          "expected": 401000,
+          "metric": "ttft_delta_ps",
+          "observed": 401000,
+          "passed": true
+        },
+        {
+          "cell": "graph123",
+          "expected": {
+            "denominator": 1,
+            "numerator": 337000
+          },
+          "metric": "tpot_delta_ps",
+          "observed": {
+            "denominator": 1,
+            "numerator": 337000
+          },
+          "passed": true
+        },
+        {
+          "cell": "graph440",
+          "expected": 256951000,
+          "metric": "ttft_delta_ps",
+          "observed": 256951000,
+          "passed": true
+        },
+        {
+          "cell": "graph440",
+          "expected": {
+            "denominator": 1,
+            "numerator": 256887000
+          },
+          "metric": "tpot_delta_ps",
+          "observed": {
+            "denominator": 1,
+            "numerator": 256887000
+          },
+          "passed": true
+        }
+      ]
+    },
+    "E4_single_rank_authority_steps": {
+      "evaluated": 56,
+      "passed": 56,
+      "rows": [
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99147702,
+          "observed_step_latency_ps": 99147702,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99182811,
+          "observed_step_latency_ps": 99182811,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99217920,
+          "observed_step_latency_ps": 99217920,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99253028,
+          "observed_step_latency_ps": 99253028,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99148000,
+          "observed_step_latency_ps": 99148000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99183000,
+          "observed_step_latency_ps": 99183000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99218000,
+          "observed_step_latency_ps": 99218000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99254000,
+          "observed_step_latency_ps": 99254000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99148000,
+          "observed_step_latency_ps": 99148000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99183000,
+          "observed_step_latency_ps": 99183000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99218000,
+          "observed_step_latency_ps": 99218000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99254000,
+          "observed_step_latency_ps": 99254000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_sink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99147702,
+          "observed_step_latency_ps": 99147702,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99182811,
+          "observed_step_latency_ps": 99182811,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99217920,
+          "observed_step_latency_ps": 99217920,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "ideal",
+          "expected_step_latency_ps": 99253028,
+          "observed_step_latency_ps": 99253028,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99148000,
+          "observed_step_latency_ps": 99148000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99183000,
+          "observed_step_latency_ps": 99183000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99218000,
+          "observed_step_latency_ps": 99218000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph122",
+          "expected_step_latency_ps": 99254000,
+          "observed_step_latency_ps": 99254000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph123",
+          "expected_step_latency_ps": 99545000,
+          "observed_step_latency_ps": 99545000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "graph440",
+          "expected_step_latency_ps": 356095000,
+          "observed_step_latency_ps": 356095000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99148000,
+          "observed_step_latency_ps": 99148000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99183000,
+          "observed_step_latency_ps": 99183000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99218000,
+          "observed_step_latency_ps": 99218000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager41",
+          "expected_step_latency_ps": 99254000,
+          "observed_step_latency_ps": 99254000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager42",
+          "expected_step_latency_ps": 99299000,
+          "observed_step_latency_ps": 99299000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 0,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 1,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 2,
+          "topology": "single_rank_nosink"
+        },
+        {
+          "cell": "eager567",
+          "expected_step_latency_ps": 1340533000,
+          "observed_step_latency_ps": 1340533000,
+          "passed": true,
+          "step_index": 3,
+          "topology": "single_rank_nosink"
+        }
+      ]
+    },
+    "E5_single_rank_ttft_tpot": {
+      "evaluated": 10,
+      "passed": 10,
+      "rows": [
+        {
+          "cell": "ideal",
+          "expected": 99147702,
+          "metric": "single_rank_ttft_ps",
+          "nosink_observed": 99147702,
+          "passed": true,
+          "sink_observed": 99147702
+        },
+        {
+          "cell": "ideal",
+          "expected": {
+            "denominator": 3,
+            "numerator": 297653759
+          },
+          "metric": "single_rank_tpot_ps",
+          "nosink_observed": {
+            "denominator": 3,
+            "numerator": 297653759
+          },
+          "passed": true,
+          "sink_observed": {
+            "denominator": 3,
+            "numerator": 297653759
+          }
+        },
+        {
+          "cell": "graph122",
+          "expected": 99148000,
+          "metric": "single_rank_ttft_ps",
+          "nosink_observed": 99148000,
+          "passed": true,
+          "sink_observed": 99148000
+        },
+        {
+          "cell": "graph122",
+          "expected": {
+            "denominator": 3,
+            "numerator": 297655000
+          },
+          "metric": "single_rank_tpot_ps",
+          "nosink_observed": {
+            "denominator": 3,
+            "numerator": 297655000
+          },
+          "passed": true,
+          "sink_observed": {
+            "denominator": 3,
+            "numerator": 297655000
+          }
+        },
+        {
+          "cell": "graph123",
+          "expected": 99545000,
+          "metric": "single_rank_ttft_ps",
+          "nosink_observed": 99545000,
+          "passed": true,
+          "sink_observed": 99545000
+        },
+        {
+          "cell": "graph123",
+          "expected": {
+            "denominator": 1,
+            "numerator": 99545000
+          },
+          "metric": "single_rank_tpot_ps",
+          "nosink_observed": {
+            "denominator": 1,
+            "numerator": 99545000
+          },
+          "passed": true,
+          "sink_observed": {
+            "denominator": 1,
+            "numerator": 99545000
+          }
+        },
+        {
+          "cell": "graph440",
+          "expected": 356095000,
+          "metric": "single_rank_ttft_ps",
+          "nosink_observed": 356095000,
+          "passed": true,
+          "sink_observed": 356095000
+        },
+        {
+          "cell": "graph440",
+          "expected": {
+            "denominator": 1,
+            "numerator": 356095000
+          },
+          "metric": "single_rank_tpot_ps",
+          "nosink_observed": {
+            "denominator": 1,
+            "numerator": 356095000
+          },
+          "passed": true,
+          "sink_observed": {
+            "denominator": 1,
+            "numerator": 356095000
+          }
+        },
+        {
+          "cell": "eager567",
+          "expected": 1340533000,
+          "metric": "single_rank_ttft_ps",
+          "nosink_observed": 1340533000,
+          "passed": true,
+          "sink_observed": 1340533000
+        },
+        {
+          "cell": "eager567",
+          "expected": {
+            "denominator": 1,
+            "numerator": 1340533000
+          },
+          "metric": "single_rank_tpot_ps",
+          "nosink_observed": {
+            "denominator": 1,
+            "numerator": 1340533000
+          },
+          "passed": true,
+          "sink_observed": {
+            "denominator": 1,
+            "numerator": 1340533000
+          }
+        }
+      ]
+    },
+    "evaluated": 130,
+    "passed": 130,
+    "status": "HELD"
+  },
+  "fatal_guards": {
+    "evaluated": 5,
+    "findings": [],
+    "held": 5,
+    "status": "HELD"
+  },
+  "provenance": {
+    "atlahs_gitlink": "6ffbc358337c17101e9489c7218ba10c7d05bafa",
+    "expectations_sha256": "70cff2baf35a4b1d37ccda59e98a5909bb1e7fcaeae73715d92be4cabae453ab",
+    "freeze_commit": "59e917355dc823b7cb7e9b8a9b8b7111e755e7d9",
+    "htsim_gitlink": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "htsim_rnic_sha256": "6207fe5569d5002e7f2bc24a04577fef2416264505b5c681c47bdcbfd34da100",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "python_version": "3.10.18",
+    "raw_result_sha256": "4d64d9446b61baecc97c91b23571528a6307089f8d9e03498d151240f46b1cbf",
+    "refreeze_commit": "384f5aac8871dc47071e584913d9aa2f13ffce1b",
+    "run_head": "e57a32bd15bb41eb18f3a64eddb5f42972de72d1",
+    "sglang_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "sglang_version": "0.5.19.dev345+gbfeae4e79",
+    "txt2bin_sha256": "59947fb257b10e1481eec670324e080e8ecb799345ffd1d695201eea1707fbc7"
+  },
+  "refusal_controls": {
+    "evaluated": 5,
+    "passed": 5,
+    "rows": [
+      {
+        "control_id": "RF1_worker_nonideal_sink_ideal",
+        "error": "RuntimeError: adapter and step sink must select the same host model",
+        "passed": true
+      },
+      {
+        "control_id": "RF2_worker_graph440_sink_graph123",
+        "error": "RuntimeError: adapter and step sink must select the same host model",
+        "passed": true
+      },
+      {
+        "control_id": "RF3_calibrated_host_wrong_gpu_key",
+        "error": "ValueError: host profile 'turing-cuda-graph' is calibrated only for GpuSpec.name='gtx1660-ti-sm75', not 'b100'",
+        "passed": true
+      },
+      {
+        "control_id": "RF4_nonideal_worker_unaware_callable_sink",
+        "error": "RuntimeError: a nonideal adapter host model requires a host-model-aware step sink",
+        "passed": true
+      },
+      {
+        "control_id": "RF5_nonideal_custom_sink_missing_noncollective_hook",
+        "error": "RuntimeError: a nonideal step sink that returns None must implement noncollective_step_latency_ps",
+        "passed": true
+      }
+    ],
+    "status": "HELD"
+  },
+  "schema": "simllm-sglang-live-host-step-result-v1",
+  "status": "PASS",
+  "study": "examples/sglang_live_host_step_v1",
+  "task": "SGL-26"
+}

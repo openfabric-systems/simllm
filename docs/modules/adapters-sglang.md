@@ -535,10 +535,14 @@ because the corrected inventory makes the intra-node cell pay 72 surcharges
 per step against 48. Nothing was calibrated and nothing was closed. SGL-27
 registers the declared tensor-parallel shard against the width SGLang actually
 executed, and TRAF-42 registers the fixed-cost surface's fabric-shaped
-self-description. SGL-26 stays open: this is the first live in-process run to
-select a nonideal host profile and carry it to TTFT and TPOT, but the matrix
-makes SGL-26's second clause, the fallback path a collective-free step would
-take, unreachable rather than settled.
+self-description. That composed matrix left SGL-26's second clause, the
+fallback path a collective-free step would take, unreachable; SGL-26 has since
+closed with
+[the live host-step result](../../examples/sglang_live_host_step_v1/RESULTS.md),
+which settles the serial lowerer's whole-nanosecond enclosure
+`1000 * ceil(max(C, N * g) / 1000)` as the single calibrated authority across
+`HtsimStepSink.noncollective_step_latency_ps` and `SimTpModelWorker._settle`
+while keeping `ideal` runs un-enclosed and byte-identical.
 
 SGL-32 is complete. The 2026-08-25 qualification moved the pin to SGLang
 commit `bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3`, source tree
@@ -591,9 +595,10 @@ framework (`sglang.srt.plugins` entry points plus `HookRegistry` `REPLACE`
 hooks, run before scheduler construction) is a supported non-fork selection
 seam, so no upstream flag is needed. SGL-23 (the owned per-step host cost
 selector) closed 2026-08-14 with `select_sglang_host_model` and the frozen
-replay study; its residuals are registered as SGL-24 (SGLang's own launch
-count) and SGL-26 (live in-process selection) rather than kept open under the
-closed id.
+replay study, and SGL-26 (live in-process selection and whole-nanosecond
+noncollective step authority) closed with
+[the live host-step result](../../examples/sglang_live_host_step_v1/RESULTS.md);
+SGLang's own per-step launch count remains registered as SGL-24.
 
 ### Precision
 - SGL-4 (Precision; P1; L) (remaining half): a paced-mode run checked against
@@ -811,25 +816,6 @@ closed id.
   the same pinned commit
   ([study](../../examples/sglang_declared_layout_v1/RESULTS.md)), so a declared
   geometry can be stated for a family this reader still refuses.
-- SGL-26 (Completeness; P1; M): select a nonideal host profile in a live
-  in-process SGLang run and carry it to TTFT and TPOT. `configure` already
-  accepts a host model and `_validate_host_model_selection` already requires
-  the adapter and the sink to agree
-  (`simllm/adapters/sglang/worker.py`), but no live scheduler run has ever
-  selected anything but `ideal`, so the nonideal branch of that agreement
-  check is exercised only by fixture replay and unit tests. The identifying
-  observation is one live pump run at the pinned commit whose emitted
-  `StepResult` values carry the launch floor. Acceptance requires the live
-  run to reproduce the replay study's per-step composition for the same
-  records and the ideal arm of the same run to stay byte-identical to the
-  accepted live artifacts. One divergence the seam newly makes reachable must
-  be settled by that run rather than discovered in it: when a step carries no
-  collective, `HtsimStepSink._plan_step` returns `None`, the worker's `_settle`
-  falls back to `estimate_step_latency_ps`, and that path charges
-  `max(C, N * g)` in raw picoseconds with no whole-nanosecond enclosure, so it
-  disagrees with the sink's enclosed value by up to one nanosecond per step. A
-  single-rank run takes the fallback on every step. Acceptance must state which
-  of the two is authoritative and make the other agree or refuse.
 - SGL-33 (Completeness; P1; L): run the disaggregated serving session with
   SGLang instances in both pool roles, mirroring the CORE-51 contract on
   the framework whose public deployment the CORE-54 flagship reproduces.
