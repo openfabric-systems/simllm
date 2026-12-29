@@ -330,26 +330,9 @@ def run_study(out_dir: Path, model_dir: Path) -> dict[str, Any]:
             resolved_out / "cells" / cell.cell_id / "surrogate",
         )
 
-    # Run live vLLM cells needed for F4, F6, F7, and mutation controls.
-    live_cell_ids = (
-        "f1-budget16-seqs2",
-        "f3-blocks3-seqs2",
-        "f3-blocks5-seqs2",
-        "f4-zero-full-prefix-blocks",
-        "f4-one-full-prefix-block",
-        "f4-several-full-prefix-blocks",
-    )
-    live_by_id: dict[str, Any] = {}
-    for cid in live_cell_ids:
-        live_by_id[cid] = rs.run_live_cell(
-            cells_by_id[cid],
-            config,
-            model_dir,
-            resolved_out / "cells" / cid / "live",
-        )
-
     # Execute W1 (frozen cache-off 128req) and W2 (paired cache-on 128req) wall-time bands
-    # plus E3 C-vs-Python byte identity on W1 and W2.
+    # BEFORE run_live_cell installs process-wide register_oracle_hooks(), matching
+    # surrogate_conformance_v1/run_study.py:2473-2485 so timed live runs have zero oracle hooks.
     w1_cell = rs.wall_cell(config)
     w2_cell = _build_prefix_cached_wall_cell(rs, expectations)
     w1_c_vs_py = _run_c_and_py_pair(rs, w1_cell, config)
@@ -379,6 +362,24 @@ def run_study(out_dir: Path, model_dir: Path) -> dict[str, Any]:
             ]
         ),
     )
+
+    # Run live vLLM cells needed for F4, F6, F7, and mutation controls.
+    live_cell_ids = (
+        "f1-budget16-seqs2",
+        "f3-blocks3-seqs2",
+        "f3-blocks5-seqs2",
+        "f4-zero-full-prefix-blocks",
+        "f4-one-full-prefix-block",
+        "f4-several-full-prefix-blocks",
+    )
+    live_by_id: dict[str, Any] = {}
+    for cid in live_cell_ids:
+        live_by_id[cid] = rs.run_live_cell(
+            cells_by_id[cid],
+            config,
+            model_dir,
+            resolved_out / "cells" / cid / "live",
+        )
 
     # Evaluate D19_1..D19_4 (4 scored finish-step alignment instances).
     witnessed = set(config["families"]["F7"]["witnessed_actions"])
