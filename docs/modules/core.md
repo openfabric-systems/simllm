@@ -250,7 +250,16 @@ disagreement. Two entry points keep that honest:
 `compute_level_for_provider` reads the `precision_compute_level` attribute a
 `ComputeProvider` declares. A caller-defined provider that declares nothing
 resolves to `None`: the surface records that the spelling constrains nothing
-here rather than putting a guessed level into a stamp.
+here rather than putting a guessed level into a stamp. `WorkloadSpec` and
+`workload_level_for_sources` route arrival and length combinations through the
+same contract (refusing deterministic trace arrivals paired with stochastic
+length samplers rather than stamping them as `fixed-trace`), while
+`RecordedStepSource`, `SimExecutor`, `SimWorker`, `SimTpModelWorker`,
+`SimWorkerConfig`, and `sglang.plugin` declare `precision_framework_level` so
+`resolve_precision_from_components` derives all eight seams directly from a
+run's components with zero explicit overrides
+([the precision routing results](../../examples/precision_routing_v1/RESULTS.md),
+closing CORE-44).
 
 `simllm-run-provenance-v2` preserves every v1 source and precision field and
 adds exactly top-level `instance_graph_sha256`,
@@ -1673,14 +1682,6 @@ capture exists.
   timestamp regression before publishing a result. The explicit diagnostic
   and BRIDGE-1 prepared modes remain the identity off paths and must preserve
   every accepted byte and timestamp when the online session is disabled.
-- CORE-44 (Completeness; P2; M): route the workload and framework seam
-  spellings through `PrecisionConfig`. The other six seams resolve from a
-  spelling some component can observe, but there is no combined workload
-  selector anywhere, and the framework level is chosen by which entry point a
-  deployment starts rather than by any record. A run therefore cannot derive
-  those two levels from its own components and must name them explicitly. Add
-  an observable selector for each, resolve it through
-  `check_precision_selection`, and keep every current spelling byte-identical.
 - CORE-45 (Completeness; P1; M): emit device-model provenance from a live run.
   `simllm-run-provenance-v1` round-trips and the precision surface study stamps
   its own result, but no sink or backend run writes one. Add the strict
