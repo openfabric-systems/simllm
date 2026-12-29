@@ -18,7 +18,18 @@ def equivalent(keys, example):
     families = {
         "dot": ("Dot", "DotLeaves"),
         "up": ("Pair", "Table", "Wide"),
-        "rank": ("Rank", "Sort", "FastRank", "FastSort", "HalfSort", "PackedSort"),
+        "rank": (
+            "Rank",
+            "Sort",
+            "FastRank",
+            "FastSort",
+            "HalfSort",
+            "PackedSort",
+            "SpanSort",
+            "RmsSpan",
+            "LateGate",
+            "DeferredValue",
+        ),
         "values": ("Values", "Neighbors", "OrderedKeysStripedValues"),
         "state": (
             "State",
@@ -33,9 +44,21 @@ def equivalent(keys, example):
             "TreePageOne",
             "TreePageTwo",
             "TreePageFour",
+            "PackedTree",
+            "PackedPlane",
+            "PageVector8",
+            "PageQuad8",
+            "PageQuad16",
         ),
-        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier"),
-        "wide": ("PlainPost", "WidePost", "PairedCoefficients"),
+        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier", "RouteTail", "Prepack4"),
+        "wide": (
+            "PlainPost",
+            "WidePost",
+            "PairedCoefficients",
+            "PairedBlock",
+            "VectorStore",
+            "Lookup8",
+        ),
         "co_grid": ("Separate", "CoGrid"),
         "split_kv": ("FusedKV", "SplitKV"),
         "vote": ("SeparateVote", "CombinedVote"),
@@ -107,6 +130,8 @@ def visibility_exclusions(row):
             w.image_id == 4
             and (
                 (i == 8 and w.advance_cycles > 0)
+                # Run243 failed exact sums despite every receipt being on time.
+                or (i == 12 and w.variant_id == 852037 and w.advance_cycles > 0)
                 or (w.key == "sparse_project" and w.advance_cycles > 400)
             )
         )
@@ -124,9 +149,12 @@ def search(training, *, guard_ns, startup_ns, observed_edges=False):
     first = example[0]
     if first.front_end not in strict.COMMANDS:
         raise ValueError("unsupported command front end")
-    excluded = visibility_exclusions(example)
-    if excluded:
-        raise ValueError(f"unsafe producer advances at {excluded}")
+    # A shared wire shape does not imply a shared producing kernel.
+    # live.price has already required a stable program across each capture.
+    for name, rows in training.items():
+        excluded = visibility_exclusions(rows[0])
+        if excluded:
+            raise ValueError(f"unsafe producer advances at {excluded} in {name}")
     eligible = equivalent({(i, m, v) for i, menu in enumerate(menus) for m, v in menu}, example)
     if any(w.prearm_cycles for w in example):
         raise ValueError("strict pricing does not support producer prearm")
@@ -206,6 +234,11 @@ def holdout(training, plan, name, rows):
     if name in training or sorted(training) != plan["training"]:
         raise ValueError("holdout must be separate from the training captures")
     strict.price({**training, name: rows})
+    return compare_plan(plan, name, rows)
+
+
+def compare_plan(plan, name, rows):
+    """Compare physical site choices and all optimised timing fields."""
     for row in rows:
         if (row[0].image_id, row[0].front_end) != (plan["image_id"], plan["front_end"]):
             raise ValueError("different image or command front end from extracted plan")
