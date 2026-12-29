@@ -430,6 +430,13 @@ def main() -> None:
             json.dumps(child_payload, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+        child_env = dict(os.environ)
+        existing_py_path = child_env.get("PYTHONPATH", "")
+        child_env["PYTHONPATH"] = (
+            f"{REPO_ROOT}{os.pathsep}{existing_py_path}"
+            if existing_py_path
+            else str(REPO_ROOT)
+        )
         for capacity in (
             caps["low_kv_token_capacity"],
             caps["high_kv_token_capacity"],
@@ -437,7 +444,7 @@ def main() -> None:
             cell_name = f"{short_name}-{capacity}"
             subprocess.run(
                 [
-                    str(args.vllm_python.resolve()),
+                    os.path.abspath(args.vllm_python),
                     str(Path(__file__).resolve()),
                     "--out-dir",
                     str(out_dir),
@@ -449,6 +456,7 @@ def main() -> None:
                     cell_name,
                 ],
                 check=True,
+                env=child_env,
             )
             trace_file = out_dir / cell_name / "framework-trace-v2.jsonl"
             raw_bytes = trace_file.read_bytes()
