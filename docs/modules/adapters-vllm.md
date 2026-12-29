@@ -74,8 +74,8 @@ the three abstract methods (`_init_executor`, `collective_rpc`,
   `vllm/v1/core/sched/scheduler.py:1236-1259`; both refusals are VLLM-8;
 - translates each step into a `simllm.core.StepRecord` (phase, new tokens,
   prefix-cache hit at admission, context length, exact `num_sampled`, and the
-  exact sampled request identities when
-  `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1`),
+  exact sampled request identities whenever `0 < num_sampled < len(scheduled)`
+  or `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1`, closing CORE-17),
   hands it to an injected sink, and accumulates it on `step_records` for the
   offline GOAL emission (VLLM-9). The exact count is the sum of the same
   `produces_token` flags used to fabricate `ModelRunnerOutput` rows, including
@@ -106,9 +106,11 @@ the three abstract methods (`_init_executor`, `collective_rpc`,
 When `SIMLLM_VLLM_NATIVE_STEPS` names a path, the adapter appends the native
 ordered request IDs, per-request scheduled tokens, native total, preempted IDs
 and finished IDs beside the independently translated `StepRecord`. This
-capture and exact sampled identities are both default-off, so the accepted
-count-only step streams retain their bytes unless a harness selects the new
-surface.
+capture and full-step `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1` are default-off, while
+strict-subset steps (`0 < num_sampled < len(scheduled)`) populate
+`sampled_request_ids` automatically so zero-sample and all-sample step streams
+retain their exact wire bytes
+([strict_subset_sampled_ids_v1](../../examples/strict_subset_sampled_ids_v1/RESULTS.md)).
 
 `model_dims_from_vllm_config` reads the MoE geometry off vLLM's own resolved
 MoE parallel shape rather than off the raw flags. `expert_parallel_geometry`

@@ -17,8 +17,12 @@ own modules.
   must not replace the logical scheduled-token fields. Absent optional counts
   keep legacy v1 records valid and select the consumer's documented
   approximation. Optional `sampled_request_ids` identifies an exact sampled
-  subset and must agree with `num_sampled`; legacy readers remain valid when
-  it is absent.
+  subset and must agree with `num_sampled`; both vLLM (`StepTranslator`) and
+  SGLang (`SglStepTranslator`) populate it whenever `0 < num_sampled <
+  len(scheduled)` while preserving zero-sample, all-sample and legacy omitted
+  wire behavior
+  ([strict_subset_sampled_ids_v1](../../examples/strict_subset_sampled_ids_v1/RESULTS.md),
+  closing CORE-17).
 - `StepResult`: the scheduler-facing result (step latency and completion time
   on the virtual clock), sampled per-request `RequestMetric` rows and a
   graph-wide `AdditiveVisitTotals` work sum. Each request row carries exact
@@ -1626,16 +1630,6 @@ capture exists.
   authority mutates. Acceptance must cover remainder byte conservation and
   tag uniqueness across adjacent collective and control operations while the
   current divisible-payload and bounded-fanout baselines remain byte-identical.
-- CORE-17 (Completeness; P1; M): populate
-  `StepRecord.sampled_request_ids` from vLLM and SGLang whenever an exact
-  `num_sampled` is a strict subset of the scheduled batch. The current CORE-5
-  reducer accepts explicit identities, infers the decode-only subset when that
-  is uniquely determined, preserves the absent-count all-scheduled legacy
-  approximation, and rejects an ambiguous partial prefill subset instead of
-  assigning TTFT arbitrarily. Acceptance must use a mixed chunked-prefill,
-  completed-prefill and decode batch, match the framework's actual token
-  production mask request by request, and preserve zero-sample, all-sample and
-  legacy wire behavior exactly.
 - CORE-29 (Completeness; P2; M): support explicit early and background
   graph completion boundaries separately from full backend quiescence. The
   checked GOAL projector currently rejects any completion set other than the

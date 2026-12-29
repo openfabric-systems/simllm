@@ -411,8 +411,10 @@ fidelity plan).
       (HTSIM-18, HTSIM-24, HTSIM-28, BACK-38, BRIDGE-1), the 13-event
       `KvLifecycleLedger` HBM queue (`kv_cache_strategies`), live
       compact-device provenance v2 and step-result v3 publication
-      (CORE-45, `device_model_provenance_v1`) and
-      steady-state plus load-bearing Slingshot calibration have landed;
+      (CORE-45, `device_model_provenance_v1`), automatic strict-subset
+      sampled-request identity projection across live vLLM and SGLang
+      chunked-prefill batches (CORE-17, `strict_subset_sampled_ids_v1`)
+      and steady-state plus load-bearing Slingshot calibration have landed;
       what remains is the online stateful co-simulator client (BRIDGE-2),
       adapter-fed KV lifecycle sweeps and swap/transfer/recompute
       lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
