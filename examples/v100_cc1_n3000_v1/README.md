@@ -1,9 +1,9 @@
 # Eight-rank CC1 inference on V100 and N3000
 
-The [image-specific timetable](STRICT.md) contains 408 measured restored
+The [image-specific timetable](STRICT.md) contains 478 measured restored
 steps and egglog and CP-SAT replays on separate captures. The fastest
-eligible campaign, run407, measured **3.863916 ms** at the median across
-six single-row steps with 89 live exchanges each. This is the interval
+eligible campaign, run499, measured **3.7981545 ms** at the median across
+six restored synthetic single-row steps with 89 live exchanges each. This is the interval
 from the common card epoch to the last token receipt. The 2 ms target
 remains open.
 

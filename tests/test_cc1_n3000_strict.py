@@ -365,6 +365,60 @@ def test_best_holdout_and_complete_tree_and_ffn_prices(forward):
         assert plan["profiles"] == [strict.site(w) for w in forward[name][0]]
 
 
+def test_ffn_output_layouts_preserve_the_complete_parent(forward):
+    pytest.importorskip("egglog")
+    from dataclasses import replace
+
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    for capture in ("run358", "run365"):
+        row = forward[capture][0]
+        keys = set()
+        for i in (8, 12, 88):
+            w = row[i]
+            parents = [w.variant_id]
+            if i != 8 and capture == "run365":
+                parents.extend([854045, *(9259549 | (k << 41) for k in (1, 2, 3))])
+            for parent in parents:
+                original = strict.lowering(w.key, w.site_mask, parent)
+                keys.add((i, w.site_mask, parent))
+                for code in range(1, 2 if i == 8 else 6):
+                    v = parent | (code << 44)
+                    fields = strict.lowering(w.key, w.site_mask, v)
+                    assert fields == dict(original, ffn_pull=code)
+                    keys.add((i, *strict.site(replace(w, variant_id=v))))
+        assert strict_search.equivalent(keys, row) == keys
+
+
+def test_ffn_output_requires_matching_gate_and_page(forward):
+    from dataclasses import replace
+
+    row = forward["run365"][0]
+    w = row[12]
+    v = w.variant_id | (2 << 41) | (5 << 44)
+    for code in (6, 7):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, w.variant_id | (code << 44))
+    for bit in (1, 2, 9, 11, 14, 19, 23, 32, 38, 43, 47):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, v ^ (1 << bit))
+    for bit in (18, 35, 37, 41, 44, 45):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask ^ (1 << bit), v)
+    for change in ({"group": 8}, {"group": 13}, {"packed": 3}, {"snapshots": 1}):
+        with pytest.raises(ValueError):
+            strict.site(replace(w, variant_id=v, **change))
+    with pytest.raises(ValueError):
+        strict.lowering("gdn_project", w.site_mask, v)
+    early = row[8]
+    with pytest.raises(ValueError):
+        strict.site(replace(early, variant_id=early.variant_id | (2 << 44)))
+    with pytest.raises(ValueError):
+        strict.site(replace(early, variant_id=early.variant_id | (1 << 44), group=12))
+    # A decoded variant cannot inherit a previous pair's visibility evidence.
+    assert not strict.qualified_pair(replace(w, variant_id=v, advance_cycles=363))
+
+
 def test_folded_physical_cuts_are_distinct_in_egglog(forward):
     pytest.importorskip("egglog")
     from examples.v100_cc1_n3000_v1 import strict_search
@@ -401,7 +455,7 @@ def test_folded_cuts_require_the_packed_two_row_parent(forward):
     for code in range(1, 8):
         with pytest.raises(ValueError):
             strict.lowering(w.key, w.site_mask, w.variant_id | (code << 41) | (1 << 35))
-    for bit in (0, 9, 11, 14, 23, 32, 35, 38, 44):
+    for bit in (0, 9, 11, 14, 23, 32, 35, 38, 47):
         with pytest.raises(ValueError):
             strict.lowering(w.key, w.site_mask, v ^ (1 << bit))
     for bit in (18, 35, 37, 43, 44, 45, 46):

@@ -837,3 +837,188 @@ allows rank overlap. With the measured exposed wire and all other
 groups fixed, the three projection families together would have
 1,208,143 ns at the median. These are sensitivities to the selected
 work, without any claim of worst-case timing or sustained TPOT.
+
+## Output conversion and fusion on image 8
+
+**MEASURED** run449 took **3.828863 ms** at the median of six
+independently restored synthetic CC1 steps. The range was 3.828826 to
+3.829673 ms. All 4,368 rank intervals met their deadlines. The smallest
+margin was 100 ns. The full comparison included all 248,320 scores,
+state, routing, every original transport byte and the additional sums.
+The scope and input alternation are the same as run407.
+
+The post kernel converts two packed coefficients through biased FP32
+operands and cancels each bias with a fused multiply-add. The original
+rounding of the input to binary16 remains in place. This changes 39
+expert groups. The first FFN uses its original reader. Run439 supplies
+the observations for a 560-clock advance at 77 sends. The earlier values
+in runs437 and 438 carry their own measurements.
+
+**MEASURED** service differences below are in ns. For each step, sum
+the eight-rank maximum at each selected group, then take the median
+over steps. Subtract the control median from the alternative median.
+These are separate two-step captures with the same return profile.
+The final column includes the whole chain. The other columns need
+not add to that value. Small differences may reflect run variation.
+
+| Control | Alternative | Change | Changed groups | Following groups | All groups |
+| --- | --- | --- | ---: | ---: | ---: |
+| run393 | run434 | Hint expert output | -9,311 | 6,129.5 | -3,126.5 |
+| run393 | run435 | Bias conversion | -51,001.5 | 9,580 | -42,868 |
+| run393 | run452 | Bias and expanded inputs | -33,243 | -6,264 | -40,665 |
+| run393 | run453 | Hint and bias | -23,496 | 27,249.5 | 1,616 |
+| run400 | run437 | Bias at 363 clocks | -51,271 | 11,830 | -40,686.5 |
+| run402 | run438 | Bias at 432 clocks | -51,192 | 14,258.5 | -36,793 |
+| run406 | run439 | Bias at 560 clocks | -50,685.5 | 11,101.5 | -40,911 |
+| run393 | run454 | Recurrent weight hint | 29,627 | 10,759.5 | 50,654 |
+| run393 | run455 | Recurrent input conversion | 72,170.5 | 33,862 | 121,685.5 |
+| run393 | run456 | Recurrent page conversion | 155 | 16,617 | 26,788 |
+| run365 | run471 | Fused root and four upper rows | 286,533.5 | -164 | 287,832.5 |
+| run365 | run472 | Fused root and two upper rows | 248,779 | -88 | 250,846 |
+| run365 | run473 | Fused root and one upper row | 300,501.5 | -257 | 302,105.5 |
+
+The last three alternatives remove 78 launches and repeat the lower
+reduction in each consuming warp. The 551-command programs all cost
+more than the control. The recurrent series excludes runs431, 433
+and 451, where the emitted chain did not establish the requested
+layout. Only the corrected programs above contribute observations.
+
+**MODEL** on run439 alone, egglog and CP-SAT reserve 3,830,742 ns.
+The replay uses the following empirical allowances. Run449 contributes
+no service prices to this solve.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search \
+    --training run439 --holdout run449 --guard-ns 1000 \
+    --site-guard 4 11500 --site-guard 11 5600 --site-guard 12 2600 \
+    --site-guard 19 2280 --site-guard 71 2480 --site-guard 33 1460 \
+    --site-guard 72 1460 --site-guard 51 1460 --site-guard 14 1880 \
+    --site-guard 10 1460 --site-guard 79 1460 --site-guard 13 1880 \
+    --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 \
+    --site-guard 30 1460 --site-guard 27 1350 --site-guard 67 1280 \
+    --site-guard 38 1280 --site-guard 86 1210 --site-guard 84 3480 \
+    --site-guard 44 1670 --site-guard 48 1670 --site-guard 49 1670 \
+    --site-guard 42 1670 --site-guard 18 1710 --site-guard 90 1860 \
+    --site-guard 43 1360 --site-guard 36 1360 --site-guard 77 1580 \
+    --site-guard 68 1360 --site-guard 29 1360 \
+    --site-guard 88 1390 --site-guard 56 1320 --site-guard 21 1290 --out holdout.json
+```
+
+**DERIVED** from run449, the median sum of the slowest rank in each
+group is 3,067,919 ns. The release-to-send interval accounts for
+7,935.5 ns at the median and measures only the first part of dispatch.
+The 861,636 ns exchange reservation overlaps 283,086 ns of work,
+leaving 578,550 ns exposed. Unused reservation up to the last receipt
+has a median of 182,782 ns. Medians are independent.
+
+**MODEL, not built.** With the same measured service, even removing
+all exposed exchange and unused time would leave 1,067,919 ns above
+the 2 ms objective at the median. A launch count by itself cannot
+price a change to the dependent kernels.
+
+## Signed coefficients, shared inputs and the FFN selector
+
+A lower projection warp builds the 32 possible signed five-bit values,
+one FP32 value per lane. An indexed shuffle returns the value for
+each code, including codes crossing a packed word boundary. All 32
+updates remain in order. The output uses the original scaling. The
+lookup leaves the first command that reads the sum unchanged. The
+search nevertheless requires fresh measurements at every offset.
+
+**MEASURED** differences in median service, in ns, for the same
+restored input pair and accounting as the conversion table. The first
+three candidates prefetch 80, 160 or 320 blocks of the upper weights.
+The lower prefetches request either the first word of every record
+or the whole bank. The two-row upper alternatives share an input
+vector across adjacent outputs. The gate partitions leave the final
+ordered sum and activation to the output warp.
+
+| Control | Alternative | Change | Changed groups | Following groups | All groups |
+| --- | --- | --- | ---: | ---: | ---: |
+| run435 | run484 | Upper quarter | 3,751.5 | 86.5 | 4,657.5 |
+| run435 | run485 | Upper half | 675.5 | 34 | 866.5 |
+| run435 | run483 | Upper full | 2,612.5 | 145.5 | 5,642.5 |
+| run435 | run492 | Lower first words | -3,070.5 | 10 | -3,417 |
+| run435 | run493 | Lower full | 3,729.5 | -97 | 3,762.5 |
+| run435 | run491 | Signed lookup | -45,585 | 77.5 | -45,462 |
+| run437 | run494 | Lookup at 363 clocks | -46,213 | 70 | -44,494 |
+| run438 | run495 | Lookup at 432 clocks | -45,651.5 | -104.5 | -47,165.5 |
+| run439 | run496 | Lookup at 560 clocks | -45,226 | -99 | -42,178 |
+| run435 | run501 | One upper row, 64 threads | 31,537 | 331.5 | 34,528.5 |
+| run435 | run504 | Two upper rows, 32 threads | 111,607 | -74 | 112,843 |
+| run435 | run503 | Two upper rows, 128 threads | 49,153.5 | -57.5 | 51,275 |
+| run435 | run511 | Whole gate with ordinal selector | -11,215 | -4,564 | -14,151 |
+| run435 | run512 | Two gate partitions | 105,594.5 | -7,294.5 | 100,528 |
+| run435 | run513 | Four gate partitions | 232,111.5 | -7,855 | 224,343 |
+
+To estimate how much service remains even with free communication,
+use the [independent site calculation](SITE_RELAXATION.md). It lets
+each group take its fastest observed value without imposing any
+compatibility with adjacent groups. This gives an optimistic lower
+limit on recombining existing prices. A new kernel or network
+partition can change the inputs to this calculation.
+
+Run514 combines the lookup and the ordinal selector. Against run491,
+the 39 changed groups saved 4,052.5 ns and the following groups took
+10,374 ns more. Total median service rose by 6,033 ns. A search
+pricing only the changed operators would miss this interaction.
+The combined choice has a distinct identity and no early release.
+
+## Six-step timetable below 3.8 ms
+
+**MEASURED** run499 completed six restored synthetic CC1 steps on
+image 8 at 1,380 MHz. The interval from card epoch to the last token
+receipt ranged from 3,798,098 to 3,798,388 ns, with a median of
+**3,798,154.5 ns**. Each step issued 629 recorded commands per GPU
+and 89 live exchanges. The 78 paired exchanges preserved all raw
+payloads and appended a sum for the next group. All 4,368 rank
+intervals met their deadlines. The smallest margin was 190 ns.
+The dense and tied comparisons matched state, payloads, sums, routes,
+selected positions, every logit and the winning token. These are
+restored steps. Sustained TPOT and worst-case timing remain unverified.
+
+**DERIVED** from those steps, the median sum of group maxima was
+3,021,728.5 ns including dispatch. Release to command send accounted
+for 7,867.5 ns at the median, before device startup. Of 861,636 ns
+of exchange, 283,086 ns overlapped other work and 578,550 ns remained
+exposed. The remaining unused reservation to the last receipt had a
+median of 197,846.5 ns. Medians are computed separately.
+
+**MODEL** using only run496 service prices, the timetable reserved
+3,799,974 ns. The allowances reflect earlier failures. Run497 missed
+group 57 by 9 ns. Run498 missed group 81 by 179 ns and group 63 by
+353 ns. Both matched the reference, but neither contributes prices.
+The run499 holdout is separate from training and allowance selection.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search \
+    --training run496 --holdout run499 --guard-ns 1000 \
+    --site-guard 4 11500 --site-guard 11 5600 --site-guard 12 2600 \
+    --site-guard 19 2280 --site-guard 71 2480 --site-guard 33 1460 \
+    --site-guard 72 1460 --site-guard 51 1460 --site-guard 14 1880 \
+    --site-guard 10 1460 --site-guard 79 1460 --site-guard 13 1880 \
+    --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 \
+    --site-guard 30 1460 --site-guard 27 1350 --site-guard 67 1280 \
+    --site-guard 38 1560 --site-guard 86 1210 --site-guard 84 3480 \
+    --site-guard 44 1670 --site-guard 48 1670 --site-guard 49 1670 \
+    --site-guard 42 1670 --site-guard 18 1710 --site-guard 90 1860 \
+    --site-guard 43 1360 --site-guard 36 1360 --site-guard 77 1580 \
+    --site-guard 68 1360 --site-guard 29 1360 --site-guard 88 1390 \
+    --site-guard 56 1320 --site-guard 21 1660 --site-guard 57 1660 \
+    --site-guard 28 1450 --site-guard 89 1280 --site-guard 23 1270 \
+    --site-guard 45 1220 --site-guard 63 1990 --site-guard 81 1860 \
+    --site-guard 50 1650 --site-guard 40 1460 --site-guard 54 1460 \
+    --site-guard 9 1340 \
+    --out holdout.json
+python -m examples.v100_cc1_n3000_v1.timeline timetable.html --strict examples/v100_cc1_n3000_v1/strict.csv --default run499
+python -m examples.v100_cc1_n3000_v1.vertical_pdf examples/v100_cc1_n3000_v1/strict.csv run499 0 timetable.pdf
+```
+
+**DERIVED** across the 142 captures in this revision, selecting the
+fastest individual rank independently at each site gives 2,874,825 ns
+with all exposed network and unused time removed. Taking a slowest
+rank at each site before selecting gives 2,944,215 ns. Even the first
+scenario still requires a 32.75% service reduction in the three
+projection families if all other groups stay fixed. The 2 ms objective
+therefore requires new measurements or a change in the graph. These
+relaxations are neither executable schedules nor physical bounds.

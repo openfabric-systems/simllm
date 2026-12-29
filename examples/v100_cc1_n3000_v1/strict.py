@@ -19,6 +19,19 @@ PROJECTIONS = {"ffn_pair": 40, "gdn_project": 30, "sparse_project": 10}
 APPENDED_RETURN = 1 << 44
 OCTET = 7 << 32
 FOLD_QUARTER = 7 << 41
+FUSED_UP = 3 << 50
+EARLY_LOWER = 3 << 52
+UPPER_HINT = 3 << 54
+INTERLEAVE_UP = 3 << 58
+FFN_SLICE = 3 << 56
+FFN_PULL = 7 << 44
+# Only these complete FFN parents use the matching input and output banks.
+# Site 8 has no normalized mixer and supports the cache hint alone.
+FFN_SPLIT = 4_948_549_075_391
+FFN_NORMALIZED = {
+    41_404_232_270_271: (851997,),
+    58_996_418_314_687: (854045, 9259549, *(9259549 | (i << 41) for i in (1, 2, 3))),
+}
 # Canonical full mixer masks and independent output-layout fields.
 # Only the paired return bit and the listed suffix choices can vary.
 OCTET_MASKS = {
@@ -39,25 +52,50 @@ TEXT_SOURCE_NS = 43_938
 # have distinct first reads. Only the observed pairs below qualify for
 # earlier consumption on the 128-clock image. Each entry names a whole
 # producer and a whole reader, including their exact command layouts.
-# Each profile records the merged grid, joint sparse reader and root normalization.
+# A profile specifies merged grid, joint sparse reader, root normalization
+# and optional FFN decoder, lookup and selector. On rotating returns the advance is indexed
+# relative to the final raw segment, separately for each observed profile.
+ROTATING_ADVANCES = {}
+SUM_IMAGES = (live.TWO_SENDER_IMAGE, live.FOUR_SENDER_IMAGE)
 PAIRED_ADVANCES = {
     240: ((False, False, False),),
-    363: ((False, False, False), (True, False, False), (True, True, False), (True, False, True)),
-    432: ((True, False, False), (True, True, False), (True, False, True)),
-    560: ((True, False, False), (True, False, True)),
+    363: (
+        (False, False, False),
+        (True, False, False),
+        (True, True, False),
+        (True, False, True),
+        (True, False, True, 2),
+        (True, False, True, 2, 3),
+    ),
+    432: (
+        (True, False, False),
+        (True, True, False),
+        (True, False, True),
+        (True, False, True, 2),
+        (True, False, True, 2, 3),
+    ),
+    560: (
+        (True, False, False),
+        (True, False, True),
+        (True, False, True, 2),
+        (True, False, True, 2, 3),
+    ),
 }
 
 
-def paired_site(i, merged=False, joint=False, root_norm=False):
+def paired_site(
+    i, merged=False, joint=False, root_norm=False, ffn_pull=0, early_lower=0, ffn_slice=0
+):
     if i == 11:
         return 70438009078207, 44
     extra = (1 << 9) | (1 << 14) | (1 << 23) if merged else 0
     if root_norm:
         extra |= 2 << 41
+    extra |= early_lower << 52
     if i == 89:
         return 6808347798831551, 2091 | extra
     if i % 2 == 0:
-        return 58996418314687, 854045 | extra
+        return 58996418314687, 854045 | extra | (ffn_pull << 44) | (ffn_slice << 56)
     if i % 8 == 7:
         if joint:
             return 475178011099583, 68728932879
@@ -67,33 +105,39 @@ def paired_site(i, merged=False, joint=False, root_norm=False):
 
 def qualified_pair(sender, reader=None):
     """Match the ordered producer and reader with their observed release."""
+    if (
+        not sender.paired
+        or sender.group in (8, 12)
+        or sender.front_end != 21
+        or sender.sm_mhz != 1380
+    ):
+        return False
+    if sender.image_id == live.TWO_SENDER_IMAGE and sender.drain_cycles == 755:
+        profiles = PAIRED_ADVANCES.get(sender.advance_cycles, ())
+    elif sender.image_id == live.FOUR_SENDER_IMAGE:
+        if sender.drain_cycles != {4: 985, 8: 1193}.get(sender.groups):
+            return False
+        credit = sender.advance_cycles - {4: 129, 8: 257}[sender.groups]
+        profiles = ROTATING_ADVANCES.get(credit, ())
+    else:
+        return False
+    if reader is not None and (
+        reader.group != sender.group + 1 or reader.implementation != sender.implementation
+    ):
+        return False
     return any(
         site(sender) == paired_site(sender.group, *profile)
         and (reader is None or site(reader) == paired_site(sender.group + 1, *profile))
-        for profile in PAIRED_ADVANCES.get(sender.advance_cycles, ())
+        for profile in profiles
     )
 
 
 def unqualified_wave(w: live.Window) -> bool:
     """Keep new receivers at full return until a measured reader is qualified."""
-    if w.image_id == live.TWO_SENDER_IMAGE:
-        return (
-            (w.group in (8, 12) and w.advance_cycles > 0)
-            or (not w.paired and w.key == "sparse_project" and w.advance_cycles > 400)
-            or (
-                w.paired
-                and w.advance_cycles > 0
-                and (
-                    w.advance_cycles not in PAIRED_ADVANCES
-                    or w.front_end != 21
-                    or w.sm_mhz != 1380
-                    or not qualified_pair(w)
-                )
-            )
-        )
-    return w.image_id == live.FOUR_SENDER_IMAGE and (
-        (w.advance_cycles > 0 and (w.paired == 1 or w.group in (8, 12)))
-        or (w.key == "sparse_project" and w.advance_cycles > 400)
+    return w.image_id in SUM_IMAGES and (
+        (w.group in (8, 12) and w.advance_cycles > 0)
+        or (not w.paired and w.key == "sparse_project" and w.advance_cycles > 400)
+        or (w.paired and w.advance_cycles > 0 and not qualified_pair(w))
     )
 
 
@@ -107,7 +151,7 @@ def schedule_floor_ns(w: live.Window) -> int:
     """Source reservation for new schedules, independent of measured GPU time."""
     # Run375 starved an image 8 sender despite all eight tags being on
     # time. Preserve successful observations at their original dates.
-    if (w.image_id, w.front_end, w.group) == (live.TWO_SENDER_IMAGE, 21, 5):
+    if w.image_id in SUM_IMAGES and (w.front_end, w.group) == (21, 5):
         return 43_146
     return source_floor_ns(w)
 
@@ -123,6 +167,74 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         if v:
             raise ValueError("unexpected variant outside a projection")
         return {}
+
+    if v & FFN_SLICE and v & EARLY_LOWER:
+        if key != "ffn_pair" or (mask, v) != paired_site(12, True, False, True, 2, 3, 1):
+            raise ValueError("incompatible joint selector and lookup")
+        return dict(lowering(key, mask, v & ~FFN_SLICE), ffn_slice=1)
+
+    if v & (EARLY_LOWER | UPPER_HINT | INTERLEAVE_UP):
+        # Only the complete two-row folded parent, including the FFN post,
+        # has the matching signed bank and unchanged norm-at-root consumer.
+        group = {"ffn_pair": 12, "gdn_project": 13, "sparse_project": 15, "vocab_pick": 89}[key]
+        field, shift, label = next(
+            item
+            for item in (
+                (EARLY_LOWER, 52, "early_lower"),
+                (UPPER_HINT, 54, "upper_hint"),
+                (INTERLEAVE_UP, 58, "upper_rows"),
+            )
+            if v & item[0]
+        )
+        parent = v & ~field
+        pulls = (0, 2) if key == "ffn_pair" else (0,)
+        if (mask, parent) not in {paired_site(group, True, False, True, p) for p in pulls}:
+            raise ValueError("incompatible folded bank layout")
+        return {**lowering(key, mask, parent), label: (v & field) >> shift}
+
+    if v & FFN_SLICE:
+        parent = v & ~FFN_SLICE
+        # The exact ordinal selector and panel views consume the two-row
+        # F2R basis and the finite, normalized eight-column bias post.
+        if key != "ffn_pair" or (mask, parent) != paired_site(12, True, False, True, 2):
+            raise ValueError("incompatible sliced FFN layout")
+        return dict(lowering(key, mask, parent), ffn_slice=(v & FFN_SLICE) >> 56)
+
+    if v & FFN_PULL:
+        suffix = (v & FFN_PULL) >> 44
+        parent = v & ~FFN_PULL
+        early = mask == FFN_SPLIT and parent == 20 and suffix == 1
+        normalized = parent in FFN_NORMALIZED.get(mask, ()) and 1 <= suffix <= 5
+        if key != "ffn_pair" or not (early or normalized):
+            raise ValueError("incompatible FFN output layout")
+        return dict(lowering(key, mask, parent), ffn_pull=suffix)
+
+    suffix = (v >> 47) & 7
+    if suffix:
+        # Resolve the same folded or raw parent first. The independent
+        # suffix preserves its 32-byte posted page and u22 state update.
+        parent = v ^ (suffix << 47)
+        if (
+            key != "gdn_project"
+            or (parent >> 1) & 31 != 22
+            or parent & OCTET
+            or mask & ((1 << 40) | (1 << 31) | (1 << 21))
+        ):
+            raise ValueError("incompatible recurrent suffix")
+        original = lowering(key, mask, parent)
+        if original["up"] == 2 or (suffix & 1 and original["axis"]):
+            raise ValueError("incompatible recurrent projection bank")
+        return dict(original, gdn_suffix=suffix)
+
+    if v & FUSED_UP:
+        # The transposed FP32 octets belong to the two-row paired lower.
+        # A four-head Up repeats the same rounded root and emits four gates.
+        # Restrict the suffix and output basis to their original layouts.
+        index = {"ffn_pair": 12, "gdn_project": 13, "sparse_project": 15, "vocab_pick": 89}
+        parent = v & ~FUSED_UP
+        if (mask, parent) != paired_site(index[key], merged=True):
+            raise ValueError("fused Up requires the original two-row paired program")
+        return dict(lowering(key, mask, parent), fused_up=(v & FUSED_UP) >> 50)
 
     if v & FOLD_QUARTER:
         # Each new schedule replaces exactly the two-row folded prefix.
@@ -361,13 +473,33 @@ def site(w: live.Window) -> tuple[int, int]:
     """The mask describes the site. The ID distinguishes physical lowerings."""
     if w.site_mask is None or min(w.site_mask, w.kernel_mask) < 0 or w.site_mask & ~w.kernel_mask:
         raise ValueError("missing or inconsistent site mask")
-    if w.variant_id & (OCTET | FOLD_QUARTER) and (
+    if w.variant_id & FFN_SLICE and w.image_id not in SUM_IMAGES:
+        raise ValueError("sliced FFN requires an appended sum image")
+    if w.variant_id & FFN_PULL:
+        if w.site_mask == FFN_SPLIT:
+            valid = w.group == 8 and w.fusion == "split" and w.packed == 4
+        else:
+            valid = w.group in range(12, 89, 2) and w.fusion == "collect_reduce" and w.packed == 7
+        if (
+            not valid
+            or w.snapshots
+            or (w.payload_bytes, w.frame_bytes, w.groups) != (4096, 1024, 4)
+        ):
+            raise ValueError("FFN output requires its original input type and page")
+    if w.variant_id & (EARLY_LOWER | UPPER_HINT | INTERLEAVE_UP) and w.image_id not in SUM_IMAGES:
+        raise ValueError("folded bank requires an appended sum image")
+    if w.variant_id & FUSED_UP and w.image_id not in (
+        live.TWO_SENDER_IMAGE,
+        live.FOUR_SENDER_IMAGE,
+    ):
+        raise ValueError("fused Up requires an appended sum image")
+    if w.variant_id & (OCTET | FOLD_QUARTER | FUSED_UP) and (
         not 12 <= w.group <= 89
         or w.fusion != "collect_reduce"
         or w.packed != (7 if w.key == "ffn_pair" else 3)
         or w.snapshots
     ):
-        layout = "folded" if w.variant_id & FOLD_QUARTER else "octet"
+        layout = "folded" if w.variant_id & (FOLD_QUARTER | FUSED_UP) else "octet"
         raise ValueError(f"{layout} layout requires a complete packed mixer")
     lowering(w.key, w.site_mask, w.variant_id)
     return w.site_mask, w.variant_id
@@ -396,10 +528,15 @@ def shape(row):
                 raise ValueError("invalid sum producer")
             if w.image_id == live.TWO_SENDER_IMAGE and w.paired and w.drain_cycles != 755:
                 raise ValueError("inconsistent paired drain")
+            if (
+                w.image_id == live.FOUR_SENDER_IMAGE
+                and w.paired
+                and w.drain_cycles != {4: 985, 8: 1193}.get(w.groups)
+            ):
+                raise ValueError("inconsistent rotating drain")
             incoming = bool(w.group and row[w.group - 1].paired)
             if (
-                w.image_id == live.TWO_SENDER_IMAGE
-                and incoming
+                incoming
                 and row[w.group - 1].advance_cycles
                 and not qualified_pair(row[w.group - 1], w)
             ):
