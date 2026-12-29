@@ -1221,7 +1221,7 @@ establish the cause of every earlier stop.
 
 ### Sparse key placement
 
-**MEASURED** on the same dense and tied pair, at full return. The
+**MEASURED** on the same dense and tied pair, with zero advance on the paired returns. The
 alternate sparse layout changed the key addressing and kept the
 original score order. The ten sparse groups took 625,348.5 ns at
 the median for run641 and 611,515.5 ns for run662. The corresponding
@@ -1229,3 +1229,182 @@ runs 491 and 631 took 605,283 and 607,821.5 ns. The compact trial
 added 4,143 ns to the median sum of all groups relative to run631.
 These numbers include dispatch. The two new banks retain separate
 prices and inherit no early reader qualification.
+
+## Selecting a whole recorded program
+
+The command bank determines the compiled kernels and how the GPU
+finds them. Its timing can change even if the mathematical operations
+and payloads are identical. `bank_search` partitions observations by
+command bank on the same physical image and workload. It runs the
+ordered egglog and CP-SAT search once for each partition and takes
+the best complete plan. The solver cannot borrow a fast FFN from
+one partition and a fast recurrent site from another. Each bank
+must provide both input classes. Costs within a partition use the
+slowest observed rank and step for each matching transition.
+
+### GPU assignments with full returns
+
+**MEASURED** on the same restored 40-layer synthetic CC1 row on eight
+ranks at 1,380 MHz. Each run covers one dense and one tied input.
+All 89 exchanges finish before their dependent group starts. The
+sum of the slowest rank per group includes the recorded launches.
+
+| Run | Physical change from run631 | Median sum of group maxima (ns) | Median last token (ns) |
+|---|---|---:|---:|
+| run631 | Two lower rows per warp, 32 threads per block | 3,004,860 | 4,600,907.5 |
+| run671 | One lower row per warp, 128 threads | 3,027,447 | 4,625,034.5 |
+| run673 | Two lower rows per warp, 128 threads | 3,020,119 | 4,544,610.5 |
+| run675 | One lower row per warp, 32 threads | 3,091,429 | 4,914,054.5 |
+| run677 | One lower row per warp, 64 threads | 3,020,356.5 | 4,721,151 |
+| run681 | Place the frequently used kernel code together | 3,025,421.5 | 4,564,842 |
+| run691 | Permute channels across the FFN upper, router and gate | 3,018,663.5 | 4,544,956 |
+| run711 | Indexed warp lookup for the upper projection | 2,998,775 | 4,566,639 |
+
+Each experiment reserved a different amount of unused time, so
+comparing just the final token receipts would give a different
+ranking. In run691, 39 FFNs use the new channel order along with
+the matching coefficient permutation. The first FFN retains its
+original entry layout. Run711 keeps each original accumulation
+tree. An upper coefficient with five-bit code k is (k − 8) / 128.
+Each of the 32 lanes supplies one exactly representable table value.
+The lower projection uses its original signed lookup table.
+
+Reuse the group allowances from run638 to compare all eight full
+return programs. The search in this example consumes no measurements
+from later experiments with earlier readers.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.bank_search \
+  run631 run671 run673 run675 run677 run681 run691 run711 \
+  --guard-ns 1000 \
+  --site-guard 4 11500 \
+  --site-guard 11 5600 \
+  --site-guard 12 2600 \
+  --site-guard 19 2280 \
+  --site-guard 71 2480 \
+  --site-guard 33 1460 \
+  --site-guard 72 1460 \
+  --site-guard 51 1460 \
+  --site-guard 14 1880 \
+  --site-guard 10 1460 \
+  --site-guard 79 1460 \
+  --site-guard 13 1880 \
+  --site-guard 17 1460 \
+  --site-guard 20 1460 \
+  --site-guard 78 1650 \
+  --site-guard 30 1460 \
+  --site-guard 27 1350 \
+  --site-guard 67 1280 \
+  --site-guard 38 1560 \
+  --site-guard 86 1210 \
+  --site-guard 84 3480 \
+  --site-guard 44 1670 \
+  --site-guard 48 1670 \
+  --site-guard 49 1670 \
+  --site-guard 42 1670 \
+  --site-guard 18 1710 \
+  --site-guard 90 1860 \
+  --site-guard 43 1360 \
+  --site-guard 36 1360 \
+  --site-guard 77 1580 \
+  --site-guard 68 1360 \
+  --site-guard 29 1360 \
+  --site-guard 88 1390 \
+  --site-guard 56 1320 \
+  --site-guard 21 1660 \
+  --site-guard 57 1660 \
+  --site-guard 28 1450 \
+  --site-guard 89 1280 \
+  --site-guard 23 1270 \
+  --site-guard 45 1220 \
+  --site-guard 63 1990 \
+  --site-guard 81 1860 \
+  --site-guard 50 1650 \
+  --site-guard 40 1460 \
+  --site-guard 54 1460 \
+  --site-guard 9 1340 \
+  --site-guard 34 1520
+```
+
+**MODEL** with 863,172 ns exposed for every candidate. Run711 gives
+the shortest reservation at 4,046,082 ns, compared with 4,054,914 ns
+for run631. The 8,832 ns modeled difference includes alignment and
+the worst of both measurements. It is distinct from the 6,085 ns
+difference of the measured group service medians.
+
+### Lookup with earlier returns
+
+**MEASURED** on the same dense and tied inputs. The clock advances
+apply to 77 of the 78 paired returns. The first such FFN output
+at group 12 keeps a full return.
+
+| Capture | Paired advance (6 ns clocks) | Median sum of group maxima (ns) | Median last token (ns) | Minimum margin (ns) |
+|---|---:|---:|---:|---:|
+| run712 | 363 | 2,999,919 | 4,138,735.5 | 3,791 |
+| run713 | 432 | 3,003,802 | 4,045,903.5 | 2,470 |
+| run714 | 560 | 3,004,812.5 | 4,001,030.5 | 3,043 |
+
+**MODEL** using the same search and allowances as above, with
+runs 632, 633, 634, 712, 713 and 714 as inputs. The two complete
+bank schedules are 3,767,718 ns for the upper lookup and 3,773,364 ns
+for the compact control. The control here uses three captures. The
+earlier schedule for run638 used run634 alone. A matched site keeps
+the slowest observation, so the two estimates can differ even at
+the same selected advance.
+
+**MEASURED** in the later twelve-step campaigns. Run715 missed
+the FFN group 60 deadline by 117 ns. After increasing the allowances
+at groups 60, 87 and 35, run716 missed the initial normalization
+at group 2 by 537 ns. A revision at groups 2, 37, 53 and 55 in run717
+left misses of 61, 57 and 40 ns at groups 16, 76 and 6. Exclude
+all three captures from training. No price is recovered from the
+other groups of a failed step or from the other steps of that run.
+
+Run718 kept the larger allowances of earlier experiments and increased
+the minimum to 1,430 ns. The seven additional per-site allowances
+are at groups 60 (1,420 ns), 87 (1,200), 35 (1,180), 2 (1,900),
+37 (1,340), 53 (1,280) and 55 (1,240). The minimum supersedes all
+but group 2 in this list. To reproduce the holdout, use the run638
+command above with `--training run714 run713 run712`, replace
+`--guard-ns 1000` with `--guard-ns 1430 --site-guard 2 1900` and
+replace `--holdout run638` with `--holdout run718`.
+
+**MODEL** using the three upper lookup observations, the resulting
+reservation is 3,787,692 ns. **MEASURED** on 12 restored steps from
+epoch through last token, the median was 3,785,806.5 ns. The minimum
+was 3,785,762 ns and the maximum and nearest-rank p99 were 3,786,484 ns.
+The minimum margin across 8,736 deadlines was 193 ns. All output and
+state comparisons passed. The median sum of group maxima including
+dispatch was 3,001,093 ns. Despite the full-return result, this bank
+did not improve on run638's measured median. Neither result establishes
+a bound for long or continuously served sequences.
+
+### Reducing duplicated work per warp
+
+**MEASURED** on the restored full-return dense and tied pair at
+1,380 MHz. All changes below retain 617 commands per rank and all
+89 live transfers. Each row changes one warp assignment. The
+affected groups include all work and dispatch within those groups.
+Compare each to the corresponding subset of run631. Every candidate
+matched the output, mutable state and transport reference.
+
+| Run | Changed work | Groups | Median change in those groups (ns) | Median sum of group maxima (ns) | Median step (ns) |
+|---|---|---:|---:|---:|---:|
+| run721 | Four adjacent lanes read consecutive half4 values | 10 sparse | +7,670.5 | 3,010,755.5 | 4,563,482.5 |
+| run731 | Two channels share one routing election and activation stream | 39 FFN | +41,165 | 3,057,327.5 | 4,546,059 |
+| run741 | Four recurrent rows share the query and key normalization | 30 recurrent | +3,074 | 3,006,863.5 | 4,611,186.5 |
+
+The sparse value grid uses 512 warps in place of 1,024. It performs
+the first two levels of the reduction locally. The paired gate uses
+289 warps including the route writer, compared with 577 before.
+The recurrent grid uses two 16-term relays and 128 warps, compared
+with four 8-term relays and 256 warps before. All three retain the
+original operand order and use no more than 64 registers per thread.
+Reducing repeated work also reduces parallelism. The timings alone
+cannot isolate the cause of a slowdown.
+
+**MODEL** adding `run721 run731 run741` to the eight full-return
+inputs above gives respective reservations of 4,059,858, 4,104,972
+and 4,053,234 ns. The upper lookup remains the minimum. Pricing
+one complete bank at a time keeps a useful result on a subset of
+sites from being mistaken for a gain on the complete workload.

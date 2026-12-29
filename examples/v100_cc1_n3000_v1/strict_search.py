@@ -42,6 +42,7 @@ def equivalent(keys, example):
         "lane_layout": ("OrderedLanes", "TransposeTwo", "TransposeFour"),
         "scaled_activation": ("ScaleCoefficient", "ScaleActivation"),
         "recoded_ffn": ("FfnOriginalBytes", "FfnPostFour", "FfnGateScaled"),
+        "panel_layout": ("SequentialChannels", "SwizzledChannels"),
         "row_four": ("LookupParent", "LookupFour", "WidePairsFour", "VectorLatent"),
         "early_lower": ("OriginalLower", "HintFront", "HintFull", "SignedWarpTable"),
         "fold_quarter": (

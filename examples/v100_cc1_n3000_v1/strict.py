@@ -43,7 +43,7 @@ OCTET_MASKS = {
     "vocab_pick": (6_790_755_612_787_135, 0),
 }
 
-# These command layouts have separate paired dense and tied observations.
+# Each command layout requires its own dense and tied observations.
 COMMANDS = {
     9: "forward",
     16: "text",
@@ -63,6 +63,16 @@ COMMANDS = {
     33: "recoded",
     34: "ingressxor",
     35: "xorbank",
+    36: "leaf1x128",
+    37: "leaf2x128",
+    38: "leaf1x32",
+    39: "leaf1x64",
+    40: "ingresspack",
+    41: "ingresspanels",
+    42: "uppertable",
+    43: "sector_values",
+    44: "gate_map",
+    45: "state_map",
 }
 # Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
 # reservation from run154, independently of the holdout and the GPU price.
@@ -83,6 +93,9 @@ INGRESS_ADVANCES = {
     (8, 30, 363): ((True, False, True, 2, 3),),
     (8, 30, 432): ((True, False, True, 2, 3),),
     (8, 30, 560): ((True, False, True, 2, 3),),
+    (8, 42, 363): ((True, False, True, 2, 3),),
+    (8, 42, 432): ((True, False, True, 2, 3),),
+    (8, 42, 560): ((True, False, True, 2, 3),),
 }
 INGRESS_RAW = {
     (8, 30): (
@@ -94,9 +107,19 @@ INGRESS_RAW = {
         (7, 632, 485),
         (9, 632, 485),
         (10, 632, 485),
-    )
+    ),
+    (8, 42): (
+        (1, 888, 485),
+        (3, 632, 485),
+        (4, 632, 485),
+        (5, 632, 666),
+        (6, 632, 485),
+        (7, 632, 485),
+        (9, 632, 485),
+        (10, 632, 485),
+    ),
 }
-INGRESS_LAYOUTS = (25, 26, 27, 28, 29, 30, 34)
+INGRESS_LAYOUTS = (25, 26, 27, 28, 29, 30, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45)
 SUM_IMAGES = (live.TWO_SENDER_IMAGE, live.FOUR_SENDER_IMAGE)
 PAIRED_ADVANCES = {
     240: ((False, False, False),),
@@ -244,6 +267,12 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         and (mask, v ^ (7 << 35)) == paired_site(15, True, False, True, 0, 3)
     ):
         return dict(lowering(key, mask, v ^ (7 << 35)), sparse_tail=7)
+
+    if key == "ffn_pair" and (v >> 47) & 7:
+        parent = v ^ (1 << 47)
+        if (mask, parent) != paired_site(12, True, False, True, 2, 3):
+            raise ValueError("incompatible FFN panel layout")
+        return dict(lowering(key, mask, parent), panel_layout=1)
 
     if v & TRANSPOSE_LOWER:
         parent = v & ~(TRANSPOSE_LOWER | ROW_FOUR)
