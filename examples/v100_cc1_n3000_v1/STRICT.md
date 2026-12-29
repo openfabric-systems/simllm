@@ -1445,18 +1445,9 @@ in table order.
 The lowest reservation among the fifteen programs remains 4,046,082 ns
 for run711. Only the full-return paths are qualified by this comparison.
 
-### Measuring the mixer before changing the partition
-
-**MEASURED, diagnostic only** in run782 on the same two restored
-inputs and eight ranks. One thread in the first block of each kernel
-sampled its local GPU timer. Across the 78 repeated groups, the median
-of the 16 rank and step totals from residual entry to upper projection
-entry was 697,856 ns. Including the upper projection through entry to
-the next kernel gave 1,048,576 ns. These entry differences include
-instrumentation, vary in units of 1,024 ns and cannot be subtracted
-from an uninstrumented end-to-end result as an offload benefit.
-Both run782 and the unfinished diagnostic run781 stay out of the
-price table.
+Run781 stopped during the first input. Run782 completed both inputs
+with diagnostic entry timestamps enabled. Neither campaign supplies
+a price or an earlier release.
 
 ### Retiming the 617 commands
 
