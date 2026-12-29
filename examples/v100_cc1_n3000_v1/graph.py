@@ -56,6 +56,8 @@ def _norm_layout(mask):
 
 def site(w):
     """Only bits affecting this particular launch group enter its price."""
+    if w.image_id or w.variant_id:
+        raise ValueError("use strict pricing for image-specific captures")
     flags = 0
     if w.packed & 3:
         flags |= MIXER_BITS

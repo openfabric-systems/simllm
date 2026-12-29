@@ -3,12 +3,28 @@
 import csv
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from statistics import median
 
 DATA = Path(__file__).with_name("live.csv")
 TICK_NS = 6
 TARGET_NS = 3_800_000
+APPEND_BYTES = 4096
+PAIRED_TICKS = (0, 17, 0, 17, 64, 81, 64, 81)
+PAIRED_STRIDE = 128
+
+
+@lru_cache(maxsize=128)
+def sender_offsets_ns(groups: int, slot_cycles: int, paired: int) -> tuple[int, ...]:
+    """Offsets from end of lead in frame-major, then rank-major order."""
+    if paired:
+        if groups not in (4, 8) or slot_cycles != 17:
+            raise ValueError("paired windows require four or eight 17-cycle waves")
+        return tuple(
+            (g * PAIRED_STRIDE + tick) * TICK_NS for g in range(groups) for tick in PAIRED_TICKS
+        )
+    return tuple(i * slot_cycles * TICK_NS for i in range(8 * groups))
 
 
 def align(ns: int) -> int:
@@ -42,6 +58,47 @@ class Window:
     smem_style: int = 0
     front_end: int = 0
     prearm_cycles: int = 0
+    image_id: int = 0
+    paired: int = 0
+    append_bytes: int = 0
+    variant_id: int = 0
+
+    def __post_init__(self):
+        fields = self.image_id, self.paired, self.append_bytes, self.variant_id
+        if any(type(v) is not int or v < 0 for v in fields):
+            raise ValueError("invalid image, sender or variant field")
+        if self.paired not in (0, 1) or self.append_bytes != self.paired * APPEND_BYTES:
+            raise ValueError("only paired broadcasts append one 4096-byte sum")
+        if self.paired and (
+            not self.image_id
+            or self.key not in ("ffn_pair", "gdn_project", "sparse_project")
+            or self.groups != (4 if self.key == "ffn_pair" else 8)
+            or self.frame_bytes != 1024
+            or self.payload_bytes != self.groups * self.frame_bytes
+            or self.slot_cycles != 17
+        ):
+            raise ValueError("paired reservation needs an identified image and full frames")
+
+    @property
+    def sender_offsets_ns(self) -> tuple[int, ...]:
+        return sender_offsets_ns(self.groups, self.slot_cycles, self.paired)
+
+    @property
+    def sender_ns(self) -> int:
+        """Sum of scheduled slot widths for one sender."""
+        return self.groups * self.slot_cycles * TICK_NS
+
+    @property
+    def slots_ns(self) -> int:
+        """Elapsed sender phase, including gaps and simultaneous starts once."""
+        if not self.paired:
+            return 8 * self.sender_ns
+        return self.sender_offsets_ns[-1] + self.slot_cycles * TICK_NS
+
+    @property
+    def delivery(self) -> tuple[int, ...]:
+        """Physical return type of this producer, including the appended sum."""
+        return self.image_id, self.paired, self.append_bytes
 
     @property
     def prearm_ns(self) -> int:
@@ -54,6 +111,8 @@ class Window:
     def implementation(self) -> tuple[int, ...]:
         """Keep the original triple for the default launch configuration."""
         base = (self.sm_mhz, self.kernel_mask, self.snapshots)
+        if self.image_id:
+            return (*base, self.smem_style, self.front_end, self.image_id)
         return base + (
             (self.smem_style, self.front_end) if self.smem_style or self.front_end else ()
         )
@@ -65,12 +124,8 @@ class Window:
     @property
     def reserved_ns(self) -> int:
         """Physical broadcast reservation, including the full join."""
-        return TICK_NS * (
-            self.lead_cycles
-            + 8 * self.slot_cycles * self.groups
-            + self.drain_cycles
-            + self.join_cycles
-        )
+        # An appended sum is already covered by the captured drain.
+        return self.slots_ns + TICK_NS * (self.lead_cycles + self.drain_cycles + self.join_cycles)
 
     @property
     def overlap_ns(self) -> int:
@@ -92,19 +147,24 @@ class Window:
         return advance * TICK_NS
 
 
+def read_window(row: dict[str, str]) -> Window:
+    """Parse one captured site, accepting the original integer CSV schema."""
+    fields = row.copy()
+    fields.pop("capture")
+    fields.pop("trial")
+    key = fields.pop("key")
+    fusion = fields.pop("fusion")
+    times = tuple(int(fields.pop(f"rank{i}_ns")) for i in range(8))
+    return Window(key=key, fusion=fusion, ranks_ns=times, **{k: int(v) for k, v in fields.items()})
+
+
 def captures(path: Path = DATA) -> dict[tuple[str, int], list[Window]]:
     """Read payload-correct trials. See LIVE.md for all exclusions."""
     out = {}
     with path.open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            name = (row.pop("capture"), int(row.pop("trial")))
-            key = row.pop("key")
-            fusion = row.pop("fusion")
-            times = tuple(int(row.pop(f"rank{i}_ns")) for i in range(8))
-            w = Window(
-                key=key, fusion=fusion, ranks_ns=times, **{k: int(v) for k, v in row.items()}
-            )
-            out.setdefault(name, []).append(w)
+            name = (row["capture"], int(row["trial"]))
+            out.setdefault(name, []).append(read_window(row))
     return out
 
 
@@ -150,6 +210,8 @@ def summarize(windows: Sequence[Window]) -> dict[str, int]:
         raise ValueError("incomplete 40-layer trial")
     if releases != [w.release_ns for w in windows] or arms != [w.arm_ns for w in windows]:
         raise ValueError("recorded epoch disagrees with replay")
+    if len({w.image_id for w in windows}) != 1:
+        raise ValueError("mixed FPGA images within a step")
     times = [w.measured_ns for w in windows]
     measured = releases[-1] + times[-1]
     reserved = sum(w.reserved_ns for w in windows)
@@ -167,6 +229,11 @@ def summarize(windows: Sequence[Window]) -> dict[str, int]:
         "missed": sum(w.measured_ns > w.budget_ns for w in windows),
         "min_slack_ns": min(w.budget_ns - w.measured_ns for w in windows),
         "payload_bytes": 64 * sum(w.payload_bytes for w in windows),
+        **(
+            {"appended_bytes_per_rank": sum(w.append_bytes for w in windows)}
+            if any(w.paired for w in windows)
+            else {}
+        ),
     }
 
 
@@ -188,6 +255,11 @@ def price(rows: Sequence[Sequence[Window]], *, worst: bool = False) -> list[int]
                         w.fusion,
                         w.packed,
                         w.implementation,
+                        w.delivery,
+                        w.variant_id,
+                        (w.slot_cycles, w.lead_cycles, w.drain_cycles, w.join_cycles)
+                        if w.image_id
+                        else None,
                         w.site_mask,
                         w.advance_cycles,
                         w.prearm_cycles,
@@ -231,6 +303,11 @@ def choose_consumers(rows: Sequence[Sequence[Window]]) -> tuple[list[str], list[
                         w.groups,
                         w.packed,
                         w.implementation,
+                        w.delivery,
+                        w.variant_id,
+                        (w.slot_cycles, w.lead_cycles, w.drain_cycles, w.join_cycles)
+                        if w.image_id
+                        else None,
                         w.advance_cycles,
                         w.prearm_cycles,
                     )

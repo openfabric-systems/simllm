@@ -262,6 +262,9 @@ def account(steps):
     """Separate observed maxima, gross source costs, overlapped time and slack."""
     from statistics import median
 
+    if any(row and row[0].image_id for row in steps):
+        # Give medians only over repetitions of the same physical program.
+        live.price(steps)
     summaries = [live.summarize(row) for row in steps]
     if any(s["missed"] for s in summaries):
         raise ValueError("late campaign")
@@ -271,7 +274,7 @@ def account(steps):
             "gpu_ns": summary["sum_group_max_ns"],
             "card_release_to_send_ns": summary["sum_dispatch_max_ns"],
             "lead_ns": sum(w.lead_cycles * live.TICK_NS for w in step),
-            "slots_ns": sum(8 * w.slot_cycles * w.groups * live.TICK_NS for w in step),
+            "slots_ns": sum(w.slots_ns for w in step),
             "drain_join_ns": sum((w.drain_cycles + w.join_cycles) * live.TICK_NS for w in step),
             "prearm_ns": sum(w.prearm_ns for w in step),
             "consumer_advance_ns": sum(w.overlap_ns for w in step),
@@ -279,6 +282,12 @@ def account(steps):
             "unused_ns": summary["remaining_ns"],
             "last_ns": summary["last_tag_ns"],
         }
+        if step[0].image_id:
+            counts.update(
+                sender_ns=sum(w.sender_ns for w in step),
+                paired_windows=sum(w.paired for w in step),
+                appended_bytes_per_rank=sum(w.append_bytes for w in step),
+            )
         for name in graph.FAMILY:
             counts[name + "_ns"] = sum(w.measured_ns for w in step if w.key == name)
         rows.append(counts)

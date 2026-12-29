@@ -15,14 +15,19 @@ from pathlib import Path
 
 from reportlab.pdfgen.canvas import Canvas
 
+if __package__:
+    from . import live
+else:
+    import live
+
 RANKS = range(8)
-TICK = 6
+TICK = live.TICK_NS
 WIDTH, HEIGHT = 792, 1008
 LEFT, RIGHT = 36, WIDTH - 36
 INK, MUTED, LINE, PALE = "142D43", "435E72", "CCDAE1", "EDF3F6"
 GPU, GUARD = "086D74", "CCDDE2"
 LEAD, TX, DRAIN, JOIN, SHARED = "43689F", "D77721", "786095", "AD365B", "18394D"
-PHASES = ("Lead", "Sender slots", "Drain", "Join")
+PHASES = ("Lead", "Send phase", "Drain", "Join")
 COLORS = (LEAD, TX, DRAIN, JOIN)
 REGULAR, BOLD, MONO = "Helvetica", "Helvetica-Bold", "Courier"
 
@@ -47,27 +52,40 @@ class Window:
     posted: bool
     overlap: int = 0
     prearm: int = 0
+    paired: int = 0
+    image_id: int = 0
 
     @classmethod
     def read(cls, row):
+        w = live.read_window(row)
+        bits = w.kernel_mask if w.site_mask is None else w.site_mask
         return cls(
-            int(row["group"]),
-            row["key"],
-            int(row["release_ns"]),
-            int(row["arm_ns"]),
-            int(row["budget_ns"]),
-            tuple(int(row[f"rank{i}_ns"]) for i in RANKS),
-            int(row["groups"]),
-            *(TICK * int(row[name + "_cycles"]) for name in ("slot", "lead", "drain", "join")),
-            bool(int(row.get("site_mask", row.get("kernel_mask", 0))) & (1 << 23))
-            and row["key"] in {"ffn_pair", "gdn_project", "sparse_project"},
-            TICK * int(row.get("advance_cycles", 0)),
-            TICK * int(row.get("prearm_cycles", 0)),
+            w.group,
+            w.key,
+            w.release_ns,
+            w.arm_ns,
+            w.budget_ns,
+            w.ranks_ns,
+            w.groups,
+            w.slot_cycles * TICK,
+            w.lead_cycles * TICK,
+            w.drain_cycles * TICK,
+            w.join_cycles * TICK,
+            bool(bits & (1 << 23)) and w.key in {"ffn_pair", "gdn_project", "sparse_project"},
+            w.overlap_ns,
+            w.prearm_ns,
+            w.paired,
+            w.image_id,
         )
 
     @property
+    def offsets(self):
+        return live.sender_offsets_ns(self.frames, self.slot // TICK, self.paired)
+
+    @property
     def phases(self):
-        return self.lead, self.slot * 8 * self.frames, self.drain, self.join
+        send = self.offsets[-1] + self.slot if self.frames else 0
+        return self.lead, send, self.drain, self.join
 
     @property
     def last(self):
@@ -94,6 +112,8 @@ def read_trial(path, capture, trial):
     windows = sorted(map(Window.read, rows), key=lambda w: w.group)
     if [w.group for w in windows] != list(range(91)) or sum(bool(w.frames) for w in windows) != 89:
         raise ValueError("Choose one complete 91-group trial with 89 broadcasts")
+    if len({w.image_id for w in windows}) != 1:
+        raise ValueError("mixed FPGA images within a step")
     start = 0
     for w in windows:
         if w.release != start or w.arm != (aligned(start + w.budget) - w.prearm if w.frames else 0):
@@ -198,6 +218,10 @@ def overview(p, windows, meta, source):
         11,
         MUTED,
     )
+    if windows[0].image_id:
+        p.text(
+            RIGHT, 100, f"Image {windows[0].image_id}    /    2 ms target", 10, MUTED, BOLD, "right"
+        )
     p.box(LEFT, 121, RIGHT - LEFT, 80, INK)
     for x, caption, number in [
         (51, "MEASURED LAST TAG", ms(last)),
@@ -244,11 +268,14 @@ def overview(p, windows, meta, source):
     section(654, "Scheduled exchange intervals")
     for i, (label, value, color) in enumerate(zip(PHASES, phases, COLORS)):
         meter(685 + i * 23, label, value, color)
-    meter(786, "Each sender, 0 to 7", phases[1] // 8, TX)
+    meter(786, "Each sender, 0 to 7", sum(w.slot * w.frames for w in windows), TX)
+    paired = sum(w.paired for w in windows)
     p.text(
         LEFT,
         811,
-        "Each sender receives one slot per frame group. Its time is included above.",
+        f"{paired} paired exchanges append {paired * live.APPEND_BYTES:,} bytes per receiver."
+        if paired
+        else "Each sender receives one slot per frame group. Its time is included above.",
         10,
         MUTED,
     )
@@ -298,12 +325,14 @@ def overview(p, windows, meta, source):
     p.finish()
 
 
-def exchange(p, windows):
-    """Render each distinct reservation shape at a common, enlarged scale."""
-    by_shape = Counter((w.frames, w.slot, *w.phases) for w in windows if w.frames)
-    shapes = list(by_shape)
-    if len(shapes) > 7:
-        raise ValueError("The exchange page supports up to seven distinct reservation shapes")
+def exchange_shapes(windows):
+    return Counter((w.frames, w.slot, w.paired, *w.phases) for w in windows if w.frames)
+
+
+def exchange(p, windows, offset=0):
+    """Render up to seven distinct reservations at a common scale per page."""
+    by_shape = exchange_shapes(windows)
+    shapes = list(by_shape)[offset : offset + 7]
     p.text(
         LEFT,
         100,
@@ -315,18 +344,19 @@ def exchange(p, windows):
         p.key(x, 134, color, name)
     p.text(RIGHT, 134, "Time from arm in µs", 10, MUTED, BOLD, "right")
     top, bottom = 208, 692
-    scale = (bottom - top) / max(sum(s[2:]) for s in shapes)
+    scale = (bottom - top) / max(sum(s[3:]) for s in by_shape)
     width = 664 / len(shapes)
     for k in range(0, int((bottom - top) / scale), 1000):
         y = top + k * scale
         p.text(60, y + 3, str(k // 1000), 10, MUTED, MONO, "right")
         p.box(68, y, RIGHT - 68, 0.65, LINE)
     for i, shape in enumerate(shapes):
-        n, slot, lead, tx, drain, join = shape
+        n, slot, paired, lead, tx, drain, join = shape
         x = 83 + i * width
         pitch = (width - 15) / 8
         center = x + 4 * pitch
-        p.text(center, 163, f"{n} frame group" + ("s" if n != 1 else ""), 10, INK, BOLD, "center")
+        label = f"{n} wave" + ("s" if n != 1 else "") + (" paired" if paired else " serial")
+        p.text(center, 163, label, 9, INK, BOLD, "center")
         p.text(
             center,
             178,
@@ -342,11 +372,11 @@ def exchange(p, windows):
         start = top + lead * scale
         for r in RANKS:
             p.box(x + pitch * r, start, pitch - 1, tx * scale, PALE)
-        for j in range(n * 8):
-            p.box(x + pitch * (j % 8), start + j * slot * scale, pitch - 1, slot * scale, TX)
+        for j, delta in enumerate(live.sender_offsets_ns(n, slot // TICK, paired)):
+            p.box(x + pitch * (j % 8), start + delta * scale, pitch - 1, slot * scale, TX)
         p.box(x, start + tx * scale, pitch * 8, drain * scale, DRAIN)
         p.box(x, start + (tx + drain) * scale, pitch * 8, join * scale, JOIN)
-        for row, ns in enumerate((slot, *shape[2:], sum(shape[2:]))):
+        for row, ns in enumerate((slot, *shape[3:], sum(shape[3:]))):
             p.text(center, 724 + row * 20, us(ns), 11, INK, BOLD if row == 5 else MONO, "center")
     for i, name in enumerate(("Slot", "Lead", "Send", "Drain", "Join", "Total")):
         p.text(LEFT, 724 + i * 20, name, 10, INK, BOLD)
@@ -356,7 +386,9 @@ def exchange(p, windows):
     p.text(
         50,
         891,
-        "Slot is one sender's scheduled width in µs. Send includes all eight slots per frame group, in rank order from 0 through 7.",
+        "Paired waves launch ranks (0,2), (1,3), (4,6), (5,7). Send includes gaps. Drain covers the appended sum."
+        if any(s[2] for s in shapes)
+        else "Eight sender slots run in rank order in each serial wave. Slot is one sender's scheduled width in µs.",
         10.5,
     )
     p.text(
@@ -424,9 +456,9 @@ def detail(p, rows, previous):
         for i, duration in enumerate(w.phases):
             span(fx + i * fp + 1, fp - 2, cursor, duration, COLORS[i])
             if i == 1:
-                for j in range(8 * w.frames):
+                for j, delta in enumerate(w.offsets):
                     x = sx + (j % 8) * sp + 1
-                    span(x, sp - 2, cursor + j * w.slot, w.slot, TX)
+                    span(x, sp - 2, cursor + delta, w.slot, TX)
             cursor += duration
         span(522, 6, w.arm, w.prearm, SHARED)
         span(522, 6, w.end, w.overlap, SHARED)
@@ -463,7 +495,7 @@ def detail(p, rows, previous):
             if (w.arm - gap_start) * scale >= 11:
                 mid = top + ((w.arm + gap_start) / 2 - start) * scale + 3
                 p.text(fx + fp * 2, mid, us(sum(w.phases)) + " µs", 9, INK, BOLD, "center")
-                method = "Post" if w.posted else "Read"
+                method = "Pair + sum" if w.paired else "Post" if w.posted else "Read"
                 units = "frame" if w.frames == 1 else "frames"
                 p.text(
                     sx + sp * 4,
@@ -504,15 +536,17 @@ def main():
     rows, meta = read_trial(args.csv, args.capture, args.trial)
     run = f"{args.capture}    /    trial {args.trial}"
     sections = chunks(rows)
+    shape_pages = range(0, len(exchange_shapes(rows)), 7)
     doc = Canvas(str(args.pdf), pagesize=(WIDTH, HEIGHT), pageCompression=1, invariant=1)
     doc.setTitle(f"CC1 timetable for {args.capture}, trial {args.trial}")
     doc.setAuthor("simLLM")
 
     def page(title):
-        return Page(doc, title, run, 2 + len(sections))
+        return Page(doc, title, run, 1 + len(shape_pages) + len(sections))
 
     overview(page("Decode timetable and utilization"), rows, meta, args.csv.name)
-    exchange(page("Broadcast slots by sender"), rows)
+    for offset in shape_pages:
+        exchange(page("Broadcast slots by sender"), rows, offset)
     previous = None
     for section in sections:
         title = f"Groups {section[0].group:02d} to {section[-1].group:02d}"
