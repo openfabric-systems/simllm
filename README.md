@@ -378,7 +378,7 @@ status and numbered open tasks; the README stays a map.
 
 | Module | Purpose | Doc |
 |---|---|---|
-| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
+| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
 | `simllm/deploy` | The planning rung: declared deployment candidates, closed-form capacity estimates and Pareto frontier scans in milliseconds, with every number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
 | `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe/NVLink device ports, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL stack skeleton | [compute](docs/modules/compute.md) |
@@ -388,7 +388,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
 | `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`), composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model slices | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
-| `simllm/adapters/sglang` | `SimTpModelWorker`, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
+| `simllm/adapters/sglang` | `SimTpModelWorker`, live nonideal host-step composition, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
 ## Development
 

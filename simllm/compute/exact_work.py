@@ -321,7 +321,10 @@ def verify_exact_family_work_sum(
 
     assert_exact_family_work_sum(fused, families)
     float_fused = int(float(fused.flops))
-    float_family_sum = int(sum(float(item.flops) for item in families))
+    float_family_acc = 0.0
+    for item in families:
+        float_family_acc += float(item.flops)
+    float_family_sum = int(float_family_acc)
     return ExactWorkSumAudit(
         fused=fused,
         families=families,

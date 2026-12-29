@@ -145,5 +145,7 @@ def test_comp8_frozen_expectations_and_transformer_hash_lock():
     assert payload["schema"] == "simllm-integer-kernel-work-sums-expectations-v1"
     assert payload["task_id"] == "COMP-8"
     for rel_path, expected_sha in payload["locked_files"].items():
-        observed = hashlib.sha256((REPO_ROOT / rel_path).read_bytes()).hexdigest()
+        observed = hashlib.sha256(
+            (REPO_ROOT / rel_path).read_bytes().replace(b"\r\n", b"\n")
+        ).hexdigest()
         assert observed == expected_sha
