@@ -37,6 +37,7 @@ class Window:
     kernel_mask: int = 0
     snapshots: int = 1
     tied: int | None = None
+    site_mask: int | None = None
 
     @property
     def implementation(self) -> tuple[int, int, int]:
@@ -145,6 +146,7 @@ def price(rows: Sequence[Sequence[Window]], *, worst: bool = False) -> list[int]
                         w.fusion,
                         w.packed,
                         w.implementation,
+                        w.site_mask,
                     )
                     for w in group
                 }

@@ -11,12 +11,33 @@ DATA = Path(__file__).with_name("retimed.csv")
 # Each triple is the lead, drain and consumer join in 6 ns ticks.
 WIRE = {"base": (840, 744, 64), "wide": (704, 744, 64), "compact": (640, 688, 36)}
 STARTUP_NS = 132000
+# Same fitted sender slot. These new reservations are opt-in.
+SHORT_WIRE = {
+    "buffer": ((96, 632, 24), (112, 632, 24)),
+    "fast": ((600, 604, 12), (708, 604, 12)),
+    "direct": ((88, 604, 12), (100, 604, 12)),
+    "posted": ((112, 632, 24), (140, 632, 24)),
+    "push": ((224, 688, 36), (360, 688, 36)),
+    "slim": ((624, 632, 24), (736, 632, 24)),
+}
 
 
 def geometry(wire: str, first: bool, size: int) -> tuple[int, int, int]:
     """Return lead, drain and consumer join in six-nanosecond card ticks."""
+    if wire not in WIRE and wire not in SHORT_WIRE:
+        raise ValueError("unknown communication plan")
     if first:
         return WIRE["base"]
+    if wire == "direct" and size not in (4096, 8192):
+        return geometry("fast", first, size)
+    if wire == "buffer" and size not in (4096, 8192):
+        return geometry("compact", first, size)
+    if wire == "posted" and size not in (4096, 8192):
+        return geometry("slim", first, size)
+    if wire == "push" and size not in (4096, 8192):
+        return geometry("compact", first, size)
+    if wire in SHORT_WIRE:
+        return SHORT_WIRE[wire][int(size > 4096)]
     if size > 4096:
         if wire == "compact":
             return 760, 688, 36
@@ -64,6 +85,8 @@ def calendar(
         type(t) is not int or t <= 0 for t in times
     ):
         raise ValueError("invalid price or guard")
+    if any(w.site_mask is not None for w in windows):
+        raise ValueError("use graph.calendar for site-specific sources")
     if wire not in WIRE:
         raise ValueError("unknown communication plan")
     slots = []

@@ -1,5 +1,10 @@
 # Live CC1 after restructuring the three projection families
 
+The [per-layer GPU and FPGA timetable](GRAPH.md) reached a **4.890385 ms** median
+over five live synthetic CC1 steps. It includes the updated
+egglog and CP-SAT model, a firmware feasibility study and vertical resource
+timelines for all eight ranks.
+
 **MEASURED. The fastest median was 5.097039 ms, 1.297039 ms above the
 3.8 ms goal.** Six greedy steps with reduced recording took 5.096968
 to 5.097140 ms. Against the [previous reduced run](RETIMED.md) at
