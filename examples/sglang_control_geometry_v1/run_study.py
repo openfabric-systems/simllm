@@ -649,12 +649,22 @@ def _run_child_cell(args: argparse.Namespace) -> None:
         for metric in metrics:
             if metric.attribution.total_ps != metric.latency_ps:
                 conservation["interval_conservation_failures"] += 1
-            if (
-                metric.attribution.kv_ps
-                or metric.attribution.dma_ps
-                or metric.attribution.nic_ps
-                or metric.attribution.control_ps
-            ):
+            if locality is not None:
+                inactive_ps = (
+                    metric.attribution.kv_ps
+                    or metric.attribution.dma_ps
+                    or metric.attribution.nic_ps
+                    or metric.attribution.control_ps
+                )
+            else:
+                inactive_ps = (
+                    metric.attribution.kv_ps
+                    or metric.attribution.kernel_ps
+                    or metric.attribution.dma_ps
+                    or metric.attribution.collective_ps
+                    or metric.attribution.nic_ps
+                )
+            if inactive_ps:
                 conservation["inactive_component_violations"] += 1
 
         sampled_ids = (
