@@ -199,7 +199,7 @@ def test_target_topology_packet_policy_derives_ranks_paths_and_clos_topo(
                 "[RNIC manifest] schema=rnic-atlahs-model-v1 profile=rnic-cn",
                 (
                     "[RNIC manifest] resolved_rank_mapping=gpu-rank "
-                    "ranks=448 nics=448 physical_nodes=448 "
+                    "ranks=448 cpus=1 nics=1 physical_nodes=448 "
                     "endpoint_link_bps=200000000000"
                 ),
                 (

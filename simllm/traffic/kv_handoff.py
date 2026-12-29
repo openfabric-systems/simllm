@@ -513,7 +513,7 @@ class PacketKvHandoffPolicy:
             f"profile={self.profile}",
             "resolved_rank_mapping=gpu-rank",
             f"ranks={rank_count}",
-            f"nics={rank_count}",
+            "nics=1",
             f"physical_nodes={rank_count}",
             f"endpoint_link_bps={self.linkspeed_bps}",
             "physical_quiescence=verified",
