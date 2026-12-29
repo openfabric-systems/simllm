@@ -1,0 +1,4180 @@
+{
+  "curves": [
+    {
+      "configuration_id": "sglang-p1-d1-prompt8",
+      "decode_engines": 1,
+      "orientation": {
+        "x": "aggregated-output-throughput-rightward",
+        "y": "inverse-per-token-request-delay-upward"
+      },
+      "points": [
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 39039747,
+            "numerator": 8000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 624635952000,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 50
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1158988000
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1299616000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1299616000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 105651309323,
+            "numerator": 64000000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 211302618646,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 150
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1158988000
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1299616000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1299616000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 8133917,
+            "numerator": 8000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 130142672000,
+          "maximum_decode_batch_size": 2,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 250
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1751837875
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1584496000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1657008000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 2772080000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 3358160000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 8775767,
+            "numerator": 16000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 70206136000,
+          "maximum_decode_batch_size": 6,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 500
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 6656303625
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 3396088000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3766792000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 3483940000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 4800784000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 5756783,
+            "numerator": 16000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 46054264000,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 2,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 1000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 3842340875
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1983088000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4054960000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 9309580000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 14404304000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 664801,
+            "numerator": 2000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 42547264000,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 5,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 2000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 4972280250
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1912488000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3013560000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 14282480000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 23897304000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 5121881,
+            "numerator": 16000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 40975048000,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 8,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 4000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 5574748250
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1883320000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 2487520000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 16153028000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 28825088000
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 8,
+      "schema": "simllm-deployment-curve-v1"
+    },
+    {
+      "configuration_id": "sglang-p1-d1-prompt16",
+      "decode_engines": 1,
+      "orientation": {
+        "x": "aggregated-output-throughput-rightward",
+        "y": "inverse-per-token-request-delay-upward"
+      },
+      "points": [
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 78081027,
+            "numerator": 16000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 624648216000,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 50
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1162054000
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1311880000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1311880000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 105657441323,
+            "numerator": 64000000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 211314882646,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 150
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1162054000
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1311880000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1311880000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 1631689,
+            "numerator": 1600000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 130535120000,
+          "maximum_decode_batch_size": 2,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 250
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1756379125
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1588584000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1661096000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 2736940000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 3373088000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 8824823,
+            "numerator": 16000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 70598584000,
+          "maximum_decode_batch_size": 6,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 500
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 6759419625
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 3416528000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3787232000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 3693048000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 4928456000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 5805779,
+            "numerator": 16000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 46446232000,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 2,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 1000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 3922344875
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 2007568000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4108040000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 9621952000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 14796272000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 214319,
+            "numerator": 640000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 42863800000,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 4,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 2000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 10097890125
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1883320000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3082936000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 14642768000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 24213840000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 103417,
+            "numerator": 320000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 41366800000,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 8,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 4000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 5672686250
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1883320000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 2573216000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 16544780000
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 29216840000
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 16,
+      "schema": "simllm-deployment-curve-v1"
+    },
+    {
+      "configuration_id": "sglang-p1-d2-prompt8",
+      "decode_engines": 2,
+      "orientation": {
+        "x": "aggregated-output-throughput-rightward",
+        "y": "inverse-per-token-request-delay-upward"
+      },
+      "points": [
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 976633227,
+            "numerator": 200000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 625045265280,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 50
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1261316320
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1401944320
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1401944320
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 105855965963,
+            "numerator": 64000000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 211711931926,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 150
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1261316320
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1401944320
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1401944320
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 52607291,
+            "numerator": 50000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 134674664960,
+          "maximum_decode_batch_size": 2,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 250
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 3414867595
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 3520707840
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3595329280
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 4537186560
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 5732113920
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 245700203,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 78624064960,
+          "maximum_decode_batch_size": 7,
+          "maximum_prefill_batch_size": 2,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 500
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 6087771375
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 6862822400
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 8172119680
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 5195117440
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 7962538240
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 159843953,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 51150064960,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 5,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 1000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 12643691695
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 4288739680
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 8654366400
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 6561136160
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 20002688000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 142051853,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 45456592960,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 7,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 2000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 13332967245
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 4022267360
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 7107741120
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 11163674080
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 25269540480
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 33744857,
+            "numerator": 100000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 43193416960,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 8,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 4000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 14138879245
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 4014095360
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 6179318080
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 14332686400
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 28006364480
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 8,
+      "schema": "simllm-deployment-curve-v1"
+    },
+    {
+      "configuration_id": "sglang-p1-d2-prompt16",
+      "decode_engines": 2,
+      "orientation": {
+        "x": "aggregated-output-throughput-rightward",
+        "y": "inverse-per-token-request-delay-upward"
+      },
+      "points": [
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 1953304779,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 625057529280,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 50
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1264382320
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1414208320
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1414208320
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 105862097963,
+            "numerator": 64000000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 211724195926,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 150
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1264382320
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1214440320
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1414208320
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1414208320
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 52760591,
+            "numerator": 50000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 135067112960,
+          "maximum_decode_batch_size": 2,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 250
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 3407326345
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 3528883840
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3603505280
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 4450466080
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 5854753920
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 243829703,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 78025504960,
+          "maximum_decode_batch_size": 7,
+          "maximum_prefill_batch_size": 2,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 500
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 12099425715
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 6501997920
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 8221111680
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 5237700320
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 8578418560
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 80534239,
+            "numerator": 200000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 51541912960,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 4,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 1000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 12833110195
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 4294863680
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 8756398400
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 6527605440
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 20394536000
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 143276003,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 45848320960,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 7,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 2000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 13528831245
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 4054907360
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 7234229120
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 11488082080
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 25661268480
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 8512733,
+            "numerator": 25000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 43585192960,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 8,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 4000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 14334767245
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 4038579360
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 6252774080
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 14712222400
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 28398140480
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 16,
+      "schema": "simllm-deployment-curve-v1"
+    },
+    {
+      "configuration_id": "sglang-p2-d1-prompt8",
+      "decode_engines": 1,
+      "orientation": {
+        "x": "aggregated-output-throughput-rightward",
+        "y": "inverse-per-token-request-delay-upward"
+      },
+      "points": [
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 488111427,
+            "numerator": 100000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 624782626560,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 50
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1195656640
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1446290560
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1446290560
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 105724646603,
+            "numerator": 64000000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 211449293206,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 150
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1195656640
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1446290560
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1446290560
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 101846389,
+            "numerator": 100000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 130363377920,
+          "maximum_decode_batch_size": 2,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 250
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1877087785
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1633387520
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1705899520
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 2896332160
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 3522555520
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 219995681,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 70398617920,
+          "maximum_decode_batch_size": 7,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 500
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 2,
+            "numerator": 6941397135
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 3339217600
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4113453120
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 3980043520
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 6000217280
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 157072481,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 50263193920,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 2,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 1000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 4701195950
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 2333626880
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4318282240
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 12839799840
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 18613233920
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 121079231,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 38745353920,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 3,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 2000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 4824854520
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1905048000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3910829440
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 13849921920
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 20530209920
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 114053423,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 36497095360,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 5,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 4000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 5297951840
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1905048000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3243140480
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 15351663360
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 24531951360
+          }
+        }
+      ],
+      "prefill_engines": 2,
+      "prompt_tokens": 8,
+      "schema": "simllm-deployment-curve-v1"
+    },
+    {
+      "configuration_id": "sglang-p2-d1-prompt16",
+      "decode_engines": 1,
+      "orientation": {
+        "x": "aggregated-output-throughput-rightward",
+        "y": "inverse-per-token-request-delay-upward"
+      },
+      "points": [
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 1952642391,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 624845565120,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 50
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1211391280
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1509229120
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1509229120
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 105756115883,
+            "numerator": 64000000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 211512231766,
+          "maximum_decode_batch_size": 1,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 150
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1211391280
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1112112000
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 1509229120
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 1509229120
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 51011039,
+            "numerator": 50000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 130588259840,
+          "maximum_decode_batch_size": 2,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 250
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 1927625695
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1726879040
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 1726879040
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 2958605600
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 3549434880
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 220024187,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 70407739840,
+          "maximum_decode_batch_size": 7,
+          "maximum_prefill_batch_size": 1,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 500
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 3581559420
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 3457755200
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4180434240
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 4141578240
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 6139168640
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 40008803,
+            "numerator": 100000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 51211267840,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 2,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 1000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 4896575180
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 2386760640
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4271828480
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 13675938240
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 19561307840
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 126300887,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": true,
+          "last_completed_at_ps": 40416283840,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 3,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 2000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 5256130680
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1905048000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 4456136960
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 15270851840
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 22201139840
+          }
+        },
+        {
+          "aggregated_output_throughput_tokens_per_second": {
+            "denominator": 119225937,
+            "numerator": 400000000000
+          },
+          "first_admitted_at_ps": 0,
+          "held_out": false,
+          "last_completed_at_ps": 38152299840,
+          "maximum_decode_batch_size": 8,
+          "maximum_prefill_batch_size": 6,
+          "offered_load_requests_per_second": {
+            "denominator": 1,
+            "numerator": 4000
+          },
+          "output_token_count": 128,
+          "per_token_request_delay_ps": {
+            "denominator": 1,
+            "numerator": 5711752960
+          },
+          "request_count": 32,
+          "schema": "simllm-deployment-curve-point-v1",
+          "tpot_p50_ps": {
+            "denominator": 1,
+            "numerator": 1905048000
+          },
+          "tpot_p95_ps": {
+            "denominator": 1,
+            "numerator": 3590393920
+          },
+          "ttft_p50_ps": {
+            "denominator": 1,
+            "numerator": 17006867840
+          },
+          "ttft_p95_ps": {
+            "denominator": 1,
+            "numerator": 26187155840
+          }
+        }
+      ],
+      "prefill_engines": 2,
+      "prompt_tokens": 16,
+      "schema": "simllm-deployment-curve-v1"
+    }
+  ],
+  "evidence_classification": "preregistered first-principles mechanism bands and signed segment directions",
+  "exact_oracle": {
+    "concurrent_conservation": {
+      "admissions": 1344,
+      "cells_evaluated": 42,
+      "cells_held": 42,
+      "decode_tokens": 5376,
+      "handoffs": 1344,
+      "maximum_ttft_residual_ps": 0,
+      "terminals": 1344
+    },
+    "isolated_controls": {
+      "evaluated": 6,
+      "held": 6,
+      "surface_priced": {
+        "aggregate_kv_bytes": 393216,
+        "chunks": 8,
+        "constant_100ms_ttft_ps": 1299616000,
+        "constant_200ms_ttft_ps": 1399616000,
+        "constant_tpot_delta_ps": {
+          "denominator": 1,
+          "numerator": 0
+        },
+        "constant_tpot_ps": {
+          "denominator": 1,
+          "numerator": 1112112000
+        },
+        "constant_ttft_delta_ps": 100000000,
+        "flows": 8,
+        "held": true,
+        "metric_residual_ps": 0,
+        "other_terms_identical": true,
+        "packet_duration_ps": 23081600,
+        "packet_service_ps": 3081600,
+        "packet_ttft_ps": 1222697600,
+        "signed_handoff_delta_ps": -76918400,
+        "signed_ttft_delta_ps": -76918400,
+        "tpot_identical": true
+      },
+      "uncalibrated_comparator": {
+        "aggregate_kv_bytes": 393216,
+        "chunks": 8,
+        "constant_100ms_ttft_ps": 264304000,
+        "constant_200ms_ttft_ps": 364304000,
+        "constant_tpot_delta_ps": {
+          "denominator": 1,
+          "numerator": 0
+        },
+        "constant_tpot_ps": {
+          "denominator": 1,
+          "numerator": 76800000
+        },
+        "constant_ttft_delta_ps": 100000000,
+        "flows": 8,
+        "held": true,
+        "metric_residual_ps": 0,
+        "other_terms_identical": true,
+        "packet_duration_ps": 23081600,
+        "packet_service_ps": 3081600,
+        "packet_ttft_ps": 187385600,
+        "signed_handoff_delta_ps": -76918400,
+        "signed_ttft_delta_ps": -76918400,
+        "tpot_identical": true
+      }
+    },
+    "preservation_manifests": {
+      "evaluated": 6,
+      "held": 6,
+      "manifests": [
+        {
+          "directory": "examples/pd_session_batching_service_v1",
+          "file_count": 18,
+          "manifest_sha256": "5003aad0d4bf0f2c2aa56ec61ff2f2c531e6563fca00616f4c4344bd503479d0",
+          "total_bytes": 441047
+        },
+        {
+          "directory": "examples/pd_session_concurrent_v1",
+          "file_count": 9,
+          "manifest_sha256": "4291bf0401a7d405ce36588b9108db301c6959b5e2252fb83cbceda118ce04a8",
+          "total_bytes": 56495
+        },
+        {
+          "directory": "examples/pd_session_fabric_handoff_v1",
+          "file_count": 8,
+          "manifest_sha256": "cf8c1f1b3424b6d4b3ffe4d010162d08ebddaeef857dfbb2e55cbe996c4e3273",
+          "total_bytes": 44219
+        },
+        {
+          "directory": "examples/pd_session_load_delay_v1",
+          "file_count": 17,
+          "manifest_sha256": "e5a70d9177951ba1d4fbdadc4da56b7b96488d00447cfafb60d0fe5499bea622",
+          "total_bytes": 279928
+        },
+        {
+          "directory": "examples/pd_session_v1",
+          "file_count": 6,
+          "manifest_sha256": "f08e5971a8859952f77c2cd93cdeb2e8bb2f1279b4cd660482a0a31f17c96cf4",
+          "total_bytes": 61248
+        },
+        {
+          "directory": "examples/sglang_pd_session_v1",
+          "file_count": 6,
+          "manifest_sha256": "c7441ac807609312535968785aab2f860c4deff49eb54eb8e7ce78da9ad54c42",
+          "total_bytes": 67537
+        }
+      ]
+    }
+  },
+  "fatal_guards": {
+    "evaluated": 12,
+    "findings": [],
+    "held": 12,
+    "status": "HELD"
+  },
+  "native_seam": {
+    "residual_task": "SGL-35",
+    "selected_join": "driver-level",
+    "status": "unreachable-bufferless-worker-bfeae4e",
+    "timing_authority": "simllm-parent-virtual-clock-v1"
+  },
+  "physical_sanity": {
+    "maximum_decode_tokens_per_second": {
+      "denominator": 69507,
+      "numerator": 62500000
+    },
+    "maximum_step_ps": 2051722560,
+    "minimum_decode_tokens_per_second": {
+      "denominator": 5830217,
+      "numerator": 625000000
+    },
+    "minimum_step_ps": 76800000,
+    "packet_service_ps": 3081600,
+    "packet_shard_serialization_floor_ps": 983040
+  },
+  "pricing_provenance_summary": {
+    "acceptance_status": "candidate",
+    "calibration_claim": false,
+    "exact_hits": 2550,
+    "interpolated_hits": 376,
+    "lookup_hits": 2926,
+    "lookup_misses": 0,
+    "record_device_kind_id": "nvidia-gh200-sm90",
+    "schema": "simllm-batch-service-pricing-provenance-v1",
+    "selected_batch_sizes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "prospective_batching_regime": {
+    "evaluated": 6,
+    "held": 6,
+    "rows": [
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "maximum_decode_batch_size": 8,
+        "maximum_prefill_batch_size": 8,
+        "offered_load_rps": 4000
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "maximum_decode_batch_size": 8,
+        "maximum_prefill_batch_size": 8,
+        "offered_load_rps": 4000
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "maximum_decode_batch_size": 8,
+        "maximum_prefill_batch_size": 8,
+        "offered_load_rps": 4000
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "maximum_decode_batch_size": 8,
+        "maximum_prefill_batch_size": 8,
+        "offered_load_rps": 4000
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "maximum_decode_batch_size": 8,
+        "maximum_prefill_batch_size": 5,
+        "offered_load_rps": 4000
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "maximum_decode_batch_size": 8,
+        "maximum_prefill_batch_size": 6,
+        "offered_load_rps": 4000
+      }
+    ],
+    "status": "HELD"
+  },
+  "prospective_held_out_bands": {
+    "evaluated": 60,
+    "held": 60,
+    "rows": [
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 16313383,
+          "numerator": 15600000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 8133917,
+          "numerator": 8000000000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 8133917,
+          "numerator": 8000000000
+        },
+        "upper": {
+          "denominator": 3242369,
+          "numerator": 3280000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2485077600
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 2772080000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 2772080000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2990170400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3083922600
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3358160000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3358160000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3680364400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 970590600
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1584496000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1584496000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 1983046400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1327440600
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1657008000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1657008000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 1983046400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1416137,
+          "numerator": 3900000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 664801,
+          "numerator": 2000000000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 664801,
+          "numerator": 2000000000
+        },
+        "upper": {
+          "denominator": 2481427,
+          "numerator": 8200000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 12229566900
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 14282480000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 14282480000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 16370274400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 20701891800
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 23897304000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 23897304000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 27141573000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1628840400
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1912488000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1912488000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2179592200
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2554006200
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3013560000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3013560000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3485688200
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1631689,
+          "numerator": 1560000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 1631689,
+          "numerator": 1600000000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1631689,
+          "numerator": 1600000000
+        },
+        "upper": {
+          "denominator": 16260901,
+          "numerator": 16400000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2424093300
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 2736940000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 2736940000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3026242200
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3142648800
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3373088000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3373088000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3608204400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 974576400
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1588584000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1588584000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 1987236600
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1331426400
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1661096000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1661096000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 1987236600
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 2852059,
+          "numerator": 7800000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 214319,
+          "numerator": 640000000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 214319,
+          "numerator": 640000000
+        },
+        "upper": {
+          "denominator": 626479,
+          "numerator": 2050000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 12605628300
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 14642768000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 14642768000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 16694748400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 21083920200
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 24213840000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 24213840000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 27466047000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1632818400
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1883320000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1883320000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2179592200
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2617669800
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3082936000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3082936000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3560980600
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 426495253,
+          "numerator": 390000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 52607291,
+          "numerator": 50000000000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 52607291,
+          "numerator": 50000000000
+        },
+        "upper": {
+          "denominator": 420552403,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3860155380
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 4537186560
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 4537186560
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4802421264
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 5437006032
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 5732113920
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 5732113920
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 7206167952
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3051271200
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3520707840
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3520707840
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4018453376
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3092382504
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3595329280
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3595329280
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4297772928
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 145085003,
+          "numerator": 390000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 142051853,
+          "numerator": 400000000000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 142051853,
+          "numerator": 400000000000
+        },
+        "upper": {
+          "denominator": 135844403,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 9637984788
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 11163674080
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 11163674080
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 12918608900
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 22910474928
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 25269540480
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 25269540480
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 26053084032
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3716405436
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 4022267360
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 4022267360
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4468210912
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 6301476288
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 7107741120
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 7107741120
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 7437239688
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 16352303,
+          "numerator": 15000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 52760591,
+          "numerator": 50000000000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 52760591,
+          "numerator": 50000000000
+        },
+        "upper": {
+          "denominator": 104537407,
+          "numerator": 102500000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3803704128
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 4450466080
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 4450466080
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4713532772
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 5509068048
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 5854753920
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 5854753920
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 7393925648
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3059242800
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3528883840
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3528883840
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4031023976
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3104339904
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3603505280
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3603505280
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4310343528
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 146426603,
+          "numerator": 390000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 143276003,
+          "numerator": 400000000000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 143276003,
+          "numerator": 400000000000
+        },
+        "upper": {
+          "denominator": 136833353,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 9917579688
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 11488082080
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 11488082080
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 12795957400
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 23219027328
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 25661268480
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 25661268480
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 26454605232
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3727754436
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 4054907360
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 4054907360
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4468210912
+        }
+      },
+      {
+        "configuration_id": "sglang-p1-d2-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 6401214888
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 7234229120
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 7234229120
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 7566889888
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 408931381,
+          "numerator": 390000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 101846389,
+          "numerator": 100000000000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 101846389,
+          "numerator": 100000000000
+        },
+        "upper": {
+          "denominator": 406646881,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2646031380
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 2896332160
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 2896332160
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3113741284
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2846240376
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3522555520
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3522555520
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3749633408
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1375109832
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1633387520
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1633387520
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2033160208
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1385725632
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1705899520
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1705899520
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2033160208
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 122588831,
+          "numerator": 390000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 121079231,
+          "numerator": 400000000000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 121079231,
+          "numerator": 400000000000
+        },
+        "upper": {
+          "denominator": 118500281,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 12786263976
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 13849921920
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 13849921920
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 14608489968
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 19143578472
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 20530209920
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 20530209920
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 21603680368
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1718407800
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1905048000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1905048000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2147074608
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt8",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3467805840
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3910829440
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3910829440
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4321470576
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 410701687,
+          "numerator": 390000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 51011039,
+          "numerator": 50000000000
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 51011039,
+          "numerator": 50000000000
+        },
+        "upper": {
+          "denominator": 406282387,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 2742273708
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 2958605600
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 2958605600
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 3774391832
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 3304805184
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 3549434880
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 3549434880
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4295060344
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1395564864
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1726879040
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1726879040
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2054664216
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1406180664
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1726879040
+        },
+        "offered_load_rps": 250,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1726879040
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2293676832
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 64440481,
+          "numerator": 195000000000
+        },
+        "metric": "aggregated_output_throughput_tokens_per_second",
+        "observed": {
+          "denominator": 126300887,
+          "numerator": 400000000000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 126300887,
+          "numerator": 400000000000
+        },
+        "upper": {
+          "denominator": 123721937,
+          "numerator": 410000000000
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 14156244744
+        },
+        "metric": "ttft_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 15270851840
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 15270851840
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 16672308936
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 20772735144
+        },
+        "metric": "ttft_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 22201139840
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 22201139840
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 23667499336
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 1694984400
+        },
+        "metric": "tpot_p50_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 1905048000
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 1905048000
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 2116337400
+        }
+      },
+      {
+        "configuration_id": "sglang-p2-d1-prompt16",
+        "held": true,
+        "lower": {
+          "denominator": 1,
+          "numerator": 4040375136
+        },
+        "metric": "tpot_p95_ps",
+        "observed": {
+          "denominator": 1,
+          "numerator": 4456136960
+        },
+        "offered_load_rps": 2000,
+        "predicted": {
+          "denominator": 1,
+          "numerator": 4456136960
+        },
+        "upper": {
+          "denominator": 1,
+          "numerator": 4966402216
+        }
+      }
+    ],
+    "status": "HELD"
+  },
+  "prospective_segment_directions": {
+    "per_token_request_delay": {
+      "evaluated": 36,
+      "held": 36,
+      "rows": [
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "expected_direction": "flat",
+          "explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "flat",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 592849875
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 3152627875
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 1028378125
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 1129939375
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 602468000
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "expected_direction": "flat",
+          "explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "flat",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 594325125
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 3246661375
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 1085270125
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 2253200375
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 1247482375
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "expected_direction": "flat",
+          "explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "flat",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 2153551275
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 2672903780
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 468148945
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 344637775
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (1000->2000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 402956000
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "expected_direction": "flat",
+          "explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "flat",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 2142944025
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 5284773025
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 366842240
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 347860525
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (1000->2000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 402968000
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "expected_direction": "flat",
+          "explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "flat",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 681431145
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 3187221565
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_ps": {
+            "denominator": 2,
+            "numerator": 2460994765
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 123658570
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 473097320
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 0
+          },
+          "expected_direction": "flat",
+          "explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "flat",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 716234415
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 1653933725
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 1315015760
+          },
+          "expected_direction": "increase",
+          "explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 359555500
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_ps": {
+            "denominator": 1,
+            "numerator": 455622280
+          },
+          "expected_direction": "increase",
+          "explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        }
+      ],
+      "status": "HELD"
+    },
+    "throughput": {
+      "evaluated": 36,
+      "held": 36,
+      "rows": [
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_tps": {
+            "denominator": 4124600386188661281,
+            "numerator": 1653333333416000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_tps": {
+            "denominator": 859358980974608191,
+            "numerator": 324639786584000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_tps": {
+            "denominator": 6489214580849,
+            "numerator": 5448776000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->6): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_tps": {
+            "denominator": 50520186277561,
+            "numerator": 48303744000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 6->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_tps": {
+            "denominator": 3827115095183,
+            "numerator": 876750000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt8",
+          "delta_tps": {
+            "denominator": 3405031610681,
+            "numerator": 393054000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_tps": {
+            "denominator": 8249841528692078721,
+            "numerator": 3306666666832000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_tps": {
+            "denominator": 172400084774884547,
+            "numerator": 64623810116800000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_tps": {
+            "denominator": 14399366616047,
+            "numerator": 11987307200000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->6): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_tps": {
+            "denominator": 7319281721731,
+            "numerator": 6900672000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 6->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_tps": {
+            "denominator": 177755535643,
+            "numerator": 40942080000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d1-prompt16",
+          "delta_tps": {
+            "denominator": 22164228023,
+            "numerator": 2395200000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_tps": {
+            "denominator": 103382453635646852601,
+            "numerator": 41333333335400000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_tps": {
+            "denominator": 506254145954694203,
+            "numerator": 175084697650000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_tps": {
+            "denominator": 12925622077980073,
+            "numerator": 8757906250000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_tps": {
+            "denominator": 39273691700422459,
+            "numerator": 34342500000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_tps": {
+            "denominator": 22706129714494909,
+            "numerator": 7116840000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (1000->2000 RPS, max decode batch 8->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt8",
+          "delta_tps": {
+            "denominator": 4793519466070021,
+            "numerator": 707242500000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_tps": {
+            "denominator": 206780941866094065177,
+            "numerator": 82666666670800000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_tps": {
+            "denominator": 5585346853027776133,
+            "numerator": 1916427074150000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_tps": {
+            "denominator": 989584556433421,
+            "numerator": 685596250000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_tps": {
+            "denominator": 19636639576701017,
+            "numerator": 16552245000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_tps": {
+            "denominator": 11538623868566717,
+            "numerator": 3558495000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (1000->2000 RPS, max decode batch 8->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p1-d2-prompt16",
+          "delta_tps": {
+            "denominator": 1219670358846199,
+            "numerator": 176806875000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_tps": {
+            "denominator": 51605408122461032481,
+            "numerator": 20666666667700000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_tps": {
+            "denominator": 10767673484816666567,
+            "numerator": 4054295764300000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_tps": {
+            "denominator": 22405765705445909,
+            "numerator": 18738987500000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_tps": {
+            "denominator": 34555267423954561,
+            "numerator": 25169280000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_tps": {
+            "denominator": 19018215210742111,
+            "numerator": 14397300000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt8",
+          "delta_tps": {
+            "denominator": 13809500749757713,
+            "numerator": 2810323200000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_tps": {
+            "denominator": 206503874980654196253,
+            "numerator": 82666666670800000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "from_offered_load_rps": 50,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 150
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_tps": {
+            "denominator": 5394729351796232437,
+            "numerator": 2023099298150000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 150,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 250
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_tps": {
+            "denominator": 11223662384000293,
+            "numerator": 9403206250000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 250,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 500
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_tps": {
+            "denominator": 8802904352918161,
+            "numerator": 5998897500000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "from_offered_load_rps": 500,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_tps": {
+            "denominator": 5053147306708261,
+            "numerator": 3373432500000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 1000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "configuration_id": "sglang-p2-d1-prompt16",
+          "delta_tps": {
+            "denominator": 15058341596506119,
+            "numerator": 2829980000000000000
+          },
+          "expected_direction": "increase",
+          "explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "from_offered_load_rps": 2000,
+          "held": true,
+          "observed_direction": "increase",
+          "to_offered_load_rps": 4000
+        }
+      ],
+      "status": "HELD"
+    }
+  },
+  "provenance": {
+    "atlahs_gitlink": "6ffbc358337c17101e9489c7218ba10c7d05bafa",
+    "calibration_claim": false,
+    "expectations_commit": "51994fe995c7a436dfb73b674006f9c0601dc3ad",
+    "expectations_sha256": "c1158d1df4023fb9674e1464b9310df007ad2b70cf4c79652017b654dcedfea3",
+    "fixture_sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "forbidden_candidate_access_count": 0,
+    "htsim_gitlink": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "htsim_rnic_sha256": "6207fe5569d5002e7f2bc24a04577fef2416264505b5c681c47bdcbfd34da100",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "raw_result_sha256": "1cbc1975a09a15fed5e49d2d32232b06e9916cb8bb8acdfb92cb77c9ea675633",
+    "run_commit": "3ee427685ed0ec22b3fa02cf2108a550fccbb4e1",
+    "sglang_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "sglang_version": "0.5.19.dev345+gbfeae4e79",
+    "surface_sha256": "26fc547d8b47ccec7108872e05fbedfe71ebb6229b88799ca254089d3f2b6e9d",
+    "txt2bin_sha256": "59947fb257b10e1481eec670324e080e8ecb799345ffd1d695201eea1707fbc7"
+  },
+  "schema": "simllm-sglang-pd-load-surface-result-v1",
+  "status": "PASS"
+}
