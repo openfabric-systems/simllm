@@ -25,8 +25,9 @@ joins. The explicit synchronous handoff policies retain their existing
 interface and records. The
 [shared-handoff qualification](../../examples/shared_kv_handoff_v1/RESULTS.md)
 closes CORE-71 with native packet-to-token timing, complete compatibility and
-fatal ownership/failure controls. TRAF-64 owns physical target-topology
-qualification; CORE-70 owns native producer-buffer retention.
+fatal ownership/failure controls. TRAF-64 closes synchronous target-topology
+packet qualification on PLACE-5's 448-rank Clos; CORE-70 owns native
+producer-buffer retention.
 
 `HtsimStepSinkConfig.peer_packet` binds the checked locality segments to the
 fabric manifest's declared GPU attachments. The local phase executes through
@@ -960,21 +961,36 @@ into several executed artifacts and a real `htsim_rnic` process decides each
 fabric term. Every later step, every GOAL artifact digest and the
 default-constructed arm are unchanged.
 
-The declared-constant half of TRAF-61 is live in the CORE-51 session. One
-handoff record derives 393,216 or 786,432 bytes from the Granite KV geometry
-at prompt lengths 8 and 16, advances the shared clock by the selected 100 or
-200 microseconds, and emits no backend run or packet artifact. Doubling the
-constant moves every TTFT by exactly 100,000,000 ps and moves no TPOT. Its
-explicit packet arm renders eight pairwise shards through GOAL and the packet
-backend after one 20,000,000 ps PCIe submission term. The bounded study
-conserves every byte and endpoint, completes at the last arrival, moves TTFT
-with 0 ps residual and leaves decode TPOT unchanged. PLACE-5 now supplies the
-complete declared target topology, so the bounded TRAF-62 packet mechanism is
-closed and TRAF-64 is unblocked for target-scale qualification. TRAF-61 stays
-open until that qualification; see
+The declared-constant and target-topology packet halves of TRAF-61 and TRAF-64
+are qualified and closed in the CORE-51 session. One handoff record derives
+393,216, 786,432 or 1,081,344 bytes from the Granite KV geometry at prompt
+lengths 8, 16 and 22, advances the shared clock by 100 or 200 microseconds on
+the declared-constant arm, and emits no backend run or packet artifact.
+Doubling the constant moves every TTFT by exactly 100,000,000 ps and moves no
+TPOT. Its explicit packet arm (`PacketKvHandoffPolicy`) renders eight pairwise
+rail shards through GOAL and `htsim_rnic` after one 20,000,000 ps PCIe
+submission term, either on the bounded 16-rank cell (`deployment=None`, closing
+TRAF-62) or projected onto PLACE-5's fixed 448-rank, 56-leaf, 8-spine, 896-link
+two-tier Clos (`DisaggregatedClosProjection`) with role-derived endpoint pairs
+and eight resolved four-link Clos paths per request. On the 448-rank `rnic-cn`
+Clos, the initial study ([target-topology v1](../../examples/pd_session_target_topology_handoff_v1/RESULTS.md))
+held all fatal guards and all 20 exact-oracle rows at 0 ps TTFT residual, and is
+preserved as `REFUTED` (`11/12` behavioral relations) because omitting
+`-rnic_cn_ring_window_ps` left the receiver Ring-CAM delay window at 783,879 ps,
+below the eight-rail sub-critical VoQ phase-collision burst (42,112 wire bytes:
+1,684,480 ps at 200 Gbit/s and 842,240 ps at 400 Gbit/s), pinning `boundary` at
+200 Gbit/s to an `attempt = 1` `GAP_NACK` recovery plateau of 16,300,800 ps.
+Exposing `ring_window_ps` and setting the network-calculus tail-free window of
+2,000,000 ps in the prospectively frozen successor ([target-topology v2](../../examples/pd_session_target_topology_handoff_v2/RESULTS.md))
+eliminates `GAP_NACK` retransmissions, cuts `boundary` packet service and TTFT
+by 2.97 to 6.96 microseconds below the default-window comparator, holds 33 of
+33 prospective behavioral relations across four families (including held-out
+`mid` `56..63 -> 280..287` and full-fixture 22-token transfers) plus 39
+exact-oracle rows and 12 post-specified regressions in separate classes at 0 ps
+TTFT residual, and closes TRAF-64 and TRAF-61; see also
 [the constant-arm results](../../examples/pd_session_v1/RESULTS.md),
-[the packet-arm results](../../examples/pd_session_fabric_handoff_v1/RESULTS.md)
-and [the target-topology result](../../examples/disaggregated_target_topology_v1/RESULTS.md).
+[the bounded packet-arm results](../../examples/pd_session_fabric_handoff_v1/RESULTS.md)
+and [the target-topology manifest result](../../examples/disaggregated_target_topology_v1/RESULTS.md).
 
 The 2026-08-26
 [clean finite-boundary repetition](../../examples/deployment_curve_v1/traf67_calibration_result.md)
@@ -2712,37 +2728,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   ledger total and the published `StepCollectiveRegistrationOutcome` values
   agree after any prefix of a prepared persistent-sink batch is consumed, with
   the serial sink byte-identical). Both acceptance clauses are kept.
-- TRAF-61 (Completeness; P1; M): render the prefill-to-decode KV transfer of
-  the disaggregated session as fabric traffic. Per-request KV bytes derive
-  from the model geometry and the request's context length, sourced at the
-  prefill rank set and sunk at the decode rank set per the placement, and
-  ride the existing flow rendering and GOAL machinery with no second traffic
-  authority. A declared-constant bypass arm prices the handoff without the
-  fabric and its off path preserves every accepted artifact byte for byte.
-  Composes with CORE-51's session and PLACE-4's placement; per-pair sizes
-  and chunking follow the same conventions as the existing collective
-  renderers. The declared-constant arm is delivered with exact KV-byte
-  accounting, one timing authority and zero backend runs. The closed TRAF-62
-  packet-rendered half delivers the bounded mechanism. This task stays open
-  until TRAF-64 qualifies that mechanism on the fixed target topology.
-  TRAF-3 folded here 2026-09-07: the disaggregated KV transfer is the
-  prefill-decode record it named; the cache-miss re-prefill record returns
-  only with a study that opts in.
-- TRAF-64 (Completeness; P1; L): qualify the delivered packet KV handoff on
-  PLACE-5's fixed physical target topology. Derive source and destination
-  ranks, chunks and paths from the accepted role-aware placement rather than
-  the bounded pairwise cell, then run the target topology through the same
-  GOAL, flow and last-arrival authority. Acceptance requires exact aggregate
-  byte, endpoint and chunk conservation, the declared PCIe term before every
-  packet service interval, the exact signed TTFT effect on the live metric
-  chain and unchanged decode TPOT. The bounded packet cell and the constant
-  and off arms remain byte-for-byte and timestamp-for-timestamp identical.
-  PLACE-5 supplies the complete declared physical graph, so this task is
-  unblocked. CORE-54 adds a DeepSeek MLA bounded cell with 281,088,000 bytes,
-  eight conserved 35,136,000-byte rank-pair messages and quiescent 200 and 400
-  Gbit/s arms. It derives the role rank subsets from PLACE-5 but does not feed
-  the complete fabric manifest and paths into the packet driver, so TRAF-64
-  remains open and this evidence is not a target-path qualification.
 
 - TRAF-5 (Completeness; P2; S): the JSONL collective-trace consumer (parse
   `simllm-collective-trace-v1` records and hand them to pattern expansion).

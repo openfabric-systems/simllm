@@ -216,10 +216,10 @@ carries the RNIC, congestion control and fabric. Placement pins every
 simulated GPU and NIC to a physical location through the placement and
 fabric manifests, which is what makes the two pools sit at different
 places on the same fabric. Landed: PLACE-4 and PLACE-5 (the 448-rank
-physical target placement) and TRAF-62 (the bounded packet KV handoff).
-Remaining owners: CORE-51 (with CORE-52 live target scale and CORE-53
-lookup-record pricing) and TRAF-61 / TRAF-64 (the target-topology
-prefill-to-decode packet KV transfer), with the constant arms
+physical target placement) and TRAF-61, TRAF-62 and TRAF-64 (the bounded
+and 448-rank target-topology prefill-to-decode packet KV handoff with
+tail-free Ring-CAM sizing). Remaining owners: CORE-51 (with CORE-52 live
+target scale and CORE-53 lookup-record pricing), with the constant arms
 riding the existing collective-floor and registration mechanisms rather
 than new ones.
 

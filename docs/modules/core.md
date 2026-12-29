@@ -61,8 +61,10 @@ own modules.
   arm derives bytes from model KV geometry and prompt context, advances the
   shared clock once, and publishes a loss-checked read-only record. Its packet
   policy charges PCIe submission, renders the same bytes through GOAL and the
-  packet backend, and completes at the last required arrival. TRAF-62 and
-  TRAF-64 retain the PLACE-5-dependent target-topology qualification.
+  packet backend, and completes at the last required arrival, supporting both
+  the bounded pairwise cell (TRAF-62) and PLACE-5's 448-rank two-tier Clos with
+  resolved four-link rail paths and an explicit tail-free Ring-CAM delay window
+  (TRAF-61 and TRAF-64 closed).
 
 - `PendingKvHandoffPolicy` registers future-dated cache shards with one native
   network owner. `PendingKvHandoff` carries accepted identities and bytes;
@@ -1064,10 +1066,12 @@ completion and consumer admission while one core handoff event owns the
 declared 100 or 200 microsecond transfer. The frozen study passed all four
 exact decomposition rows with 0 ps residual and all six behavioral relations.
 It also rendered the 16-prefill plus 40-decode target as 448 rank, GPU and NIC
-records without running those engines. The live 56-engine target, accepted
-lookup pricing, physical packet-handoff topology and validated concurrent
-throughput-delay shape remain CORE-52, CORE-53, TRAF-62, TRAF-64, PLACE-5,
-VLLM-35 and VLLM-39. The bounded packet handoff itself is live and moves TTFT
+records without running those engines. PLACE-5, TRAF-61, TRAF-62, TRAF-64,
+VLLM-35 and VLLM-39 have since closed, qualifying the 448-rank two-tier Clos
+packet KV handoff with tail-free Ring-CAM sizing ([target-topology v2](../../examples/pd_session_target_topology_handoff_v2/RESULTS.md))
+and the concurrent vLLM pool-ratio curves; live 56-engine retention and
+accepted lookup pricing remain CORE-52 and CORE-53. The bounded and
+target-topology packet handoffs move TTFT
 by the exact signed difference from the constant arm at 0 ps residual without
 moving decode TPOT; see
 [the disaggregated-session results](../../examples/pd_session_v1/RESULTS.md)
@@ -1717,10 +1721,10 @@ capture exists.
   session with a stated engine-count feasibility bound. The first slice is
   delivered through the real vLLM scheduler-side KV connector and a shared
   virtual clock, with the declared-constant handoff, role-aware manifests and
-  one-plus-one live run. This umbrella remains open on CORE-52, CORE-53,
-  and TRAF-64; those residuals own live 448-rank scale, lookup
-  pricing and topology-qualified packet handoff. CORE-68 qualifies independent
-  engine timing. PLACE-5, TRAF-62 and VLLM-35 are complete.
+  one-plus-one live run. This umbrella remains open on CORE-52 and CORE-53;
+  those residuals own live 448-rank host-scale retention and lookup pricing.
+  CORE-68 qualifies independent engine timing. PLACE-5, TRAF-61, TRAF-62,
+  TRAF-64 and VLLM-35 are complete.
 - CORE-54 (Completeness; P1; L): reproduce the public DeepSeek-V3 deployment
   curve inside the simulator, evidence first. Freeze the published anchors
   from [the deployment disclosures](../papers/deepseek-deployment-disclosures.md)
@@ -1767,8 +1771,8 @@ capture exists.
   byte-locked because its v2 contract has no MTP marker slot. CORE-54 stays
   open on COMP-76's decode calibration reproduction, COMP-74 distribution
   propagation now partially unlocked by two retained observations, COMP-72's
-  Granite campaign arm (COMP-78 folded into it on 2026-09-07), SGL-36 and
-  TRAF-64.
+  Granite campaign arm (COMP-78 folded into it on 2026-09-07) and SGL-36;
+  TRAF-61 and TRAF-64 are complete.
 - CORE-52 (Completeness; P1; L): run the live 16-prefill plus 40-decode target
   through the same disaggregated session with 448 simulated workers. Retain
   every engine simultaneously, route requests through every declared pool
