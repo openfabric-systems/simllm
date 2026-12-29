@@ -1,0 +1,247 @@
+{
+  "as_of_commit": "52a91ebbe22b1d1850136106431e1ceb639cde54",
+  "bandwidth_ladder_bps": [
+    400000000000,
+    200000000000,
+    100000000000
+  ],
+  "cells": [
+    {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 400000000000,
+      "cell_id": "a_staggered_400g",
+      "ep_world": 8,
+      "family": "staggered_a",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 200000000000,
+      "cell_id": "a_staggered_200g",
+      "ep_world": 8,
+      "family": "staggered_a",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 100000000000,
+      "cell_id": "a_staggered_100g",
+      "ep_world": 8,
+      "family": "staggered_a",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 0,
+      "bandwidth_bps": 400000000000,
+      "cell_id": "a_simultaneous_400g",
+      "ep_world": 8,
+      "family": "simultaneous_a",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 0,
+      "bandwidth_bps": 200000000000,
+      "cell_id": "a_simultaneous_200g",
+      "ep_world": 8,
+      "family": "simultaneous_a",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 0,
+      "bandwidth_bps": 100000000000,
+      "cell_id": "a_simultaneous_100g",
+      "ep_world": 8,
+      "family": "simultaneous_a",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 400000000000,
+      "cell_id": "six_staggered_400g",
+      "ep_world": 8,
+      "family": "staggered_six",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02",
+        "r03",
+        "r04",
+        "r05"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 200000000000,
+      "cell_id": "six_staggered_200g",
+      "ep_world": 8,
+      "family": "staggered_six",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02",
+        "r03",
+        "r04",
+        "r05"
+      ]
+    },
+    {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 100000000000,
+      "cell_id": "six_staggered_100g",
+      "ep_world": 8,
+      "family": "staggered_six",
+      "request_ids": [
+        "r00",
+        "r01",
+        "r02",
+        "r03",
+        "r04",
+        "r05"
+      ]
+    }
+  ],
+  "denominators": {
+    "behavioral_families": 3,
+    "behavioral_instances": 8,
+    "cells": 9,
+    "exact_oracle_rows": 12,
+    "fatal_guards": 6,
+    "paired_request_comparisons": 24,
+    "refusal_controls": 4,
+    "served_request_runs": 36
+  },
+  "frontend": {
+    "engine": "vllm",
+    "version": "0.27.1"
+  },
+  "geometry": {
+    "dtype_bytes": 2,
+    "engine_rank": 0,
+    "ep_world": 8,
+    "gpu_envelope": "b100",
+    "head_size": 64,
+    "hidden_size": 1024,
+    "host_profile": "ideal",
+    "intermediate_size": 512,
+    "local_num_experts": 4,
+    "moe_intermediate_size": 512,
+    "network_profile": "rnic-nn-fluid",
+    "num_experts": 32,
+    "num_heads": 16,
+    "num_kv_heads": 8,
+    "num_layers": 24,
+    "roofline_efficiency": 0.7,
+    "top_k": 8,
+    "vocab_size": 49152
+  },
+  "halving_bounds": {
+    "affinity_abs_tol_ps": 1000,
+    "affinity_rel_tol": 1e-06,
+    "ratio_ceiling_exclusive": 2,
+    "ratio_floor_exclusive": 1
+  },
+  "halving_pairs": [
+    {
+      "candidate_bps": 200000000000,
+      "pair_id": "400g_to_200g",
+      "reference_bps": 400000000000
+    },
+    {
+      "candidate_bps": 100000000000,
+      "pair_id": "200g_to_100g",
+      "reference_bps": 200000000000
+    }
+  ],
+  "model": {
+    "config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445"
+  },
+  "physical_bounds_ps": {
+    "decode_compute_ceiling_ps": 200000000,
+    "decode_compute_floor_ps": 60000000,
+    "decode_makespan_ceiling_ps": 600000000,
+    "decode_makespan_floor_ps": 150000000,
+    "prefill_makespan_ceiling_ps": 3000000000,
+    "prefill_makespan_floor_ps": 270000000
+  },
+  "refusal_controls": [
+    "R1_mismatched_request_id_refused",
+    "R2_mismatched_token_count_refused",
+    "R3_single_token_request_without_tpot_refused",
+    "R4_corrupted_interval_span_refused"
+  ],
+  "regime_floors": {
+    "staggered_a_200g_to_100g_min_changed_intervals": 1,
+    "staggered_a_r01_200g_to_100g_unsplit_ratio_floor_exclusive": 2,
+    "staggered_six_min_changed_intervals": 4,
+    "staggered_six_min_stable_intervals": 40
+  },
+  "request_specs": [
+    {
+      "max_new_tokens": 24,
+      "prompt": "How does mixture of experts routing change network traffic?",
+      "request_id": "r00"
+    },
+    {
+      "max_new_tokens": 8,
+      "prompt": "Reply with exactly one word: OK",
+      "request_id": "r01"
+    },
+    {
+      "max_new_tokens": 32,
+      "prompt": "List three properties of a datacenter network fabric.",
+      "request_id": "r02"
+    },
+    {
+      "max_new_tokens": 20,
+      "prompt": "What is the difference between prefill and decode?",
+      "request_id": "r03"
+    },
+    {
+      "max_new_tokens": 24,
+      "prompt": "Explain expert parallelism in two sentences.",
+      "request_id": "r04"
+    },
+    {
+      "max_new_tokens": 16,
+      "prompt": "Name one cause of incast in a Clos network.",
+      "request_id": "r05"
+    }
+  ],
+  "scheduler_defaults": {
+    "async_scheduling": false,
+    "enable_chunked_prefill": false,
+    "enable_prefix_caching": false,
+    "max_model_len": 128,
+    "max_num_seqs": 16,
+    "num_gpu_blocks_override": 512
+  },
+  "schema": "simllm-interval-composition-split-expectations-v1",
+  "status": "EXPECTATIONS_ONLY",
+  "task_id": "PLAY-15"
+}
