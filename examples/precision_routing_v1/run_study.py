@@ -746,8 +746,6 @@ def run_study(run_dir: Path) -> dict[str, Any]:
                 tp_ranks=(0, 1),
                 dims=dims,
                 workdir=workdir,
-                htsim_rnic=Path(htsim_bin),
-                txt2bin=Path(txt2bin_bin),
                 precision=prec,
             )
             sink = HtsimStepSink(cfg)
