@@ -29,7 +29,9 @@ Each exported step passed recorded deadlines, raw payloads, padding,
 consumer checks and exact reference comparisons of transmitted bytes,
 routes, logits and recurrent state. All rows here use a 1380 MHz clock
 and ASU-issued commands. Selected compiled bodies have at most 64 registers,
-no local spills and no barrier, fence or atomic instructions. The earlier
+no local spills and no barrier or fence instructions. The sparse vote
+uses a global integer atomic add to count histogram entries and allocate
+bucket positions. It never polls for another worker. The earlier
 3.796832 ms pipeline result remains a historical observation. That binary
 used synchronization instructions and exceeded the current register limit.
 
