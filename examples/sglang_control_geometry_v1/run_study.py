@@ -8,12 +8,15 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import time
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 STUDY_DIR = Path(__file__).resolve().parent
 EXPECTATIONS_PATH = STUDY_DIR / "expectations.json"
 
