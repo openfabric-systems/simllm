@@ -120,3 +120,89 @@ def test_reordered_keys_require_the_same_parent_and_separate_clocks():
                 strict.lowering(w.key, w.site_mask, w.variant_id ^ (1 << 52))
     for n in (635, 636, 637):
         assert f"run{n}" not in data
+
+
+def test_launch_grid_and_resident_placement_have_separate_service_prices():
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import delivery_search
+
+    data = strict.campaigns()
+    for profile, n in enumerate((671, 673, 675, 677, 681, 691), 36):
+        rows = data[f"run{n}"]
+        assert rows[0][0].front_end == profile
+        assert all(not w.advance_cycles for row in rows for w in row)
+        assert strict.schedule_floor_ns(rows[0][5]) == 43146
+        assert strict.unqualified_wave(replace(rows[0][14], advance_cycles=560))
+        with pytest.raises(ValueError, match="different image, commands"):
+            delivery_search.menus({"candidate": rows, "control": data["run631"]})
+
+
+def test_panel_router_requires_matched_gate_and_upper():
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import delivery_search
+
+    rows = strict.campaigns()["run691"]
+    delivery_search.menus({"alternative": rows})
+    for row in rows:
+        panels = [
+            w.group for w in row if strict.lowering(w.key, *strict.site(w)).get("panel_layout")
+        ]
+        assert panels == list(range(12, 89, 2))
+        m, v = strict.site(row[14])
+        for bit in (44, 48, 52):
+            with pytest.raises(ValueError, match="panel"):
+                strict.lowering("ffn_pair", m, v ^ (1 << bit))
+
+
+def test_bank_choice_optimizes_every_complete_program_independently():
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools")
+    from examples.v100_cc1_n3000_v1 import bank_search, delivery_search
+
+    data = strict.campaigns()
+    training = {k: data[k] for k in ("run631", "run691", "run711")}
+    result = bank_search.search(training, guard_ns=1500)
+    baseline = [delivery_search.search({k: rows}, guard_ns=1500) for k, rows in training.items()]
+    assert result["selected"] == min(baseline, key=lambda p: p["period_ns"])
+    assert len(result["comparison"]) == 3
+    assert all(row["steps"] == 2 for row in result["comparison"])
+    winner = result["selected"]
+    assert set(winner["sources"]) == set(winner["training"])
+    with pytest.raises(ValueError, match="different image"):
+        bank_search.search(dict(training, prior=data["run190"]), guard_ns=1500)
+    with pytest.raises(ValueError, match="no bank"):
+        bank_search.search({}, guard_ns=1500)
+
+
+def test_upper_table_qualified_only_on_the_compiled_pair():
+    data = strict.campaigns()
+    for n, clocks in ((712, 363), (713, 432), (714, 560)):
+        examples = data[f"run{n}"]
+        for row in examples:
+            assert row[0].front_end == 42
+            assert row[12].advance_cycles == 0
+            assert sum(w.paired and w.advance_cycles == clocks for w in row) == 77
+            assert not any(strict.unqualified_wave(w) for w in row)
+            example = row[14]
+            assert strict.qualified_pair(example, row[15])
+            assert not strict.qualified_pair(example, replace(row[15], front_end=30))
+            assert strict.unqualified_wave(replace(example, front_end=41))
+            assert strict.unqualified_wave(replace(example, image_id=9))
+    assert not {"run715", "run716", "run717"}.intersection(data)
+
+
+def test_changed_warp_assignments_never_reuse_compact_credits():
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools")
+    from examples.v100_cc1_n3000_v1 import bank_search
+
+    data = strict.campaigns()
+    names = ["run631", "run721", "run731", "run741"]
+    for n, layout in zip(names[1:], (43, 44, 45), strict=True):
+        row = data[n][0]
+        assert row[0].front_end == layout
+        assert not any(w.advance_cycles for w in row)
+        assert strict.unqualified_wave(replace(row[14], advance_cycles=363))
+    report = bank_search.search({n: data[n] for n in names}, guard_ns=1430)
+    assert {e["front_end"] for e in report["comparison"]} == {30, 43, 44, 45}
+    assert len(report["selected"]["training"]) == 1
