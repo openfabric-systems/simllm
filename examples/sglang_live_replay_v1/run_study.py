@@ -276,6 +276,7 @@ def _child_live_arm(connection: Any, spec: dict[str, Any]) -> None:
             max_prefill_tokens=max(scheduler_cfg["max_total_tokens"], 4096),
             max_running_requests=spec["max_running_requests"],
             chunked_prefill_size=spec["chunked_prefill_size"],
+            enable_mixed_chunk=bool(spec["chunked_prefill_size"] > 0),
             random_seed=scheduler_cfg["random_seed"],
         )
         worker = latest_worker()

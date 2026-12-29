@@ -470,6 +470,7 @@ def build_in_process_scheduler(
     max_prefill_tokens: int = 16384,
     max_running_requests: int = 8,
     chunked_prefill_size: int = -1,
+    enable_mixed_chunk: bool = False,
     random_seed: int = 0,
 ) -> Any:
     """Construct an SGLang ``Scheduler`` in this process and return it.
@@ -509,6 +510,7 @@ def build_in_process_scheduler(
             max_prefill_tokens=int(max_prefill_tokens),
             max_running_requests=int(max_running_requests),
             chunked_prefill_size=int(chunked_prefill_size),
+            enable_mixed_chunk=bool(enable_mixed_chunk),
             random_seed=int(random_seed),
             disable_overlap_schedule=True,
             disable_cuda_graph=True,
