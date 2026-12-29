@@ -42,7 +42,7 @@ const el=id=>document.getElementById(id),sum=a=>a.reduce((s,x)=>s+x,0);
 const us=n=>(n/1000).toFixed(3),ms=n=>(n/1000000).toFixed(6),pct=n=>(100*n).toFixed(2)+'%';
 const tones=['#086d74','#d8e4e9','#43689f','#d66d12','#775b98','#ad365b','#18394d','#be4229'], [gpu,free,lead,tx,drain,join,shared,red]=tones;
 const names={ffn_pair:'FFN',sparse_project:'Sparse',gdn_project:'Recurrent',vocab_pick:'Vocabulary',inject_dense_post:'Dense post',expand_ple:'Expand PLE',lookup:'Lookup',normalize:'Normalize',initial:'Initial',keep:'Keep',up:'Up',commit:'Commit'};
-const labels=['GPU interval','Unused budget','Lead','Sender slot','Drain','Join','Budget overlap','3.8 ms target'];
+const labels=['GPU interval','Unused budget','Lead','Sender phase','Drain','Join','Budget overlap'];
 const ranks=[0,1,2,3,4,5,6,7],rr=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>',
  text=(x,y,s,c='#25435a',anchor='middle',bold=false)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+c+'" font-weight="'+(bold?680:450)+'">'+s+'</text>';
 const card=(head,note,foot)=>'<div class=card><div class=eyebrow>'+head+'</div><b>'+note+'</b><small>'+foot+'</small></div>';
@@ -50,9 +50,9 @@ const pos=i=>210+61*i,net=712,src=i=>825+i*42;
 let selected=12,unit=1.18,step,groups;
 const escapeHTML=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const option=(key,label)=>'<option value="'+escapeHTML(key)+'">'+escapeHTML(label)+'</option>';
-el('run').innerHTML=Object.keys(dataset.runs).reverse().map(key=>option(key,key.slice(3)+(key==='run43'?' · prior':key===dataset.pick?' · selected':''))).join('');
+el('run').innerHTML=Object.keys(dataset.runs).reverse().map(key=>option(key,key.replace(/^run(?=\d)/,'')+(key==='run43'?' · prior':key===dataset.pick?' · selected':''))).join('');
 el('run').value=dataset.pick;
-el('legend').innerHTML=labels.map((s,i)=>'<span><i style="background:'+tones[i]+'"></i>'+s+'</span>').join('');
+
 function switchRun(){
  const r=dataset.runs[el('run').value];
  el('trial').innerHTML=r.steps.map((v,i)=>option(i,i+' · '+v.type)).join('');
@@ -62,7 +62,7 @@ function switchRun(){
 }
 function focus(i,scroll){
  selected=i;
- const w=groups[i],slow=Math.max(...w.gpu),r=w.gpu.indexOf(slow),wire=w.count*(8*w.slot);
+ const w=groups[i],slow=Math.max(...w.gpu),r=w.gpu.indexOf(slow),wire=w.send;
  el('site').value=i;
  const mask=el('mark');
  mask.setAttribute('y',w.start*unit/1000);
@@ -70,30 +70,35 @@ function focus(i,scroll){
  el('exchange').setAttribute('y',w.arm*unit/1000);
  el('exchange').setAttribute('height',(w.end-w.arm)*unit/1000);
  el('readout').innerHTML='<b>Group '+i+' · '+names[w.key]+'</b> &nbsp; Release '+us(w.start)+' µs &nbsp; · &nbsp; Last tag on GPU '+r+' at '+us(w.start+slow)+' µs &nbsp; · &nbsp; '+(w.budget-slow)+' ns slack'+(w.arm?' &nbsp; · &nbsp; '+(w.direct?'Direct page write':w.post?'GPU page copy':'FPGA read')+' · '+w.size.toLocaleString('en-US')+' B per rank':' · Local only');
+ if(step.image) el('readout').append(' · Image '+step.image+' · Variant '+w.variant+(w.paired?' · Paired senders · '+w.append.toLocaleString('en-US')+' B sum appended per receiver':''));
  if(scroll) el('scroll').scrollTop=(w.start*unit/1000)*el('plot').getBoundingClientRect().height/(Number(el('plot').getAttribute('data-height')))-24;
  el('barsTitle').textContent='Group '+i+' · GPU time inside the budget';
  el('bars').innerHTML=w.gpu.map((n,j)=>'<div class="track">GPU '+j+'<span><i style="width:'+pct(n/w.budget)+'"></i></span><b>'+us(n)+' µs</b></div>').join('');
- el('desc').textContent='Budget '+us(w.budget)+' µs. The longest card release-to-send interval was '+w.dispatch+' ns.'+(wire?' The broadcast reserves '+us(w.end-w.arm)+' µs from '+us(w.arm)+' to '+us(w.end)+' µs, including '+us(wire)+' µs in sender slots.':'')+(w.advance?' Group '+(i+1)+' starts '+us(w.advance)+' µs before the reservation ends.':'')+(w.prearm?' The FPGA arms '+us(w.prearm)+' µs ahead of the aligned GPU deadline.':'');
+ el('desc').textContent='Budget '+us(w.budget)+' µs. The longest card release-to-send interval was '+w.dispatch+' ns.'+(wire?' The broadcast reserves '+us(w.end-w.arm)+' µs from '+us(w.arm)+' to '+us(w.end)+' µs, including '+us(wire)+' µs in the sender phase.':'')+(w.advance?' Group '+(i+1)+' starts '+us(w.advance)+' µs before the reservation ends.':'')+(w.prearm?' The FPGA arms '+us(w.prearm)+' µs ahead of the aligned GPU deadline.':'')+(w.paired?' Each rank sends for '+us(w.count*w.slot)+' µs. The drain includes the appended sum.':'');
  const box=el('inset');
  box.setAttribute('viewBox','0 0 480 258');
  if(!wire){box.innerHTML=text(240,108,'This group has no broadcast.');return}
- let body=text(5,18,'µs','#48617a','start')+text(470,18,w.count+' × 8 slots  ·  '+w.slot+' ns each','#48617a','end');
+ let body=text(5,18,'µs','#48617a','start')+text(470,18,w.count+' × 8 slots  ·  '+w.slot+' ns each'+(w.paired?'  ·  paired':''),'#48617a','end');
  for(const k of ranks){
    const x=88+k*48;
    body+=text(x+19,42,'R'+k)+rr(x,52,38,192,'#f1f4f6');
-   for(let g=0;g<w.count;g++)body+='<g data-slot="'+(g*8+k)+'">'+rr(x,52+(g*8+k)*192/(8*w.count),38,192/(8*w.count),tx)+'</g>';
+   for(let g=0;g<w.count;g++)body+='<g data-slot="'+(g*8+k)+'">'+rr(x,52+w.offsets[g*8+k]*192/wire,38,w.slot*192/wire,tx)+'</g>';
  }
- for(let g=0;g<=w.count;g++)body+=text(80,56+g*192/w.count,us(w.arm+w.lead+g*8*w.slot),'#48617a','end')+rr(81,52+g*192/w.count,6,0.6,'#aec0ce');
+ for(let g=0;g<=w.count;g++){
+   const delta=g===w.count?wire:w.offsets[8*g],y=52+delta*192/wire;
+   body+=text(80,y+4,us(w.arm+w.lead+delta),'#48617a','end')+rr(81,y,6,0.6,'#aec0ce');
+ }
  box.innerHTML=body;
 }
 function draw(){
  const run=dataset.runs[el('run').value];
  step=run.steps[+el('trial').value];groups=step.groups;
+ el('legend').innerHTML=[...labels,(step.target/1e6)+' ms target'].map((s,i)=>'<span><i style="background:'+tones[i]+'"></i>'+s+'</span>').join('');
  const f=unit/1000, end=f*step.total, width=1170, h=Math.max(end,step.target*f)+36;
  const totalSlots=sum(groups.map(g=>g.slot*g.count)),usage=ranks.map(r=>sum(groups.map(g=>g.gpu[r]))/step.total);
  el('metrics').innerHTML=card('MEASURED STEP',ms(step.total)+' ms',ms(run.summary.median_tag_ns)+' ms median over '+run.steps.length+' steps')+
  card('GPU INTERVALS',pct(sum(usage)/8),'Mean across eight ranks')+
- card('RESERVED EXCHANGE',pct(step.reserved/step.total),step.overlap?pct((step.reserved-step.overlap)/step.total)+' after '+us(step.overlap)+' µs of scheduled overlap':pct(8*totalSlots/step.total)+' in sender slots')+
+ card('RESERVED EXCHANGE',pct(step.reserved/step.total),step.overlap?pct((step.reserved-step.overlap)/step.total)+' after '+us(step.overlap)+' µs of scheduled overlap':pct(sum(groups.map(g=>g.send))/step.total)+' in sender phases')+
  card('MINIMUM MARGIN',step.slack+' ns',groups.filter(g=>g.post).length+' of 89 broadcasts use posted writes');
  let header=text(78,24,'GPU group')+text(169,24,'Time ↓')+text(169,50,'µs')+text(447,20,'GPU intervals by rank')+
  text(net+45,20,'FPGA')+text(net+45,48,pct(step.reserved/step.total),lead)+text(990,20,'Sender slots · '+pct(totalSlots/step.total)+' per rank');
@@ -121,14 +126,13 @@ function draw(){
    }
    if(w.arm){
      let p=w.arm;
-     for(const [dt,c] of [[w.lead,lead],[w.count*8*w.slot,tx],[w.drain,drain],[w.join,join]]){
+     for(const [dt,c] of [[w.lead,lead],[w.send,tx],[w.drain,drain],[w.join,join]]){
        s+=rr(net,p*f,90,dt*f,c);p+=dt;
      }
      if(w.prearm)s+=rr(net+92,w.arm*f,7,w.prearm*f,shared);
      if(w.advance)s+=rr(net+92,(p-w.advance)*f,7,w.advance*f,shared);
      for(const j of ranks){
-       const start=w.arm+w.lead+w.slot*j;
-       for(let g=0;g<w.count;g++)s+=rr(src(j),(start+8*g*w.slot)*f,33,w.slot*f,tx);
+       for(let g=0;g<w.count;g++)s+=rr(src(j),(w.arm+w.lead+w.offsets[8*g+j])*f,33,w.slot*f,tx);
      }
    }
  }
@@ -150,16 +154,20 @@ function hit(e){
 }
 const interval=(a,b)=>us(a)+' to '+us(b)+' µs';
 function slotLabel(w,k){
- const a=w.arm+w.lead+k*w.slot;
+ const a=w.arm+w.lead+w.offsets[k];
  return 'Frame group '+(Math.floor(k/8)+1)+' · Sender '+(k%8)+' · '+w.slot+' ns\n'+interval(a,a+w.slot);
 }
 function label({group:w,exchange,t,x}){
  const title='Group '+w.id+' · '+names[w.key]+'\n';
  if(exchange){
-   const first=w.arm+w.lead,last=first+w.count*8*w.slot;
+   const first=w.arm+w.lead,last=first+w.send;
    if(t<first)return title+'Scheduled lead · '+interval(w.arm,first);
-   if(t<last)return title+slotLabel(w,Math.floor((t-first)/w.slot));
-   if(t<last+w.drain)return title+'Scheduled drain · '+interval(last,last+w.drain);
+   if(t<last){
+     const rank=ranks.find(j=>src(j)<=x&&x<src(j)+33);
+     const active=w.offsets.flatMap((d,k)=>first+d<=t&&t<first+d+w.slot&&(rank===undefined||k%8===rank)?[slotLabel(w,k)]:[]);
+     return title+(active.length?active.join('\n'):rank===undefined?'Scheduled gap between sender pairs':'Sender '+rank+' has no scheduled slot here');
+   }
+   if(t<last+w.drain)return title+'Scheduled drain'+(w.append?' including '+w.append+' B sum':'')+' · '+interval(last,last+w.drain);
    return title+'Scheduled join · '+interval(last+w.drain,w.end);
  }
  if(x>=700)return title+'No broadcast reserved here';

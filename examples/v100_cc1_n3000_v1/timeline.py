@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import graph, live, retime
+from . import graph, live, retime, strict
 
 TEMPLATE = Path(__file__).with_name("timeline.template")
 
@@ -14,8 +14,14 @@ def series(row):
     if stats["missed"]:
         raise ValueError("missed timetable")
     groups = []
+    image = row[0].image_id
+    if image:
+        strict.shape(row)
     for w in row:
-        bits = graph.site(w) if w.site_mask is not None else w.kernel_mask
+        if image:
+            bits, _ = strict.site(w)
+        else:
+            bits = graph.site(w) if w.site_mask is not None else w.kernel_mask
         groups.append(
             {
                 "id": w.group,
@@ -36,7 +42,13 @@ def series(row):
                 "gpu": w.ranks_ns,
                 "dispatch": w.dispatch_ns,
                 "post": w.key in graph.FAMILY and bool(w.groups and bits & graph.PUSH),
-                "mask": bits,
+                # Keep all bits even when IDs exceed JavaScript's safe integer range.
+                "mask": str(bits) if image else bits,
+                "variant": str(w.variant_id),
+                "paired": bool(w.paired),
+                "append": w.append_bytes,
+                "send": w.slots_ns,
+                "offsets": w.sender_offsets_ns,
             }
         )
     return {
@@ -45,17 +57,20 @@ def series(row):
         "slack": stats["min_slack_ns"],
         "reserved": stats["reserved_ns"],
         "overlap": stats.get("overlap_ns", 0),
-        "target": live.TARGET_NS,
+        "target": strict.TARGET_NS if image else live.TARGET_NS,
+        "image": str(image) if image else "",
         "type": "Tied" if row[0].tied else "Dense",
         "groups": groups,
     }
 
 
 def render(destination, campaigns, default):
-    data = {
-        k: {"summary": retime.report(steps), "steps": [series(row) for row in steps]}
-        for k, steps in campaigns.items()
-    }
+    data = {}
+    for name, steps in campaigns.items():
+        summary = retime.report(steps)
+        if steps[0][0].image_id:
+            summary["implementation"] = [str(v) for v in summary["implementation"]]
+        data[name] = {"summary": summary, "steps": [series(row) for row in steps]}
     if default not in data:
         raise ValueError("missing default capture")
     payload = json.dumps({"runs": data, "pick": default}, separators=(",", ":")).replace(
@@ -70,10 +85,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
     p.add_argument("--default", required=True)
-    p.add_argument("--pipeline", action="store_true", help="Add the pipelined hardware steps")
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--pipeline", action="store_true", help="Add the pipelined hardware steps")
+    source.add_argument("--strict", type=Path, help="Use only this image-specific capture CSV")
     a = p.parse_args()
-    runs = retime.campaigns(graph.DATA)
-    runs["run43"] = retime.campaigns(graph.reshape.DATA)["run43"]
+    if a.strict:
+        runs = strict.campaigns(a.strict)
+    else:
+        runs = retime.campaigns(graph.DATA)
+        runs["run43"] = retime.campaigns(graph.reshape.DATA)["run43"]
     if a.pipeline:
         from . import pipeline
 

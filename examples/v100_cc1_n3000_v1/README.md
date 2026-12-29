@@ -1,6 +1,11 @@
 # Eight-rank CC1 inference on V100 and N3000
 
-The [pipelined timetable](PIPELINE.md) measured **3.796832 ms** at the
+The [image-specific timetable](STRICT.md) adds 20 measured steps and an
+egglog and CP-SAT replay of a four-step holdout. The fastest eligible
+capture measured **4.648708 ms** at the median under the current kernel
+restrictions. The 2 ms target remains open.
+
+The historical [pipelined timetable](PIPELINE.md) measured **3.796832 ms** at the
 median of eight restored synthetic steps with 89 live exchanges. The
 minimum group margin was 137 ns. The model includes early releases,
 physical reservations and a vertical eight-rank timeline.
