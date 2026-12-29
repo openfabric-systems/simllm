@@ -1,0 +1,440 @@
+{
+  "accepted_live_replay_lock": {
+    "cell_id": "v2-batch4-unchunked",
+    "final_clock_ps": 9539371877,
+    "local_num_experts": 32,
+    "max_new_tokens": 20,
+    "source_results_path": "examples/sglang_live_replay_v1/results.json",
+    "step_count": 20,
+    "step_records_bytes": 13195,
+    "step_records_sha256": "ede0e1c2cdde192110925b5eaa5d42bba0a56e7eb1aceeb9cceaa4e9e48c3058",
+    "tpot_ps": {
+      "denominator": 19,
+      "numerator": 9062736815
+    },
+    "ttft_ps": 476635062
+  },
+  "authority_settlement": {
+    "calibrated_authority": "serial-lowerer-whole-nanosecond-enclosure",
+    "custom_nonideal_sink_without_hook": "refuse-runtime-error",
+    "formula": "1000 * ceil(max(C, N * g) / 1000)",
+    "ideal_off_path": "untouched-byte-identical",
+    "sink_fallback_method": "noncollective_step_latency_ps"
+  },
+  "calibrated_device_key": "gtx1660-ti-sm75",
+  "calibration_claim": false,
+  "cells": [
+    {
+      "launch_count": 0,
+      "launch_floor_ps": 0,
+      "name": "ideal",
+      "profile": "ideal"
+    },
+    {
+      "launch_count": 122,
+      "launch_floor_ps": 98735332,
+      "name": "graph122",
+      "profile": "turing-cuda-graph"
+    },
+    {
+      "launch_count": 123,
+      "launch_floor_ps": 99544638,
+      "name": "graph123",
+      "profile": "turing-cuda-graph"
+    },
+    {
+      "launch_count": 440,
+      "launch_floor_ps": 356094640,
+      "name": "graph440",
+      "profile": "turing-cuda-graph"
+    },
+    {
+      "launch_count": 41,
+      "launch_floor_ps": 96934455,
+      "name": "eager41",
+      "profile": "turing-eager-host"
+    },
+    {
+      "launch_count": 42,
+      "launch_floor_ps": 99298710,
+      "name": "eager42",
+      "profile": "turing-eager-host"
+    },
+    {
+      "launch_count": 567,
+      "launch_floor_ps": 1340532585,
+      "name": "eager567",
+      "profile": "turing-eager-host"
+    }
+  ],
+  "denominators": {
+    "behavioral_instances": 8,
+    "exact_oracle_rows": 130,
+    "fatal_guards": 5,
+    "refusal_controls": 5
+  },
+  "dims": {
+    "dtype_bytes": 2,
+    "head_size": 64,
+    "hidden_size": 1024,
+    "intermediate_size": 512,
+    "local_num_experts": 4,
+    "moe_intermediate_size": 512,
+    "num_experts": 32,
+    "num_heads": 16,
+    "num_kv_heads": 8,
+    "num_layers": 24,
+    "top_k": 8,
+    "vocab_size": 49155
+  },
+  "enclosed_calc_ns": {
+    "eager41": [
+      99148,
+      99183,
+      99218,
+      99254
+    ],
+    "eager42": [
+      99299,
+      99299,
+      99299,
+      99299
+    ],
+    "eager567": [
+      1340533,
+      1340533,
+      1340533,
+      1340533
+    ],
+    "graph122": [
+      99148,
+      99183,
+      99218,
+      99254
+    ],
+    "graph123": [
+      99545,
+      99545,
+      99545,
+      99545
+    ],
+    "graph440": [
+      356095,
+      356095,
+      356095,
+      356095
+    ],
+    "ideal": [
+      99144,
+      99168,
+      99216,
+      99240
+    ]
+  },
+  "envelope": {
+    "efficiency": 0.7,
+    "mem_bandwidth": 8000000000000.0,
+    "name": "b100",
+    "peak_flops": 1800000000000000.0
+  },
+  "ep8_metric_deltas_vs_ideal": {
+    "eager41": {
+      "tpot_delta_ps": {
+        "denominator": 3,
+        "numerator": 31000
+      },
+      "ttft_delta_ps": 4000
+    },
+    "eager42": {
+      "tpot_delta_ps": {
+        "denominator": 1,
+        "numerator": 91000
+      },
+      "ttft_delta_ps": 155000
+    },
+    "eager567": {
+      "tpot_delta_ps": {
+        "denominator": 1,
+        "numerator": 1241325000
+      },
+      "ttft_delta_ps": 1241389000
+    },
+    "graph122": {
+      "tpot_delta_ps": {
+        "denominator": 3,
+        "numerator": 31000
+      },
+      "ttft_delta_ps": 4000
+    },
+    "graph123": {
+      "tpot_delta_ps": {
+        "denominator": 1,
+        "numerator": 337000
+      },
+      "ttft_delta_ps": 401000
+    },
+    "graph440": {
+      "tpot_delta_ps": {
+        "denominator": 1,
+        "numerator": 256887000
+      },
+      "ttft_delta_ps": 256951000
+    }
+  },
+  "ep8_step_latency_delta_ps": {
+    "eager41": [
+      4000,
+      15000,
+      2000,
+      14000
+    ],
+    "eager42": [
+      155000,
+      131000,
+      83000,
+      59000
+    ],
+    "eager567": [
+      1241389000,
+      1241365000,
+      1241317000,
+      1241293000
+    ],
+    "graph122": [
+      4000,
+      15000,
+      2000,
+      14000
+    ],
+    "graph123": [
+      401000,
+      377000,
+      329000,
+      305000
+    ],
+    "graph440": [
+      256951000,
+      256927000,
+      256879000,
+      256855000
+    ]
+  },
+  "frontend": {
+    "commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "python_version": "3.10.18",
+    "version": "0.5.19.dev345+gbfeae4e79"
+  },
+  "geometry": {
+    "attention_params": 75497472,
+    "kv_bytes_per_token": 49152,
+    "lm_head_bytes": 100669440,
+    "mlp_active_params": 301989888,
+    "mlp_resident_params": 150994944,
+    "resident_bytes": 553654272,
+    "weight_bytes": 452984832
+  },
+  "host_bound_cells": [
+    "eager42",
+    "eager567",
+    "graph123",
+    "graph440"
+  ],
+  "masked_cells": [
+    "eager41",
+    "graph122"
+  ],
+  "model": {
+    "config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445"
+  },
+  "native_backend": {
+    "atlahs_gitlink": "6ffbc358337c17101e9489c7218ba10c7d05bafa",
+    "ep_world": 8,
+    "htsim_gitlink": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "htsim_rnic_sha256": "6207fe5569d5002e7f2bc24a04577fef2416264505b5c681c47bdcbfd34da100",
+    "linkspeed_bps": 400000000000,
+    "profile": "rnic-nn-fluid",
+    "txt2bin_sha256": "59947fb257b10e1481eec670324e080e8ecb799345ffd1d695201eea1707fbc7"
+  },
+  "physical_bounds_ps": {
+    "compute_floor_derated_ps": 98866834,
+    "ep8_step_ceiling_ps": 2500000000,
+    "ep8_step_floor_ps": 300000000,
+    "fabric_propagation_floor_ps": 96000000,
+    "single_rank_step_ceiling_ps": 1400000000,
+    "single_rank_step_floor_ps": 99000000
+  },
+  "points_ps_per_launch": {
+    "turing-cuda-graph": 809306,
+    "turing-eager-host": 2364255
+  },
+  "provider_service_ps": [
+    99147702,
+    99182811,
+    99217920,
+    99253028
+  ],
+  "refusal_controls": [
+    "RF1_worker_nonideal_sink_ideal",
+    "RF2_worker_graph440_sink_graph123",
+    "RF3_calibrated_host_wrong_gpu_key",
+    "RF4_nonideal_worker_unaware_callable_sink",
+    "RF5_nonideal_custom_sink_missing_noncollective_hook"
+  ],
+  "schema": "simllm-sglang-live-host-step-expectations-v1",
+  "single_rank_metrics": {
+    "eager41": {
+      "tpot_ps": {
+        "denominator": 3,
+        "numerator": 297655000
+      },
+      "ttft_ps": 99148000
+    },
+    "eager42": {
+      "tpot_ps": {
+        "denominator": 1,
+        "numerator": 99299000
+      },
+      "ttft_ps": 99299000
+    },
+    "eager567": {
+      "tpot_ps": {
+        "denominator": 1,
+        "numerator": 1340533000
+      },
+      "ttft_ps": 1340533000
+    },
+    "graph122": {
+      "tpot_ps": {
+        "denominator": 3,
+        "numerator": 297655000
+      },
+      "ttft_ps": 99148000
+    },
+    "graph123": {
+      "tpot_ps": {
+        "denominator": 1,
+        "numerator": 99545000
+      },
+      "ttft_ps": 99545000
+    },
+    "graph440": {
+      "tpot_ps": {
+        "denominator": 1,
+        "numerator": 356095000
+      },
+      "ttft_ps": 356095000
+    },
+    "ideal": {
+      "tpot_ps": {
+        "denominator": 3,
+        "numerator": 297653759
+      },
+      "ttft_ps": 99147702
+    }
+  },
+  "single_rank_step_latency_ps": {
+    "eager41": [
+      99148000,
+      99183000,
+      99218000,
+      99254000
+    ],
+    "eager42": [
+      99299000,
+      99299000,
+      99299000,
+      99299000
+    ],
+    "eager567": [
+      1340533000,
+      1340533000,
+      1340533000,
+      1340533000
+    ],
+    "graph122": [
+      99148000,
+      99183000,
+      99218000,
+      99254000
+    ],
+    "graph123": [
+      99545000,
+      99545000,
+      99545000,
+      99545000
+    ],
+    "graph440": [
+      356095000,
+      356095000,
+      356095000,
+      356095000
+    ],
+    "ideal": [
+      99147702,
+      99182811,
+      99217920,
+      99253028
+    ]
+  },
+  "status": "EXPECTATIONS_ONLY",
+  "study": "examples/sglang_live_host_step_v1",
+  "task": "SGL-26",
+  "workload": {
+    "arrived_at_ps": 0,
+    "chunked_prefill_size": -1,
+    "context_length": 512,
+    "device": "cpu",
+    "dtype": "float32",
+    "fabricated_token_id": 512,
+    "max_new_tokens": 4,
+    "max_running_requests": 8,
+    "max_total_tokens": 4096,
+    "page_size": 1,
+    "prompt_tokens": 8,
+    "random_seed": 173,
+    "request_ids": [
+      "p0",
+      "p1",
+      "p2",
+      "p3"
+    ],
+    "sample_identity": true,
+    "shapes": [
+      {
+        "attention_pairs": 128,
+        "kv_tokens": 32,
+        "new_tokens": 32,
+        "phase": "prefill",
+        "sampled": 4,
+        "step_index": 0
+      },
+      {
+        "attention_pairs": 32,
+        "kv_tokens": 36,
+        "new_tokens": 4,
+        "phase": "decode",
+        "sampled": 4,
+        "step_index": 1
+      },
+      {
+        "attention_pairs": 36,
+        "kv_tokens": 40,
+        "new_tokens": 4,
+        "phase": "decode",
+        "sampled": 4,
+        "step_index": 2
+      },
+      {
+        "attention_pairs": 40,
+        "kv_tokens": 44,
+        "new_tokens": 4,
+        "phase": "decode",
+        "sampled": 4,
+        "step_index": 3
+      }
+    ],
+    "tp_size": 1
+  }
+}
