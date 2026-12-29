@@ -73,6 +73,10 @@ COMMANDS = {
     43: "sector_values",
     44: "gate_map",
     45: "state_map",
+    46: "rms_map",
+    47: "root_tape",
+    48: "vote_pair",
+    49: "next_lower",
 }
 # Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
 # reservation from run154, independently of the holdout and the GPU price.
@@ -119,7 +123,29 @@ INGRESS_RAW = {
         (10, 632, 485),
     ),
 }
-INGRESS_LAYOUTS = (25, 26, 27, 28, 29, 30, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45)
+INGRESS_LAYOUTS = (
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    34,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+)
 SUM_IMAGES = (live.TWO_SENDER_IMAGE, live.FOUR_SENDER_IMAGE)
 PAIRED_ADVANCES = {
     240: ((False, False, False),),

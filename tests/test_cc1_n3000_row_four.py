@@ -206,3 +206,23 @@ def test_changed_warp_assignments_never_reuse_compact_credits():
     report = bank_search.search({n: data[n] for n in names}, guard_ns=1430)
     assert {e["front_end"] for e in report["comparison"]} == {30, 43, 44, 45}
     assert len(report["selected"]["training"]) == 1
+
+
+def test_adjacent_kernel_rewrites_use_distinct_complete_measurements():
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools")
+    from examples.v100_cc1_n3000_v1 import bank_search
+
+    data = strict.campaigns()
+    names = {"run753": 46, "run762": 47, "run772": 48, "run801": 49}
+    assert {"run752", "run781", "run782"}.isdisjoint(data)
+    for name, layout in names.items():
+        assert len(data[name]) == 2
+        for row in data[name]:
+            assert {w.front_end for w in row} == {layout}
+            assert not any(w.advance_cycles for w in row)
+            assert strict.unqualified_wave(replace(row[14], advance_cycles=363))
+    result = bank_search.search({name: data[name] for name in names}, guard_ns=1000)
+    assert {(r["front_end"], *r["training"]) for r in result["comparison"]} == {
+        (layout, name) for name, layout in names.items()
+    }
