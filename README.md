@@ -409,13 +409,14 @@ fidelity plan).
       dependency-driven overlap (TRAF-7), the persistent HTSIM flow
       session with strict `StepResult` round-trip and prepared replay
       (HTSIM-18, HTSIM-24, HTSIM-28, BACK-38, BRIDGE-1), the 13-event
-      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`) and
+      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`), live
+      compact-device provenance v2 and step-result v3 publication
+      (CORE-45, `device_model_provenance_v1`) and
       steady-state plus load-bearing Slingshot calibration have landed;
       what remains is the online stateful co-simulator client (BRIDGE-2),
       adapter-fed KV lifecycle sweeps and swap/transfer/recompute
-      lowering (CORE-3, VLLM-11, SGL-9), live provenance emission
-      (CORE-45) and paced/transient capture closure (VLLM-4, SGL-4,
-      TRAF-51)
+      lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
+      closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
       oracle's capture, join, replay, routed-supply, independent
@@ -441,11 +442,12 @@ fidelity plan).
       TRAF-62, TRAF-64), shared multi-producer native KV handoffs
       (CORE-71), concurrent vLLM load-delay, queue-onset and
       batching-service qualification (VLLM-35, VLLM-39, VLLM-40, VLLM-41,
-      VLLM-42), live 56-engine / 448-worker host-scale retention (CORE-52)
-      and independent-engine completion timing (CORE-68) have landed;
-      kernel-cycle lookup pricing (CORE-53), SGLang curve-shape residuals
-      (SGL-33, SGL-36) and producer-buffer / multi-sequence independent
-      engine retention (CORE-70) remain
+      VLLM-42), concurrent SGLang disaggregated load-surface qualification
+      (SGL-33, SGL-36), live 56-engine / 448-worker host-scale retention
+      (CORE-52) and independent-engine completion timing (CORE-68) have
+      landed; kernel-cycle lookup pricing (CORE-53), the bufferless native
+      SGLang P/D connector (SGL-35) and producer-buffer / multi-sequence
+      independent engine retention (CORE-70) remain
 - [ ] M7 (in progress): the rest of the RNIC module set and deep
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including

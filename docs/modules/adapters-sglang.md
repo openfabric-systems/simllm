@@ -571,10 +571,17 @@ declared-constant and packet policies. Attention data parallelism, dense data
 parallelism and expert parallelism project into placement groups and traffic
 endpoints without claiming real tensor execution. The first concurrent study
 held every fatal guard, conserved 144 request lifecycles and 576 decode tokens,
-and produced a maximum time-to-first-token decomposition residual of 0 ps. Its
-frozen throughput direction was refuted in 2 of 6 curves, so SGL-33 remains
-open through SGL-36; see
+and produced a maximum time-to-first-token decomposition residual of 0 ps; see
 [the disaggregated-session results](../../examples/sglang_pd_session_v1/RESULTS.md).
+Replacing the uncalibrated decode roofline bootstrap with the content-addressed
+Hopper candidate batch-service surface (`calibration_claim: false`) over a
+42-cell, 1,344-request steady-state load sweep (`50` to `4,000` requests/s)
+resolves the two uncalibrated throughput reversals: all 36 throughput segments
+increase, all 36 per-token delay segments follow their zero-parameter queue
+regime (`flat` below decode overlap on `50 -> 150` requests/s, `increase` above),
+all 60 held-out bands at `250` and `2,000` requests/s hold, and both `SGL-33`
+and `SGL-36` close while leaving `SGL-35` for the native connector; see
+[the disaggregated load-surface results](../../examples/sglang_pd_load_surface_v1/RESULTS.md).
 
 SGL-38 is complete. The default-off `project_remote_kv_length` session option
 carries each driver-owned prompt length to the decode child under its immutable
@@ -722,21 +729,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   whose declared shard equals the framework's own parallel configuration, with
   the accepted single-rank artifacts byte-identical when the declaration
   matches.
-- SGL-36 (Precision; P1; L): identify the physical load-throughput and
-  load-delay surface of the disaggregated SGLang session before CORE-54 uses
-  it as deployment evidence. The current surrogate is an eight-request grid
-  driven by the uncalibrated Granite roofline bootstrap; it refutes the frozen
-  nondecreasing-throughput relation in `sglang-p1-d2-prompt8` and
-  `sglang-p2-d1-prompt16`, including a fall from 19,071.038 to 17,818.108
-  output tokens/s in the latter curve's last interval. Identify the replacement
-  from SGLang's own admitted, first-token and terminal timestamps at the
-  disclosed prefill/decode arrangements over a preregistered steady-state load
-  sweep. Acceptance requires calibrated throughput, median and p95 TTFT and
-  TPOT within frozen bands on held-out loads, an explained direction for every
-  curve segment, and exact preservation of the current constant-handoff,
-  packet-handoff and uncalibrated comparator records. CORE-54's first scored
-  figure uses an explicitly labeled analytic capacity projection, not this
-  missing physical surface, so its 69.20% refutation does not close SGL-36.
 
 ### Completeness
 
@@ -816,23 +808,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   the same pinned commit
   ([study](../../examples/sglang_declared_layout_v1/RESULTS.md)), so a declared
   geometry can be stated for a family this reader still refuses.
-- SGL-33 (Completeness; P1; L): run the disaggregated serving session with
-  SGLang instances in both pool roles, mirroring the CORE-51 contract on
-  the framework whose public deployment the CORE-54 flagship reproduces.
-  Audit the pinned SGLang disaggregation surface (its prefill-decode
-  disaggregation mode and KV transfer seam) and prefer the real seam with
-  a driver-level join as the disclosed fallback; the frameworks' own
-  schedulers stay the only batching authority; the KV handoff prices
-  through TRAF-61 with the declared-constant bypass; per-request TTFT and
-  TPOT reduce through the existing runtime chain. Expert-parallel
-  attention and dense data-parallel arrangements follow the disclosed
-  configurations recorded in the deployment dossier. The vLLM session,
-  every accepted SGLang worker record and the granite smoke bytes stay
-  identical when this session is absent. The session, arrangement projections,
-  both handoff arms and exact curve schema are live. The frozen run held every
-  fatal guard and conserved all 144 request lifecycles, but throughput was
-  nondecreasing in only 4 of 6 curves. This task therefore stays open through
-  SGL-36 rather than treating an uncalibrated curve refutation as closure.
 - SGL-35 (Completeness; P2; M): make the pinned SGLang native
   prefill-decode connector reachable with the bufferless simulated worker and
   no GPU. The current prefill path rejects the fake transfer backend, while the

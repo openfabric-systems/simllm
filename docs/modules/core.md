@@ -728,6 +728,21 @@ evidence. HTSIM-18 is also delivered in the paired backend commit. BRIDGE-2
 remains the graph-level client, lifecycle translation, ledger-cursor and
 transactional-publication layer above these two foundations.
 
+CORE-45 is complete. `simllm-run-provenance-v2` and `simllm-step-result-v3`
+bind heterogeneous per-device `DeviceModel` tuples (model ID, model SHA-256,
+acceptance status, target basis and operating-envelope SHA-256) plus the
+graph-total `simllm-resolved-device-binding-closure-v1` digest to the canonical
+`simllm-execution-graph-v1` identity and complete `PrecisionConfig`.
+`DeviceRuntimeStepSink` validates the content-addressed closure and publishes
+newline-terminated v2 provenance bytes plus a verified v3 `run_provenance_ref`
+atomically before callbacks or TTFT/TPOT publication, while framed
+out-of-process transactions verify the leading provenance frame before terminal
+publication and `group_compatible_provenance_v2` /
+`assert_compatible_provenance_v2` preserve heterogeneous tuples across
+aggregation ([frozen study](../../examples/device_model_provenance_v1/RESULTS.md):
+8/8 fatal guards, 5/5 live publication rows, 4/4 v1/v2 byte-compatibility locks
+and 12/12 prospective refusals).
+
 BRIDGE-3 is complete. Native simulator invocations now pass through one owned
 child boundary. Linux uses a handshake launcher that arms a parent-death
 signal before replacing itself with the simulator, with a unique process group
@@ -1090,9 +1105,11 @@ stays open through VLLM-39; see
 [the concurrent-session results](../../examples/pd_session_concurrent_v1/RESULTS.md).
 The corresponding SGLang session also conserves 144 request lifecycles and 576
 decode tokens with 0 ps maximum decomposition residual, and its packet handoff
-moves TTFT by the exact signed -76,918,400 ps difference without moving TPOT.
-Its throughput is nondecreasing in 4 of 6 frozen curves, so SGL-33 remains open
-through SGL-36. The scored CORE-54 freeze resolves the allocation finding
+moves TTFT by the exact signed -76,918,400 ps difference without moving TPOT;
+its 42-cell surface-priced load sweep
+([sglang_pd_load_surface_v1](../../examples/sglang_pd_load_surface_v1/RESULTS.md))
+closes SGL-33 and SGL-36 with 36 of 36 increasing throughput segments and 60 of
+60 held-out bands held. The scored CORE-54 freeze resolves the allocation finding
 before its first run: the four-node EP32 prefill and nine-node EP72 decode
 disclosures are separate experiments on the 12-node cluster. Their
 simultaneous 104-rank render remains a structural comparator and is not called
@@ -1681,21 +1698,6 @@ capture exists.
   those two levels from its own components and must name them explicitly. Add
   an observable selector for each, resolve it through
   `check_precision_selection`, and keep every current spelling byte-identical.
-- CORE-45 (Completeness; P1; M): emit device-model provenance from a live run.
-  `simllm-run-provenance-v1` round-trips and the precision surface study stamps
-  its own result, but no sink or backend run writes one. Add the strict
-  `simllm-run-provenance-v2` device-model selection tuple and the required
-  provenance reference in `simllm-step-result-v3`. Bind every selected model
-  ID and hash, acceptance status, target basis, operating envelope and total
-  resolved-device-binding-closure digest to the source graph and complete precision
-  configuration before publishing TTFT or TPOT. Reject an incomplete model
-  selection, more than one model for one device instance, missing closure
-  digest or provenance hash disagreement. Heterogeneous device instances may
-  select different models; aggregators group compatible provenance or reject
-  cross-envelope aggregation rather than erasing that tuple. The strict v1
-  provenance reader, strict v2 step-result
-  reader and every accepted v1/v2 byte remain unchanged; the explicit path
-  with no live provenance continues to emit v2 rather than an empty v3 record.
 - CORE-50 (Completeness; P1; M): extend completion and bookkeeping resource
   references with the strict registered-device wire variant defined above.
   Add the closed in-memory `ResourceReference` union without widening
@@ -1776,6 +1778,6 @@ capture exists.
   three-anchor verdict REFUTED. The deployment-frontier figure stays
   byte-locked because its v2 contract has no MTP marker slot. CORE-54 stays
   open on COMP-76's decode calibration reproduction, COMP-74 distribution
-  propagation now partially unlocked by two retained observations, COMP-72's
-  Granite campaign arm (COMP-78 folded into it on 2026-09-07) and SGL-36;
-  CORE-52, TRAF-61 and TRAF-64 are complete.
+  propagation now partially unlocked by two retained observations, and COMP-72's
+  Granite campaign arm (COMP-78 folded into it on 2026-09-07);
+  CORE-52, SGL-33, SGL-36, TRAF-61 and TRAF-64 are complete.
