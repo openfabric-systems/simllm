@@ -208,7 +208,9 @@ service-demand axes, capacities or interaction laws. A device resource becomes
 a queue visit only when its authoritative runtime emits the visit boundaries;
 an internal service axis is never promoted into a core queue merely because it
 is registered. Strict v1 readers and canonical v1 bytes remain unchanged, and
-each strict reader rejects a payload from the other wire version.
+each strict reader rejects a payload from the other wire version
+([the registered-device resource v2 results](../../examples/registered_device_resource_v2/RESULTS.md),
+closing CORE-50).
 
 ### Precision selection and run provenance
 
@@ -1412,7 +1414,7 @@ capture exists.
   loss-checked projection from each authoritative runtime object into
   `CompletionEvent` and `RequestBookkeeper`. Use an existing closed
   `ResourceKind` when it faithfully names the projected outer resource, and
-  consume CORE-50's strict registered-device reference only for an
+  consume the landed `RegisteredDeviceResourceRef` v2 reference only for an
   otherwise-unrepresentable outer resource owned by a compact device service,
   without interpreting its compute-owned registry or converting an internal
   service axis into a queue visit. Keep language-specific mechanisms
@@ -1698,19 +1700,6 @@ capture exists.
   provenance reader, strict v2 step-result
   reader and every accepted v1/v2 byte remain unchanged; the explicit path
   with no live provenance continues to emit v2 rather than an empty v3 record.
-- CORE-50 (Completeness; P1; M): extend completion and bookkeeping resource
-  references with the strict registered-device wire variant defined above.
-  Add the closed in-memory `ResourceReference` union without widening
-  `ResourceKind`.
-  Keep core-owned `ResourceKind` and `LatencyOwner` vocabularies closed;
-  validate a supplied registry SHA-256, registered device kind and axis,
-  concrete device and resource instances, and required latency owner without parsing the compute-owned demand
-  or capacity schema. Emit the new variant only through
-  `simllm-completion-event-v2`, `simllm-execution-result-v2` and
-  `simllm-request-bookkeeping-v2`; reject an unknown registry or kind before
-  publishing any projection. Shared fixtures must prove loss-free CORE-8
-  projection, exact latency attribution, rejection of service-axis strings as
-  queue resources and unchanged strict v1 readers and canonical bytes.
 - CORE-51 (Completeness; P1; L): run the disaggregated serving session toward
   the 40 decode plus 16 prefill node target: separate prefill-pool and
   decode-pool instances of a real frontend over simulated GPUs in one driven
