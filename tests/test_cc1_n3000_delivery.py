@@ -1,0 +1,123 @@
+"""Calibration domains and full measured delivery schedules."""
+
+import pytest
+
+from examples.v100_cc1_n3000_v1 import delivery_search as delivery
+from examples.v100_cc1_n3000_v1 import strict
+
+
+@pytest.fixture(scope="module")
+def captures():
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools.sat.python.cp_model")
+    return strict.campaigns()
+
+
+def test_measured_wires_reproduce_known_capture(captures):
+    train = {"run183": captures["run183"]}
+    plan = delivery.search(train, guard_ns=1290)
+    assert plan["period_ns"] == 4_289_502 + (43_146 - 39_234)
+    assert plan["exposed_ns"] == 513_780
+    assert plan["appended_bytes_per_rank"] == 0
+    assert not any(plan["paired"])
+    assert plan["sender_floor_ns"][5] == 43_146
+    # The original run190 used the earlier sender reservation.
+    with pytest.raises(ValueError):
+        delivery.holdout(train, plan, "run190", captures["run190"])
+    with pytest.raises(ValueError, match="separate"):
+        delivery.holdout(train, plan, "run183", captures["run183"])
+    changed = dict(plan, paired=[1] * 91)
+    with pytest.raises(ValueError, match="pairing"):
+        delivery.holdout(train, changed, "run190", captures["run190"])
+
+
+def test_joined_prices_need_measured_delivery_and_neighbours(captures):
+    training = {k: captures[k] for k in ("run182", "run183", "run189", "run191", "run193")}
+    plan = delivery.search(training, guard_ns=1550)
+    choices, edges = delivery.menus(training)
+    observed = []
+    for i, menu in enumerate(choices):
+        opt = next(
+            o
+            for o in menu
+            if o.source == plan["sources"][i] and strict.site(o.window) == plan["profiles"][i]
+        )
+        if observed:
+            assert (observed[-1].identity, opt.identity) in edges[i]
+            assert observed[-1].outgoing == opt.incoming
+        observed.append(opt)
+    with pytest.raises(ValueError, match="different image"):
+        delivery.menus({**training, "run180": captures["run180"]})
+    with pytest.raises(ValueError, match="advance"):
+        delivery.menus({"run131": captures["run131"]})
+
+
+def test_new_observed_schedule_and_sender_reservations(captures):
+    train = {"run223": captures["run223"]}
+    plan = delivery.search(train, guard_ns=1420)
+    assert plan["budget_ns"][5] == 43_146
+    assert plan["period_ns"] == 4_232_028
+    assert delivery.holdout(train, plan, "run228", captures["run228"]) == {
+        "capture": "run228",
+        "steps": 6,
+        "min_ns": 4_230_472,
+        "max_ns": 4_231_244,
+        "median_ns": 4_230_530.5,
+        "min_slack_ns": 101,
+    }
+    grouped = delivery.search({"run217": captures["run217"]}, guard_ns=1430)
+    assert grouped["sender_floor_ns"][12] == grouped["budget_ns"][12] == 59_154
+    assert plan["sender_floor_ns"][12] == 0
+    with pytest.raises(ValueError, match="different image"):
+        delivery.menus({**train, "run227": captures["run227"]})
+    assert not {"run215", "run219", "run222", "run224", "run225", "run237"} & set(captures)
+
+
+def test_consumer_price_follows_the_ffn_store(captures):
+    train = {name: captures[name] for name in ("run223", "run236")}
+    menus, _ = delivery.menus(train)
+    # Identical sparse operators now see different producer layouts.
+    items = menus[15]
+    assert len(items) == len({o.producer for o in items}) == 2
+    assert len({strict.site(o.window) for o in items}) == 1
+    for item in items:
+        assert item.service_ns == max(row[15].measured_ns for row in train[item.source])
+    # Independent full-calendar extraction agrees with the private launcher.
+    plan = delivery.search(train, guard_ns=1460)
+    assert plan["period_ns"] == 4_143_996
+    for i, source in enumerate(plan["sources"][1:], 1):
+        assert strict.site(train[source][0][i - 1]) == plan["profiles"][i - 1]
+
+
+def test_holdout_checks_operator_provenance(captures):
+    train = {"run223": captures["run223"]}
+    plan = delivery.search(train, guard_ns=1420)
+    changed = list(plan["producers"])
+    changed[15] = (0, 0)
+    with pytest.raises(ValueError, match="predecessor"):
+        delivery.holdout(train, dict(plan, producers=changed), "run228", captures["run228"])
+
+
+@pytest.mark.parametrize(
+    ("sample", "holdout", "end", "median", "margin"),
+    [
+        ("run236", "run241", 4_142_358, 4_140_918, 134),
+        ("run247", "run248", 4_074_618, 4_073_129.5, 595),
+    ],
+)
+def test_vector_store_holdouts(captures, sample, holdout, end, median, margin):
+    train = {sample: captures[sample]}
+    plan = delivery.search(train, guard_ns=1460)
+    assert plan["period_ns"] == end
+    assert plan["exposed_ns"] == (517_776 if sample == "run247" else 513_780)
+    observed = delivery.holdout(train, plan, holdout, captures[holdout])
+    assert observed["steps"] == 6
+    assert observed["median_ns"] == median
+    assert observed["min_slack_ns"] == margin
+
+
+def test_stale_sum_on_repeat_excludes_the_sender(captures):
+    assert "run243" not in captures
+    with pytest.raises(ValueError, match="advance"):
+        delivery.menus({"run240": captures["run240"]})
+    assert delivery.strict_search.visibility_exclusions(captures["run240"][0]) == (12,)

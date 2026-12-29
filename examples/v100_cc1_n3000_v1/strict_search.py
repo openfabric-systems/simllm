@@ -18,7 +18,16 @@ def equivalent(keys, example):
     families = {
         "dot": ("Dot", "DotLeaves"),
         "up": ("Pair", "Table", "Wide"),
-        "rank": ("Rank", "Sort", "FastRank", "FastSort", "HalfSort", "PackedSort"),
+        "rank": (
+            "Rank",
+            "Sort",
+            "FastRank",
+            "FastSort",
+            "HalfSort",
+            "PackedSort",
+            "SpanSort",
+            "RmsSpan",
+        ),
         "values": ("Values", "Neighbors", "OrderedKeysStripedValues"),
         "state": (
             "State",
@@ -33,9 +42,11 @@ def equivalent(keys, example):
             "TreePageOne",
             "TreePageTwo",
             "TreePageFour",
+            "PackedTree",
+            "PackedPlane",
         ),
-        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier"),
-        "wide": ("PlainPost", "WidePost", "PairedCoefficients"),
+        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier", "RouteTail"),
+        "wide": ("PlainPost", "WidePost", "PairedCoefficients", "PairedBlock", "VectorStore"),
         "co_grid": ("Separate", "CoGrid"),
         "split_kv": ("FusedKV", "SplitKV"),
         "vote": ("SeparateVote", "CombinedVote"),
@@ -107,6 +118,8 @@ def visibility_exclusions(row):
             w.image_id == 4
             and (
                 (i == 8 and w.advance_cycles > 0)
+                # Run243 failed exact sums despite every receipt being on time.
+                or (i == 12 and w.variant_id == 852037 and w.advance_cycles > 0)
                 or (w.key == "sparse_project" and w.advance_cycles > 400)
             )
         )
@@ -206,6 +219,11 @@ def holdout(training, plan, name, rows):
     if name in training or sorted(training) != plan["training"]:
         raise ValueError("holdout must be separate from the training captures")
     strict.price({**training, name: rows})
+    return compare_plan(plan, name, rows)
+
+
+def compare_plan(plan, name, rows):
+    """Compare physical site choices and all optimised timing fields."""
     for row in rows:
         if (row[0].image_id, row[0].front_end) != (plan["image_id"], plan["front_end"]):
             raise ValueError("different image or command front end from extracted plan")
