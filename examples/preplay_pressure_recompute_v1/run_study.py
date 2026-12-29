@@ -610,7 +610,9 @@ def main() -> None:
             qual_ok = False
 
     tf_rt = out_dir / "transformers" / "roundtrip-v1.jsonl"
-    write_preplay_trace(tf_rt, tf_trace, overwrite=True)
+    write_preplay_trace(
+        tf_rt, tf_trace.provenance, tf_trace.requests, overwrite=True
+    )
     roundtrip_ok = tf_rt.read_bytes() == tf_trace_path.read_bytes()
     for cell_name, tr in cell_traces.items():
         orig = (out_dir / cell_name / "framework-trace-v2.jsonl").read_bytes()
