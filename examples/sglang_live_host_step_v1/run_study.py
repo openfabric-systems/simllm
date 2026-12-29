@@ -1350,6 +1350,48 @@ def analyze_observation(
     }
 
 
+def _child_entry(conn: Any, fn_name: str, payload: dict[str, Any]) -> None:
+    try:
+        fn = (
+            _execute_live_task
+            if fn_name == "live"
+            else _execute_refusal_controls
+        )
+        conn.send({"ok": True, "result": fn(payload)})
+    except BaseException as exc:  # noqa: BLE001
+        import traceback
+
+        conn.send(
+            {
+                "ok": False,
+                "error": f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}",
+            }
+        )
+    finally:
+        conn.close()
+
+
+def _run_isolated_child(fn_name: str, payload: dict[str, Any]) -> Any:
+    ctx = multiprocessing.get_context("spawn")
+    recv_conn, send_conn = ctx.Pipe(duplex=False)
+    proc = ctx.Process(target=_child_entry, args=(send_conn, fn_name, payload))
+    proc.start()
+    send_conn.close()
+    try:
+        msg = recv_conn.recv()
+    finally:
+        recv_conn.close()
+        proc.join(timeout=300)
+        if proc.is_alive():
+            proc.kill()
+            proc.join()
+    if not msg.get("ok"):
+        raise RuntimeError(f"child {fn_name} failed:\n{msg.get('error')}")
+    if proc.exitcode != 0:
+        raise RuntimeError(f"child {fn_name} exited with code {proc.exitcode}")
+    return msg["result"]
+
+
 def run_study(args: argparse.Namespace) -> None:
     document = _load_json(EXPECTATIONS_PATH)
     provenance = check_runtime_provenance(args, document)
@@ -1439,17 +1481,19 @@ def run_study(args: argparse.Namespace) -> None:
         "txt2bin": args.txt2bin.as_posix(),
     }
 
-    ctx = multiprocessing.get_context("spawn")
     by_key: dict[str, dict[str, Any]] = {}
-    with concurrent.futures.ProcessPoolExecutor(
+    with concurrent.futures.ThreadPoolExecutor(
         max_workers=args.max_workers,
-        mp_context=ctx,
     ) as executor:
         futs = {
-            executor.submit(_execute_live_task, item): item["cell_key"]
+            executor.submit(_run_isolated_child, "live", item): item["cell_key"]
             for item in tasks
         }
-        refusal_fut = executor.submit(_execute_refusal_controls, refusal_task)
+        refusal_fut = executor.submit(
+            _run_isolated_child,
+            "refusals",
+            refusal_task,
+        )
         for fut in concurrent.futures.as_completed(futs):
             by_key[futs[fut]] = fut.result()
         refusals = refusal_fut.result()
