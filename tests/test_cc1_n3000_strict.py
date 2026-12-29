@@ -122,3 +122,234 @@ def test_group_price_cannot_cross_layout_or_firmware():
             strict.price({"first": ref, "second": changed})
     with pytest.raises(ValueError, match="different graph"):
         live.price([ref[0], [replace(w, variant_id=w.variant_id + 1) for w in ref[1]]])
+
+
+@pytest.fixture(scope="module")
+def forward():
+    return strict.campaigns()
+
+
+def test_text_calendar_keeps_the_empirical_source_floor(forward):
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools.sat.python.cp_model")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    training = {"run154": forward["run154"]}
+    plan = strict_search.search(training, guard_ns=1520, startup_ns=14500)
+    assert (plan["image_id"], plan["front_end"], plan["command_layout"]) == (4, 16, "text")
+    assert plan["period_ns"] == 4_635_924
+    assert plan["target_ns"] == 2_000_000
+    assert plan["sources"] == ["run154"] * 91
+    assert plan["source_floors_ns"] == [0] * 5 + [43_938] + [0] * 85
+    assert plan["budget_ns"][5] == forward["run154"][0][5].budget_ns == 43_938
+    assert live.align(max(r[5].measured_ns for r in forward["run154"]) + 1520) == 40_590
+    assert "run158" not in forward
+    assert strict_search.holdout(training, plan, "run159", forward["run159"]) == {
+        "capture": "run159",
+        "steps": 4,
+        "median_ns": 4_634_264.5,
+        "min_ns": 4_634_233,
+        "max_ns": 4_634_365,
+        "min_slack_ns": 611,
+    }
+    with pytest.raises(ValueError, match="front end"):
+        strict_search.holdout(training, {**plan, "front_end": 9}, "run159", forward["run159"])
+
+
+def test_front_end_is_a_separate_price_domain(forward):
+    from dataclasses import replace
+
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    text, selective = forward["run154"], forward["run153"]
+    assert strict.source_floor_ns(text[0][5]) == 43_938
+    assert not strict.source_floor_ns(replace(text[0][5], image_id=7))
+    for name in ("run136", "run153"):
+        assert not any(map(strict.source_floor_ns, forward[name][0]))
+        with pytest.raises(ValueError, match="profile"):
+            strict.price({"run154": text, name: forward[name]})
+    # Equal lowerings do not allow borrowing the other front end's price.
+    assert all(strict.site(a) == strict.site(b) for a, b in zip(text[0], selective[0], strict=True))
+    for name in ("run153", "run154"):
+        menu = strict.price({name: forward[name]})
+        assert menu[5] == {
+            strict.site(text[0][5]): (max(r[5].measured_ns for r in forward[name]), name)
+        }
+    # The stale-read restrictions survive all command layouts on image 4.
+    for name in ("run136", "run153", "run154"):
+        row = list(forward[name][0])
+        assert strict_search.visibility_exclusions(row) == ()
+        row[8] = replace(row[8], advance_cycles=1)
+        row[15] = replace(row[15], advance_cycles=401)
+        assert strict_search.visibility_exclusions(row) == (8, 15)
+
+
+def test_timely_tags_alone_do_not_qualify_a_shorter_text_source(forward):
+    from dataclasses import replace
+
+    # Derived negative fixture. Replay the changed epochs to isolate source qualification.
+    shortened = []
+    for row in forward["run154"]:
+        budgets = [w.budget_ns for w in row]
+        budgets[5] = live.align(max(r[5].measured_ns for r in forward["run154"]) + 1520)
+        _, starts, arms = live.replay(row, budgets)
+        changed = [
+            replace(w, budget_ns=b, release_ns=r, arm_ns=a)
+            for w, b, r, a in zip(row, budgets, starts, arms, strict=True)
+        ]
+        assert not live.summarize(changed)["missed"]
+        shortened.append(changed)
+    with pytest.raises(ValueError, match="source reservation"):
+        strict.price({"shortened": shortened})
+
+
+def test_extended_layouts_in_the_measured_egraph(forward):
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    example = forward["run154"][0]
+    ffn, gdn, sparse = example[12:14] + [example[15]]
+    keys = set()
+    for u in range(1, 10):
+        for page in range(3):
+            variant = 1 | (u << 1) | (page << 20)
+            key = (13, gdn.site_mask, variant)
+            keys.add(key)
+            assert strict.lowering(gdn.key, *key[1:])["state"] == u - 1
+    for gate in range(5):
+        keys.add((12, ffn.site_mask, 0x15 | (gate << 16)))
+    for width in (1, 2, 3):
+        for field in (22, 24, 26):
+            keys.add((12, ffn.site_mask, (0x95 if field == 26 else 0x15) | (width << field)))
+    for gate in (0, 3):
+        for width in (2, 3):
+            for order in (0, 1, 2):
+                variant = 0x15 | (gate << 16) | (width << 28) | (order << 30)
+                keys.add((12, ffn.site_mask, variant))
+    for values in (0, 1, 2):
+        keys.add((15, sparse.site_mask, 1 | (values << 4)))
+    assert strict_search.equivalent(keys, example) == keys
+    # Synthetic terms exercise encoding only. They never enter the measured menu.
+    menu = strict.price({"run154": forward["run154"]})
+    assert all(set(m) == {strict.site(w)} for m, w in zip(menu, example, strict=True))
+
+
+def test_reject_incompatible_encodings(forward):
+    example = forward["run154"][0]
+    ffn, gdn, sparse = example[12:14] + [example[15]]
+    for w, v in (
+        (gdn, 1),
+        (gdn, 1 | (13 << 1)),
+        (gdn, 1 | (10 << 1) | (1 << 20)),
+        (gdn, 3 | (3 << 20)),
+        (gdn, 3 | (1 << 24)),
+        (gdn, 3 | (1 << 32)),
+        (ffn, 0x15 | (5 << 16)),
+        (ffn, 0x15 | (1 << 20)),
+        (ffn, 0x15 | (1 << 26)),
+        (ffn, 0x15 | (1 << 28)),
+        (ffn, 0x15 | (1 << 30)),
+        (ffn, 0x15 | (3 << 30) | (2 << 28)),
+        (ffn, 0x15 | (2 << 16) | (2 << 28)),
+        (ffn, 0x15 | (2 << 22) | (1 << 24)),
+        (ffn, 0x11 | (1 << 19)),
+        (sparse, 1 | (3 << 4)),
+    ):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, v)
+    with pytest.raises(ValueError, match="KV"):
+        strict.lowering(sparse.key, sparse.site_mask & ~(1 << 49), 1 | (2 << 4))
+    with pytest.raises(ValueError, match="packed"):
+        strict.lowering(ffn.key, ffn.site_mask & ~(1 << 40), 0x15 | (3 << 16))
+
+
+def test_search_retains_measured_neighbours(forward):
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools.sat.python.cp_model")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    subset = {k: forward[k] for k in ("run136", "run137", "run157", "run164", "run173", "run174")}
+    settings = {"guard_ns": 1510, "startup_ns": 14500}
+    result = strict_search.search(subset, observed_edges=True, **settings)
+    assert result["observed_edges"]
+    assert result["period_ns"] >= strict_search.search(subset, **settings)["period_ns"]
+    for i, (previous, next_site) in enumerate(pairwise(result["profiles"])):
+        assert any(
+            (previous, next_site) == (strict.site(rows[0][i]), strict.site(rows[0][i + 1]))
+            for rows in subset.values()
+        )
+
+
+def test_ordered_sparse_and_plane_schedule_on_new_steps(forward):
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools.sat.python.cp_model")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    training = {k: forward[k] for k in ("run136", "run176", "run177")}
+    plan = strict_search.search(training, guard_ns=1670, startup_ns=14500, observed_edges=True)
+    assert plan["period_ns"] == 4_542_210
+    result = strict_search.holdout(training, plan, "run180", forward["run180"])
+    assert result["steps"] == 6
+    assert result["median_ns"] == 4_540_083
+    assert result["min_slack_ns"] == 786
+    assert not {"run178", "run179"} & forward.keys()
+    with pytest.raises(ValueError, match="different image"):
+        strict.price({**training, "run182": forward["run182"]})
+
+
+def test_same_step_with_grid_dependency_and_child_invalidation(forward):
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools.sat.python.cp_model")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    training = {"run182": forward["run182"]}
+    plan = strict_search.search(training, guard_ns=1610, startup_ns=14500, observed_edges=True)
+    assert plan["command_layout"] == "childinvalidate"
+    assert plan["period_ns"] == 4_325_784
+    result = strict_search.holdout(training, plan, "run185", forward["run185"])
+    assert result["steps"] == 6
+    assert result["median_ns"] == 4_324_049
+    assert result["min_slack_ns"] == 538
+    for state in range(10, 13):
+        w = forward["run185"][0][13]
+        assert strict.lowering(w.key, w.site_mask, 1 | (state << 1))["state"] == state - 1
+
+
+def test_projection_budget_does_not_double_count_dispatch(forward):
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    rows = forward["run185"]
+    samples = strict_search.projection_budget(rows)
+    for row, t in zip(rows, samples, strict=True):
+        projections = sum(t["projection_ns"].values())
+        service = t["other_service_ns"] + projections
+        assert t["dispatch_within_service_ns"] == sum(w.dispatch_ns for w in row)
+        assert t["net_wire_ns"] == 513_780
+        assert t["overlap_ns"] == 323_004
+        assert service + t["unused_ns"] + t["net_wire_ns"] == t["last_ns"]
+        assert t["required_reduction_ns"] == t["last_ns"] - t["unused_ns"] - strict.TARGET_NS
+        assert t["required_reduction_ns"] == projections - t["available_projection_ns"]
+
+
+def test_best_holdout_and_complete_tree_and_ffn_prices(forward):
+    pytest.importorskip("egglog")
+    pytest.importorskip("ortools.sat.python.cp_model")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    training = {"run183": forward["run183"]}
+    plan = strict_search.search(training, guard_ns=1290, startup_ns=14500, observed_edges=True)
+    assert plan["period_ns"] == 4_289_502
+    result = strict_search.holdout(training, plan, "run190", forward["run190"])
+    assert result == {
+        "capture": "run190",
+        "steps": 6,
+        "median_ns": 4_288_142,
+        "min_ns": 4_288_016,
+        "max_ns": 4_288_202,
+        "min_slack_ns": 284,
+    }
+    assert "run187" not in forward
+    for name in ("run189", "run191", "run193"):
+        measured = {name: forward[name]}
+        plan = strict_search.search(measured, guard_ns=2000, startup_ns=14500)
+        assert plan["profiles"] == [strict.site(w) for w in forward[name][0]]

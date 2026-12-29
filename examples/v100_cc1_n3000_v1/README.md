@@ -1,9 +1,11 @@
 # Eight-rank CC1 inference on V100 and N3000
 
-The [image-specific timetable](STRICT.md) adds 20 measured steps and an
-egglog and CP-SAT replay of a four-step holdout. The fastest eligible
-capture measured **4.648708 ms** at the median under the current kernel
-restrictions. The 2 ms target remains open.
+The [image-specific timetable](STRICT.md) contains 96 measured restored
+steps and egglog and CP-SAT replays on separate captures. The fastest
+eligible campaign, run190, measured **4.288142 ms** at the median across
+six single-row steps with 89 live exchanges each. This is the interval
+from the common card epoch to the last token receipt. The 2 ms target
+remains open.
 
 The historical [pipelined timetable](PIPELINE.md) measured **3.796832 ms** at the
 median of eight restored synthetic steps with 89 live exchanges. The

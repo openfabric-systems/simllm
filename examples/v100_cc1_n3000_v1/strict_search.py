@@ -3,7 +3,7 @@
 import re
 from statistics import median
 
-from . import live, strict
+from . import live, pipeline, strict
 
 
 def equivalent(keys, example):
@@ -15,22 +15,54 @@ def equivalent(keys, example):
     """
     from egglog import bindings
 
-    families = [
-        ("Dot", "DotLeaves"),
-        ("Pair", "Table", "Wide"),
-        ("Rank", "Sort", "FastRank", "FastSort", "HalfSort", "PackedSort"),
-        ("Values", "Neighbors"),
-        ("State", "StateTwo", "StateFour"),
-        ("Gate", "Dual", "Compact", "Tier", "DualTier"),
-        ("PlainPost", "WidePost"),
-        ("Separate", "CoGrid"),
-        ("FusedKV", "SplitKV"),
-        ("SeparateVote", "CombinedVote"),
-        ("SeparateGate", "CombinedGate"),
-        ("Single", "Parallel"),
-        ("Raw", "Appended"),
-    ]
-    constructors = " ".join(f"({op} Term)" for fam in families for op in fam)
+    families = {
+        "dot": ("Dot", "DotLeaves"),
+        "up": ("Pair", "Table", "Wide"),
+        "rank": ("Rank", "Sort", "FastRank", "FastSort", "HalfSort", "PackedSort"),
+        "values": ("Values", "Neighbors", "OrderedKeysStripedValues"),
+        "state": (
+            "State",
+            "StateTwo",
+            "StateFour",
+            "StateTile",
+            "StateReload",
+            "StatePrime",
+            "StateShelf",
+            "StatePlane",
+            "StateLate",
+            "TreePageOne",
+            "TreePageTwo",
+            "TreePageFour",
+        ),
+        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier"),
+        "wide": ("PlainPost", "WidePost", "PairedCoefficients"),
+        "co_grid": ("Separate", "CoGrid"),
+        "split_kv": ("FusedKV", "SplitKV"),
+        "vote": ("SeparateVote", "CombinedVote"),
+        "sparse_gate": ("SeparateGate", "CombinedGate"),
+        "packed": ("Single", "Parallel"),
+        "keyed": ("DirectRoute", "KeyedRoute"),
+        "delivery": ("Raw", "Appended"),
+        "phase": ("FullRms", "ExchangeRms", *(f"Rms{i}{j}" for i in (1, 2, 4) for j in (1, 2, 4))),
+        "post": ("Post2", "Post4", "Post8"),
+        "page": ("Page", "DualPage", "TwoRows"),
+        "stripe": ("Stripe32", "Stripe64", "Stripe128", "Stripe256"),
+        "router": ("Router32", "Router64", "Router128", "Router256"),
+        "lut": ("Lut32", "Lut64", "Lut128", "Lut256"),
+        "gate_block": (
+            "Gate32",
+            "GateB128",
+            "GateI128",
+            "GateW128",
+            "GateB256",
+            "GateI256",
+            "GateW256",
+        ),
+        "digit": ("Digit1", "Digit2"),
+        "pick": ("Pick3", "Pick5", "Pick6"),
+        "commit": ("LocalCommit", "WireCommit"),
+    }
+    constructors = " ".join(f"({op} Term)" for fam in families.values() for op in fam)
     laws = [
         f"(datatype Term (Input i64) {constructors})",
         "(relation Reference (i64 Term))",
@@ -38,50 +70,27 @@ def equivalent(keys, example):
         "(relation Eligible (i64 i64 i64))",
         "(rule ((Observed i m v x) (Reference i x)) ((Eligible i m v)))",
     ]
-    for first, *others in families:
+    for first, *others in families.values():
         laws += [f"(rewrite ({first} x) ({alt} x))" for alt in others]
 
     def term(i, choices):
         out = f"(Input {i})"
-        for family, code in zip(families, choices, strict=True):
+        for name, family in families.items():
+            code = choices.get(name, 0)
             if code >= len(family) or code < 0:
                 raise ValueError("unknown physical variant")
             out = f"({family[code]} {out})"
         return out
 
     for i in range(len(example)):
-        laws.append(f"(Reference {i} {term(i, [0] * len(families))})")
+        laws.append(f"(Reference {i} {term(i, {})})")
     for i, m, v in sorted(keys):
         kind = example[i].key
-        sparse = kind == "sparse_project"
-        state = kind == "gdn_project"
-        ffn = kind == "ffn_pair"
-        mixer = bool(m & (1 << 45))
-        layout = (v >> 7) & 3
-        if kind in strict.PROJECTIONS:
-            if layout == 3 or (layout == 2 and not state) or ((layout or v & 1) and not mixer):
-                raise ValueError("incompatible mixer")
-            if bool(m & (1 << 44)) != bool(i and example[i - 1].paired):
-                raise ValueError("incompatible return")
-            choices = [
-                v & 1,
-                layout,
-                (v >> 1) & 7 if sparse else 0,
-                (v >> 4) & 1 if sparse else 0,
-                ((v >> 1) & 3) - 1 if state else 0,
-                (v >> 16) & 7 if ffn else 0,
-                (v >> 2) & 1 if ffn else 0,
-                (v >> 1) & 1 if ffn else 0,
-                (m >> 49) & 1 if sparse else 0,
-                (m >> 48) & 1 if sparse else 0,
-                (m >> 50) & 1 if sparse else 0,
-                (m >> 40) & 1 if ffn else 0,
-                (m >> 44) & 1,
-            ]
-        else:
-            choices = [0] * len(families)
+        choices = strict.lowering(kind, m, v)
+        if bool(choices.get("delivery")) != bool(i and example[i - 1].paired):
+            raise ValueError("incompatible return")
         laws.append(f"(Observed {i} {m} {v} {term(i, choices)})")
-    laws += ["(run 18)", f"(print-function Eligible {max(1, len(keys))})"]
+    laws += [f"(run {len(families) + 2})", f"(print-function Eligible {max(1, len(keys))})"]
     result = bindings.EGraph().parse_and_run_program("\n".join(laws))[-1]
     return {
         tuple(map(int, x.split())) for x in re.findall(r"\(Eligible ([0-9 ]+)\) ->", str(result))
@@ -90,17 +99,21 @@ def equivalent(keys, example):
 
 def visibility_exclusions(row):
     """Return producers excluded because a repeat exposed stale loads."""
-    if row[0].image_id != 4:
-        return ()
     return tuple(
         i
         for i, w in enumerate(row)
-        if (i == 8 and w.advance_cycles > 0)
-        or (w.key == "sparse_project" and w.advance_cycles > 400)
+        if (w.paired and (w.image_id == 4 or w.advance_cycles))
+        or (
+            w.image_id == 4
+            and (
+                (i == 8 and w.advance_cycles > 0)
+                or (w.key == "sparse_project" and w.advance_cycles > 400)
+            )
+        )
     )
 
 
-def search(training, *, guard_ns, startup_ns):
+def search(training, *, guard_ns, startup_ns, observed_edges=False):
     """Minimize the period from complete group prices and empirical allowances."""
     from ortools.sat.python import cp_model as cp
 
@@ -108,6 +121,9 @@ def search(training, *, guard_ns, startup_ns):
         raise ValueError("negative allowance")
     menus = strict.price(training)
     example = next(iter(training.values()))[0]
+    first = example[0]
+    if first.front_end not in strict.COMMANDS:
+        raise ValueError("unsupported command front end")
     excluded = visibility_exclusions(example)
     if excluded:
         raise ValueError(f"unsafe producer advances at {excluded}")
@@ -124,13 +140,28 @@ def search(training, *, guard_ns, startup_ns):
         for (m, v), (ns, source) in sorted(menu.items()):
             if (i, m, v) not in eligible:
                 continue
-            ns = max(ns + guard_ns, startup_ns if i == 0 else 0)
+            ns = max(ns + guard_ns, startup_ns if i == 0 else 0, strict.source_floor_ns(w))
             costs.append((live.align(ns) // tick, m, v, source))
         if not costs:
             raise ValueError(f"no measured choice for group {i}")
         index = model.new_int_var(0, len(costs) - 1, f"lower_{i}")
         budget = model.new_int_var(1, max(x[0] for x in costs), f"budget_{i}")
         model.add_element(index, [x[0] for x in costs], budget)
+        if observed_edges and picks:
+            # A syntactically valid edge can change cache and command
+            # behavior. Require at least one campaign with this exact
+            # ordered pair while keeping the full worst-case site price.
+            prior, previous = picks[-1]
+            pairs = {
+                (strict.site(rows[0][i - 1]), strict.site(rows[0][i])) for rows in training.values()
+            }
+            allowed = [
+                (j, k)
+                for j, (_, a, b, _) in enumerate(previous)
+                for k, (_, c, d, _) in enumerate(costs)
+                if ((a, b), (c, d)) in pairs
+            ]
+            model.add_allowed_assignments([prior, index], allowed)
         picks.append((index, costs))
         end = release + budget
         if w.groups:
@@ -152,6 +183,11 @@ def search(training, *, guard_ns, startup_ns):
         raise ValueError("calendar reconstruction mismatch")
     return {
         "period_ns": period,
+        "observed_edges": observed_edges,
+        "image_id": first.image_id,
+        "front_end": first.front_end,
+        "command_layout": strict.COMMANDS[first.front_end],
+        "source_floors_ns": [strict.source_floor_ns(w) for w in example],
         "target_ns": strict.TARGET_NS,
         "delta_ns": period - strict.TARGET_NS,
         "profiles": [(m, v) for _, m, v, _ in chosen],
@@ -171,6 +207,8 @@ def holdout(training, plan, name, rows):
         raise ValueError("holdout must be separate from the training captures")
     strict.price({**training, name: rows})
     for row in rows:
+        if (row[0].image_id, row[0].front_end) != (plan["image_id"], plan["front_end"]):
+            raise ValueError("different image or command front end from extracted plan")
         if [list(strict.site(w)) for w in row] != [list(x) for x in plan["profiles"]]:
             raise ValueError("different implementations from the extracted plan")
         for field in ("budget_ns", "release_ns", "arm_ns"):
@@ -190,6 +228,42 @@ def holdout(training, plan, name, rows):
     }
 
 
+def projection_budget(rows):
+    """Per-step sensitivity at fixed wire and non-projection service.
+
+    A projection spans a complete group on its critical rank. Discard
+    unused timetable allowances for this diagnostic only. An overlapping
+    send is already counted exactly once in the net reservation.
+    """
+    live.price(rows)
+    samples = []
+    for trial, row in enumerate(rows):
+        strict.shape(row)
+        t = pipeline.account([row])
+        families = {
+            key: sum(w.measured_ns for w in row if w.key == key) for key in strict.PROJECTIONS
+        }
+        projected = sum(families.values())
+        other = t["gpu_ns"] - projected
+        available = strict.TARGET_NS - t["net_wire_ns"] - other
+        samples.append(
+            {
+                "step_index": trial,
+                "tied": row[0].tied,
+                "last_ns": t["last_ns"],
+                "projection_ns": families,
+                "other_service_ns": other,
+                "unused_ns": t["unused_ns"],
+                "net_wire_ns": t["net_wire_ns"],
+                "overlap_ns": t["consumer_advance_ns"] + t["prearm_ns"],
+                "dispatch_within_service_ns": t["card_release_to_send_ns"],
+                "available_projection_ns": available,
+                "required_reduction_ns": max(0, projected - available),
+            }
+        )
+    return samples
+
+
 def main():
     import argparse
     import json
@@ -200,15 +274,26 @@ def main():
     p.add_argument("--training", nargs="+", default=["run136", "run137"])
     p.add_argument("--guard-ns", type=int, default=2500)
     p.add_argument("--startup-ns", type=int, default=14500)
+    p.add_argument(
+        "--observed-edges", action="store_true", help="require measured adjacent layouts"
+    )
     p.add_argument("--holdout")
     p.add_argument("--out", type=Path)
     args = p.parse_args()
     data = strict.campaigns(args.csv)
     training = {k: data[k] for k in args.training}
-    plan = search(training, guard_ns=args.guard_ns, startup_ns=args.startup_ns)
+    plan = search(
+        training,
+        guard_ns=args.guard_ns,
+        startup_ns=args.startup_ns,
+        observed_edges=args.observed_edges,
+    )
     print("MODEL empirical calendar (ns)", plan["period_ns"], "target", plan["target_ns"])
     if args.holdout:
-        print("MEASURED", holdout(training, plan, args.holdout, data[args.holdout]))
+        obs = holdout(training, plan, args.holdout, data[args.holdout])
+        print("MEASURED", obs)
+        plan["holdout"] = obs
+        plan["derived_zero_allowance"] = projection_budget(data[args.holdout])
     if args.out:
         args.out.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
 
