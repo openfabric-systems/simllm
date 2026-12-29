@@ -79,10 +79,16 @@ def menus(training):
     return [list(menu.values()) for menu in options], edges
 
 
-def search(training, *, guard_ns, startup_ns=14500):
+def search(training, *, guard_ns, startup_ns=14500, site_guards=None):
     """Find the minimum observed-edge schedule. No unseen wire may acquire a price."""
     from ortools.sat.python import cp_model as cp
 
+    # A caller may widen discovery around specific groups, for example
+    # after a miss. These allowances cannot make any other site cheaper.
+    floors = dict(site_guards or {})
+    if any(not 0 <= i < 91 or ns < 0 for i, ns in floors.items()):
+        raise ValueError("invalid site guard")
+    guards = [max(guard_ns, floors.get(i, 0)) for i in range(91)]
     if min(guard_ns, startup_ns) < 0:
         raise ValueError("negative allowance")
     options, edges = menus(training)
@@ -104,7 +110,7 @@ def search(training, *, guard_ns, startup_ns=14500):
         budgets = [
             live.align(
                 max(
-                    t.service_ns + guard_ns,
+                    t.service_ns + guards[i],
                     startup_ns if i == 0 else 0,
                     sender_floor_ns(t.window),
                 )
@@ -138,7 +144,7 @@ def search(training, *, guard_ns, startup_ns=14500):
     budgets = [
         live.align(
             max(
-                t.service_ns + guard_ns,
+                t.service_ns + guards[i],
                 startup_ns if not i else 0,
                 sender_floor_ns(t.window),
             )
@@ -152,6 +158,7 @@ def search(training, *, guard_ns, startup_ns=14500):
         "period_ns": period,
         "training": sorted(training),
         "guard_ns": guard_ns,
+        "site_guard_ns": guards,
         "startup_ns": startup_ns,
         "image_id": windows[0].image_id,
         "front_end": windows[0].front_end,
@@ -211,12 +218,25 @@ def main():
     parser.add_argument("--training", nargs="+", required=True)
     parser.add_argument("--guard-ns", type=int, required=True)
     parser.add_argument("--startup-ns", type=int, default=14500)
+    parser.add_argument(
+        "--site-guard",
+        action="append",
+        nargs=2,
+        metavar=("GROUP", "NS"),
+        type=int,
+        help="raise the discovery allowance at one group, repeat for more groups",
+    )
     parser.add_argument("--holdout")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     data = strict.campaigns(args.csv)
     training = {k: data[k] for k in args.training}
-    plan = search(training, guard_ns=args.guard_ns, startup_ns=args.startup_ns)
+    floors = {}
+    for i, ns in args.site_guard or ():
+        if ns < 0:
+            parser.error("negative site guard")
+        floors[i] = max(floors.get(i, 0), ns)
+    plan = search(training, guard_ns=args.guard_ns, startup_ns=args.startup_ns, site_guards=floors)
     print("MODEL", plan["period_ns"], "ns", sum(plan["paired"]), "paired broadcasts")
     if args.holdout:
         rows = data[args.holdout]
