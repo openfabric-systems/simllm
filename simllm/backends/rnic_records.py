@@ -2477,3 +2477,309 @@ def validate_session_record_study(
         },
         "projection_wqes": len(structural_result.wqes),
     }
+
+
+def project_rnic_bookkeeping_to_ledger(
+    projection: RnicBookkeepingProjection | RnicSessionResultRecord,
+    *,
+    scope: Any = None,
+) -> Any:
+    """Project a native structural RNIC session projection into BookkeepingLedger v3."""
+
+    from simllm.core.bookkeeping import (
+        BookkeepingFact,
+        BookkeepingScope,
+        CreatedObjectKind,
+        CreatedObjectRecord,
+        CreatedObjectRef,
+        ObjectOwner,
+        RequestBookkeeper,
+        SqReclaimReason,
+        StructuralCompletionStatus,
+        StructuralWqeAliases,
+        StructuralWqeEventKind,
+        StructuralWqeKey,
+        StructuralWqeLifecycleRecord,
+        StructuralWqeOpcode,
+        StructuralWqeRecord,
+        StructuralWqKind,
+    )
+
+    if not isinstance(
+        projection, (RnicBookkeepingProjection, RnicSessionResultRecord)
+    ):
+        raise TypeError(
+            "projection must be an RnicBookkeepingProjection or RnicSessionResultRecord"
+        )
+    if (
+        projection.hardware_mode is not RnicHardwareMode.STRUCTURAL
+        or projection.authority is not RnicWqeAuthority.NATIVE
+    ):
+        raise ValueError(
+            "structural WQE ledger projection requires native structural RNIC authority"
+        )
+    resolved_scope = scope if scope is not None else BookkeepingScope()
+    if not isinstance(resolved_scope, BookkeepingScope):
+        raise TypeError("scope must be a BookkeepingScope")
+
+    bookkeeper = RequestBookkeeper()
+    if not projection.wqes:
+        return bookkeeper.snapshot()
+
+    min_posted_ps = min(wqe.timeline.posted_at_ps for wqe in projection.wqes)
+    esc_session = projection.session_id.replace("%", "%25").replace(":", "%3A")
+
+    queue_kind_map = {
+        "send": (StructuralWqKind.SEND, CreatedObjectKind.SEND_QUEUE),
+        "receive": (StructuralWqKind.RECEIVE, CreatedObjectKind.RECEIVE_QUEUE),
+        "shared_receive": (
+            StructuralWqKind.SHARED_RECEIVE,
+            CreatedObjectKind.SHARED_RECEIVE_QUEUE,
+        ),
+    }
+
+    wq_refs: dict[tuple[int, str, int], CreatedObjectRef] = {}
+    cq_refs: dict[tuple[int, int], CreatedObjectRef] = {}
+    transport_refs: dict[tuple[int, str, int], CreatedObjectRef] = {}
+    initial_objects: list[BookkeepingFact] = []
+
+    for wqe in projection.wqes:
+        wq_key = (wqe.key.endpoint, wqe.key.wq_kind, wqe.key.wq_id)
+        if wq_key not in wq_refs:
+            _, obj_kind = queue_kind_map[wqe.key.wq_kind]
+            wq_ref = CreatedObjectRef(
+                obj_kind,
+                f"rnic-wq:{esc_session}:ep-{wqe.key.endpoint}:{wqe.key.wq_kind}:{wqe.key.wq_id}",
+            )
+            wq_refs[wq_key] = wq_ref
+            initial_objects.append(
+                CreatedObjectRecord(
+                    ref=wq_ref,
+                    owner=ObjectOwner.NETWORK_BACKEND,
+                    created_at_ps=min_posted_ps,
+                    native_id=str(wqe.key.wq_id),
+                    metadata=(
+                        ("endpoint", wqe.key.endpoint),
+                        ("session_id", projection.session_id),
+                        ("wq_id", wqe.key.wq_id),
+                        ("wq_kind", wqe.key.wq_kind),
+                    ),
+                )
+            )
+        cq_key = (wqe.key.endpoint, wqe.cq_id)
+        if cq_key not in cq_refs:
+            cq_ref = CreatedObjectRef(
+                CreatedObjectKind.COMPLETION_QUEUE,
+                f"rnic-cq:{esc_session}:ep-{wqe.key.endpoint}:{wqe.cq_id}",
+            )
+            cq_refs[cq_key] = cq_ref
+            initial_objects.append(
+                CreatedObjectRecord(
+                    ref=cq_ref,
+                    owner=ObjectOwner.NETWORK_BACKEND,
+                    created_at_ps=min_posted_ps,
+                    native_id=str(wqe.cq_id),
+                    metadata=(
+                        ("cq_id", wqe.cq_id),
+                        ("endpoint", wqe.key.endpoint),
+                        ("session_id", projection.session_id),
+                    ),
+                )
+            )
+        if wqe.transport_kind != "none" and wqe.key.wq_kind != "shared_receive":
+            tr_key = (wqe.key.endpoint, wqe.transport_kind, wqe.transport_object_id)
+            if tr_key not in transport_refs:
+                tr_obj_kind = (
+                    CreatedObjectKind.RNIC_CN_LINK_PAIR
+                    if "link" in wqe.transport_kind or "rnic-cn" in wqe.transport_kind
+                    else CreatedObjectKind.DCQCN_QP
+                )
+                tr_ref = CreatedObjectRef(
+                    tr_obj_kind,
+                    f"rnic-transport:{esc_session}:ep-{wqe.key.endpoint}:"
+                    f"{wqe.transport_kind}:{wqe.transport_object_id}",
+                )
+                transport_refs[tr_key] = tr_ref
+                initial_objects.append(
+                    CreatedObjectRecord(
+                        ref=tr_ref,
+                        owner=ObjectOwner.NETWORK_BACKEND,
+                        created_at_ps=min_posted_ps,
+                        native_id=str(wqe.transport_object_id),
+                        parent_refs=(wq_refs[wq_key], cq_refs[cq_key]),
+                        metadata=(
+                            ("session_id", projection.session_id),
+                            ("transport_kind", wqe.transport_kind),
+                        ),
+                    )
+                )
+
+    bookkeeper.extend(initial_objects)
+
+    core_keys: list[StructuralWqeKey] = []
+    wqe_records: list[tuple[int, int, StructuralWqeRecord]] = []
+    for index, wqe in enumerate(projection.wqes):
+        struct_wq_kind, _ = queue_kind_map[wqe.key.wq_kind]
+        core_key = StructuralWqeKey(
+            session_id=wqe.key.session_id,
+            endpoint=wqe.key.endpoint,
+            wq_kind=struct_wq_kind,
+            wq_id=wqe.key.wq_id,
+            post_sequence=wqe.key.post_sequence,
+        )
+        core_keys.append(core_key)
+        tr_ref = (
+            transport_refs[(wqe.key.endpoint, wqe.transport_kind, wqe.transport_object_id)]
+            if wqe.transport_kind != "none" and wqe.key.wq_kind != "shared_receive"
+            else None
+        )
+        record = StructuralWqeRecord(
+            ref=CreatedObjectRef(
+                CreatedObjectKind.NETWORK_WQE,
+                f"rnic-wqe:{esc_session}:ep-{wqe.key.endpoint}:{wqe.key.wq_kind}:"
+                f"{wqe.key.wq_id}:{wqe.key.post_sequence}",
+            ),
+            key=core_key,
+            owner=ObjectOwner.NETWORK_BACKEND,
+            posted_at_ps=wqe.timeline.posted_at_ps,
+            opcode=StructuralWqeOpcode(wqe.opcode),
+            signaled=wqe.signaled,
+            payload_bytes=wqe.payload_bytes,
+            work_queue_ref=wq_refs[(wqe.key.endpoint, wqe.key.wq_kind, wqe.key.wq_id)],
+            completion_queue_ref=cq_refs[(wqe.key.endpoint, wqe.cq_id)],
+            transport_ref=tr_ref,
+            transport_kind=(
+                wqe.transport_kind if tr_ref is not None else "none"
+            ),
+            destination_endpoint=(
+                wqe.destination if struct_wq_kind is StructuralWqKind.SEND else None
+            ),
+            qpn=(
+                wqe.qpn
+                if struct_wq_kind is not StructuralWqKind.SHARED_RECEIVE
+                else None
+            ),
+            aliases=StructuralWqeAliases(
+                wr_id=wqe.wr_id,
+                goal_flow_id=wqe.flow_id,
+                native_wqe_id=wqe.wqe_id,
+                backend_tokens=(f"flow_tag:{wqe.flow_tag}",),
+            ),
+            scope=resolved_scope,
+            metadata=(("native_state", wqe.state),),
+        )
+        wqe_records.append((record.posted_at_ps, index, record))
+
+    for _, _, record in sorted(wqe_records, key=lambda item: (item[0], item[1])):
+        bookkeeper.append(record)
+
+    polled_senders_by_sq: dict[tuple[str, int, int], list[tuple[int, int, StructuralWqeKey]]] = {}
+    for wqe, core_key in zip(projection.wqes, core_keys):
+        if (
+            core_key.wq_kind is StructuralWqKind.SEND
+            and wqe.timeline.polled_at_ps is not None
+        ):
+            sq_group = (core_key.session_id, core_key.endpoint, core_key.wq_id)
+            polled_senders_by_sq.setdefault(sq_group, []).append(
+                (core_key.post_sequence, wqe.timeline.polled_at_ps, core_key)
+            )
+    for group_list in polled_senders_by_sq.values():
+        group_list.sort(key=lambda item: item[0])
+
+    lifecycle_events: list[tuple[int, int, int, StructuralWqeLifecycleRecord]] = []
+    for index, (wqe, core_key) in enumerate(zip(projection.wqes, core_keys)):
+        cq_ref = cq_refs[(wqe.key.endpoint, wqe.cq_id)]
+        assert wqe.completion_status is not None
+        status = StructuralCompletionStatus(wqe.completion_status)
+        if wqe.timeline.transport_retired_at_ps is not None:
+            lifecycle_events.append(
+                (
+                    wqe.timeline.transport_retired_at_ps,
+                    0,
+                    index,
+                    StructuralWqeLifecycleRecord(
+                        key=core_key,
+                        event_kind=StructuralWqeEventKind.TRANSPORT_RETIRED,
+                        timestamp_ps=wqe.timeline.transport_retired_at_ps,
+                        completion_status=status,
+                        completed_bytes=wqe.payload_bytes,
+                    ),
+                )
+            )
+        if wqe.timeline.cqe_visible_at_ps is not None:
+            assert wqe.cqe_sequence is not None
+            assert wqe.cq_producer_index is not None
+            lifecycle_events.append(
+                (
+                    wqe.timeline.cqe_visible_at_ps,
+                    1,
+                    index,
+                    StructuralWqeLifecycleRecord(
+                        key=core_key,
+                        event_kind=StructuralWqeEventKind.CQE_VISIBLE,
+                        timestamp_ps=wqe.timeline.cqe_visible_at_ps,
+                        completion_status=status,
+                        completion_queue_ref=cq_ref,
+                        cqe_sequence=wqe.cqe_sequence,
+                        cq_producer_index=wqe.cq_producer_index,
+                        completed_bytes=wqe.payload_bytes,
+                    ),
+                )
+            )
+        if wqe.timeline.polled_at_ps is not None:
+            assert wqe.cq_consume_sequence is not None
+            lifecycle_events.append(
+                (
+                    wqe.timeline.polled_at_ps,
+                    2,
+                    index,
+                    StructuralWqeLifecycleRecord(
+                        key=core_key,
+                        event_kind=StructuralWqeEventKind.CQ_POLLED,
+                        timestamp_ps=wqe.timeline.polled_at_ps,
+                        completion_queue_ref=cq_ref,
+                        cq_consume_sequence=wqe.cq_consume_sequence,
+                    ),
+                )
+            )
+        if (
+            core_key.wq_kind is StructuralWqKind.SEND
+            and wqe.timeline.sq_reclaimed_at_ps is not None
+        ):
+            reclaim_ts = wqe.timeline.sq_reclaimed_at_ps
+            if wqe.timeline.polled_at_ps is not None:
+                reason = SqReclaimReason.SIGNALED_CQ_POLL
+                reclaimed_by = None
+            else:
+                sq_group = (core_key.session_id, core_key.endpoint, core_key.wq_id)
+                candidates = [
+                    later_key
+                    for post_seq, poll_ts, later_key in polled_senders_by_sq.get(
+                        sq_group, []
+                    )
+                    if post_seq > core_key.post_sequence and poll_ts <= reclaim_ts
+                ]
+                if candidates:
+                    reason = SqReclaimReason.LATER_SIGNALED_CQ_POLL
+                    reclaimed_by = candidates[0]
+                else:
+                    reason = SqReclaimReason.MODELED_DRAIN
+                    reclaimed_by = None
+            lifecycle_events.append(
+                (
+                    reclaim_ts,
+                    3,
+                    index,
+                    StructuralWqeLifecycleRecord(
+                        key=core_key,
+                        event_kind=StructuralWqeEventKind.SQ_RECLAIMED,
+                        timestamp_ps=reclaim_ts,
+                        reclaim_reason=reason,
+                        reclaimed_by_key=reclaimed_by,
+                    ),
+                )
+            )
+
+    lifecycle_events.sort(key=lambda item: (item[0], item[1], item[2]))
+    bookkeeper.extend(item[3] for item in lifecycle_events)
+    return bookkeeper.snapshot()
