@@ -420,9 +420,10 @@ fidelity plan).
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
       oracle's capture, join, replay, routed-supply, independent
-      framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6)
-      and live-qualified SGLang replay token source (PLAY-7, PLAY-16) have
-      landed alongside
+      framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6),
+      live-qualified SGLang replay token source (PLAY-7, PLAY-16), and
+      inter-token TPOT serialization-versus-coscheduling composition split
+      (PLAY-15) have landed alongside
       offline model extraction across the initial columns (COMP-54), the
       A100 and GH200 hardware envelopes, and candidate Hopper service
       rows; calibrated
