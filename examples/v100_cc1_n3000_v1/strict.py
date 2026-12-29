@@ -18,6 +18,7 @@ FIELDS = {"image_id", "paired", "append_bytes", "variant_id"}
 PROJECTIONS = {"ffn_pair": 40, "gdn_project": 30, "sparse_project": 10}
 APPENDED_RETURN = 1 << 44
 OCTET = 7 << 32
+FOLD_QUARTER = 7 << 41
 # Canonical full mixer masks and independent output-layout fields.
 # Only the paired return bit and the listed suffix choices can vary.
 OCTET_MASKS = {
@@ -38,18 +39,28 @@ TEXT_SOURCE_NS = 43_938
 # have distinct first reads. Only the observed pairs below qualify for
 # earlier consumption on the 128-clock image. Each entry names a whole
 # producer and a whole reader, including their exact command layouts.
-PAIRED_ADVANCES = {240: (False,), 363: (False, True)}
+# Each profile records the merged grid, joint sparse reader and root normalization.
+PAIRED_ADVANCES = {
+    240: ((False, False, False),),
+    363: ((False, False, False), (True, False, False), (True, True, False), (True, False, True)),
+    432: ((True, False, False), (True, True, False), (True, False, True)),
+    560: ((True, False, False), (True, False, True)),
+}
 
 
-def paired_site(i, merged=False):
+def paired_site(i, merged=False, joint=False, root_norm=False):
     if i == 11:
         return 70438009078207, 44
     extra = (1 << 9) | (1 << 14) | (1 << 23) if merged else 0
+    if root_norm:
+        extra |= 2 << 41
     if i == 89:
         return 6808347798831551, 2091 | extra
     if i % 2 == 0:
         return 58996418314687, 854045 | extra
     if i % 8 == 7:
+        if joint:
+            return 475178011099583, 68728932879
         return 1038127964520895, 1050671 | extra
     return 123386366689727, 2093 | extra
 
@@ -57,9 +68,9 @@ def paired_site(i, merged=False):
 def qualified_pair(sender, reader=None):
     """Match the ordered producer and reader with their observed release."""
     return any(
-        site(sender) == paired_site(sender.group, merged)
-        and (reader is None or site(reader) == paired_site(sender.group + 1, merged))
-        for merged in PAIRED_ADVANCES.get(sender.advance_cycles, ())
+        site(sender) == paired_site(sender.group, *profile)
+        and (reader is None or site(reader) == paired_site(sender.group + 1, *profile))
+        for profile in PAIRED_ADVANCES.get(sender.advance_cycles, ())
     )
 
 
@@ -68,7 +79,7 @@ def unqualified_wave(w: live.Window) -> bool:
     if w.image_id == live.TWO_SENDER_IMAGE:
         return (
             (w.group in (8, 12) and w.advance_cycles > 0)
-            or (w.key == "sparse_project" and w.advance_cycles > 400)
+            or (not w.paired and w.key == "sparse_project" and w.advance_cycles > 400)
             or (
                 w.paired
                 and w.advance_cycles > 0
@@ -112,6 +123,23 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         if v:
             raise ValueError("unexpected variant outside a projection")
         return {}
+
+    if v & FOLD_QUARTER:
+        # Each new schedule replaces exactly the two-row folded prefix.
+        # Only the original low 32 bits can describe the retained suffix.
+        cut = (v & FOLD_QUARTER) >> 41
+        parent = v & ~FOLD_QUARTER
+        reference, suffix = OCTET_MASKS[key]
+        if (
+            cut not in range(1, 8)
+            or parent >> 32
+            or (mask ^ reference) & ~suffix != APPENDED_RETURN
+        ):
+            raise ValueError("incompatible folded projection cut")
+        original = lowering(key, mask, parent)
+        if original["leaf"] != 6 or original["phase"] != 2 or not original["delivery"]:
+            raise ValueError("folded cut requires the original two-row normalization")
+        return dict(original, fold_quarter=cut)
 
     if v & OCTET:
         # Reuse every original split-program constraint. The time-major
@@ -288,13 +316,14 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
             raise ValueError("invalid sparse rank or KV layout")
         # The joint writers and their folds share full FP32 group records.
         # The ordinal selectors write weights for the original striped reader.
-        # Each code denotes the complete matched sequence after the RMS vote.
+        # Codes 5 and 6 pair the interleaved V writer with its exact
+        # four-channel or two-channel reader. The ordered keys stay split.
         tail = (v >> 35) & 7
         if tail:
             required = graph.PAIR_UP | graph.SPARSE_PAGE | (1 << 45) | (1 << 47)
             expected = (0, 0) if tail <= 2 else (1, 2)
             if (
-                tail > 4
+                tail > 6
                 or mask & required != required
                 or mask & (1 << 40)
                 or up
@@ -332,13 +361,14 @@ def site(w: live.Window) -> tuple[int, int]:
     """The mask describes the site. The ID distinguishes physical lowerings."""
     if w.site_mask is None or min(w.site_mask, w.kernel_mask) < 0 or w.site_mask & ~w.kernel_mask:
         raise ValueError("missing or inconsistent site mask")
-    if w.variant_id & OCTET and (
+    if w.variant_id & (OCTET | FOLD_QUARTER) and (
         not 12 <= w.group <= 89
         or w.fusion != "collect_reduce"
         or w.packed != (7 if w.key == "ffn_pair" else 3)
         or w.snapshots
     ):
-        raise ValueError("octet layout requires a complete packed mixer")
+        layout = "folded" if w.variant_id & FOLD_QUARTER else "octet"
+        raise ValueError(f"{layout} layout requires a complete packed mixer")
     lowering(w.key, w.site_mask, w.variant_id)
     return w.site_mask, w.variant_id
 

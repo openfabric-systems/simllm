@@ -12,7 +12,7 @@ TRIAL = 68_720_525_327
 
 
 def layouts():
-    for code in (1, 2, 3, 4):
+    for code in (1, 2, 3, 4, 5, 6):
         mask = GROUP_MASK if code <= 2 else SPLIT_MASK
         variant = (CONTROL & ~(3 << 4) if code <= 2 else CONTROL) | (code << 35)
         yield code, mask, variant
@@ -32,9 +32,8 @@ def test_sparse_writer_and_reader_are_one_choice():
         for bit in (1, 4, 6, 7, 20, 24, 27):
             with pytest.raises(ValueError):
                 strict.lowering("sparse_project", mask, variant ^ (1 << bit))
-    for code in (5, 6, 7):
-        with pytest.raises(ValueError):
-            strict.lowering("sparse_project", SPLIT_MASK, CONTROL | (code << 35))
+    with pytest.raises(ValueError):
+        strict.lowering("sparse_project", SPLIT_MASK, CONTROL | (7 << 35))
     with pytest.raises(ValueError):
         strict.lowering("gdn_project", 1 << 46, 2 | (1 << 35))
 
