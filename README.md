@@ -409,13 +409,14 @@ fidelity plan).
       dependency-driven overlap (TRAF-7), the persistent HTSIM flow
       session with strict `StepResult` round-trip and prepared replay
       (HTSIM-18, HTSIM-24, HTSIM-28, BACK-38, BRIDGE-1), the 13-event
-      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`) and
+      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`), live
+      compact-device provenance v2 and step-result v3 publication
+      (CORE-45, `device_model_provenance_v1`) and
       steady-state plus load-bearing Slingshot calibration have landed;
       what remains is the online stateful co-simulator client (BRIDGE-2),
       adapter-fed KV lifecycle sweeps and swap/transfer/recompute
-      lowering (CORE-3, VLLM-11, SGL-9), live provenance emission
-      (CORE-45) and paced/transient capture closure (VLLM-4, SGL-4,
-      TRAF-51)
+      lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
+      closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
       oracle's capture, join, replay, routed-supply, independent
