@@ -50,13 +50,42 @@ def compare(control, candidate):
     }
 
 
+def matched(control, candidate):
+    """Compare per-step service and final receipts at the same programmed dates."""
+    summary = compare(control, candidate)
+    if len(control) != len(candidate):
+        raise ValueError("different step counts")
+    differences = []
+    for a, b in zip(control, candidate, strict=True):
+        if a[0].tied != b[0].tied:
+            raise ValueError("different input order")
+        for x, y in zip(a, b, strict=True):
+            if (x.budget_ns, x.release_ns, x.arm_ns) != (y.budget_ns, y.release_ns, y.arm_ns):
+                raise ValueError("different calendars")
+        diff = [y.measured_ns - x.measured_ns for x, y in zip(a, b, strict=True)]
+        differences.append(
+            {
+                "tied": a[0].tied,
+                "last_delta_ns": diff[-1],
+                "service_delta_ns": sum(diff),
+                "by_key_ns": {
+                    key: sum(diff[i] for i, x in enumerate(a) if x.key == key)
+                    for key in strict.PROJECTIONS
+                },
+            }
+        )
+    return {"aggregate": summary, "paired_steps": differences}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("control")
     parser.add_argument("candidate", nargs="+")
+    parser.add_argument("--matched", action="store_true")
     args = parser.parse_args()
     data = strict.campaigns()
-    results = {k: compare(data[args.control], data[k]) for k in args.candidate}
+    comparison = matched if args.matched else compare
+    results = {k: comparison(data[args.control], data[k]) for k in args.candidate}
     print(json.dumps(results, indent=2))
 
 

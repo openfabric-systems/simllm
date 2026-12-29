@@ -217,6 +217,10 @@ def test_extended_layouts_in_the_measured_egraph(forward):
             key = (13, gdn.site_mask, variant)
             keys.add(key)
             assert strict.lowering(gdn.key, *key[1:])["state"] == u - 1
+    for u in range(20, 24):
+        key = (13, gdn.site_mask, 1 | (u << 1))
+        keys.add(key)
+        assert strict.lowering(gdn.key, *key[1:])["state"] == u - 3
     for gate in range(5):
         keys.add((12, ffn.site_mask, 0x15 | (gate << 16)))
     for width in (1, 2, 3):
@@ -241,6 +245,9 @@ def test_reject_incompatible_encodings(forward):
     for w, v in (
         (gdn, 1),
         (gdn, 1 | (18 << 1)),
+        (gdn, 1 | (19 << 1)),
+        (gdn, 1 | (24 << 1)),
+        (gdn, 1 | (20 << 1) | (1 << 20)),
         (gdn, 1 | (10 << 1) | (1 << 20)),
         (gdn, 3 | (3 << 20)),
         (gdn, 3 | (1 << 24)),
@@ -366,14 +373,14 @@ def test_signed_weight_layouts_keep_separate_prices(forward):
     keys = set()
     for i in (12, 13, 15, 89):
         w = row[i]
-        for front in (0, 1):
+        for front in (0, 1, 2):
             for post in (0, 1):
                 v = w.variant_id | (1 << 9) | (post << 14) | (front << 22)
                 fields = strict.lowering(w.key, w.site_mask, v)
                 assert fields["leaf"] == 1 + post + 2 * front
                 assert fields["stripe"] == 0
                 keys.add((i, w.site_mask, v))
-        for bits in (1 << 14, (1 << 9) | (2 << 22), (1 << 9) | (1 << 26)):
+        for bits in (1 << 14, (1 << 9) | (3 << 22), (1 << 9) | (1 << 26)):
             with pytest.raises(ValueError):
                 strict.lowering(w.key, w.site_mask, w.variant_id | bits)
         with pytest.raises(ValueError):
@@ -464,3 +471,58 @@ def test_remaining_requirement_is_a_sensitivity(forward):
     for bad in ({"first": 91}, {"target_ns": 0}, {"wire_ns": -1}):
         with pytest.raises(ValueError):
             target_cost.requirements(control, **bad)
+
+
+def test_live_recurrent_state_alternatives(forward):
+    from examples.v100_cc1_n3000_v1 import layout_cost
+
+    control = forward["run301"]
+    expected = {320: (20, 5335.5), 321: (22, -7400.5), 322: (21, 1702), 323: (23, 5790)}
+    for n, (code, change) in expected.items():
+        candidate = forward["run" + str(n)]
+        recurrent = [w for w in candidate[0] if w.key == "gdn_project"]
+        assert len(recurrent) == 30
+        assert all((w.variant_id >> 1) & 31 == code for w in recurrent)
+        result = layout_cost.compare(control, candidate)
+        assert result["changed"]["delta_ns"] == change
+        assert len(result["successor"]["sites"]) == 30
+
+
+def test_equal_calendar_and_first_reads(forward):
+    from dataclasses import replace
+
+    from examples.v100_cc1_n3000_v1 import layout_cost, strict_search
+
+    result = layout_cost.matched(forward["run341"], forward["run340"])
+    assert result["aggregate"]["whole"]["delta_ns"] == -55_707
+    assert [item["service_delta_ns"] for item in result["paired_steps"]] == [
+        -52_464,
+        -61_504,
+        -49_910,
+        -61_520,
+    ]
+    with pytest.raises(ValueError, match="different calendars"):
+        layout_cost.matched(forward["run335"], forward["run352"])
+    for n in (339, 340, 343):
+        row = forward[f"run{n}"][0]
+        assert not strict_search.visibility_exclusions(row)
+        trial = list(row)
+        trial[14] = replace(trial[14], advance_cycles=666)
+        trial[12] = replace(trial[12], advance_cycles=1)
+        assert 12 in strict_search.visibility_exclusions(trial)
+        if n != 343:
+            assert 14 in strict_search.visibility_exclusions(trial)
+        trial[13] = replace(trial[13], advance_cycles=486)
+        assert 13 in strict_search.visibility_exclusions(trial)
+
+
+def test_new_projection_encodings(forward):
+    from examples.v100_cc1_n3000_v1 import layout_cost
+
+    for n, expected in ((351, 2539.5), (352, -29998.5)):
+        result = layout_cost.compare(forward["run335"], forward[f"run{n}"])
+        assert result["changed"]["delta_ns"] == expected
+    g = forward["run351"][0][13]
+    assert strict.lowering(g.key, *strict.site(g))["axis"] == 2
+    f = forward["run352"][0][12]
+    assert strict.lowering(f.key, *strict.site(f))["wide"] == 6

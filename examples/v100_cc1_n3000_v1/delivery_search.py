@@ -79,7 +79,7 @@ def menus(training):
     return [list(menu.values()) for menu in options], edges
 
 
-def search(training, *, guard_ns, startup_ns=14500, site_guards=None):
+def search(training, *, guard_ns, startup_ns=14500, site_guards=None, edge_guards=()):
     """Find the minimum observed-edge schedule. No unseen wire may acquire a price."""
     from ortools.sat.python import cp_model as cp
 
@@ -88,10 +88,23 @@ def search(training, *, guard_ns, startup_ns=14500, site_guards=None):
     floors = dict(site_guards or {})
     if any(not 0 <= i < 91 or ns < 0 for i, ns in floors.items()):
         raise ValueError("invalid site guard")
-    guards = [max(guard_ns, floors.get(i, 0)) for i in range(91)]
+
     if min(guard_ns, startup_ns) < 0:
         raise ValueError("negative allowance")
     options, edges = menus(training)
+    # The workload keys and numbering belong to the fixed physical shape.
+    # A floor covers each occurrence of an operator transition, including
+    # every choice of layout. It cannot relax an existing allowance.
+    keys = [menu[0].window.key for menu in options]
+    for first, left, right, ns in edge_guards:
+        if not 1 <= first < len(keys) or ns < 0:
+            raise ValueError("invalid edge guard")
+        hits = [i for i in range(first, len(keys)) if (keys[i - 1], keys[i]) == (left, right)]
+        if not hits:
+            raise ValueError("edge guard has no matching consumers")
+        for i in hits:
+            floors[i] = max(floors.get(i, 0), ns)
+    guards = [max(guard_ns, floors.get(i, 0)) for i in range(91)]
     tick = live.TICK_NS
     model = cp.CpModel()
     picks = []
@@ -226,6 +239,13 @@ def main():
         type=int,
         help="raise the discovery allowance at one group, repeat for more groups",
     )
+    parser.add_argument(
+        "--edge-guard",
+        action="append",
+        nargs=4,
+        metavar=("FIRST", "PRODUCER", "CONSUMER", "NS"),
+        help="raise the allowance for this transition from consumer group FIRST onwards",
+    )
     parser.add_argument("--holdout")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
@@ -236,7 +256,17 @@ def main():
         if ns < 0:
             parser.error("negative site guard")
         floors[i] = max(floors.get(i, 0), ns)
-    plan = search(training, guard_ns=args.guard_ns, startup_ns=args.startup_ns, site_guards=floors)
+    try:
+        edges = [(int(i), left, right, int(ns)) for i, left, right, ns in args.edge_guard or ()]
+    except ValueError:
+        parser.error("edge guard requires an integer group and allowance")
+    plan = search(
+        training,
+        guard_ns=args.guard_ns,
+        startup_ns=args.startup_ns,
+        site_guards=floors,
+        edge_guards=edges,
+    )
     print("MODEL", plan["period_ns"], "ns", sum(plan["paired"]), "paired broadcasts")
     if args.holdout:
         rows = data[args.holdout]
