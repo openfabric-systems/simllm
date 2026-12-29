@@ -178,12 +178,13 @@ each stage supplies the evidence needed to calibrate the next one. The
 linked task IDs own the detail.
 
 1. Execution and completion boundary: complete.
-2. Offline device calibration, in execution waves: freeze and implement the
-   vendor-neutral evidence and compact-model contract (COMP-50); extract each
-   model's kernel inventory from its framework offline (COMP-54); capture
+2. Offline device calibration, in execution waves: offline kernel-inventory
+   extraction across the initial columns (COMP-54) and the COMP-53 freeze
+   amendment have landed; freeze and implement the
+   vendor-neutral evidence and compact-model contract (COMP-50); capture
    physical graphs and observed bindings (COMP-6, VLLM-12 and SGL-10); qualify
-   and run the silicon campaigns (COMP-5, COMP-1, COMP-22 and
-   COMP-24); then bind the accepted model to the live batch and provenance path
+   and run the silicon campaigns (COMP-5, COMP-1, COMP-22, COMP-24, COMP-64 and
+   COMP-72); then bind the accepted model to the live batch and provenance path
    (COMP-25 and CORE-45). Measured silicon leads: the reachable A100 and GH200
    targets are captured and measured first, and the per-cell fill state is the
    [calibration coverage matrix](design/calibration-coverage.md). The optional
@@ -201,7 +202,8 @@ linked task IDs own the detail.
    [BACK-9, BACK-11, BACK-12](modules/backends.md#open-tasks).
    The next P1 transport workstream after correctness gates is one-node
    tensor/expert parallelism: [PLACE-6](modules/placement.md#open-tasks),
-   [BACK-74 and BACK-73](modules/backends.md#open-tasks), and
+   [BACK-74](modules/backends.md#open-tasks) (with BACK-73 peer-credit
+   attribution landed), and
    [TRAF-92, TRAF-54 and TRAF-44](modules/traffic.md#open-tasks).
    It qualifies the eight-A100 HGX/DGX switched board and Merlin's direct
    meshes separately, advancing M4/M5 before further multi-node transport
@@ -209,7 +211,11 @@ linked task IDs own the detail.
    [DGX A100/H100 first slice](../examples/dgx_nvlink_v1/RESULTS.md) supplies
    explicit presets and native switch grants through request latency;
    captured binding and hardware precision remain in those P1 tasks.
-5. Dependency-driven overlap: [TRAF-7](modules/traffic.md#open-tasks).
+5. Dependency-driven overlap: TRAF-7 landed for the first observed-schedule
+   slice ([vllm_observed_overlap_v1](../examples/vllm_observed_overlap_v1/RESULTS.md));
+   full physical-schedule capture remains [VLLM-12](modules/adapters-vllm.md#open-tasks),
+   [SGL-10](modules/adapters-sglang.md#open-tasks) and
+   [COMP-6](modules/compute.md#open-tasks).
 6. Paced comparison and residual closure:
    [VLLM-4](modules/adapters-vllm.md#open-tasks),
    [SGL-4](modules/adapters-sglang.md#open-tasks).
@@ -256,7 +262,7 @@ Legend: **landed** is usable today, **registered** names the owning task.
 | | bursty and MMPP arrivals | calibrated | registered, WORK-2 |
 | Request outcome | fabricated token and sampled length | deterministic | landed |
 | | pre-play oracle: real model fixes length, stop reason and routing | deterministic replay of a real realization | landed, PLAY-1 through PLAY-4 |
-| | framework CPU oracle with observed dispatch and KV | deterministic replay | in flight, PLAY-5 |
+| | framework CPU oracle with observed dispatch and KV | deterministic replay | landed, PLAY-5 through PLAY-7; live SGLang scheduler drive is PLAY-16 |
 | Framework seam | recorded step records | deterministic | landed |
 | | live engine at the executor RPC surface | deterministic | landed |
 | | live engine at the model-runner seam | deterministic | landed flagged, GPU-present half is VLLM-13 |
@@ -268,7 +274,7 @@ Legend: **landed** is usable today, **registered** names the owning task.
 | | observed framework schedule with realized overlap | deterministic | landed, TRAF-7; live vLLM producer landed |
 | Locality | all segments remote on the fabric | deterministic | landed, compatibility level |
 | | intra-node NVLink split, flat analytic rate | deterministic analytic | landed, TRAF-10 |
-| | measured NVLink bandwidth, latency and concurrency | calibrated | registered, TRAF-11 |
+| | measured NVLink bandwidth, latency and concurrency | calibrated | landed first profiles and packet domains (TRAF-11); hardware precision and P2P capture remain TRAF-31 and TRAF-92 |
 | Network | fluid closed form (`rnic-nn-fluid`) | deterministic analytic | landed |
 | | packet-level event driven (`rnic-nn`, `rnic-cn`, DCQCN) | deterministic given seed | landed |
 | | statistical flow model: tail latency, ECMP collision, link failure | calibrated, distribution | registered, TRAF-19 |
@@ -306,7 +312,8 @@ execution of the same schedule to compare against the runtime's own
 dependency realization.
 
 What must not persist is two authorities disagreeing inside one run.
-TRAF-12 owns the reconciliation: one authority decides order for a given
+The landed TRAF-12 reconciliation enforces that rule: one authority decides
+order for a given
 run, the other is available as an explicitly selected cross-check whose
 disagreements are reported rather than averaged away.
 
@@ -711,13 +718,18 @@ Reproduce with
   invocation with FCT parsing and nn-normalized FCT. Validated by the
   pre-registered [m1](../examples/m1/RESULTS.md) sweeps, independently
   audited.
-- **M2 (done).** vLLM adapter, pinned v0.26.0. `SimExecutor` services
+- **M2 (done).** vLLM adapter, pinned to v0.27.1 (originally validated on
+  v0.26.0 and bumped by
+  [framework_pin_bump_v1](../examples/framework_pin_bump_v1/RESULTS.md),
+  closing VLLM-30). `SimExecutor` services
   the full init and step RPC surface, streams schema-tagged step
   records, refuses what fabricated tokens would silently corrupt
   (speculative decoding, structured output); `PlacementExporter`
   extracts placement manifests from real runs. Independently audited
   (19 findings folded), validated against a live engine (2026-08-04).
-- **M3 (done).** SGLang adapter, pinned to a main-branch commit.
+- **M3 (done).** SGLang adapter, pinned to main-branch commit `bfeae4e`
+  ([framework_pin_bump_v1](../examples/framework_pin_bump_v1/RESULTS.md),
+  closing SGL-32).
   `SimTpModelWorker` installs through SGLang's plugin framework with no
   fork (inert unless `SIMLLM_SGLANG_ENABLE=1`), fabricates CPU-resident
   pools so RadixCache and retraction stay real; live CPU-engine smoke
@@ -725,23 +737,25 @@ Reproduce with
 - **M4 (in progress).** Closed loop validating M2/M3. Landed and
   validated: `HtsimStepSink` (per-step diagnostic mode) with a live
   vLLM tp=8 run at 0 ps residual ([m4](../examples/m4/RESULTS.md)),
-  and the execution/completion boundary (stage 1 above) with
-  [core2_lowering](../examples/core2_lowering/RESULTS.md). Remaining:
-  the composed native RNIC and htsim session (Tier A and Tier B PASSED
-  against the composed binary with the first TTFT/TPOT claim through the
-  composed native RNIC chain; BACK-8 and the demonstrated CORE-15 clauses
-  closed, the CORE-21 same-graph comparison and the BACK-31 unlinked-native
-  executable negative control landed after it, and HTSIM-9 closed on the
-  composed Tier C run carrying ABI-v2 packet-issue evidence through the live
-  metric chain on the BACK-25 and BACK-26 vocabulary;
-  the frozen expectations live in
-  [examples/rnic_live_v1](../examples/rnic_live_v1/expectations.md)),
-  the online stateful co-simulator session (BRIDGE-2, built on HTSIM-18's
-  native persistence, HTSIM-28's exact completion boundaries and BACK-38's
-  checked step retention; BRIDGE-1 supplies prepared reuse for recorded replays), KV
-  lifecycle (CORE-3; the coarse resource runtime CORE-4 and the completion
-  reduction CORE-5 have landed), and
-  calibration against real captures.
+  the execution/completion boundary (stage 1 above) with
+  [core2_lowering](../examples/core2_lowering/RESULTS.md), the coarse
+  resource runtime CORE-4 and completion reduction CORE-5,
+  dependency-driven overlap (TRAF-7), and the composed native RNIC and
+  htsim session (Tiers A, B and C PASSED against the composed binary with
+  TTFT/TPOT and ABI-v2 packet-issue evidence through the live metric chain,
+  closing BACK-8, CORE-15, the CORE-21 same-graph comparison, BACK-31 and
+  HTSIM-9; frozen expectations in
+  [examples/rnic_live_v1](../examples/rnic_live_v1/expectations.md)).
+  Remaining:
+  the online stateful co-simulator client (BRIDGE-2, built on HTSIM-18
+  and HTSIM-24's native persistence, HTSIM-28's exact completion boundaries
+  and BACK-38's checked step retention, while BRIDGE-1 supplies prepared
+  reuse for recorded replays), adapter-fed KV lifecycle sweeps and
+  swap/transfer/recompute lowering (CORE-3, VLLM-11, SGL-9, atop the
+  landed 13-event `KvLifecycleLedger` in
+  [kv_cache_strategies](../examples/kv_cache_strategies/RESULTS.md)),
+  live provenance emission (CORE-45), and paced/transient calibration
+  against real captures (VLLM-4, SGL-4, TRAF-51).
   The fabric manifest carries the fixed eight-GPU profile with one 400G
   RNIC per GPU, the declared rail variants and a captured node read from an
   NCCL topology dump, with fabric-backed NIC selection and `unique-nic`
@@ -752,7 +766,9 @@ Reproduce with
 - **M5 (in progress).** All-to-all traffic studies (MoE expert
   parallelism) landed ([m5](../examples/m5/RESULTS.md)). The trace-driven
   isolated-kernel and copy-service mechanisms plus A100/H100 bootstrap
-  profiles are now available. The production device path follows the
+  profiles are now available, and COMP-54 offline model extraction has
+  closed across Granite, Qwen3.8-27B, DeepSeek-V3 and Kimi K3. The
+  production device path follows the
   vendor-neutral evidence, physical-DAG capture, qualification, compile,
   untouched-test and live-provenance waves in
   [offline device calibration](design/offline-device-calibration.md).
@@ -774,28 +790,38 @@ Reproduce with
   PLAY-5's independent-framework CPU oracle comparison, the optional
   framework CPU runner (PLAY-6) and the SGLang replay token source (PLAY-7)
   have since closed as well. Remaining: driving the SGLang source from a live
-  in-process scheduler (PLAY-16).
+  in-process scheduler (PLAY-16), calibrated routed-expert compute (COMP-7),
+  and target-native silicon calibration (COMP-1, COMP-5, COMP-6, COMP-50,
+  COMP-64, COMP-72, VLLM-12, SGL-10).
   Training workloads are pending.
   The Slingshot fabric is hosted in the htsim backend; the TRAF-51
-  study validated its instance arithmetic by exact oracles and a
-  composition rule over measured endpoint floors against the Merlin
-  captures, and states that the captured loads cannot discriminate
-  between fabric models (TRAF-51 partial,
-  examples/merlin_ss_fabric_calibration_v1; `rnic-ss` exercise from
-  simllm remains HTSIM-1).
-- **M6 (first slice landed).** Disaggregated serving toward the 40 decode plus
-  16 prefill node target of eight GPUs each (448 ranks) runs one eight-rank
-  prefill engine plus one eight-rank decode engine through the real vLLM
-  scheduler-side KV connector and one shared virtual clock. The frozen
-  [disaggregated-session study](../examples/pd_session_v1/RESULTS.md) passed
-  every TTFT decomposition at 0 ps residual, passed all six behavioral
-  relations, and structurally rendered all 448 target ranks. CORE-51,
-  TRAF-61 and PLACE-4 remain open. The concurrent extension conserves 144
-  request lifecycles exactly and reaches genuine stock-scheduler batches in
-  both roles for three small pool ratios, but its frozen delay direction is
-  refuted and remains VLLM-35 through VLLM-39. CORE-52, CORE-53, TRAF-62 and
-  PLACE-5 own the live target scale, lookup-record pricing, packet handoff and
-  physical topology. The pricing
+  studies validated its instance arithmetic, endpoint-floor composition and
+  shared-egress load-bearing behavior against the Merlin captures
+  ([merlin_ss_fabric_calibration_v1](../examples/merlin_ss_fabric_calibration_v1/RESULTS.md),
+  [merlin_ss_fabric_loadbearing_v1](../examples/merlin_ss_fabric_loadbearing_v1/RESULTS.md);
+  simultaneous-start transients and multi-switch routing remain TRAF-51, and
+  `rnic-ss` exercise from simllm remains HTSIM-1).
+- **M6 (in progress).** Disaggregated serving toward the 40 decode plus
+  16 prefill node target of eight GPUs each (448 ranks) runs separate
+  prefill and decode pool instances over one shared virtual clock. Landed:
+  the vLLM scheduler-side KV-connector session
+  ([pd_session_v1](../examples/pd_session_v1/RESULTS.md), 0 ps TTFT
+  decomposition residual across all frozen cells), the fixed 448-rank
+  physical target topology ([disaggregated_target_topology_v1](../examples/disaggregated_target_topology_v1/RESULTS.md),
+  closing PLACE-4 and PLACE-5), the bounded packet-rendered KV handoff
+  ([pd_session_fabric_handoff_v1](../examples/pd_session_fabric_handoff_v1/RESULTS.md),
+  closing TRAF-62), concurrent pool-ratio and monotonic load-delay
+  qualification (closing VLLM-35, VLLM-39, VLLM-40 and VLLM-41),
+  request-identity comparison boundaries and independent-engine completion
+  timing (closing CORE-58, CORE-59, CORE-60 and CORE-68), the 33x
+  dependency-verifier index ([dependency_index_v1](../examples/dependency_index_v1/RESULTS.md)),
+  and the live SGLang disaggregated session mechanism
+  ([sglang_pd_session_v1](../examples/sglang_pd_session_v1/RESULTS.md)).
+  Remaining under the CORE-51 umbrella: target-topology packet KV handoff
+  qualification (TRAF-64, closing TRAF-61), live 56-engine / 448-worker
+  host-scale retention using the indexed verifier (CORE-52), kernel-cycle
+  lookup-record pricing (CORE-53, gated on COMP-73 / COMP-64), and SGLang
+  disaggregated curve-shape identification (SGL-33, SGL-36). The pricing
   contract is stated in the
   [coverage matrix](design/calibration-coverage.md) design note.
 - **M7 (in progress).** Deep coupling: the full modular RNIC device and
@@ -805,12 +831,21 @@ Reproduce with
   through tracked pages and the QPC itself is not (BACK-19); the submission
   source made explicit per queue as a host CPU driver, a CPU proxy fed from
   GPU descriptor queues, or GPU-initiated rings with a GPU-owned CQ, each
-  with an owned CQ consumer (BACK-20); and the GPU-initiated and CPU-proxy
-  producer coupling to the compute model (BACK-27). On the framework side the
+  with an owned CQ consumer (BACK-20); the GPU-initiated and CPU-proxy
+  producer coupling to the compute model (BACK-27); and the opt-in
+  mlx5-class golden C-model TX, RX and CC first slices
+  ([rnic_cmodel_v1](../examples/rnic_cmodel_v1/RESULTS.md),
+  [rnic_cmodel_rx_v1](../examples/rnic_cmodel_rx_v1/RESULTS.md),
+  [rnic_cmodel_cc_v1](../examples/rnic_cmodel_cc_v1/RESULTS.md)). On the
+  framework side the
   flagged vLLM skeleton behind the worker-cls seam, the zero-time vLLM and
-  SGLang communicators and the NCCL stack skeleton have all landed with
-  studies. Remaining: QP lifecycle and pairing (BACK-11), the TX/RX hardware
-  pipelines (BACK-12), the GPU-owned CQ consumer and its runner callback
+  SGLang communicators and the NCCL stack, protocol and channel-FIFO slices
+  have all landed with
+  studies. Remaining: structural RDMA work queues (BACK-9), QP lifecycle and
+  pairing (BACK-11), the TX/RX hardware
+  pipelines (BACK-12), the signal-slot subsystem bus (BACK-53), the
+  remaining golden C-model halves (BACK-55 through BACK-59), the GPU-owned
+  CQ consumer and its runner callback
   (BACK-37), producer calibration (COMP-21), the GPU-present runner mode
   (VLLM-13), and metric-live projection and timing for the landed
   communicator and NCCL slices (VLLM-14, VLLM-19, VLLM-20, VLLM-48, SGL-11,

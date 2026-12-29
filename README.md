@@ -346,7 +346,8 @@ The remaining device mechanisms are numbered in
 
 ### The serving stack around the devices
 
-The frontends stay real: vLLM (pinned v0.26.0) and SGLang run their own
+The frontends stay real: vLLM (pinned v0.27.1) and SGLang (pinned main
+commit `bfeae4e`) run their own
 schedulers, KV/prefix caches and batching unmodified, and their
 communicator layers plus the NCCL software stack are simulated behind
 the real interfaces down to the RNIC doorbell
@@ -371,7 +372,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/placement` | **The mapper**: placement + fabric manifests, rank-to-endpoint/GOAL-rank resolution | [placement](docs/modules/placement.md) |
 | `simllm/traffic` | Semantic collectives to physical flows | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
-| `simllm/preplay` | Offline CPU inference oracle: capture, arrival join, vLLM replay and routed-expert supply, with the independent CPU comparison still open | [preplay](docs/modules/preplay.md) |
+| `simllm/preplay` | Offline CPU inference oracle: capture, arrival join, framework CPU comparison, vLLM and SGLang replay sources, and routed-expert supply, with live in-process SGLang scheduler replay open under PLAY-16 | [preplay](docs/modules/preplay.md) |
 | `simllm/backends` | htsim / LogGOPSim invocation + result parsing, submodule pins | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), placement exporter, the simulated communicator and the flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker`, single-GPU MoE geometry, open-loop generate driver and the simulated communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
@@ -387,29 +388,58 @@ fidelity plan).
 
 - [x] M0: repo scaffold, backend submodules, CI, per-module docs
 - [x] M1: standalone core (workload to GOAL to `htsim_rnic` to metrics)
-- [x] M2: vLLM adapter, pinned to v0.26.0, no fork
-- [x] M3: SGLang adapter, plugin entry point, no fork
+- [x] M2: vLLM adapter, pinned to v0.27.1, no fork
+- [x] M3: SGLang adapter, pinned to main commit `bfeae4e`, plugin entry point, no fork
 - [ ] M4 (in progress): the closed loop and the execution/resource
-      runtime. The composed native RNIC path already drives TTFT and TPOT
-      for the frozen isolated `rnic_live_v1` fixture; what remains is the
-      online stateful session, KV lifecycle, the same-contended-graph
-      comparison and calibration against real captures
+      runtime. The composed native RNIC path (`rnic_live_v1` Tiers A, B
+      and C), the same-contended-graph comparison (CORE-21),
+      dependency-driven overlap (TRAF-7), the persistent HTSIM flow
+      session with strict `StepResult` round-trip and prepared replay
+      (HTSIM-18, HTSIM-24, HTSIM-28, BACK-38, BRIDGE-1), the 13-event
+      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`) and
+      steady-state plus load-bearing Slingshot calibration have landed;
+      what remains is the online stateful co-simulator client (BRIDGE-2),
+      adapter-fed KV lifecycle sweeps and swap/transfer/recompute
+      lowering (CORE-3, VLLM-11, SGL-9), live provenance emission
+      (CORE-45) and paced/transient capture closure (VLLM-4, SGL-4,
+      TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
-      oracle's capture, join, replay and routed-supply halves are
-      validated; target-native device compute calibration and the
-      independent CPU comparison half of the oracle remain. Device models
+      oracle's capture, join, replay, routed-supply, independent
+      framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6)
+      and SGLang replay token source (PLAY-7) have landed alongside
+      offline model extraction across the initial columns (COMP-54), the
+      A100 and GH200 hardware envelopes, and candidate Hopper service
+      rows; live in-process SGLang scheduler replay (PLAY-16), calibrated
+      routed-expert compute (COMP-7) and target-native production device
+      calibration (COMP-1, COMP-5, COMP-6, COMP-50, COMP-64, COMP-72,
+      VLLM-12, SGL-10) remain. Device models
       are measured directly on real GPUs we can reach (A100 and GH200
       nodes) first, with simulator fill reserved for qualified gaps; the
       per-framework, per-model coverage lives in the
       [calibration coverage matrix](docs/design/calibration-coverage.md)
-- [ ] M6: PD-disaggregation and KV-transfer traffic modeling
-- [ ] M7 (in progress): the rest of the RNIC module set. The composition
-      entry point, the PCIe/DMA slice, virtual host memory, the three
-      submission shapes including GPU-initiated rings and the flagged
-      vLLM model-runner skeleton have landed; QP lifecycle, the TX/RX
-      pipelines, the GPU-owned completion queue and the model-runner seam
-      under a real GPU worker remain
+- [ ] M6 (in progress): PD-disaggregation and KV-transfer traffic
+      modeling. The vLLM and SGLang disaggregated sessions over a shared
+      virtual clock (`pd_session_v1`, `sglang_pd_session_v1`), the
+      448-rank (16 prefill plus 40 decode nodes) physical target topology
+      (PLACE-4, PLACE-5), the bounded packet-rendered KV handoff
+      (TRAF-62) and independent-engine completion timing (CORE-68) have
+      landed; target-topology packet KV handoff qualification (TRAF-64,
+      closing TRAF-61), live 56-engine / 448-worker host-scale retention
+      (CORE-52), kernel-cycle lookup pricing (CORE-53) and SGLang
+      curve-shape residuals (SGL-33, SGL-36) remain
+- [ ] M7 (in progress): the rest of the RNIC module set and deep
+      model-runner coupling. The composition entry point, the PCIe/DMA
+      slice, virtual host memory, the three submission shapes including
+      GPU-initiated rings, the flagged vLLM model-runner skeleton, the
+      zero-time vLLM and SGLang communicators, the NCCL protocol and
+      channel-FIFO slices, and the opt-in mlx5-class golden C-model
+      TX/RX/CC first slices have landed; structural RDMA work queues
+      (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
+      pipelines (BACK-12), the signal-slot subsystem bus (BACK-53), the
+      GPU-owned completion-queue callback (BACK-37), metric-live
+      communicator projection (VLLM-19, SGL-13) and the model-runner seam
+      under a real GPU worker (VLLM-13) remain
 
 Everything deeper lives in the developer guide
 [docs/README_PRO.md](docs/README_PRO.md): the open task registry, the full
