@@ -145,18 +145,23 @@ class CoreConstantStepSink:
         self.service_ps = int(service_ps)
         self.runtime = CoarseDeviceRuntime(CoarseDeviceProfile())
         self.reducer: Any | None = None
+        self._bound_clock: Any | None = None
 
     def bind_clock(self, clock: Any) -> None:
         from simllm.core import CompletionReducer
 
+        if self._bound_clock is clock and self.reducer is not None:
+            return
         if self.reducer is not None:
-            raise RuntimeError("sink clock already bound")
+            raise RuntimeError("sink clock already bound to a different VirtualClock")
+        self._bound_clock = clock
         self.reducer = CompletionReducer(
             clock,
             bookkeeping=self.bookkeeper.snapshot(),
         )
 
-    def __call__(self, record: Any) -> Any:
+    def __call__(self, record: Any, observations: Any = None) -> Any:
+        del observations
         from simllm.core import (
             ComputeWork,
             ExecutionGraph,
