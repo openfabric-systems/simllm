@@ -66,9 +66,13 @@ study.
   - Exact integer FLOPs on `S1` equal `27,766,778,372,440,836`.
   - Per-family `float` sum minus single-rounded `fused.flops` equals `+4`
     FLOPs while exact integer residual equals `0`.
-  - `float(exact_flops + 1) == float(exact_flops)` and
-    `float(exact_flops + 2) == float(exact_flops)` hold in IEEE-754 `float`
-    while integer comparison distinguishes both `+1` and `+2`.
+  - **Post-specified tie-direction correction (after `FAIL` `run1`):** because
+    `27,766,778,372,440,836 % 8 == 4` carries an odd LSB at `ULP = 4`,
+    `float(exact_flops + 1) == float(exact_flops)` and
+    `float(exact_flops - 1) == float(exact_flops)` hold (`±1` masked to
+    `exact_flops`), while the `+2` midpoint ties to even (`float(exact_flops +
+    2) == float(exact_flops + 4)`), whereas integer comparison distinguishes
+    every `±1` and `+2` offset.
 - **E4 (`3` rows, `RooflineProvider` picosecond agreement above $2^{53}$):**
   Across `{b100, h200, a100}`, `RooflineProvider(0.7).estimate` produces
   identical `DurationEstimate` tuples on `step_kernel(D)` and
