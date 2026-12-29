@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 #: closed-loop wire-format schema names for StepRecord / StepResult
 STEP_SCHEMA = "atlahs-closed-loop-step-v1"
@@ -389,8 +389,8 @@ class StepResult:
     request_metrics: tuple[RequestMetric, ...] = ()
     #: graph-wide visit work, kept separate from request critical paths
     additive_visit_totals: AdditiveVisitTotals | None = None
-    #: optional v2 device-model provenance reference; None keeps strict v2 wire form
-    run_provenance_ref: RunProvenanceRef | None = None
+    #: ClassVar default keeps v2 dataclass.fields/asdict/value_snapshot unchanged
+    run_provenance_ref: ClassVar[RunProvenanceRef | None] = None
 
     def __post_init__(self) -> None:
         for name in ("step_index", "step_latency_ps", "completed_at_ps"):
@@ -409,11 +409,47 @@ class StepResult:
             AdditiveVisitTotals,
         ):
             raise TypeError("additive_visit_totals must be AdditiveVisitTotals or None")
-        if self.run_provenance_ref is not None and not isinstance(
+
+
+@dataclass
+class ProvenanceStepResult(StepResult):
+    """StepResult subtype carrying a verified v2 device-model provenance reference."""
+
+    run_provenance_ref: RunProvenanceRef | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.run_provenance_ref is None or not isinstance(
             self.run_provenance_ref,
             RunProvenanceRef,
         ):
-            raise TypeError("run_provenance_ref must be RunProvenanceRef or None")
+            raise TypeError("ProvenanceStepResult requires a RunProvenanceRef")
+
+
+def with_run_provenance_ref(
+    result: StepResult,
+    run_provenance_ref: RunProvenanceRef | None,
+) -> StepResult:
+    """Attach or strip a v2 provenance ref while keeping plain v2 StepResult fields pure."""
+
+    if not isinstance(result, StepResult):
+        raise TypeError("result must be a StepResult")
+    if run_provenance_ref is None:
+        return StepResult(
+            step_index=result.step_index,
+            step_latency_ps=result.step_latency_ps,
+            completed_at_ps=result.completed_at_ps,
+            request_metrics=result.request_metrics,
+            additive_visit_totals=result.additive_visit_totals,
+        )
+    return ProvenanceStepResult(
+        step_index=result.step_index,
+        step_latency_ps=result.step_latency_ps,
+        completed_at_ps=result.completed_at_ps,
+        request_metrics=result.request_metrics,
+        additive_visit_totals=result.additive_visit_totals,
+        run_provenance_ref=run_provenance_ref,
+    )
 
 
 def step_record_to_json(record: StepRecord) -> dict[str, Any]:

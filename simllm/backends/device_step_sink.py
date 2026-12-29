@@ -54,6 +54,7 @@ from simllm.core import (
     step_result_v3_to_bytes,
     step_result_v3_to_json,
     verify_canonical_run_provenance_v2_bytes,
+    with_run_provenance_ref,
     write_run_provenance_v2,
 )
 
@@ -446,9 +447,9 @@ class DeviceRuntimeStepSink:
                 )
             else:
                 verify_canonical_run_provenance_v2_bytes(prov_bytes, prov_sha)
-            step_result = replace(
+            step_result = with_run_provenance_ref(
                 step_result,
-                run_provenance_ref=RunProvenanceRef(sha256=prov_sha),
+                RunProvenanceRef(sha256=prov_sha),
             )
             v3_json = step_result_v3_to_json(
                 step_result,

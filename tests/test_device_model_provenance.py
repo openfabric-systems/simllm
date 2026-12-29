@@ -19,6 +19,7 @@ from simllm.core import (
     LatencyAttribution,
     PrecisionConfig,
     ProvenanceAcceptanceStatus,
+    ProvenanceStepResult,
     ProvenanceTargetBasis,
     RequestMetric,
     RequestPhase,
@@ -88,7 +89,7 @@ def _sample_v3_result(prov_sha: str) -> StepResult:
         attribution=LatencyAttribution(kernel_ps=2_000),
         additive_visit_totals=AdditiveVisitTotals(service_ps=2_000, visit_count=1),
     )
-    return StepResult(
+    return ProvenanceStepResult(
         step_index=1,
         step_latency_ps=2_000,
         completed_at_ps=5_000,

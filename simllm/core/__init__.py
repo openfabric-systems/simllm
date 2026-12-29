@@ -206,6 +206,7 @@ from simllm.core.step import (
     CollectiveServiceEnvironment,
     CollectiveServiceInvocation,
     LatencyAttribution,
+    ProvenanceStepResult,
     RequestMetric,
     RequestPhase,
     RunProvenanceRef,
@@ -217,6 +218,7 @@ from simllm.core.step import (
     step_record_to_json,
     step_records_from_jsonl,
     step_records_to_json,
+    with_run_provenance_ref,
     write_step_records,
 )
 from simllm.core.step_io import (
@@ -336,6 +338,7 @@ __all__ = [
     "PrecisionConfig",
     "ProcessingStage",
     "ProvenanceAcceptanceStatus",
+    "ProvenanceStepResult",
     "ProvenanceTargetBasis",
     "QueueVisit",
     "ReceiverIngressWqeProjection",
@@ -428,6 +431,7 @@ __all__ = [
     "validate_bookkeeping_ledger",
     "validate_execution_graph",
     "verify_canonical_run_provenance_v2_bytes",
+    "with_run_provenance_ref",
     "work_completed_bytes",
     "write_run_provenance",
     "write_run_provenance_v2",

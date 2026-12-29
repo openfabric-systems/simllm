@@ -30,6 +30,7 @@ from simllm.core.step import (
     RESULT_V3_SCHEMA,
     AdditiveVisitTotals,
     LatencyAttribution,
+    ProvenanceStepResult,
     RequestMetric,
     RequestPhase,
     RunProvenanceRef,
@@ -409,7 +410,7 @@ def step_result_v3_from_json(
         if additive_value is None
         else _additive_from_json(additive_value, "result.additive_visit_totals")
     )
-    result = StepResult(
+    result = ProvenanceStepResult(
         step_index=_integer(
             payload["step_index"], "result.step_index", nonnegative=True
         ),

@@ -105,6 +105,7 @@ from simllm.core import (
     step_result_to_json,
     step_result_v3_from_json,
     step_result_v3_to_json,
+    with_run_provenance_ref,
 )
 from simllm.traffic import project_execution_graph_goal, render_step_goal
 
@@ -717,7 +718,7 @@ def execute_study(run_dir: Path, provenance: dict[str, Any]) -> dict[str, Any]:
     }
     res1_v2_equiv = {
         k: v
-        for k, v in step_result_to_json(replace(res1, run_provenance_ref=None)).items()
+        for k, v in step_result_to_json(with_run_provenance_ref(res1, None)).items()
         if k != "schema"
     }
 
@@ -847,9 +848,9 @@ def execute_study(run_dir: Path, provenance: dict[str, Any]) -> dict[str, Any]:
         _capture_refusal(
             "R09",
             lambda: step_result_v3_to_json(
-                replace(
+                with_run_provenance_ref(
                     het_res,
-                    run_provenance_ref=RunProvenanceRef(
+                    RunProvenanceRef(
                         sha256=_sha256_bytes(
                             run_provenance_v2_to_bytes(l2_prov0).rstrip(b"\n")
                         )
