@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import enum
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -26,7 +27,11 @@ from typing import Any
 STEP_SCHEMA = "atlahs-closed-loop-step-v1"
 LEGACY_RESULT_SCHEMA = "atlahs-closed-loop-result-v1"
 RESULT_SCHEMA = "simllm-step-result-v2"
+RESULT_V3_SCHEMA = "simllm-step-result-v3"
+RUN_PROVENANCE_REF_SCHEMA = "simllm-run-provenance-v2"
 COLLECTIVE_SERVICE_SCHEMA = "simllm-collective-service-v1"
+
+_SHA256_HEX_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class RequestPhase(enum.Enum):
@@ -350,6 +355,27 @@ class RequestMetric:
             raise TypeError("additive_visit_totals must be AdditiveVisitTotals")
 
 
+@dataclass(frozen=True)
+class RunProvenanceRef:
+    """Content-addressed reference from a v3 step result to v2 run provenance."""
+
+    sha256: str
+    schema: str = RUN_PROVENANCE_REF_SCHEMA
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.schema, str) or self.schema != RUN_PROVENANCE_REF_SCHEMA:
+            raise ValueError(
+                f"run_provenance_ref.schema must equal {RUN_PROVENANCE_REF_SCHEMA!r}"
+            )
+        if (
+            not isinstance(self.sha256, str)
+            or _SHA256_HEX_RE.fullmatch(self.sha256) is None
+        ):
+            raise ValueError(
+                "run_provenance_ref.sha256 must be 64 lowercase hexadecimal digits"
+            )
+
+
 @dataclass
 class StepResult:
     """Simulated outcome of one step, produced by the core."""
@@ -363,6 +389,8 @@ class StepResult:
     request_metrics: tuple[RequestMetric, ...] = ()
     #: graph-wide visit work, kept separate from request critical paths
     additive_visit_totals: AdditiveVisitTotals | None = None
+    #: optional v2 device-model provenance reference; None keeps strict v2 wire form
+    run_provenance_ref: RunProvenanceRef | None = None
 
     def __post_init__(self) -> None:
         for name in ("step_index", "step_latency_ps", "completed_at_ps"):
@@ -381,6 +409,11 @@ class StepResult:
             AdditiveVisitTotals,
         ):
             raise TypeError("additive_visit_totals must be AdditiveVisitTotals or None")
+        if self.run_provenance_ref is not None and not isinstance(
+            self.run_provenance_ref,
+            RunProvenanceRef,
+        ):
+            raise TypeError("run_provenance_ref must be RunProvenanceRef or None")
 
 
 def step_record_to_json(record: StepRecord) -> dict[str, Any]:
