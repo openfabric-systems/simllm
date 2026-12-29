@@ -1067,10 +1067,16 @@ declared 100 or 200 microsecond transfer. The frozen study passed all four
 exact decomposition rows with 0 ps residual and all six behavioral relations.
 It also rendered the 16-prefill plus 40-decode target as 448 rank, GPU and NIC
 records without running those engines. PLACE-5, TRAF-61, TRAF-62, TRAF-64,
-VLLM-35 and VLLM-39 have since closed, qualifying the 448-rank two-tier Clos
-packet KV handoff with tail-free Ring-CAM sizing ([target-topology v2](../../examples/pd_session_target_topology_handoff_v2/RESULTS.md))
-and the concurrent vLLM pool-ratio curves; live 56-engine retention and
-accepted lookup pricing remain CORE-52 and CORE-53. The bounded and
+CORE-52, VLLM-35 and VLLM-39 have since closed, qualifying the 448-rank
+two-tier Clos packet KV handoff with tail-free Ring-CAM sizing
+([target-topology v2](../../examples/pd_session_target_topology_handoff_v2/RESULTS.md)),
+live 56-engine / 448-worker host retention and routing across 2,004 requests
+([target-scale v2](../../examples/pd_session_target_scale_v2/RESULTS.md),
+after the preserved VOID [v1 campaign](../../examples/pd_session_target_scale_v1/RESULTS.md),
+[host diagnostic](../../examples/pd_host_execution_diagnostic_v1/RESULTS.md)
+and 33x [dependency index](../../examples/dependency_index_v1/RESULTS.md)),
+and the concurrent vLLM pool-ratio curves; accepted lookup pricing remains
+CORE-53. The bounded and
 target-topology packet handoffs move TTFT
 by the exact signed difference from the constant arm at 0 ps residual without
 moving decode TPOT; see
@@ -1721,10 +1727,10 @@ capture exists.
   session with a stated engine-count feasibility bound. The first slice is
   delivered through the real vLLM scheduler-side KV connector and a shared
   virtual clock, with the declared-constant handoff, role-aware manifests and
-  one-plus-one live run. This umbrella remains open on CORE-52 and CORE-53;
-  those residuals own live 448-rank host-scale retention and lookup pricing.
-  CORE-68 qualifies independent engine timing. PLACE-5, TRAF-61, TRAF-62,
-  TRAF-64 and VLLM-35 are complete.
+  one-plus-one live run. This umbrella remains open on CORE-53, which owns
+  kernel-cycle lookup-record pricing. CORE-52 qualifies live 56-engine /
+  448-worker host retention and routing, and CORE-68 qualifies independent
+  engine timing. PLACE-5, TRAF-61, TRAF-62, TRAF-64 and VLLM-35 are complete.
 - CORE-54 (Completeness; P1; L): reproduce the public DeepSeek-V3 deployment
   curve inside the simulator, evidence first. Freeze the published anchors
   from [the deployment disclosures](../papers/deepseek-deployment-disclosures.md)
@@ -1772,38 +1778,4 @@ capture exists.
   open on COMP-76's decode calibration reproduction, COMP-74 distribution
   propagation now partially unlocked by two retained observations, COMP-72's
   Granite campaign arm (COMP-78 folded into it on 2026-09-07) and SGL-36;
-  TRAF-61 and TRAF-64 are complete.
-- CORE-52 (Completeness; P1; L): run the live 16-prefill plus 40-decode target
-  through the same disaggregated session with 448 simulated workers. Retain
-  every engine simultaneously, route requests through every declared pool
-  instance, and report measured resident memory, construction time, request
-  throughput and virtual-time conservation per added engine. The one-plus-one
-  session and manifest-only 448-rank render are the explicit smaller off path
-  and must remain byte-identical. If the integration host cannot retain all 56
-  engines, keep this task open and report the measured stopping point rather
-  than extrapolating a pass. VLLM-35 and PLACE-5 are complete. The
-  [prospective scale protocol](../../examples/pd_session_target_scale_v1/expectations.md)
-  qualifies actual host retention and routing under the existing globally
-  serialized compatibility timing authority. CORE-68 separately qualifies
-  independent-engine service; this feasibility task does not qualify physical
-  cross-engine concurrency or a deployment frontier.
-  The first [target-scale campaign](../../examples/pd_session_target_scale_v1/RESULTS.md)
-  is VOID at its 1,200-second host limit: two engines were constructed, but
-  only 65 of 80 requests in the first serial cell completed after four
-  historical controls. No scale was admitted and the 56-engine target was
-  never attempted. Retain this run unchanged and diagnose host execution cost
-  before freezing a successor campaign; a smaller partial run cannot close
-  this task.
-  The fresh [host diagnostic](../../examples/pd_host_execution_diagnostic_v1/RESULTS.md)
-  completes all 28 requests with exact compatibility. Dependency checking
-  consumes 35.4 to 36.1 percent of enclosing process CPU time as exclusive
-  main-thread work in its passive four-request cells. The separately frozen
-  [dependency index study](../../examples/dependency_index_v1/RESULTS.md)
-  reduces direct-verifier conversions from 8,976 to 272 in its largest case,
-  exactly the predicted factor of 33, with identical modeled outcomes and
-  rejection semantics. Freeze a fresh native target campaign using the
-  qualified optimization; its operation counts do not establish host-time
-  speedup or target feasibility. The first diagnostic remains VOID
-  after its checker rejected the native writer's unchanged JSON encoding;
-  the repaired encoding contract is explicitly post-specified. Host attribution
-  closes neither target feasibility nor independent-engine timing.
+  CORE-52, TRAF-61 and TRAF-64 are complete.
