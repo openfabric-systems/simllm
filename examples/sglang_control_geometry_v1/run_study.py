@@ -601,7 +601,7 @@ def _run_child_cell(args: argparse.Namespace) -> None:
         "artifact_partition_failures": 0,
         "makespan_conservation_failures": 0,
         "mid_prompt_extend_rows": 0,
-        "retraction_count": int(pump.retraction_count),
+        "retraction_count": sum(int(item.retraction_count) for item in pump.completions),
     }
     step_rows: list[dict[str, Any]] = []
     htsim_invocations = 0
