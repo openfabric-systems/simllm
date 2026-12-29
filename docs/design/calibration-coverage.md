@@ -58,7 +58,7 @@ Cell states:
 
 | Target | Where | Row status |
 |---|---|---|
-| NVIDIA A100-SXM4-80GB | Merlin `gmerlin7` cluster, `a100-*` partitions: five nodes of four GPUs in an NV4 all-pair NVLink3 mesh, EPYC host | Capture-capable: environment qualified by [a100_environment_qualification_v1](../../examples/a100_environment_qualification_v1/RESULTS.md); the production protocol is gated on the COMP-53 freeze amendment and the COMP-45 cycle-normalized publication form |
+| NVIDIA A100-SXM4-80GB | Merlin `gmerlin7` cluster, `a100-*` partitions: five nodes of four GPUs in an NV4 all-pair NVLink3 mesh, EPYC host | Capture-capable: environment qualified by [a100_environment_qualification_v1](../../examples/a100_environment_qualification_v1/RESULTS.md) and the COMP-53 freeze amendment landed; the production protocol is gated on the COMP-45 cycle-normalized publication form and capture (VLLM-12, SGL-10, COMP-6) |
 | NVIDIA GH200 | Merlin `gmerlin7` cluster, `gh-*` partitions: three nodes of four GPUs, Grace aarch64 host | Envelope measured by [gh200_hardware_envelope_v1](../../examples/gh200_hardware_envelope_v1/RESULTS.md); retained vLLM Nsys service partially fills Granite and DeepSeek-V3 through the candidate [local Hopper study](../../examples/hopper_kernel_cycle_candidate_v1/RESULTS.md), while the registered campaign and GH200 counter qualification remain COMP-72 and COMP-5 work |
 | NVIDIA GTX 1660 Ti (TU116) | Local workstation | Anchor only: profiler counters are denied and display sharing breaks stability, so it can never qualify (COMP-5); its calibrated host profiles and fidelity study transfer method, not numbers |
 | NVIDIA H100, B100, B200 | No reachable silicon | Derived lane only; calibrated requests fail closed today |
@@ -215,9 +215,11 @@ everything after that belongs to the packet simulator, which already
 carries the RNIC, congestion control and fabric. Placement pins every
 simulated GPU and NIC to a physical location through the placement and
 fabric manifests, which is what makes the two pools sit at different
-places on the same fabric. Owners: CORE-51 (the disaggregated serving
-session), TRAF-61 (the prefill-to-decode KV transfer as fabric
-traffic), PLACE-4 (the 448-rank placement), with the constant arms
+places on the same fabric. Landed: PLACE-4 and PLACE-5 (the 448-rank
+physical target placement) and TRAF-62 (the bounded packet KV handoff).
+Remaining owners: CORE-51 (with CORE-52 live target scale and CORE-53
+lookup-record pricing) and TRAF-61 / TRAF-64 (the target-topology
+prefill-to-decode packet KV transfer), with the constant arms
 riding the existing collective-floor and registration mechanisms rather
 than new ones.
 
@@ -294,7 +296,7 @@ signature separates them.
 
 | Target | granite-3.0-1b-a400m-instruct | Qwen3.8-27B | DeepSeek-V3 | Kimi K3 |
 |---|---|---|---|---|
-| A100-SXM4-80GB | **blocked**: COMP-53 amendment, then the COMP-45 protocol, then capture (VLLM-12, COMP-6). Retained non-filling evidence exists: the void [a100_kernel_constants_v1](../../examples/a100_kernel_constants_v1/RESULTS.md) and [a100_graph_launch_v1](../../examples/a100_graph_launch_v1/RESULTS.md) measured granite kernel families as microbenchmarks outside the framework chain | **planned**: follows the granite cells; single-GPU fit (about 56 GB of BF16 weights on an 80 GB part) with TP 1, 2 and 4 sweeps on the NV4 mesh; pin support verified at the extraction freeze | **blocked**: COMP-59 must qualify the reduced-depth envelope on the SM80 lane | **blocked**: COMP-59 must qualify the reduced-depth envelope on the MXFP4-on-SM80 lane |
+| A100-SXM4-80GB | **blocked**: COMP-45 cycle-normalized protocol, then capture (VLLM-12, COMP-6), after the landed COMP-53 amendment. Retained non-filling evidence exists: the void [a100_kernel_constants_v1](../../examples/a100_kernel_constants_v1/RESULTS.md) and [a100_graph_launch_v1](../../examples/a100_graph_launch_v1/RESULTS.md) measured granite kernel families as microbenchmarks outside the framework chain | **planned**: follows the granite cells; single-GPU fit (about 56 GB of BF16 weights on an 80 GB part) with TP 1, 2 and 4 sweeps on the NV4 mesh; pin support verified at the extraction freeze | **blocked**: COMP-59 must qualify the reduced-depth envelope on the SM80 lane | **blocked**: COMP-59 must qualify the reduced-depth envelope on the MXFP4-on-SM80 lane |
 | GH200 | **partial**: the candidate [local Hopper study](../../examples/hopper_kernel_cycle_candidate_v1/RESULTS.md) publishes Nsys service for 12 exact TP1 graph and eager scouting cells. The 1,212-cell registered grid, GH200 counters, retained route loads, code objects and other TP widths are absent under COMP-72, COMP-5 and COMP-71 | **planned**: after the registered environment qualification; single-GPU fit with headroom | **partial**: the same candidate study publishes three four-layer prefill rows and one four-layer decode row as MEASURED, plus four 61-over-4 full-depth rows as DECLARED. MTP, full-depth silicon, GH200 counters, retained route loads and other TP widths are absent | **blocked**: COMP-59 must qualify the reduced-depth envelope on SM90 |
 | GTX 1660 Ti (TU116) | **anchor**: [compute_fidelity_v1](../../examples/compute_fidelity_v1/RESULTS.md) and [host_step_cost_v1](../../examples/host_step_cost_v1/RESULTS.md); never fills | not planned | not planned | not planned |
 | H100, B100, B200 | **derived** (COMP-52); fail closed today | **derived** (COMP-52) | **derived** (COMP-52) | **derived** (COMP-52) |
@@ -315,9 +317,10 @@ signature separates them.
 Maintainer direction (2026-08-24): measured silicon leads on the
 reachable GPUs, and the sidecar is demand-driven.
 
-1. COMP-54 extraction enumerates the granite column offline for both
-   frameworks; every later column enters the same way.
-2. A100 granite cells: land the COMP-53 amendment, run the COMP-45
+1. COMP-54 extraction enumerates each column offline for both frameworks
+   (landed for Granite, Qwen3.8-27B, Qwen3-32B-FP8, DeepSeek-V3 and
+   Kimi K3); every later column enters the same way.
+2. A100 granite cells: with the COMP-53 amendment landed, run the COMP-45
    cycle-normalized protocol, then the vLLM capture and measurement
    campaign, then the SGLang cell on the same environment.
 3. GH200 lane: qualify the CUDA 12 aarch64 environment under COMP-5,
