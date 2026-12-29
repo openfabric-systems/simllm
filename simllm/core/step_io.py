@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
+from collections.abc import Sequence
 from fractions import Fraction
+from pathlib import Path
 from typing import Any, cast
 
 from simllm.core._wire import (
@@ -15,13 +18,22 @@ from simllm.core._wire import (
     _object,
     _string,
 )
+from simllm.core.precision import (
+    RUN_PROVENANCE_V2_SCHEMA,
+    RunProvenanceV2,
+    run_provenance_v2_to_bytes,
+    verify_canonical_run_provenance_v2_bytes,
+)
 from simllm.core.step import (
     LEGACY_RESULT_SCHEMA,
     RESULT_SCHEMA,
+    RESULT_V3_SCHEMA,
     AdditiveVisitTotals,
     LatencyAttribution,
+    ProvenanceStepResult,
     RequestMetric,
     RequestPhase,
+    RunProvenanceRef,
     StepResult,
 )
 
@@ -195,6 +207,12 @@ def step_result_to_json(result: StepResult) -> dict[str, Any]:
     """Return the canonical JSON-ready form of one full step result."""
 
     _validate_step_result(result)
+    if result.run_provenance_ref is not None:
+        _fail(
+            "result.run_provenance_ref",
+            "v2 step_result_to_json forbids run_provenance_ref; "
+            "use step_result_v3_to_json with verified v2 provenance",
+        )
     return {
         "schema": RESULT_SCHEMA,
         "step_index": result.step_index,
@@ -264,4 +282,232 @@ def step_result_from_json(value: Any) -> StepResult:
     return result
 
 
-__all__ = ["step_result_from_json", "step_result_to_json"]
+_RESULT_V3_FIELDS = _RESULT_FIELDS | {"run_provenance_ref"}
+
+
+def _resolve_provenance_bytes(
+    *,
+    provenance: RunProvenanceV2 | None = None,
+    provenance_bytes: bytes | None = None,
+    provenance_path: str | Path | None = None,
+) -> bytes:
+    supplied = [
+        item is not None for item in (provenance, provenance_bytes, provenance_path)
+    ]
+    if sum(supplied) != 1:
+        _fail(
+            "result.run_provenance_ref",
+            "supply exact one canonical v2 provenance source "
+            "(provenance, provenance_bytes, or provenance_path)",
+        )
+    if provenance is not None:
+        if not isinstance(provenance, RunProvenanceV2):
+            _fail("provenance", "expected RunProvenanceV2")
+        return run_provenance_v2_to_bytes(provenance)
+    if provenance_bytes is not None:
+        if not isinstance(provenance_bytes, bytes):
+            _fail("provenance_bytes", "expected bytes")
+        return provenance_bytes
+    assert provenance_path is not None
+    target = Path(provenance_path)
+    if not target.is_file():
+        _fail("provenance_path", "referenced provenance record is missing")
+    return target.read_bytes()
+
+
+def step_result_v3_to_json(
+    result: StepResult,
+    *,
+    provenance: RunProvenanceV2 | None = None,
+    provenance_bytes: bytes | None = None,
+    provenance_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Serialize one strict v3 step result after verifying its v2 provenance ref."""
+
+    _validate_step_result(result)
+    ref = result.run_provenance_ref
+    if ref is None or not isinstance(ref, RunProvenanceRef):
+        _fail(
+            "result.run_provenance_ref",
+            "simllm-step-result-v3 requires a verified RunProvenanceRef",
+        )
+    ref.__post_init__()
+    raw_prov = _resolve_provenance_bytes(
+        provenance=provenance,
+        provenance_bytes=provenance_bytes,
+        provenance_path=provenance_path,
+    )
+    verify_canonical_run_provenance_v2_bytes(raw_prov, ref.sha256)
+    return {
+        "schema": RESULT_V3_SCHEMA,
+        "step_index": result.step_index,
+        "step_latency_ps": result.step_latency_ps,
+        "completed_at_ps": result.completed_at_ps,
+        "request_metrics": [
+            _metric_to_json(metric, f"result.request_metrics[{index}]")
+            for index, metric in enumerate(result.request_metrics)
+        ],
+        "additive_visit_totals": (
+            None
+            if result.additive_visit_totals is None
+            else _additive_to_json(result.additive_visit_totals)
+        ),
+        "run_provenance_ref": {
+            "schema": RUN_PROVENANCE_V2_SCHEMA,
+            "sha256": ref.sha256,
+        },
+    }
+
+
+def step_result_v3_from_json(
+    value: Any,
+    *,
+    provenance: RunProvenanceV2 | None = None,
+    provenance_bytes: bytes | None = None,
+    provenance_path: str | Path | None = None,
+) -> StepResult:
+    """Parse one strict v3 step result and verify its canonical v2 provenance."""
+
+    payload = _object(value, "result")
+    if "schema" not in payload:
+        _fail("result", "missing fields ['schema']")
+    schema = _string(payload["schema"], "result.schema")
+    if schema != RESULT_V3_SCHEMA:
+        _fail(
+            "result.schema",
+            f"unsupported schema {schema!r}; expected {RESULT_V3_SCHEMA!r}",
+        )
+    _fields(payload, "result", required=_RESULT_V3_FIELDS)
+    ref_payload = _object(
+        payload["run_provenance_ref"],
+        "result.run_provenance_ref",
+    )
+    _fields(
+        ref_payload,
+        "result.run_provenance_ref",
+        required={"schema", "sha256"},
+    )
+    ref = RunProvenanceRef(
+        schema=_string(ref_payload["schema"], "result.run_provenance_ref.schema"),
+        sha256=_string(ref_payload["sha256"], "result.run_provenance_ref.sha256"),
+    )
+    raw_prov = _resolve_provenance_bytes(
+        provenance=provenance,
+        provenance_bytes=provenance_bytes,
+        provenance_path=provenance_path,
+    )
+    verify_canonical_run_provenance_v2_bytes(raw_prov, ref.sha256)
+
+    metrics = tuple(
+        _metric_from_json(entry, f"result.request_metrics[{index}]")
+        for index, entry in enumerate(
+            _array(payload["request_metrics"], "result.request_metrics")
+        )
+    )
+    additive_value = payload["additive_visit_totals"]
+    additive = (
+        None
+        if additive_value is None
+        else _additive_from_json(additive_value, "result.additive_visit_totals")
+    )
+    result = ProvenanceStepResult(
+        step_index=_integer(
+            payload["step_index"], "result.step_index", nonnegative=True
+        ),
+        step_latency_ps=_integer(
+            payload["step_latency_ps"],
+            "result.step_latency_ps",
+            nonnegative=True,
+        ),
+        completed_at_ps=_integer(
+            payload["completed_at_ps"],
+            "result.completed_at_ps",
+            nonnegative=True,
+        ),
+        request_metrics=metrics,
+        additive_visit_totals=additive,
+        run_provenance_ref=ref,
+    )
+    _validate_step_result(result)
+    return result
+
+
+def step_result_v3_to_bytes(
+    result: StepResult,
+    *,
+    provenance: RunProvenanceV2 | None = None,
+    provenance_bytes: bytes | None = None,
+    provenance_path: str | Path | None = None,
+) -> bytes:
+    """Return canonical newline-terminated UTF-8 bytes for one v3 step result."""
+
+    payload = step_result_v3_to_json(
+        result,
+        provenance=provenance,
+        provenance_bytes=provenance_bytes,
+        provenance_path=provenance_path,
+    )
+    return (
+        json.dumps(
+            payload,
+            ensure_ascii=True,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        + "\n"
+    ).encode("utf-8")
+
+
+def encode_provenance_step_transaction(
+    result: StepResult,
+    provenance: RunProvenanceV2,
+) -> tuple[bytes, bytes]:
+    """Encode an out-of-process transaction: provenance frame before terminal v3."""
+
+    prov_frame = run_provenance_v2_to_bytes(provenance)
+    v3_frame = step_result_v3_to_bytes(result, provenance_bytes=prov_frame)
+    return prov_frame, v3_frame
+
+
+def decode_provenance_step_transaction(
+    frames: Sequence[bytes],
+) -> tuple[RunProvenanceV2, StepResult]:
+    """Atomically verify and decode a provenance-then-v3 out-of-process batch."""
+
+    if not isinstance(frames, Sequence) or isinstance(frames, (bytes, str)):
+        _fail("frames", "expected a two-frame sequence")
+    if len(frames) != 2:
+        _fail(
+            "frames",
+            "expected exact two frames: simllm-run-provenance-v2 before simllm-step-result-v3",
+        )
+    prov_frame, v3_frame = frames[0], frames[1]
+    if not isinstance(prov_frame, bytes) or not isinstance(v3_frame, bytes):
+        _fail("frames", "transaction frames must be bytes")
+    if not v3_frame.endswith(b"\n") or v3_frame.endswith(b"\n\n"):
+        _fail("frames[1]", "expected single-LF-terminated UTF-8 JSON frame")
+    try:
+        v3_payload = json.loads(v3_frame.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("frames[1]: invalid UTF-8 JSON") from exc
+    result = step_result_v3_from_json(v3_payload, provenance_bytes=prov_frame)
+    assert result.run_provenance_ref is not None
+    provenance = verify_canonical_run_provenance_v2_bytes(
+        prov_frame,
+        result.run_provenance_ref.sha256,
+    )
+    if step_result_v3_to_bytes(result, provenance_bytes=prov_frame) != v3_frame:
+        _fail("frames[1]", "non-canonical v3 step-result byte layout")
+    return provenance, result
+
+
+__all__ = [
+    "decode_provenance_step_transaction",
+    "encode_provenance_step_transaction",
+    "step_result_from_json",
+    "step_result_to_json",
+    "step_result_v3_from_json",
+    "step_result_v3_to_bytes",
+    "step_result_v3_to_json",
+]

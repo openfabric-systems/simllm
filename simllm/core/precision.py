@@ -13,14 +13,17 @@ import enum
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from simllm.core._wire import _enum_value, _fields, _object, _string
+from simllm.core._wire import _array, _enum_value, _fields, _object, _string
 
 PRECISION_CONFIG_SCHEMA = "simllm-precision-config-v1"
 RUN_PROVENANCE_SCHEMA = "simllm-run-provenance-v1"
+RUN_PROVENANCE_V2_SCHEMA = "simllm-run-provenance-v2"
+EXECUTION_GRAPH_SOURCE_SCHEMA = "simllm-execution-graph-v1"
 
 PRECISION_SEAMS = (
     "workload",
@@ -386,6 +389,398 @@ def read_run_provenance(path: str | Path) -> RunProvenance:
     return run_provenance_from_bytes(Path(path).read_bytes())
 
 
+class ProvenanceAcceptanceStatus(str, enum.Enum):
+    """Closed acceptance-status wire vocabulary for v2 provenance tuples."""
+
+    CANDIDATE = "candidate"
+    VALIDATED = "validated"
+
+
+class ProvenanceTargetBasis(str, enum.Enum):
+    """Closed target-basis wire vocabulary for v2 provenance tuples."""
+
+    TARGET_SILICON = "target-silicon"
+    ARCHITECTURE_DERIVED = "architecture-derived"
+
+
+def _require_sha256_field(value: object, path: str) -> str:
+    digest = _string(value, path)
+    if _SHA256_RE.fullmatch(digest) is None:
+        raise ValueError(f"{path}: expected 64 lowercase hexadecimal digits")
+    return digest
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceModelProvenanceEntry:
+    """One selected compact device model bound to a concrete device instance."""
+
+    device_instance_id: str
+    device_model_id: str
+    device_model_sha256: str
+    acceptance_status: ProvenanceAcceptanceStatus
+    target_basis: ProvenanceTargetBasis
+    operating_envelope_sha256: str
+
+    def __post_init__(self) -> None:
+        _string(
+            self.device_instance_id,
+            "device_model_provenance.device_instance_id",
+        )
+        _string(self.device_model_id, "device_model_provenance.device_model_id")
+        _require_sha256_field(
+            self.device_model_sha256,
+            "device_model_provenance.device_model_sha256",
+        )
+        if not isinstance(self.acceptance_status, ProvenanceAcceptanceStatus):
+            raise TypeError(
+                "device_model_provenance.acceptance_status: expected "
+                "ProvenanceAcceptanceStatus"
+            )
+        if not isinstance(self.target_basis, ProvenanceTargetBasis):
+            raise TypeError(
+                "device_model_provenance.target_basis: expected "
+                "ProvenanceTargetBasis"
+            )
+        if (
+            self.target_basis is ProvenanceTargetBasis.ARCHITECTURE_DERIVED
+            and self.acceptance_status is not ProvenanceAcceptanceStatus.CANDIDATE
+        ):
+            raise ValueError(
+                "device_model_provenance: architecture-derived device models "
+                "must remain candidate"
+            )
+        _require_sha256_field(
+            self.operating_envelope_sha256,
+            "device_model_provenance.operating_envelope_sha256",
+        )
+
+
+def _device_model_entry_to_json(entry: DeviceModelProvenanceEntry) -> dict[str, str]:
+    if not isinstance(entry, DeviceModelProvenanceEntry):
+        raise TypeError("device_models entry: expected DeviceModelProvenanceEntry")
+    entry.__post_init__()
+    return {
+        "device_instance_id": entry.device_instance_id,
+        "device_model_id": entry.device_model_id,
+        "device_model_sha256": entry.device_model_sha256,
+        "acceptance_status": entry.acceptance_status.value,
+        "target_basis": entry.target_basis.value,
+        "operating_envelope_sha256": entry.operating_envelope_sha256,
+    }
+
+
+def _device_model_entry_from_json(
+    value: object,
+    path: str,
+) -> DeviceModelProvenanceEntry:
+    payload = _object(value, path)
+    _fields(
+        payload,
+        path,
+        required={
+            "device_instance_id",
+            "device_model_id",
+            "device_model_sha256",
+            "acceptance_status",
+            "target_basis",
+            "operating_envelope_sha256",
+        },
+    )
+    return DeviceModelProvenanceEntry(
+        device_instance_id=_string(
+            payload["device_instance_id"],
+            f"{path}.device_instance_id",
+        ),
+        device_model_id=_string(
+            payload["device_model_id"],
+            f"{path}.device_model_id",
+        ),
+        device_model_sha256=_require_sha256_field(
+            payload["device_model_sha256"],
+            f"{path}.device_model_sha256",
+        ),
+        acceptance_status=_enum_value(
+            ProvenanceAcceptanceStatus,
+            payload["acceptance_status"],
+            f"{path}.acceptance_status",
+        ),
+        target_basis=_enum_value(
+            ProvenanceTargetBasis,
+            payload["target_basis"],
+            f"{path}.target_basis",
+        ),
+        operating_envelope_sha256=_require_sha256_field(
+            payload["operating_envelope_sha256"],
+            f"{path}.operating_envelope_sha256",
+        ),
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunProvenanceV2:
+    """Compact-device live run provenance bound to graph, precision, and closure."""
+
+    source_schema: str
+    source_sha256: str
+    precision: PrecisionConfig
+    instance_graph_sha256: str
+    resolved_device_binding_closure_sha256: str
+    device_models: tuple[DeviceModelProvenanceEntry, ...]
+    schema: str = RUN_PROVENANCE_V2_SCHEMA
+    precision_sha256: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        if self.schema != RUN_PROVENANCE_V2_SCHEMA:
+            raise ValueError(
+                "run_provenance_v2.schema: unsupported schema "
+                f"{self.schema!r}; expected {RUN_PROVENANCE_V2_SCHEMA!r}"
+            )
+        source_schema = _string(
+            self.source_schema,
+            "run_provenance_v2.source_schema",
+        )
+        if source_schema != EXECUTION_GRAPH_SOURCE_SCHEMA:
+            raise ValueError(
+                "run_provenance_v2.source_schema: expected "
+                f"{EXECUTION_GRAPH_SOURCE_SCHEMA!r}, got {source_schema!r}"
+            )
+        source_sha = _require_sha256_field(
+            self.source_sha256,
+            "run_provenance_v2.source_sha256",
+        )
+        graph_sha = _require_sha256_field(
+            self.instance_graph_sha256,
+            "run_provenance_v2.instance_graph_sha256",
+        )
+        if source_sha != graph_sha:
+            raise ValueError(
+                "run_provenance_v2: source_sha256 must equal instance_graph_sha256"
+            )
+        _require_sha256_field(
+            self.resolved_device_binding_closure_sha256,
+            "run_provenance_v2.resolved_device_binding_closure_sha256",
+        )
+        _validate_precision(self.precision)
+        if not isinstance(self.device_models, tuple):
+            raise TypeError("run_provenance_v2.device_models: expected a tuple")
+        if not self.device_models:
+            raise ValueError("run_provenance_v2.device_models: must not be empty")
+        instance_ids: list[str] = []
+        for index, item in enumerate(self.device_models):
+            if not isinstance(item, DeviceModelProvenanceEntry):
+                raise TypeError(
+                    f"run_provenance_v2.device_models[{index}]: expected "
+                    "DeviceModelProvenanceEntry"
+                )
+            item.__post_init__()
+            instance_ids.append(item.device_instance_id)
+        if len(set(instance_ids)) != len(instance_ids):
+            raise ValueError(
+                "run_provenance_v2.device_models: duplicate device_instance_id"
+            )
+        if tuple(instance_ids) != tuple(sorted(instance_ids)):
+            raise ValueError(
+                "run_provenance_v2.device_models: must be sorted by device_instance_id"
+            )
+        object.__setattr__(
+            self,
+            "precision_sha256",
+            precision_config_sha256(self.precision),
+        )
+
+
+def run_provenance_v2_to_json(value: RunProvenanceV2) -> dict[str, Any]:
+    """Return the strict JSON object for one v2 device-model provenance record."""
+
+    if not isinstance(value, RunProvenanceV2):
+        raise TypeError("run_provenance_v2: expected RunProvenanceV2")
+    value.__post_init__()
+    return {
+        "schema": value.schema,
+        "source_schema": value.source_schema,
+        "source_sha256": value.source_sha256,
+        "precision": precision_config_to_json(value.precision),
+        "precision_sha256": value.precision_sha256,
+        "instance_graph_sha256": value.instance_graph_sha256,
+        "resolved_device_binding_closure_sha256": (
+            value.resolved_device_binding_closure_sha256
+        ),
+        "device_models": [
+            _device_model_entry_to_json(item) for item in value.device_models
+        ],
+    }
+
+
+def run_provenance_v2_from_json(value: object) -> RunProvenanceV2:
+    """Parse and validate one strict v2 device-model provenance object."""
+
+    payload = _object(value, "run_provenance_v2")
+    _fields(
+        payload,
+        "run_provenance_v2",
+        required={
+            "schema",
+            "source_schema",
+            "source_sha256",
+            "precision",
+            "precision_sha256",
+            "instance_graph_sha256",
+            "resolved_device_binding_closure_sha256",
+            "device_models",
+        },
+    )
+    schema = _string(payload["schema"], "run_provenance_v2.schema")
+    precision = precision_config_from_json(payload["precision"])
+    raw_models = _array(payload["device_models"], "run_provenance_v2.device_models")
+    models = tuple(
+        _device_model_entry_from_json(
+            entry,
+            f"run_provenance_v2.device_models[{index}]",
+        )
+        for index, entry in enumerate(raw_models)
+    )
+    record = RunProvenanceV2(
+        schema=schema,
+        source_schema=_string(
+            payload["source_schema"],
+            "run_provenance_v2.source_schema",
+        ),
+        source_sha256=_string(
+            payload["source_sha256"],
+            "run_provenance_v2.source_sha256",
+        ),
+        precision=precision,
+        instance_graph_sha256=_string(
+            payload["instance_graph_sha256"],
+            "run_provenance_v2.instance_graph_sha256",
+        ),
+        resolved_device_binding_closure_sha256=_string(
+            payload["resolved_device_binding_closure_sha256"],
+            "run_provenance_v2.resolved_device_binding_closure_sha256",
+        ),
+        device_models=models,
+    )
+    observed_hash = _require_sha256_field(
+        payload["precision_sha256"],
+        "run_provenance_v2.precision_sha256",
+    )
+    if observed_hash != record.precision_sha256:
+        raise ValueError("run_provenance_v2.precision_sha256: digest mismatch")
+    return record
+
+
+def run_provenance_v2_to_bytes(value: RunProvenanceV2) -> bytes:
+    """Return canonical compact UTF-8 JSON followed by exact single LF."""
+
+    return _canonical_json(run_provenance_v2_to_json(value)) + b"\n"
+
+
+def run_provenance_v2_sha256(value: RunProvenanceV2) -> str:
+    """Return SHA-256 over canonical v2 provenance bytes including terminal LF."""
+
+    return hashlib.sha256(run_provenance_v2_to_bytes(value)).hexdigest()
+
+
+def run_provenance_v2_from_bytes(value: bytes) -> RunProvenanceV2:
+    """Parse canonical newline-terminated UTF-8 v2 provenance bytes."""
+
+    if not isinstance(value, bytes):
+        raise TypeError("run_provenance_v2_bytes: expected bytes")
+    if not value.endswith(b"\n") or value.endswith(b"\n\n"):
+        raise ValueError(
+            "run_provenance_v2_bytes: expected compact UTF-8 JSON terminated by exact single LF"
+        )
+    try:
+        payload = json.loads(value.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("run_provenance_v2_bytes: invalid UTF-8 JSON") from exc
+    record = run_provenance_v2_from_json(payload)
+    if run_provenance_v2_to_bytes(record) != value:
+        raise ValueError("run_provenance_v2_bytes: non-canonical byte layout")
+    return record
+
+
+def verify_canonical_run_provenance_v2_bytes(
+    raw: bytes,
+    expected_sha256: str,
+) -> RunProvenanceV2:
+    """Verify canonical v2 provenance bytes (including LF) match expected_sha256."""
+
+    expected = _require_sha256_field(expected_sha256, "run_provenance_ref.sha256")
+    record = run_provenance_v2_from_bytes(raw)
+    observed = hashlib.sha256(raw).hexdigest()
+    if observed != expected:
+        raise ValueError(
+            "run_provenance_ref.sha256: provenance digest disagreement "
+            f"({observed} != {expected})"
+        )
+    return record
+
+
+def write_run_provenance_v2(
+    value: RunProvenanceV2,
+    path: str | Path,
+    *,
+    overwrite: bool = False,
+) -> Path:
+    """Write one canonical v2 provenance record with protective creation."""
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    mode = "wb" if overwrite else "xb"
+    with target.open(mode) as stream:
+        stream.write(run_provenance_v2_to_bytes(value))
+    return target
+
+
+def read_run_provenance_v2(path: str | Path) -> RunProvenanceV2:
+    """Read one strict canonical v2 provenance record."""
+
+    return run_provenance_v2_from_bytes(Path(path).read_bytes())
+
+
+def assert_compatible_provenance_v2(
+    records: Sequence[RunProvenanceV2],
+) -> tuple[str, tuple[DeviceModelProvenanceEntry, ...]]:
+    """Require compatible precision and full heterogeneous device-model tuples."""
+
+    if not records:
+        raise ValueError("records must not be empty")
+    for index, record in enumerate(records):
+        if not isinstance(record, RunProvenanceV2):
+            raise TypeError(f"records[{index}]: expected RunProvenanceV2")
+        record.__post_init__()
+    anchor = (records[0].precision_sha256, records[0].device_models)
+    for index, record in enumerate(records[1:], start=1):
+        candidate = (record.precision_sha256, record.device_models)
+        if candidate != anchor:
+            raise ValueError(
+                f"records[{index}] disagrees with anchor provenance envelope or "
+                "device-model selection tuple; group compatible runs explicitly"
+            )
+    return anchor
+
+
+def group_compatible_provenance_v2(
+    records: Sequence[RunProvenanceV2],
+) -> tuple[tuple[RunProvenanceV2, ...], ...]:
+    """Group runs by compatible precision and heterogeneous device-model tuples."""
+
+    if not records:
+        raise ValueError("records must not be empty")
+    buckets: dict[
+        tuple[str, tuple[DeviceModelProvenanceEntry, ...]],
+        list[RunProvenanceV2],
+    ] = {}
+    for index, record in enumerate(records):
+        if not isinstance(record, RunProvenanceV2):
+            raise TypeError(f"records[{index}]: expected RunProvenanceV2")
+        record.__post_init__()
+        key = (record.precision_sha256, record.device_models)
+        buckets.setdefault(key, []).append(record)
+    return tuple(tuple(group) for group in buckets.values())
+
+
 def network_level_for_profile(profile: str) -> NetworkLevel:
     """Return the network level the backend profile spelling selects."""
 
@@ -559,23 +954,31 @@ def _canonical_json(value: object) -> bytes:
 __all__ = [
     "AUTHORITY_MODE_RNIC_LEVELS",
     "COMPUTE_LEVEL_ATTRIBUTE",
+    "EXECUTION_GRAPH_SOURCE_SCHEMA",
     "PRECISION_CONFIG_SCHEMA",
     "PRECISION_SEAMS",
     "PROFILE_NETWORK_LEVELS",
     "RUN_PROVENANCE_SCHEMA",
+    "RUN_PROVENANCE_V2_SCHEMA",
     "ComputeLevel",
     "DependencyLevel",
+    "DeviceModelProvenanceEntry",
     "FrameworkLevel",
     "LocalityLevel",
     "NetworkLevel",
     "PrecisionConfig",
+    "ProvenanceAcceptanceStatus",
+    "ProvenanceTargetBasis",
     "RequestOutcomeLevel",
     "RnicHardwareLevel",
     "RunProvenance",
+    "RunProvenanceV2",
     "WorkloadLevel",
+    "assert_compatible_provenance_v2",
     "check_precision_selection",
     "compute_level_for_provider",
     "dependency_level_for_observations",
+    "group_compatible_provenance_v2",
     "locality_level_for_placement",
     "network_level_for_profile",
     "precision_config_from_json",
@@ -583,11 +986,19 @@ __all__ = [
     "precision_config_to_bytes",
     "precision_config_to_json",
     "read_run_provenance",
+    "read_run_provenance_v2",
     "resolve_precision_config",
     "rnic_hardware_level_for_authority_mode",
     "run_provenance_from_bytes",
     "run_provenance_from_json",
     "run_provenance_to_bytes",
     "run_provenance_to_json",
+    "run_provenance_v2_from_bytes",
+    "run_provenance_v2_from_json",
+    "run_provenance_v2_sha256",
+    "run_provenance_v2_to_bytes",
+    "run_provenance_v2_to_json",
+    "verify_canonical_run_provenance_v2_bytes",
     "write_run_provenance",
+    "write_run_provenance_v2",
 ]
