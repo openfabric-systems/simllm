@@ -385,7 +385,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan`, locality and switched NVLink packet domains, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
-| `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
+| `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
 | `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`), composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model slices | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker` with live-confirmed sampled-row identity, live nonideal host-step composition, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
@@ -420,7 +420,8 @@ fidelity plan).
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
       oracle's capture, join, replay, routed-supply, independent
-      framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6)
+      framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6),
+      paged-KV pressure vs scheduler-recompute classification (PLAY-9)
       and live-qualified SGLang replay token source (PLAY-7, PLAY-16) have
       landed alongside
       offline model extraction across the initial columns (COMP-54), the

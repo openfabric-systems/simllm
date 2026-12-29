@@ -54,7 +54,12 @@ The surface other code uses, all exported from `simllm.preplay`:
   read-only `FrameworkKvReconciliation` of `KvRequestReconciliation` rows,
   `KvAgreement` classes and `KvDefect` codes that
   `reconcile_framework_kv_events` produces from a v2 capture beside a joined
-  run.
+  run. `PRESSURE_RECONCILIATION_SCHEMA` tags `PressureRegimeReconciliation`,
+  `RequestPressureReconciliation`, `PressureCapacityComparison`,
+  `PressureMechanism` and `PressureDefectCode` produced by
+  `reconcile_pressure_capture` and `compare_pressure_capacity_pair` to separate
+  admission deferral from true scheduler recompute across paged-block
+  capacities.
 
 ## Design
 
@@ -332,20 +337,32 @@ timestamp-identical in pytest against baselines captured before the
 implementation existed. See
 [the framework join results](../../examples/preplay_framework_join_v1/RESULTS.md).
 
+PLAY-9 is complete. `simllm.preplay.pressure` reconciles paged-block vLLM v1 KV
+event streams (`PREFIX_HIT` with deferred waiting-queue polls, initial vs
+post-preemption resume prefix commits, `ALLOCATION`, refcounted `RELEASE`,
+zero-refcount cached-block `EVICTION`, and `PREEMPTION`) against scheduler
+counters under the reserved null-block usable-capacity law and classifies each
+capacity cell into `true-scheduler-recompute`, `admission-deferral`, or
+`uncontended` (`simllm-preplay-pressure-reconciliation-v1`). On live vLLM
+`0.27.1` CPU captures of Granite 3.0 1B A400M across `{80, 256}` configured KV
+tokens (`{64, 240}` usable tokens) while keeping the published negative `64` vs
+`256` study byte-locked as chronology, the decode-growth family (`13..14` prompt
+tokens expanding from `1` to `2` blocks during `16`-token decode) triggered `2`
+scheduler preemptions and `160` allocated slot-tokens (`+32` recompute surplus)
+at `80` tokens versus `0` preemptions and `128` slot-tokens at `256` tokens,
+whereas the matched `128`-slot-token admission-deferral control (`22..23` prompt
+tokens requiring `2` blocks at admission) completed in two waves with `0`
+preemptions; `6/6` prospective behavioral instances, `5/5` fatal guards, `16/16`
+exact-oracle reconciliation and `TransformersCpuRunner` parity rows, and `6/6`
+defect/schema refusal controls passed in separate classes. See
+[the PLAY-9 results](../../examples/preplay_pressure_recompute_v1/RESULTS.md).
+
 ## Open tasks
 
 Tags follow the legend in [backends.md](backends.md#open-tasks).
 
 ### Precision
 
-- PLAY-9 (Precision; P1; M): replace the first pressure-study workload, which
-  vLLM admitted or serialized without pressure-group preemption, with a
-  pre-registered family that distinguishes admission deferral from true
-  scheduler recompute. The identifying observations are scheduler preemption
-  counters and the detailed event ledger at two reported capacities.
-  Acceptance requires at least one low-capacity pressure-group preemption,
-  none at high capacity, exact event-to-counter reconciliation, and retention
-  of the published negative `64` versus `256` result as chronology.
 - PLAY-15 (Precision; P1; M): separate a per-request latency's serialization
   response from its co-scheduling response under arrival gating.
   `end_to_end_replay_v1` registered that halving the link rate raises every
