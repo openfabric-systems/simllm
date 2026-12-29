@@ -1,0 +1,620 @@
+{
+  "analysis": {
+    "behavioral_held": 11,
+    "behavioral_relations": [
+      {
+        "family": "bandwidth-reduction-increases-clos-service",
+        "held": true,
+        "node_pair_id": "origin",
+        "prompt_tokens": 8,
+        "service_delta_ps": 2649600,
+        "ttft_delta_ps": 2649600
+      },
+      {
+        "family": "bandwidth-reduction-increases-clos-service",
+        "held": true,
+        "node_pair_id": "origin",
+        "prompt_tokens": 16,
+        "service_delta_ps": 3977600,
+        "ttft_delta_ps": 3977600
+      },
+      {
+        "family": "bandwidth-reduction-increases-clos-service",
+        "held": true,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 8,
+        "service_delta_ps": 2473600,
+        "ttft_delta_ps": 2473600
+      },
+      {
+        "family": "bandwidth-reduction-increases-clos-service",
+        "held": true,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 16,
+        "service_delta_ps": 809600,
+        "ttft_delta_ps": 809600
+      },
+      {
+        "family": "context-doubling-increases-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "origin",
+        "service_delta_ps": 2326400
+      },
+      {
+        "family": "context-doubling-increases-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "origin",
+        "service_delta_ps": 998400
+      },
+      {
+        "family": "context-doubling-increases-clos-service",
+        "held": false,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "boundary",
+        "service_delta_ps": 0
+      },
+      {
+        "family": "context-doubling-increases-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "boundary",
+        "service_delta_ps": 1664000
+      },
+      {
+        "clos_minus_manifold_service_ps": 11145600,
+        "family": "physical-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "origin",
+        "prompt_tokens": 8
+      },
+      {
+        "clos_minus_manifold_service_ps": 9577600,
+        "family": "physical-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "origin",
+        "prompt_tokens": 8
+      },
+      {
+        "clos_minus_manifold_service_ps": 11475200,
+        "family": "physical-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "origin",
+        "prompt_tokens": 16
+      },
+      {
+        "clos_minus_manifold_service_ps": 9577600,
+        "family": "physical-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "origin",
+        "prompt_tokens": 16
+      }
+    ],
+    "behavioral_total": 12,
+    "exact_oracle_rows": {
+      "bounded_traf62_compatibility": [
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 24163200,
+          "packet_service_ps": 4163200,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 197539200
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 23081600,
+          "packet_service_ps": 3081600,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 196457600
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 26160000,
+          "packet_service_ps": 6160000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 219072000
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 24080000,
+          "packet_service_ps": 4080000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 216992000
+        }
+      ],
+      "constant_and_off_controls": [
+        {
+          "arm": "off",
+          "held": true,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 173376000
+        },
+        {
+          "arm": "declared-constant",
+          "held": true,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 273376000
+        },
+        {
+          "arm": "off",
+          "held": true,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 192912000
+        },
+        {
+          "arm": "declared-constant",
+          "held": true,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 292912000
+        }
+      ],
+      "target_4hop_manifold": [
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 26163200,
+          "packet_service_ps": 6163200,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 199539200
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 25081600,
+          "packet_service_ps": 5081600,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 198457600
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 28160000,
+          "packet_service_ps": 8160000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 221072000
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 26080000,
+          "packet_service_ps": 6080000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 218992000
+        }
+      ],
+      "target_clos": [
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 149427840,
+          "chunks": 8,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 5966080,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 37308800,
+          "packet_service_ps": 17308800,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 8,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -62691200,
+          "signed_ttft_difference_ps": -62691200,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 210684800
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 149427840,
+          "chunks": 8,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 5966080,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 36300800,
+          "packet_service_ps": 16300800,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 8,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -63699200,
+          "signed_ttft_difference_ps": -63699200,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 209676800
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 99713920,
+          "chunks": 8,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 4983040,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 34659200,
+          "packet_service_ps": 14659200,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 8,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -65340800,
+          "signed_ttft_difference_ps": -65340800,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 208035200
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 99713920,
+          "chunks": 8,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 4983040,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 33827200,
+          "packet_service_ps": 13827200,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 8,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -66172800,
+          "signed_ttft_difference_ps": -66172800,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 207203200
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 165156480,
+          "chunks": 8,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 7932160,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 39635200,
+          "packet_service_ps": 19635200,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 16,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -60364800,
+          "signed_ttft_difference_ps": -60364800,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 232547200
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 165156480,
+          "chunks": 8,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 7932160,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 36300800,
+          "packet_service_ps": 16300800,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 16,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -63699200,
+          "signed_ttft_difference_ps": -63699200,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 229212800
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 107578240,
+          "chunks": 8,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 5966080,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 35657600,
+          "packet_service_ps": 15657600,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 16,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -64342400,
+          "signed_ttft_difference_ps": -64342400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 228569600
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 107578240,
+          "chunks": 8,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 5966080,
+          "flows": 8,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 35491200,
+          "packet_service_ps": 15491200,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 16,
+          "resolved_path_links": 4,
+          "signed_handoff_difference_ps": -64508800,
+          "signed_ttft_difference_ps": -64508800,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 228403200
+        }
+      ]
+    },
+    "fatal_guards": {
+      "findings": [],
+      "status": "HELD"
+    },
+    "status": "REFUTED"
+  },
+  "provenance": {
+    "atlahs_gitlink": "6ffbc358337c17101e9489c7218ba10c7d05bafa",
+    "baseline_audit": [
+      {
+        "path": "examples/pd_session_v1/.gitattributes",
+        "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+      },
+      {
+        "path": "examples/pd_session_v1/RESULTS.md",
+        "sha256": "fea7a659879c0c1bf9a2a7a2751edb7ec84286a9e790f7a193ac8b2933f96276"
+      },
+      {
+        "path": "examples/pd_session_v1/expectations.json",
+        "sha256": "064d48044820b673ff99c0fb2ea6d185e8caca1633314a3146fcc3cfb3ff0aba"
+      },
+      {
+        "path": "examples/pd_session_v1/expectations.md",
+        "sha256": "12aa356846d9a0f316d47e48024db498dd71bd034c9ef1c589e96f55614bac82"
+      },
+      {
+        "path": "examples/pd_session_v1/results.json",
+        "sha256": "9660a5bcd47706fe857694d68340aab9fdab2d7096632624e6f310118d4a435e"
+      },
+      {
+        "path": "examples/pd_session_v1/run_study.py",
+        "sha256": "56d96ba0f1979ddf5160b93c19c4e93b57406c6ebf76d61e4a5661f9b317410b"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/.gitattributes",
+        "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/RESULTS.md",
+        "sha256": "de9baecae8429bbf9637ee20d1fe4b1cbc9032bd53e1d65f032465ca6c12c4f6"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations-converter-correction.md",
+        "sha256": "c4a074556d71c6b67bae66f77f92e1365977439c3bbf78bb6d6625346a978bac"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations-provenance-correction.md",
+        "sha256": "285221b1d64dacfd38f2ee8d0319f7ff9aa5c1e4beda50b43cc22d6d66a9a9fc"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations.json",
+        "sha256": "815630e8daa75768efc68c3c60ddcf73159a6e698158d8f5efec4fcd5a4ef466"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations.md",
+        "sha256": "5159e35ac5624d0b2db2621c40c688bf1b058a337b8606cac82ed39902e19bc0"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/results.json",
+        "sha256": "969a1d9dde209921e15aeeb4cac573b493e53155583b054236e98aad00a03aa5"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/run_study.py",
+        "sha256": "37830e18578c45afaa11b156c28bced04e36b64837cdd6492dfe88f1805a18a2"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/RESULTS.md",
+        "sha256": "d7f975a41e28b04fe5cb5c777361aa6e47613ac8939bbfad7c75d7e1d7cfdc0f"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/expectations.json",
+        "sha256": "b1d0f73b1042e007725a359f524cbf93e68a3f1395bba54777837ebd07a2d0f0"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/expectations.md",
+        "sha256": "c01b1b7f13d4b16404ee0230ad014327a254f3f22ea3e8cc794dedd787517400"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/results.json",
+        "sha256": "45aa34874370c353d8c5a15a6b09939321cc1f4fafaed66d89529e8da37a7715"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/run_study.py",
+        "sha256": "fbba036bd4aa35a82acd7317f148da0a50effbd58efc3b86c8fc5366b8afba70"
+      }
+    ],
+    "expectations_commit": "fbaf6c3d0e4529ca4858e42bfe471ded4ae09df8",
+    "fixture_sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "htsim_gitlink": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "htsim_rnic_sha256": "6207fe5569d5002e7f2bc24a04577fef2416264505b5c681c47bdcbfd34da100",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "run_head": "00e11d04da9b5a7ddd8ad288a3b76b8b437ad9da",
+    "source_audit": [
+      {
+        "path": "simllm/adapters/vllm/pd_session.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "735c79a9d90e01ef393d60d476c4773feaa8744c3b9f55217b4de8e56a280a46"
+      },
+      {
+        "path": "simllm/backends/htsim_rnic.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "ff4ed6567194201b118afd73ce22e141d4bea366c89c549667d998ef22b0c9b7"
+      },
+      {
+        "path": "simllm/backends/rail_topology.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "127862e84b7d03be852efa618185fe66d36ea8dcfe27f56a89f26eeaef8c2f18"
+      },
+      {
+        "path": "simllm/core/pd_session.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "dcaf8550b1dfa1f6425245c3b4b3d9c186a6de142f1037609e141537ad078cc2"
+      },
+      {
+        "path": "simllm/goal/emitter.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "5bd3a73b061c7229325d524d7aa4c9a4203fdeaf3ba616d6c80f7bbde359e9dd"
+      },
+      {
+        "path": "simllm/placement/disaggregated.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "50f53e69a4c7b6201c01eb6228ddeddf2054cfa256a3d12841ca417f56ab71a3"
+      },
+      {
+        "path": "simllm/placement/manifest.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "2304a34692881bb6ead2ab9cd09ea6964ec4048b5226e8744bce4de368f5921e"
+      },
+      {
+        "path": "simllm/traffic/kv_handoff.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "27e6e4671c51fccb4c48af86f60797964f733e6c20c04d3f3e5315303ef3b94b"
+      },
+      {
+        "path": "simllm/traffic/patterns.py",
+        "scope": "git-blob:d3be7d521e2127fd7454ba7447f668a7b10825f0",
+        "sha256": "85740c1256d7e4ae4c66d062c49a719c2f7209a543953b33c1a160095ab217da"
+      }
+    ],
+    "txt2bin_sha256": "59947fb257b10e1481eec670324e080e8ecb799345ffd1d695201eea1707fbc7",
+    "vllm_version": "0.27.1"
+  },
+  "raw_result_sha256": "13229bcffa4edb0d9e6edfc4613b0865074bf30964cb49c19d4d16d758ded757",
+  "schema": "simllm-pd-session-target-topology-handoff-result-v1",
+  "topology_check": {
+    "decode_ranks": 320,
+    "disabled_graph_empty": true,
+    "disabled_placement_sha256": "48029d871293762007ab33082d59a7b5a4efb22583394e718c97e733717fd709",
+    "enabled_placement_sha256": "48029d871293762007ab33082d59a7b5a4efb22583394e718c97e733717fd709",
+    "evidence_class": "declared",
+    "fabric_sha256": "5f372f96b73e9b0c2c632ae4ffd4062f92620c4d1efb2b67c2cd2e0e1da70c75",
+    "leaf_switches": 56,
+    "link_count": 896,
+    "prefill_ranks": 128,
+    "rank_count": 448,
+    "spine_switches": 8,
+    "switch_port_count": 1344,
+    "topology_name": "simllm-disaggregated-448-clos-declared-v1"
+  }
+}
