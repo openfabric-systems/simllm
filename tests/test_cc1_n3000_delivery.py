@@ -252,3 +252,89 @@ def test_retime_decoder_after_recurrent_input(captures):
     assert obs["median_ns"] == 4_018_008.5
     assert obs["min_slack_ns"] == 332
     assert obs["steps"] == 6
+
+
+def test_folded_delivery_keeps_the_sender_and_reader_together(captures):
+    from dataclasses import replace
+
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    a = captures["run363"][0]
+    b = captures["run373"][0]
+    c = captures["run374"][0]
+    for row in (a, b, c):
+        assert sum(w.paired for w in row) == 78
+        assert sum(w.append_bytes for w in row) == 319_488
+        assert not strict_search.visibility_exclusions(row)
+        assert not row[8].advance_cycles and not row[12].advance_cycles
+        assert strict.unqualified_wave(replace(row[12], advance_cycles=363))
+        assert strict.unqualified_wave(replace(row[13], advance_cycles=362))
+    assert strict.qualified_pair(a[13], a[14])
+    assert strict.qualified_pair(b[13], b[14])
+    assert strict.qualified_pair(c[13], c[14])
+    assert not strict.qualified_pair(b[13], c[14])
+    assert not strict.qualified_pair(c[13], b[14])
+    assert not strict.qualified_pair(a[13], c[14])
+    mixed = list(c)
+    mixed[14] = replace(c[14], variant_id=b[14].variant_id)
+    with pytest.raises(ValueError, match="unmeasured reader"):
+        strict.shape(mixed)
+    with pytest.raises(ValueError, match="different image"):
+        delivery.menus({k: captures[k] for k in ("run358", "run362")})
+
+
+def test_retained_sums_charge_the_wire_once(captures):
+    from examples.v100_cc1_n3000_v1 import layout_cost
+
+    delta = layout_cost.delivery(captures["run360"], captures["run361"])
+    assert delta["producer_sites"] == list(range(11, 89))
+    assert delta["reader_sites"] == list(range(12, 90))
+    assert delta["exposed_wire_delta_ns"] == 21_060
+    assert delta["median_wire_and_reader_delta_ns"] == -18_420.5
+    assert [t["reader_ns"] for t in delta["step_deltas"]] == [-46_860, -32_101]
+    for t in delta["step_deltas"]:
+        assert t["last_ns"] == t["wire_and_reader_ns"] + t["other_service_ns"] + t["unused_ns"]
+    with pytest.raises(ValueError, match="step counts"):
+        layout_cost.delivery(captures["run362"], captures["run361"])
+    with pytest.raises(ValueError, match="identical returns"):
+        layout_cost.delivery(captures["run361"], captures["run364"])
+
+
+def test_folded_plan_replays_all_six_held_out_steps(captures):
+    training = {"run374": captures["run374"]}
+    plan = delivery.search(
+        training,
+        guard_ns=1000,
+        site_guards={
+            4: 11500,
+            11: 5600,
+            12: 2600,
+            19: 2280,
+            71: 2480,
+            33: 1460,
+            72: 1460,
+            51: 1460,
+            14: 1880,
+            10: 1460,
+            79: 1460,
+            13: 1880,
+            17: 1460,
+            20: 1460,
+            78: 1650,
+            84: 1650,
+            30: 1460,
+        },
+    )
+    assert plan["period_ns"] == 3_996_756
+    assert plan["exposed_ns"] == 669_564
+    assert plan["sender_floor_ns"][5] == 43146
+    assert sum(plan["paired"]) == 78
+    assert plan["advance_cycles"].count(363) == 77
+    assert delivery.holdout(training, plan, "run380", captures["run380"]) == {
+        "capture": "run380",
+        "steps": 6,
+        "median_ns": 3995573,
+        "min_ns": 3995541,
+        "max_ns": 3995604,
+        "min_slack_ns": 82,
+    }

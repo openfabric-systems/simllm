@@ -34,7 +34,7 @@ def sender_floor_ns(w: live.Window) -> int:
     # Keep the run217 reservation for this exact image and grouped store.
     if (w.image_id, w.front_end, w.group, w.variant_id) == (4, 21, 12, 557077):
         return 59_154
-    return strict.source_floor_ns(w)
+    return strict.schedule_floor_ns(w)
 
 
 def menus(training):

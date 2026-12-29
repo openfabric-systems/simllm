@@ -365,6 +365,59 @@ def test_best_holdout_and_complete_tree_and_ffn_prices(forward):
         assert plan["profiles"] == [strict.site(w) for w in forward[name][0]]
 
 
+def test_octet_programs_preserve_ids_and_normalization(forward):
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    row = forward["run358"][0]
+    keys = set()
+    # Physical IDs from the raw mixer calendars for the time-major
+    # five-bit lower, split byte lower and byte upper, respectively.
+    raw_ids = {
+        12: (4295819292, 12885753885, 17180721181),
+        13: (4294967340, 12884901933, 17179869229),
+        15: (4296015918, 12885950511, 17180917807),
+        89: (4294967338, 12884901931, 17179869227),
+    }
+    for i, ids in raw_ids.items():
+        w = row[i]
+        variants = {}
+        for code in range(1, 8):
+            split = int((code & 3) in (0, 3))
+            v = (w.variant_id & ~1) | split | (code << 32)
+            variants[code] = v
+            keys.add((i, w.site_mask, v))
+            for append in (False, True):
+                mask = w.site_mask | (strict.APPENDED_RETURN if append else 0)
+                fields = strict.lowering(w.key, mask, v | (int(append) << 11))
+                assert (fields["octet"], fields["dot"]) == (code, split)
+            with pytest.raises(ValueError):
+                strict.lowering(w.key, w.site_mask, v ^ 1)
+        assert tuple(variants[k] for k in (1, 3, 4)) == ids
+    assert strict_search.equivalent(keys, row) == keys
+
+
+def test_octet_rejects_incompatible_or_unpacked_layouts(forward):
+    from dataclasses import replace
+
+    row = forward["run358"][0]
+    w = row[12]
+    v = w.variant_id | (4 << 32)
+    for bit in (18, 35, 37, 40, 43, 44, 45, 46):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask ^ (1 << bit), v)
+    for bit in (7, 9, 22, 35, 38):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, v | (1 << bit))
+    for change in ({"group": 8}, {"fusion": "split"}, {"packed": 3}, {"snapshots": 1}):
+        with pytest.raises(ValueError):
+            strict.site(replace(w, variant_id=v, **change))
+    for i, bits in ((13, 2 << 16), (15, 1 << 24)):
+        w = row[i]
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, w.variant_id | (4 << 32) | bits)
+
+
 def test_signed_weight_layouts_keep_separate_prices(forward):
     pytest.importorskip("egglog")
     from examples.v100_cc1_n3000_v1 import strict_search

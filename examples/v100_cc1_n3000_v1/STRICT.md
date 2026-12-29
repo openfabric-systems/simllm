@@ -184,6 +184,18 @@ differ, so the comparison cannot isolate a single GPU instruction.
 | run354 | run343 | Paired FFN decoder with selective fusion | -69,247.5 | +12,615.0 | -56,183.0 |
 | run358 | run335 | Paired FFN decoder retimed | -27,435.0 | -7,570.5 | -33,571.5 |
 
+The full mixer can use an independent three-bit layout in bits 32 to 34
+of the physical ID. Bits 32 and 33 select the original split lower (0),
+a complete time-major lower with five-bit (1) or byte (2) coefficients,
+or byte coefficients with a separate root (3). Bit 34 selects the byte
+upper in the existing consumer order. Bit 0 stays set precisely for the
+two split layouts. A new lower keeps the original accumulation order
+and half rounding. These encodings apply only to packed full mixers
+with the original two-command normalization. The paired form requires
+phase 2. The decoder rejects alternate upper layouts, merged normalization
+and independent FFN stream layouts on this path. Each whole program,
+including its physical ID, needs its own measurements for pricing.
+
 The signed lower projection keeps the same chronological FP32 operations
 on finite FP16 inputs. Its five-bit codes store signed integers instead of
 the original offset. The first-word variant places six complete codes in
@@ -621,3 +633,117 @@ sender can change the next consumer's cost. Unmeasured variants have no
 price. A schedule that recombines measured sites remains a model until
 replayed end to end on hardware. The earlier fold.screen estimates stay
 separate from the measured menus.
+
+## Image 8 with exact FPGA sums
+
+**MEASURED** on the same eight live ranks and 40-layer restored CC1
+workload, with both synthetic input classes. The 6 ns development image
+passed setup, hold, recovery, removal, pulse width, skew and delay checks
+at all four fast corners. Slow setup reached -2.018 ns and slow pulse
+width reached -0.031 ns. The results apply to this development image.
+
+The raw path keeps eight 17-tick slots per wave. In the paired path
+ranks 0 and 2 start together, followed by 1 and 3, 4 and 6, and 5 and 7.
+Their starts are 0, 17, 64 and 81 ticks. The last frame ends at tick 98.
+Successive waves begin 128 ticks apart. The drain takes 755 ticks.
+The receiver keeps all raw frames. It sums eight or sixteen half values
+exactly before rounding once to binary16. The receiver then delivers the
+4,096-byte vector after the raw return. Each of the 78 paired transfers
+still includes all raw bytes. The audit checks 31,813,888 raw bytes plus
+2,555,904 summed bytes over all destinations in each paired step.
+
+### What does the FPGA save?
+
+Use this matched comparison to separate the change in group service
+from the network and unused reservations.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.layout_cost run360 run361 --delivery
+```
+
+Both experiments keep the full return at every group. The 78 affected
+readers took 46,860 ns less on the dense trial and 32,101 ns less on the
+tied trial. The additional 21,060 ns of wire reservation leaves a median
+saving of 18,420.5 ns for those readers and their incoming transfers.
+The full steps actually finished 117,988 and 118,005 ns later because of
+the larger provisional reservations. The timing comparison uses complete
+group service and charges each incoming wire once.
+
+| Capture | Change | Steps | Median service of groups 12 to 89 in ns |
+| --- | --- | ---: | ---: |
+| run360 | Raw with full returns | 2 | 3,064,563.5 |
+| run361 | FPGA sums, residual and normalization in separate commands | 2 | 3,025,083 |
+| run364 | One warp per branch for residual and normalization | 2 | 3,410,749 |
+| run365 | Pack residuals, fuse normalization with two lower rows | 2 | 2,915,912.5 |
+| run373 | Separate commands, advance by 363 ticks | 2 | 3,027,274.5 |
+| run374 | Two-row fusion, advance by 363 ticks | 4 | 2,915,714.5 |
+
+Service is the sum of the slowest rank at each site, then the median
+over the steps. Dispatch is already included. The single-warp approach
+in run364 and the two-row layout in run365 each remove 78 commands.
+Their costs differ by almost half a millisecond. Against run361 the
+two-row layout saved 109,170.5 ns on those groups. All paired transfers
+in that comparison had zero advance. Earlier raw transfers in run365
+separately reduced exposed time by 24,366 ns. The first application
+collector did not recognize the three-command prefix. Replaying that
+step's original arrays with the explicit prefix registered passed the
+same sum and reference comparisons.
+
+### Releasing the next reader
+
+Runs363 and 373 use the two-command residual and normalization reader
+with 240 and 363 ticks of advance respectively. Run374 uses the fused
+two-row reader with 363 ticks. Groups 8 and 12 always keep the complete
+return. The terminal vocabulary transfer retains the longer 1,264-tick
+drain. The solver keeps the producer and reader together on advanced
+returns. The 363-tick advance saves 167,706 ns over 77 paired transfers.
+It leaves 669,564 ns of exposed wire time over all 89 transfers, compared
+with 524,478 ns for run362's earlier raw reader. A faster reduction alone
+does not establish a faster terminal receipt.
+
+Run375 failed at group 5 with a scheduled source unavailable even though
+every GPU tag met the 34,200 ns reservation. The largest GPU interval
+there was 31,873 ns. Both search paths now use a minimum 43,146 ns
+reservation for that sender. Historical trials keep their actual dates.
+Run381 missed groups 44 and 48 by 41 and 17 ns. Run384 missed groups
+49 and 42 by 209 and 83 ns. None of these campaigns supplies prices.
+
+The seven additional packed FFN alternatives in runs369 to 371 vary
+scale reuse across two or four panels and the location of the widening
+to FP32. The widening happens inside the gate, in the router or at the
+mixer output after binary16 rounding. Each term includes its matching
+writer and reader. Across the changed FFN sites each new layout cost
+more than the control on this workload. A merged key and value read
+in run372 instead saved 9,207.5 ns across the ten sparse site medians
+against run362. This is a local comparison across two and four steps
+respectively. Total GPU service increased by 10,135 ns at the median.
+
+### Reproduce the fastest accepted step
+
+**MEASURED** run380 completed six restored synthetic CC1 steps on
+image 8 with a median of **3.995573 ms**, range 3.995541 to 3.995604 ms.
+The minimum observed group margin was 82 ns. The nearest-rank p99 is
+the maximum for this sample. All eight ranks agreed on one token per
+step and passed the full payload, appended sum, route, logit and state
+comparisons. The graph issues 629 GPU commands and 89 live exchanges.
+This measurement excludes restore, host arming and terminal collection.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search \
+    --training run374 --holdout run380 --guard-ns 1000 \
+    --site-guard 4 11500 --site-guard 11 5600 --site-guard 12 2600 \
+    --site-guard 19 2280 --site-guard 71 2480 --site-guard 33 1460 \
+    --site-guard 72 1460 --site-guard 51 1460 --site-guard 14 1880 \
+    --site-guard 10 1460 --site-guard 79 1460 --site-guard 13 1880 \
+    --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 \
+    --site-guard 84 1650 --site-guard 30 1460 --out holdout.json
+```
+
+**MODEL** the schedule from run374 totals 3,996,756 ns. The allowances
+are empirical. **DERIVED** in the separate run380 holdout, the median
+sum of rank maxima was 3,126,369 ns, including 7,798.5 ns for the
+median sum of release to command send. The exposed network cost was
+669,564 ns. Median unused reservation to the final token was 199,656 ns.
+At the same network exposure, even with all unused time removed, a 2 ms
+step would need GPU service to fall to 1,330,436 ns or less. That
+scenario is not built. The new measurements do not bound future steps.

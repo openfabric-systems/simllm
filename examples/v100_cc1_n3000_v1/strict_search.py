@@ -17,6 +17,16 @@ def equivalent(keys, example):
 
     families = {
         "dot": ("Dot", "DotLeaves"),
+        "octet": (
+            "OriginalMixer",
+            "TimeMajor5",
+            "TimeMajor8",
+            "ByteLeaves",
+            "ByteUpper",
+            "TimeMajor5ByteUpper",
+            "TimeMajor8ByteUpper",
+            "ByteLeavesByteUpper",
+        ),
         "leaf": (
             "Offset5",
             "Signed5",
@@ -95,6 +105,13 @@ def equivalent(keys, example):
         "page": ("Page", "DualPage", "TwoRows"),
         "sparse_page": ("PackedScale", "SignedSector"),
         "readers": ("OrderedKV", "SectorKV"),
+        "sparse_tail": (
+            "OriginalAttention",
+            "JointFoldEight",
+            "JointFoldFour",
+            "TwoOrdinalKeys",
+            "FourOrdinalKeys",
+        ),
         "projection": (
             "NaturalUp",
             "Q4Inline",
@@ -109,6 +126,16 @@ def equivalent(keys, example):
         "stripe": ("Stripe32", "Stripe64", "Stripe128", "Stripe256"),
         "router": ("Router32", "Router64", "Router128", "Router256"),
         "lut": ("Lut32", "Lut64", "Lut128", "Lut256"),
+        "ffn_stream": (
+            "OriginalGate",
+            "TwoPanelHalf",
+            "FourPanelHalf",
+            "OnePanelFloat",
+            "TwoPanelFloat",
+            "FourPanelFloat",
+            "SharedFloat",
+            "SharedFloatTwo",
+        ),
         "gate_block": (
             "Gate32",
             "GateB128",
@@ -158,7 +185,7 @@ def equivalent(keys, example):
 
 
 def early_grid(row, i):
-    """Only the two-row FFN and recurrent readers have shorter live returns."""
+    """Match the first load to the raw or appended delivery experiment."""
     w = row[i]
     if not w.advance_cycles or i + 1 == len(row):
         return False
@@ -166,6 +193,10 @@ def early_grid(row, i):
     leaf = strict.lowering(reader.key, *strict.site(reader)).get("leaf", 0)
     if leaf not in (5, 6):
         return False
+    if w.image_id == live.TWO_SENDER_IMAGE and w.paired:
+        return not (
+            w.advance_cycles == 363 and strict.site(reader) == strict.paired_site(i + 1, True)
+        )
     # Run332 matched the final raw bytes yet consumed stale sums. Run343
     # paid the full return at 12 and used no more than 485 ticks elsewhere.
     return (
@@ -186,7 +217,10 @@ def visibility_exclusions(row):
         for i, w in enumerate(row)
         if strict.unqualified_wave(w)
         or early_grid(row, i)
-        or (w.paired and (w.image_id == 4 or w.advance_cycles))
+        or (
+            w.paired
+            and (w.image_id == 4 or (w.advance_cycles and w.image_id != live.TWO_SENDER_IMAGE))
+        )
         or (
             w.image_id == 4
             and (
@@ -229,14 +263,14 @@ def search(training, *, guard_ns, startup_ns, observed_edges=False):
         for (m, v), (ns, source) in sorted(menu.items()):
             if (i, m, v) not in eligible:
                 continue
-            ns = max(ns + guard_ns, startup_ns if i == 0 else 0, strict.source_floor_ns(w))
+            ns = max(ns + guard_ns, startup_ns if i == 0 else 0, strict.schedule_floor_ns(w))
             costs.append((live.align(ns) // tick, m, v, source))
         if not costs:
             raise ValueError(f"no measured choice for group {i}")
         index = model.new_int_var(0, len(costs) - 1, f"lower_{i}")
         budget = model.new_int_var(1, max(x[0] for x in costs), f"budget_{i}")
         model.add_element(index, [x[0] for x in costs], budget)
-        if observed_edges and picks:
+        if picks and (observed_edges or (example[i - 1].paired and example[i - 1].advance_cycles)):
             # A syntactically valid edge can change cache and command
             # behavior. Require at least one campaign with this exact
             # ordered pair while keeping the full worst-case site price.
@@ -276,7 +310,7 @@ def search(training, *, guard_ns, startup_ns, observed_edges=False):
         "image_id": first.image_id,
         "front_end": first.front_end,
         "command_layout": strict.COMMANDS[first.front_end],
-        "source_floors_ns": [strict.source_floor_ns(w) for w in example],
+        "source_floors_ns": [strict.schedule_floor_ns(w) for w in example],
         "target_ns": strict.TARGET_NS,
         "delta_ns": period - strict.TARGET_NS,
         "profiles": [(m, v) for _, m, v, _ in chosen],
