@@ -24,6 +24,7 @@ EARLY_LOWER = 3 << 52
 UPPER_HINT = 3 << 54
 INTERLEAVE_UP = 3 << 58
 ROW_FOUR = 3 << 60
+TRANSPOSE_LOWER = 1 << 62
 FFN_SLICE = 3 << 56
 FFN_PULL = 7 << 44
 # Only these complete FFN parents use the matching input and output banks.
@@ -51,6 +52,17 @@ COMMANDS = {
     22: "l2children",
     23: "l2root",
     24: "l2mixer",
+    25: "ingress",
+    26: "ingresspad",
+    27: "ingresstail",
+    28: "ingressboth",
+    29: "lean",
+    30: "ingresslean",
+    31: "expanded",
+    32: "recurrent",
+    33: "recoded",
+    34: "ingressxor",
+    35: "xorbank",
 }
 # Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
 # reservation from run154, independently of the holdout and the GPU price.
@@ -65,6 +77,26 @@ TEXT_SOURCE_NS = 43_938
 # and optional FFN decoder, lookup and selector. On rotating returns the advance is indexed
 # relative to the final raw segment, separately for each observed profile.
 ROTATING_ADVANCES = {}
+# Entry fusion changes both the command bank and the reads at the
+# first few exchanges. No advance crosses layout or image IDs.
+INGRESS_ADVANCES = {
+    (8, 30, 363): ((True, False, True, 2, 3),),
+    (8, 30, 432): ((True, False, True, 2, 3),),
+    (8, 30, 560): ((True, False, True, 2, 3),),
+}
+INGRESS_RAW = {
+    (8, 30): (
+        (1, 888, 485),
+        (3, 632, 485),
+        (4, 632, 485),
+        (5, 632, 666),
+        (6, 632, 485),
+        (7, 632, 485),
+        (9, 632, 485),
+        (10, 632, 485),
+    )
+}
+INGRESS_LAYOUTS = (25, 26, 27, 28, 29, 30, 34)
 SUM_IMAGES = (live.TWO_SENDER_IMAGE, live.FOUR_SENDER_IMAGE)
 PAIRED_ADVANCES = {
     240: ((False, False, False),),
@@ -117,17 +149,27 @@ def qualified_pair(sender, reader=None):
     if (
         not sender.paired
         or sender.group in (8, 12)
-        or sender.front_end != 21
+        or sender.front_end not in (21, *INGRESS_LAYOUTS)
         or sender.sm_mhz != 1380
     ):
         return False
     if sender.image_id == live.TWO_SENDER_IMAGE and sender.drain_cycles == 755:
-        profiles = PAIRED_ADVANCES.get(sender.advance_cycles, ())
+        profiles = (
+            PAIRED_ADVANCES.get(sender.advance_cycles, ())
+            if sender.front_end == 21
+            else INGRESS_ADVANCES.get(
+                (sender.image_id, sender.front_end, sender.advance_cycles), ()
+            )
+        )
     elif sender.image_id == live.FOUR_SENDER_IMAGE:
         if sender.drain_cycles != {4: 985, 8: 1193}.get(sender.groups):
             return False
         credit = sender.advance_cycles - {4: 129, 8: 257}[sender.groups]
-        profiles = ROTATING_ADVANCES.get(credit, ())
+        profiles = (
+            ROTATING_ADVANCES.get(credit, ())
+            if sender.front_end == 21
+            else INGRESS_ADVANCES.get((sender.image_id, sender.front_end, credit), ())
+        )
     else:
         return False
     if reader is not None and (
@@ -145,6 +187,13 @@ def unqualified_wave(w: live.Window) -> bool:
     """Keep new receivers at full return until a measured reader is qualified."""
     return w.image_id in SUM_IMAGES and (
         (w.group in (8, 12) and w.advance_cycles > 0)
+        or (
+            w.front_end in INGRESS_LAYOUTS
+            and not w.paired
+            and w.advance_cycles > 0
+            and (w.group, w.drain_cycles, w.advance_cycles)
+            not in INGRESS_RAW.get((w.image_id, w.front_end), ())
+        )
         or (not w.paired and w.key == "sparse_project" and w.advance_cycles > 400)
         or (w.paired and w.advance_cycles > 0 and not qualified_pair(w))
     )
@@ -160,7 +209,11 @@ def schedule_floor_ns(w: live.Window) -> int:
     """Source reservation for new schedules, independent of measured GPU time."""
     # Run375 starved an image 8 sender despite all eight tags being on
     # time. Preserve successful observations at their original dates.
-    if w.image_id in SUM_IMAGES and w.front_end in (21, 23, 24) and w.group == 5:
+    if (
+        w.image_id in SUM_IMAGES
+        and w.front_end in (21, 23, 24, 31, 32, 33, 35, *INGRESS_LAYOUTS)
+        and w.group == 5
+    ):
         return 43_146
     return source_floor_ns(w)
 
@@ -176,6 +229,38 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         if v:
             raise ValueError("unexpected variant outside a projection")
         return {}
+
+    # This bit also names an older upper-row layout. The signed
+    # two-row parent disambiguates the complete activation programs.
+    if key in ("sparse_project", "gdn_project") and v & (1 << 59):
+        parent = v ^ (1 << 59)
+        group = 13 if key == "gdn_project" else 15
+        if (mask, parent) == paired_site(group, True, False, True, 0, 3):
+            return dict(lowering(key, mask, parent), scaled_activation=1)
+
+    if (
+        key == "sparse_project"
+        and ((v >> 35) & 7) == 7
+        and (mask, v ^ (7 << 35)) == paired_site(15, True, False, True, 0, 3)
+    ):
+        return dict(lowering(key, mask, v ^ (7 << 35)), sparse_tail=7)
+
+    if v & TRANSPOSE_LOWER:
+        parent = v & ~(TRANSPOSE_LOWER | ROW_FOUR)
+        layout = (v & ROW_FOUR) >> 60
+        if layout in (2, 3):
+            if key != "ffn_pair" or (mask, parent) != paired_site(12, True, False, True, 2, 3):
+                raise ValueError("incompatible FFN coefficient layout")
+            fields = dict(lowering(key, mask, parent), recoded_ffn=layout - 1)
+            if layout == 2:
+                fields.update(wide=4, post=1)
+            return fields
+        group = {"ffn_pair": 12, "gdn_project": 13, "sparse_project": 15, "vocab_pick": 89}[key]
+        pulls = (0, 2) if key == "ffn_pair" else (0,)
+        allowed = {paired_site(group, True, False, True, p, 3) for p in pulls}
+        if layout > 1 or (mask, parent) not in allowed:
+            raise ValueError("incompatible transposed lower projection")
+        return dict(lowering(key, mask, parent), lane_layout=layout + 1)
 
     if v & FFN_SLICE and v & EARLY_LOWER:
         if key != "ffn_pair" or (mask, v) != paired_site(12, True, False, True, 2, 3, 1):
