@@ -388,7 +388,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
 | `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`), composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model slices | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
-| `simllm/adapters/sglang` | `SimTpModelWorker`, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
+| `simllm/adapters/sglang` | `SimTpModelWorker`, live nonideal host-step composition, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
 ## Development
 
@@ -409,13 +409,14 @@ fidelity plan).
       dependency-driven overlap (TRAF-7), the persistent HTSIM flow
       session with strict `StepResult` round-trip and prepared replay
       (HTSIM-18, HTSIM-24, HTSIM-28, BACK-38, BRIDGE-1), the 13-event
-      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`) and
+      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`), live
+      compact-device provenance v2 and step-result v3 publication
+      (CORE-45, `device_model_provenance_v1`) and
       steady-state plus load-bearing Slingshot calibration have landed;
       what remains is the online stateful co-simulator client (BRIDGE-2),
       adapter-fed KV lifecycle sweeps and swap/transfer/recompute
-      lowering (CORE-3, VLLM-11, SGL-9), live provenance emission
-      (CORE-45) and paced/transient capture closure (VLLM-4, SGL-4,
-      TRAF-51)
+      lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
+      closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
       oracle's capture, join, replay, routed-supply, independent
