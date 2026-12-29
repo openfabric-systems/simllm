@@ -858,17 +858,24 @@ def _score_control_triplet(
 
     const_ttft_delta = ttft_200 - ttft_100
     const_tpot_delta = tpot_200 - tpot_100
+    d100 = t100["decomposition"]
+    d200 = t200["decomposition"]
+    dpkt = tpkt["decomposition"]
     other_terms_equal = all(
-        t100[key] == t200[key]
+        d100[key] == d200[key]
         for key in (
             "prefill_queue_ps",
             "prefill_service_ps",
             "decode_admission_wait_ps",
-            "first_decode_step_service_ps",
+            "decode_first_token_service_ps",
         )
     )
     packet_service = int(art["packet_service_ps"])
-    packet_duration = int(tpkt["handoff"]["duration_ps"])
+    packet_duration = int(tpkt["handoff"]["completed_at_ps"]) - int(
+        tpkt["handoff"]["submitted_at_ps"]
+    )
+    if packet_duration != int(dpkt["handoff_ps"]):
+        findings.append("packet-handoff-decomposition-disagreement")
     signed_ttft_delta = ttft_pkt - ttft_100
     signed_handoff_delta = packet_duration - HANDOFF_PS
     metric_residual = abs(signed_ttft_delta - signed_handoff_delta)
@@ -1011,16 +1018,17 @@ def analyze_observation(
                 fatal.append("admission_handoff_terminal_or_token_conservation_failure")
                 cell_held = False
             tl = row["timeline"]
+            d = tl["decomposition"]
             decomp = (
-                int(tl["prefill_queue_ps"])
-                + int(tl["prefill_service_ps"])
-                + int(tl["handoff"]["duration_ps"])
-                + int(tl["decode_admission_wait_ps"])
-                + int(tl["first_decode_step_service_ps"])
+                int(d["prefill_queue_ps"])
+                + int(d["prefill_service_ps"])
+                + int(d["handoff_ps"])
+                + int(d["decode_admission_wait_ps"])
+                + int(d["decode_first_token_service_ps"])
             )
             residual = abs(int(tl["ttft_ps"]) - decomp)
             max_ttft_residual = max(max_ttft_residual, residual)
-            if residual != 0:
+            if residual != 0 or decomp != int(d["total_ps"]):
                 fatal.append("nonmonotonic_timestamp_or_ttft_decomposition_disagreement")
                 cell_held = False
             tpot = fraction_from_json(row["tpot_ps"])
@@ -1411,6 +1419,7 @@ def run(args: argparse.Namespace) -> None:
     frozen = _load_json(EXPECTATIONS_PATH)
     args.run_dir.mkdir(parents=True, exist_ok=False)
     observation = run_observation(args, provenance)
+    _write_json(args.run_dir / "raw-observation.json", observation)
     compact = analyze_observation(observation, frozen)
     raw_path = args.run_dir / "raw-result.json"
     _write_json(raw_path, {**observation, "analysis": compact})
