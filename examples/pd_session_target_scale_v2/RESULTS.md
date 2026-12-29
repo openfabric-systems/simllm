@@ -43,7 +43,7 @@ SHA-256 `7c79825320090371322dd2e8765a5e6347724fc678beccc31c2dc38af1ee4bc5`)
 completed all five native scale processes cleanly in `4,851.4` to `5,168.6`
 seconds (`<= 1,541,424 KiB` sampled RSS) and then tripped the post-run
 `p1-d1:memory-high-water` guard (`VOID`). Inspection showed that `native.py`
-read current `VmRSS` from `/proc/self/status` (`get_mm_counter_sum`, summing
+read current `VmRSS` from procfs `self/status` (`get_mm_counter_sum`, summing
 all 32 per-CPU `rss_stat` batch counters on Linux 6.12) while reading
 `peak_rss` from `resource.getrusage(resource.RUSAGE_SELF).ru_maxrss`
 (`get_mm_hiwater_rss`, which uses `percpu_counter_read_positive` and lagged
@@ -51,7 +51,7 @@ un-flushed per-CPU batch pages by `3,760` to `5,096 KiB`). `run1` is retained
 immutable in external run storage and never rescored.
 
 Commit `5d5c29be` updated `native.py` to read both `(VmRSS, VmHWM)` from one
-coherent `/proc/self/status` snapshot without modifying `expectations.md`,
+coherent procfs `self/status` snapshot without modifying `expectations.md`,
 `expectations.json`, `checks.py`, `run_study.py`, or any `simllm/*` module, and
 merge commit `e8062e9fed7ed0a25e2cdafb814b81b715fb05bb` integrated `main`
 (`bbc59213`). The scored campaign (`run2` under
