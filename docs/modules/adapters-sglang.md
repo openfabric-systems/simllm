@@ -82,11 +82,13 @@ bookkeeping inherited, the MLX-worker pattern) and
 
 Timing has the same two modes as the vLLM adapter: `paced` (sleep the
 simulated latency) and `virtual` (return immediately). Objects (a provider,
-a host model, a sink) go through `configure()`, which reaches the worker
-when the scheduler runs in this process. `reset_configuration()` clears every
-hook and is the boundary between independent in-process runs, with the same
-semantics as the vLLM adapter's: without it a multi-cell driver leaks one
-cell's sink, device or replay configuration into the next.
+a host model, a sink, or an explicit per-rank `ModelDims` via `dims=`) go
+through `configure()`, which reaches the worker when the scheduler runs in
+this process and refuses disagreeing `SimWorkerConfig.model_dims_override` or
+`step_sink.dims` selections before running a step. `reset_configuration()`
+clears every hook and is the boundary between independent in-process runs, with
+the same semantics as the vLLM adapter's: without it a multi-cell driver leaks
+one cell's sink, device, geometry or replay configuration into the next.
 
 Per-step host cost is chosen through `select_sglang_host_model`
 (`simllm/adapters/sglang/host.py`). It resolves a profile name (`ideal`,
@@ -690,21 +692,6 @@ closed id.
   source, model, workload, backends, profiler settings, ideal control and
   launch-count acceptance. The v1 runtime remains immutable evidence and must
   never be changed in place.
-- SGL-25 (Precision; P1; S): price the end-to-end study's sink-free control
-  cell on the same model its sink cells price. The sink cells declare the
-  2-byte, 4-resident-expert per-rank geometry
-  (`examples/sglang_end_to_end_v1/run_study.py`, `_dims`), while the control
-  cell falls back to the worker's own reader, which sees the run's
-  `dtype="float32"` and, because expert parallelism is refused under SGL-18,
-  all 32 experts resident (`simllm/adapters/sglang/worker.py`,
-  `model_dims_from_sglang`). The identifying observables are the two
-  `ModelDims` the two arms actually use and their resident weight bytes:
-  553,654,272 bytes against 5,335,166,976 bytes, a 9.6x step-compute gap that
-  makes the control's scheduler-step count incomparable with the sink cells'.
-  A `dims` override hook on `configure` is the smallest candidate fix and it
-  is a new seam; the expert-residency half belongs to SGL-18. Acceptance
-  requires both arms to report identical per-rank geometry and resident bytes,
-  with the accepted sink-cell artifacts unchanged.
 - SGL-27 (Precision; P1; M): make a composed SGLang study's declared
   tensor-parallel shard equal the width the framework actually executed. The
   intra-node cell of
@@ -713,7 +700,7 @@ closed id.
   heads, 1 KV head and dense intermediate 64, while SGLang itself ran
   `tp_size=1`, so every batching decision, every radix-cache outcome and the
   whole captured routing come from a width-one engine and only the pricing is
-  width eight. This is the tensor-parallel analogue of SGL-25's
+  width eight. This is the tensor-parallel analogue of the SGL-18
   expert-residency gap, and it is why that study reports its two topologies as
   two deployments rather than as one controlled locality experiment. The
   identifying observables are SGLang's own `tp_size` and the per-rank resident
