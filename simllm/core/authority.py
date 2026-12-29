@@ -26,7 +26,8 @@ one of them owns.
 from __future__ import annotations
 
 from collections import Counter
-from typing import TYPE_CHECKING, TypeAlias
+from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from simllm.core.bookkeeping import (
     BookkeepingLedger,
@@ -47,8 +48,14 @@ from simllm.core.execution import (
     ExecutionOperation,
     ExecutionResult,
     KvCacheWork,
+    RegisteredDeviceResourceRef,
     ResourceKind,
     ResourceRef,
+    ResourceReference,
+)
+from simllm.core.execution_io import (
+    normalize_registered_device_registries,
+    validate_registered_device_resource,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - import graph only
@@ -59,13 +66,13 @@ _EventKey: TypeAlias = tuple[
     str,
     str | None,
     EventPhase,
-    ResourceRef | None,
+    ResourceReference | None,
     int,
     int | None,
 ]
 
 #: The stable join key alone, without the projected values.
-_JoinKey: TypeAlias = tuple[str, str | None, EventPhase, ResourceRef | None]
+_JoinKey: TypeAlias = tuple[str, str | None, EventPhase, ResourceReference | None]
 
 
 def work_completed_bytes(operation: ExecutionOperation) -> int | None:
@@ -128,10 +135,22 @@ def _join_key(key: _EventKey) -> _JoinKey:
     return key[0], key[1], key[2], key[3]
 
 
+def _describe_resource(resource: ResourceReference | None) -> str:
+    if resource is None:
+        return ""
+    if isinstance(resource, ResourceRef):
+        return f" on {resource.kind.value} {resource.resource_id!r}"
+    return (
+        f" on registered-device {resource.device_kind_id}/"
+        f"{resource.device_instance_id}:{resource.axis_id}/"
+        f"{resource.resource_instance_id} ({resource.latency_owner.value})"
+    )
+
+
 def _describe(key: _EventKey) -> str:
     operation_id, subject_object_id, phase, resource, timestamp_ps, byte_count = key
     subject = "" if subject_object_id is None else f" object {subject_object_id!r}"
-    place = "" if resource is None else f" on {resource.kind.value} {resource.resource_id!r}"
+    place = _describe_resource(resource)
     payload = "" if byte_count is None else f" carrying {byte_count} bytes"
     return (
         f"{phase.value} event of operation {operation_id!r}{subject}{place} "
@@ -313,7 +332,7 @@ def _logical_completion_keys(
     """
 
     by_id = {record.operation_id: record for record in report.operations}
-    resources_at: dict[tuple[str, int], set[ResourceRef]] = {}
+    resources_at: dict[tuple[str, int], set[ResourceReference]] = {}
     for visit in report.visits:
         resources_at.setdefault(
             (visit.operation_id, visit.completed_at_ps), set()
@@ -399,10 +418,37 @@ def _reject_difference(
         )
 
 
+def _validate_registered_projection_resources(
+    resources: Iterable[ResourceReference | None],
+    registries: Mapping[str, Any] | Iterable[Any] | None,
+) -> None:
+    catalog = (
+        None
+        if registries is None
+        else normalize_registered_device_registries(registries)
+    )
+    bindings: dict[tuple[str, str], RegisteredDeviceResourceRef] = {}
+    for resource in resources:
+        if not isinstance(resource, RegisteredDeviceResourceRef):
+            continue
+        if catalog is not None:
+            validate_registered_device_resource(resource, catalog, "projection.resource")
+        key = (resource.device_instance_id, resource.resource_instance_id)
+        prior = bindings.get(key)
+        if prior is not None and prior != resource:
+            raise ValueError(
+                f"duplicate (device_instance_id, resource_instance_id) {key!r} "
+                "bound to conflicting registered resources in one run"
+            )
+        bindings[key] = resource
+
+
 def check_completion_event_projection(
     graph: ExecutionGraph,
     result: ExecutionResult,
     report: RuntimeReport,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
 ) -> None:
     """Reject any completion stream that is not the report's exact projection.
 
@@ -411,6 +457,11 @@ def check_completion_event_projection(
     events of every subjectless queue visit, the five lifecycle events of
     every WQE projection, and one logical completion per graph operation.
     """
+
+    _validate_registered_projection_resources(
+        [*(visit.resource for visit in report.visits), *(event.resource for event in result.events)],
+        registries,
+    )
 
     for wqe in report.wqes:
         if wqe.execution_id != graph.execution_id:
@@ -452,6 +503,8 @@ def check_bookkeeping_projection(
     graph: ExecutionGraph,
     result: ExecutionResult,
     report: RuntimeReport,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
 ) -> None:
     """Reject any ledger that is not the runtime authority's exact projection.
 
@@ -464,6 +517,18 @@ def check_bookkeeping_projection(
 
     if not isinstance(ledger, BookkeepingLedger):
         raise TypeError("ledger must be a BookkeepingLedger")
+    _validate_registered_projection_resources(
+        [
+            *(visit.resource for visit in report.visits),
+            *(event.resource for event in result.events),
+            *(
+                entry.fact.resource
+                for entry in ledger.entries
+                if isinstance(entry.fact, CompletionEvent)
+            ),
+        ],
+        registries,
+    )
 
     wqe_objects: dict[str, CreatedObjectRecord] = {}
     for entry in ledger.entries:

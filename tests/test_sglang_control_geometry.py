@@ -163,5 +163,7 @@ def test_sgl25_frozen_expectations_artifact_is_intact():
         == 5_335_166_976
     )
     for rel_path, expected_sha in payload["preserved_end_to_end_v1_files"].items():
-        observed_sha = hashlib.sha256((REPO_ROOT / rel_path).read_bytes()).hexdigest()
+        observed_sha = hashlib.sha256(
+            (REPO_ROOT / rel_path).read_bytes().replace(b"\r\n", b"\n")
+        ).hexdigest()
         assert observed_sha == expected_sha

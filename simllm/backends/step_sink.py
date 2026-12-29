@@ -1522,6 +1522,11 @@ class HtsimStepSink:
         estimate_ps, _ = self._compute_estimate(record)
         return estimate_ps
 
+    def noncollective_step_latency_ps(self, record: StepRecord) -> int:
+        """Authoritative serial-lowerer step duration when no collective runs."""
+        timing = self._serial_lowerer().timing(record)
+        return sum(max(calc_ns, 1) for calc_ns in timing.layer_calc_ns) * 1000
+
     def _serial_lowerer(self) -> SerialStepLowerer:
         cfg = self.config
         return SerialStepLowerer(

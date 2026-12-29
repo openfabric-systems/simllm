@@ -1,0 +1,213 @@
+{
+  "as_of_commit": "0e68b7d3e809c545900e31d9928aa3654e8d6df9",
+  "attribution_sweep": {
+    "operation_completed_at_ps": 1700000,
+    "rows": [
+      {
+        "expected_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 1700000
+        },
+        "latency_owner": "queue_ps"
+      },
+      {
+        "expected_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 1100000,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "latency_owner": "kv_ps"
+      },
+      {
+        "expected_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 1100000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "latency_owner": "kernel_ps"
+      },
+      {
+        "expected_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 1100000,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "latency_owner": "dma_ps"
+      },
+      {
+        "expected_attribution": {
+          "collective_ps": 1100000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "latency_owner": "collective_ps"
+      },
+      {
+        "expected_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 1100000,
+          "queue_ps": 600000
+        },
+        "latency_owner": "nic_ps"
+      },
+      {
+        "expected_attribution": {
+          "collective_ps": 0,
+          "control_ps": 1100000,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "latency_owner": "control_ps"
+      }
+    ],
+    "segment_start_ps": 0,
+    "visit_timestamps_ps": {
+      "completed_at_ps": 1700000,
+      "eligible_at_ps": 250000,
+      "finished_at_ps": 1500000,
+      "started_at_ps": 600000,
+      "submitted_at_ps": 100000
+    }
+  },
+  "closed_vocabularies": {
+    "latency_owners": [
+      "queue_ps",
+      "kv_ps",
+      "kernel_ps",
+      "dma_ps",
+      "collective_ps",
+      "nic_ps",
+      "control_ps"
+    ],
+    "registered_device_discriminator": "registered-device",
+    "resource_kinds": [
+      "host-launch-queue",
+      "cuda-stream",
+      "gpu-work-queue",
+      "gpu-scheduler",
+      "hbm-queue",
+      "copy-engine",
+      "nvlink",
+      "nccl-channel",
+      "nic-send-queue",
+      "nic-receive-queue",
+      "nic",
+      "completion-queue",
+      "control-queue"
+    ],
+    "v2_schemas": {
+      "bookkeeping": "simllm-request-bookkeeping-v2",
+      "completion_event": "simllm-completion-event-v2",
+      "execution_result": "simllm-execution-result-v2"
+    }
+  },
+  "core8_pipeline_oracle": {
+    "decode_attribution": {
+      "collective_ps": 550000,
+      "control_ps": 0,
+      "dma_ps": 0,
+      "kernel_ps": 800000,
+      "kv_ps": 300000,
+      "nic_ps": 0,
+      "queue_ps": 300000
+    },
+    "decode_latency_ps": 1950000,
+    "prefill_attribution": {
+      "collective_ps": 700000,
+      "control_ps": 0,
+      "dma_ps": 400000,
+      "kernel_ps": 1200000,
+      "kv_ps": 600000,
+      "nic_ps": 0,
+      "queue_ps": 500000
+    },
+    "tpot_ps": {
+      "denominator": 1,
+      "numerator": 1950000
+    },
+    "ttft_ps": 3400000
+  },
+  "frozen_registries": {
+    "a100": {
+      "axis_ids": [
+        "copy-ce-bytes",
+        "hbm-bytes",
+        "nvlink-peer-bytes",
+        "sm-cycles"
+      ],
+      "device_kind_id": "nvidia-a100-sxm4-80gb",
+      "registry_sha256": "daf9af4c6ea8b4f6b12955cdaef15e87106fd05834463040f196949a7ef77674"
+    },
+    "gh200": {
+      "axis_ids": [
+        "hbm3-bytes",
+        "sm90-cycles"
+      ],
+      "device_kind_id": "nvidia-gh200-96gb",
+      "registry_sha256": "d9dceb799b765a1041d9e134a5a2f2aff73c080c6bfc24677191d58802003818"
+    }
+  },
+  "refusal_families": {
+    "R_AXIS_AS_QUEUE": [
+      "RA1_bare_axis_id_in_queue_visit",
+      "RA2_base_unit_string_in_completion_event",
+      "RA3_capacity_source_string_in_bookkeeping",
+      "RA4_axis_id_as_wire_kind_discriminator"
+    ],
+    "R_REGISTRY_LOOKUP": [
+      "RL1_missing_registry_catalog",
+      "RL2_unknown_registry_sha256",
+      "RL3_mismatched_device_kind_id",
+      "RL4_unregistered_axis_id",
+      "RL5_conflicting_instance_tuple_in_run"
+    ],
+    "R_SCHEMA_BOUNDARY": [
+      "RS1_v1_writers_reject_registered_device_ref",
+      "RS2_v1_readers_reject_registered_device_wire_object",
+      "RS3_v1_readers_reject_v2_schemas",
+      "RS4_v2_readers_reject_v1_schemas_and_nested_v1_events"
+    ],
+    "R_WIRE_FIELDS": [
+      "RW1_unknown_latency_owner",
+      "RW2_blank_device_or_resource_instance",
+      "RW3_extra_or_missing_registered_device_members"
+    ]
+  },
+  "schema": "simllm-registered-device-resource-v2-expectations-v1",
+  "study": "registered_device_resource_v2",
+  "task": "CORE-50",
+  "v1_compatibility_locks": {
+    "v1_event_bytes": 257,
+    "v1_event_sha256": "ca230cdc5fae0a95a575aca42b26acae10b6597856255ad72b0c1ed5cb29d16d",
+    "v1_result_bytes": 389,
+    "v1_result_sha256": "fb1c09e88fb6501a87b34916e49dd0bae577ae14a75bc8773bc4097192d6c398"
+  }
+}

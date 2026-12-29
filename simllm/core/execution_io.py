@@ -7,6 +7,7 @@ import json
 import math
 import re
 from collections import defaultdict, deque
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from simllm.core._wire import (
@@ -32,8 +33,11 @@ from simllm.core._wire import (
 from simllm.core.execution import (
     COLLECTIVE_PLAN_SCHEMA,
     COMPLETION_EVENT_SCHEMA,
+    COMPLETION_EVENT_V2_SCHEMA,
     EXECUTION_GRAPH_SCHEMA,
     EXECUTION_RESULT_SCHEMA,
+    EXECUTION_RESULT_V2_SCHEMA,
+    REGISTERED_DEVICE_RESOURCE_KIND,
     CollectivePlan,
     CollectivePlanAction,
     CollectivePlanActionKind,
@@ -55,8 +59,12 @@ from simllm.core.execution import (
     ExecutionResult,
     KvCacheAction,
     KvCacheWork,
+    LatencyOwner,
+    RegisteredDeviceRegistryView,
+    RegisteredDeviceResourceRef,
     ResourceKind,
     ResourceRef,
+    ResourceReference,
     WorkPayload,
 )
 from simllm.core.step import StepRecord
@@ -1666,4 +1674,356 @@ def execution_result_from_json(value: Any) -> ExecutionResult:
         ),
     )
     _validate_execution_result(result)
+    return result
+
+
+_REGISTERED_RESOURCE_WIRE_FIELDS = {
+    "kind",
+    "registry_sha256",
+    "device_kind_id",
+    "device_instance_id",
+    "axis_id",
+    "resource_instance_id",
+    "latency_owner",
+}
+_SHA256_WIRE_RE = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def normalize_registered_device_registries(
+    registries: Mapping[str, Any] | Iterable[Any] | None,
+) -> dict[str, RegisteredDeviceRegistryView]:
+    """Normalize supplied registry views or objects keyed by registry_sha256."""
+
+    if registries is None:
+        return {}
+    catalog: dict[str, RegisteredDeviceRegistryView] = {}
+    if isinstance(registries, Mapping):
+        for key, item in registries.items():
+            view = RegisteredDeviceRegistryView.from_registry(
+                item,
+                registry_sha256=_string(key, "registries.key"),
+            )
+            catalog[view.registry_sha256] = view
+        return catalog
+    if isinstance(registries, (str, bytes, bytearray)):
+        _fail("registries", "expected mapping or iterable of registry views")
+    for item in registries:
+        view = RegisteredDeviceRegistryView.from_registry(item)
+        existing = catalog.get(view.registry_sha256)
+        if existing is not None and existing != view:
+            _fail("registries", f"conflicting entries for {view.registry_sha256}")
+        catalog[view.registry_sha256] = view
+    return catalog
+
+
+def validate_registered_device_resource(
+    resource: RegisteredDeviceResourceRef,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+    path: str = "resource",
+) -> None:
+    """Validate one registered-device resource against the supplied registry catalog."""
+
+    if not isinstance(resource, RegisteredDeviceResourceRef):
+        _fail(path, "expected RegisteredDeviceResourceRef")
+    try:
+        resource.__post_init__()
+    except ValueError as exc:
+        _fail(path, str(exc))
+    view = registries.get(resource.registry_sha256)
+    if view is None:
+        _fail(
+            f"{path}.registry_sha256",
+            f"unknown device resource registry {resource.registry_sha256!r}",
+        )
+    if resource.device_kind_id != view.device_kind_id:
+        _fail(
+            f"{path}.device_kind_id",
+            f"device kind {resource.device_kind_id!r} disagrees with registry "
+            f"{view.device_kind_id!r}",
+        )
+    if resource.axis_id not in view.axis_ids:
+        _fail(
+            f"{path}.axis_id",
+            f"axis {resource.axis_id!r} is not registered on {view.device_kind_id!r}",
+        )
+
+
+def _validate_resource_v2(
+    resource: ResourceReference,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+    path: str,
+) -> None:
+    if isinstance(resource, ResourceRef):
+        _validate_resource(resource, path)
+        return
+    if isinstance(resource, RegisteredDeviceResourceRef):
+        validate_registered_device_resource(resource, registries, path)
+        return
+    _fail(path, "expected ResourceRef or RegisteredDeviceResourceRef")
+
+
+def resource_reference_v2_to_json(
+    resource: ResourceReference | None,
+    *,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+    path: str = "resource",
+) -> dict[str, str] | None:
+    """Serialize one v2 resource reference union member."""
+
+    if resource is None:
+        return None
+    _validate_resource_v2(resource, registries, path)
+    if isinstance(resource, ResourceRef):
+        return {
+            "kind": resource.kind.value,
+            "resource_id": resource.resource_id,
+        }
+    return {
+        "kind": REGISTERED_DEVICE_RESOURCE_KIND,
+        "registry_sha256": resource.registry_sha256,
+        "device_kind_id": resource.device_kind_id,
+        "device_instance_id": resource.device_instance_id,
+        "axis_id": resource.axis_id,
+        "resource_instance_id": resource.resource_instance_id,
+        "latency_owner": resource.latency_owner.value,
+    }
+
+
+def resource_reference_v2_from_json(
+    value: Any,
+    *,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+    path: str = "resource",
+) -> ResourceReference | None:
+    """Parse and validate one strict v2 resource reference union member."""
+
+    if value is None:
+        return None
+    obj = _object(value, path)
+    if "kind" not in obj:
+        _fail(path, "missing fields ['kind']")
+    raw_kind = _string(obj["kind"], f"{path}.kind")
+    if raw_kind == REGISTERED_DEVICE_RESOURCE_KIND:
+        _fields(obj, path, required=_REGISTERED_RESOURCE_WIRE_FIELDS)
+        reg_sha = _string(obj["registry_sha256"], f"{path}.registry_sha256")
+        if _SHA256_WIRE_RE.fullmatch(reg_sha) is None:
+            _fail(
+                f"{path}.registry_sha256",
+                "expected 64 lowercase hexadecimal digits",
+            )
+        ref = RegisteredDeviceResourceRef(
+            registry_sha256=reg_sha,
+            device_kind_id=_string(obj["device_kind_id"], f"{path}.device_kind_id"),
+            device_instance_id=_string(
+                obj["device_instance_id"], f"{path}.device_instance_id"
+            ),
+            axis_id=_string(obj["axis_id"], f"{path}.axis_id"),
+            resource_instance_id=_string(
+                obj["resource_instance_id"], f"{path}.resource_instance_id"
+            ),
+            latency_owner=_enum_value(
+                LatencyOwner, obj["latency_owner"], f"{path}.latency_owner"
+            ),
+        )
+        validate_registered_device_resource(ref, registries, path)
+        return ref
+    _fields(obj, path, required={"kind", "resource_id"})
+    return ResourceRef(
+        kind=_enum_value(ResourceKind, raw_kind, f"{path}.kind"),
+        resource_id=_string(obj["resource_id"], f"{path}.resource_id"),
+    )
+
+
+def _validate_completion_event_v2(
+    event: CompletionEvent,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+    path: str = "event",
+) -> None:
+    if not isinstance(event, CompletionEvent):
+        _fail(path, "expected CompletionEvent")
+    _string(event.execution_id, f"{path}.execution_id")
+    _string(event.operation_id, f"{path}.operation_id")
+    if not isinstance(event.phase, EventPhase):
+        _fail(f"{path}.phase", "expected EventPhase")
+    _integer(event.timestamp_ps, f"{path}.timestamp_ps", nonnegative=True)
+    if event.resource is not None:
+        _validate_resource_v2(event.resource, registries, f"{path}.resource")
+    if event.completed_bytes is not None:
+        _integer(event.completed_bytes, f"{path}.completed_bytes", nonnegative=True)
+    if event.subject_object_id is not None:
+        _string(event.subject_object_id, f"{path}.subject_object_id")
+
+
+def completion_event_v2_to_json(
+    event: CompletionEvent,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
+) -> dict[str, Any]:
+    """Return the canonical JSON-ready form of one v2 completion event."""
+
+    catalog = normalize_registered_device_registries(registries)
+    _validate_completion_event_v2(event, catalog)
+    return {
+        "schema": COMPLETION_EVENT_V2_SCHEMA,
+        "execution_id": event.execution_id,
+        "operation_id": event.operation_id,
+        "phase": event.phase.value,
+        "timestamp_ps": event.timestamp_ps,
+        "resource": resource_reference_v2_to_json(
+            event.resource, registries=catalog, path="event.resource"
+        ),
+        "completed_bytes": event.completed_bytes,
+        "subject_object_id": event.subject_object_id,
+    }
+
+
+def completion_event_v2_from_json(
+    value: Any,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
+) -> CompletionEvent:
+    """Parse and validate one canonical v2 completion-event payload."""
+
+    catalog = normalize_registered_device_registries(registries)
+    payload = _object(value, "event")
+    if "schema" not in payload:
+        _fail("event", "missing fields ['schema']")
+    schema = _string(payload["schema"], "event.schema")
+    if schema != COMPLETION_EVENT_V2_SCHEMA:
+        _fail(
+            "event.schema",
+            f"unsupported schema {schema!r}; expected {COMPLETION_EVENT_V2_SCHEMA!r}",
+        )
+    _fields(
+        payload,
+        "event",
+        required={"schema", "execution_id", "operation_id", "phase", "timestamp_ps"},
+        optional={"resource", "completed_bytes", "subject_object_id"},
+    )
+    resource = resource_reference_v2_from_json(
+        payload.get("resource"),
+        registries=catalog,
+        path="event.resource",
+    )
+    event = CompletionEvent(
+        execution_id=_string(payload["execution_id"], "event.execution_id"),
+        operation_id=_string(payload["operation_id"], "event.operation_id"),
+        phase=_enum_value(EventPhase, payload["phase"], "event.phase"),
+        timestamp_ps=_integer(
+            payload["timestamp_ps"], "event.timestamp_ps", nonnegative=True
+        ),
+        resource=resource,
+        completed_bytes=_optional_integer(
+            payload.get("completed_bytes"), "event.completed_bytes", nonnegative=True
+        ),
+        subject_object_id=_optional_string(
+            payload.get("subject_object_id"), "event.subject_object_id"
+        ),
+    )
+    _validate_completion_event_v2(event, catalog)
+    return event
+
+
+def _validate_execution_result_v2(
+    result: ExecutionResult,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+) -> None:
+    if not isinstance(result, ExecutionResult):
+        _fail("result", "expected ExecutionResult")
+    _string(result.execution_id, "result.execution_id")
+    _integer(result.completed_at_ps, "result.completed_at_ps", nonnegative=True)
+    events = _require_tuple(result.events, "result.events")
+    previous_timestamp = -1
+    instance_bindings: dict[tuple[str, str], RegisteredDeviceResourceRef] = {}
+    for index, event in enumerate(events):
+        path = f"result.events[{index}]"
+        _validate_completion_event_v2(event, registries, path)
+        if isinstance(event.resource, RegisteredDeviceResourceRef):
+            instance_key = (
+                event.resource.device_instance_id,
+                event.resource.resource_instance_id,
+            )
+            prior = instance_bindings.get(instance_key)
+            if prior is not None and prior != event.resource:
+                _fail(
+                    f"{path}.resource",
+                    f"duplicate (device_instance_id, resource_instance_id) "
+                    f"{instance_key!r} bound to conflicting registered resources",
+                )
+            instance_bindings[instance_key] = event.resource
+        if event.execution_id != result.execution_id:
+            _fail(path, "execution_id does not match result.execution_id")
+        if event.timestamp_ps < previous_timestamp:
+            _fail(path, "event timestamps must be nondecreasing")
+        previous_timestamp = event.timestamp_ps
+    if result.quiesced_at_ps is not None:
+        _integer(result.quiesced_at_ps, "result.quiesced_at_ps", nonnegative=True)
+        if result.quiesced_at_ps < result.completed_at_ps:
+            _fail("result.quiesced_at_ps", "must not precede completed_at_ps")
+        event_bound = result.quiesced_at_ps
+    else:
+        event_bound = result.completed_at_ps
+    if events and events[-1].timestamp_ps > event_bound:
+        _fail("result.events", "event timestamp exceeds the reported result boundary")
+
+
+def execution_result_v2_to_json(
+    result: ExecutionResult,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
+) -> dict[str, Any]:
+    """Return the canonical JSON-ready form of one v2 execution result."""
+
+    catalog = normalize_registered_device_registries(registries)
+    _validate_execution_result_v2(result, catalog)
+    return {
+        "schema": EXECUTION_RESULT_V2_SCHEMA,
+        "execution_id": result.execution_id,
+        "completed_at_ps": result.completed_at_ps,
+        "events": [
+            completion_event_v2_to_json(event, registries=catalog)
+            for event in result.events
+        ],
+        "quiesced_at_ps": result.quiesced_at_ps,
+    }
+
+
+def execution_result_v2_from_json(
+    value: Any,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
+) -> ExecutionResult:
+    """Parse and validate one canonical v2 execution-result payload."""
+
+    catalog = normalize_registered_device_registries(registries)
+    payload = _object(value, "result")
+    if "schema" not in payload:
+        _fail("result", "missing fields ['schema']")
+    schema = _string(payload["schema"], "result.schema")
+    if schema != EXECUTION_RESULT_V2_SCHEMA:
+        _fail(
+            "result.schema",
+            f"unsupported schema {schema!r}; expected {EXECUTION_RESULT_V2_SCHEMA!r}",
+        )
+    _fields(
+        payload,
+        "result",
+        required={"schema", "execution_id", "completed_at_ps"},
+        optional={"events", "quiesced_at_ps"},
+    )
+    events = tuple(
+        completion_event_v2_from_json(entry, registries=catalog)
+        for entry in _array(payload.get("events", []), "result.events")
+    )
+    result = ExecutionResult(
+        execution_id=_string(payload["execution_id"], "result.execution_id"),
+        completed_at_ps=_integer(
+            payload["completed_at_ps"], "result.completed_at_ps", nonnegative=True
+        ),
+        events=events,
+        quiesced_at_ps=_optional_integer(
+            payload.get("quiesced_at_ps"), "result.quiesced_at_ps", nonnegative=True
+        ),
+    )
+    _validate_execution_result_v2(result, catalog)
     return result
