@@ -158,8 +158,12 @@ results leave through `scheduler.output_streamer.send_to_detokenizer`, a
 `SenderWrapper` around a `zmq.PUSH` socket with no listener in this
 configuration; the pump replaces that one object with
 `SchedulerOutputCollector` and reads finished requests, their finish reason,
-their token counts, their radix hit and their retraction count out of the
-payloads. That is the completion signal the worker seam cannot report.
+their token counts, their radix hit, their retraction count, and (via
+`read_output_token_ids` / `pump.emitted_token_ids`) their streamed
+`output_ids` token slices out of the
+payloads, while `build_in_process_scheduler` optionally forwards
+`enable_mixed_chunk` so chunked prefills can co-schedule with running decodes.
+That is the completion signal the worker seam cannot report.
 `attach_output_collector=False` is the exact off path and mutates nothing.
 The pump admits chunked prefill on the default record path and refuses it only
 on the compatibility stream. `chunked_prefill_refusal` is that gate: SGL-12
@@ -269,10 +273,13 @@ scheduler was in that loop: the batch stubs carry the pinned attribute names,
 so observed agreement with a running scheduler is SGL-22.
 
 Joined pre-play token replay is implemented as `SglReplayTokenSource` with its
-fabricated-token identity off path, both import-free tested. It has not been
-driven by a live in-process SGLang scheduler and has not reached a reported
-metric, so its live smoke and live reachability are PLAY-16 in
-[preplay.md](preplay.md#open-tasks).
+fabricated-token identity off path (`PLAY-7`) and is live-qualified under an
+in-process SGLang `Scheduler` across both `v1` and `v2` trace schemas,
+staggered `MIXED` chunked prefills, capacity-queued admission, and four live
+refusal controls (`PLAY-16`,
+[examples/sglang_live_replay_v1/RESULTS.md](../../examples/sglang_live_replay_v1/RESULTS.md)),
+preserving a byte-identical `step-records.jsonl` stream when
+`replay_run_path=None`.
 
 The recorded smoke JSONL is exercised against the closed-loop sink as of
 the M4 first slice: all 9 records load through

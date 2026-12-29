@@ -208,6 +208,7 @@ results. Start with these:
 | [dgx_nvlink_v1](examples/dgx_nvlink_v1/RESULTS.md) | **Intra-node scale-up: how do switched NVLink domains and 16-byte flit mechanics behave?** | Exercises single-tier DGX A100/H100 NVSwitch topologies across TP and MoE dispatch/combine into request latency, paired with the opt-in 16-byte flit, VOQ/crossbar and receiver-owned credit-release alignment in [nvlink_mechanism_alignment_v1](examples/nvlink_mechanism_alignment_v1/RESULTS.md) (closing TRAF-79 and TRAF-80) |
 | [merlin_ss_fabric_loadbearing_v1](examples/merlin_ss_fabric_loadbearing_v1/RESULTS.md) | **Slingshot fabric calibration: does simulated shared-egress queueing match cluster captures?** | Couples measured per-stack endpoint floors with simulated Slingshot switch queueing, reproducing the captured `4x` shared-egress aggregate (`10.63` vs `11.10 GB/s`, `8/8` scored rows) and discriminating `4 MiB` drop against `32 MiB` completion |
 | [kv_cache_strategies](examples/kv_cache_strategies/RESULTS.md) | **KV cache lifecycle: how do prefix hits, capacity pressure and eviction move TTFT and TPOT?** | Drives the 13-event `KvLifecycleLedger` through the HBM queue across no-reuse, shared system prefixes, eviction and preemption/recompute over a six-level capacity sweep at two HBM rates |
+| [sglang_live_replay_v1](examples/sglang_live_replay_v1/RESULTS.md) | **Does live in-process SGLang `Scheduler` replay conserve oracle tokens and off-path records?** | Drives `SglReplayTokenSource` through stock SGLang `Scheduler` across `v1` and `v2` traces, staggered `MIXED` chunked prefills (`13` mixed steps) and `max_running_requests=2` queue-release shifts (`18/18` exact oracles, `7/7` behavioral relations, byte-identical `replay_run_path=None` streams, closing PLAY-16) |
 | [dcqcn_micro](examples/dcqcn_micro/RESULTS.md) | **NIC calibration: message size and incast.** How does goodput scale with message size, and is incast bandwidth shared fairly? | Model tracks the real-NIC (UCCL) message-size anchors at saturation but undershoots at 64 to 256 KB (0.79x at 64 KB): WQ completion is BACK-9 and PCIe calibration is BACK-16 atop the landed BACK-10 fabric; persistent post-CNP DCQCN state is HTSIM-5; incast fair share is near-ideal (Jain 0.993 to 1.000 across fan-in 2 to 20) |
 | [dcqcn_vs_cn](examples/dcqcn_vs_cn/RESULTS.md) | When does DCQCN collapse, and when does it honestly win? | Buffer-exceeding incast collapses DCQCN by 2 to 3 orders of magnitude (32x64 KiB: p99 slowdown 1161x vs rnic-cn 1.60); buffer-absorbed incast is a registered DCQCN win (1.07 vs 1.68) |
 | [cn_ladder](examples/cn_ladder/RESULTS.md) | Does the explicit-rate `rnic-cn` endpoint meet its acceptance bar? | 46 of 49 incast ladder cells within the 20% target of the ideal baseline; under a lossy all-to-all, DCQCN p99 slowdown is 1902x vs rnic-cn 19.3x (lossless, deterministic) |
@@ -384,7 +385,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan`, locality and switched NVLink packet domains, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
-| `simllm/preplay` | Offline CPU inference oracle: capture, arrival join, framework CPU comparison, vLLM and SGLang replay sources, and routed-expert supply, with live in-process SGLang scheduler replay open under PLAY-16 | [preplay](docs/modules/preplay.md) |
+| `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
 | `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`), composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model slices | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker`, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
@@ -419,10 +420,11 @@ fidelity plan).
       routing driving the traffic, plus offline calibration. The pre-play
       oracle's capture, join, replay, routed-supply, independent
       framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6)
-      and SGLang replay token source (PLAY-7) have landed alongside
+      and live-qualified SGLang replay token source (PLAY-7, PLAY-16) have
+      landed alongside
       offline model extraction across the initial columns (COMP-54), the
       A100 and GH200 hardware envelopes, and candidate Hopper service
-      rows; live in-process SGLang scheduler replay (PLAY-16), calibrated
+      rows; calibrated
       routed-expert compute (COMP-7) and target-native production device
       calibration (COMP-1, COMP-5, COMP-6, COMP-50, COMP-64, COMP-72,
       VLLM-12, SGL-10) remain. Device models
