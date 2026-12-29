@@ -647,7 +647,7 @@ def _execute_live_task(task: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
-    reduced = reducer.finalize()
+    reduced = {row.request_id: row for row in reducer.totals()}
     reduced_by_id = {
         rid: {
             "first_token_at_ps": r.first_token_at_ps,
