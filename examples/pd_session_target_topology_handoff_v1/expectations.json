@@ -25,7 +25,7 @@
     "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
     "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
     "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
-    "fixture_sha256": "e0604bf2a9067796e9053ef81a72a7cc86fc965d50fa6d9a15a16e9a507504dc"
+    "fixture_sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341"
   },
   "source_audit_sha256": {
     "simllm/adapters/vllm/pd_session.py": "735c79a9d90e01ef393d60d476c4773feaa8744c3b9f55217b4de8e56a280a46",
