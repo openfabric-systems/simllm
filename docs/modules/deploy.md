@@ -103,7 +103,13 @@ backend, allocating a GPU or importing a serving framework.
   `RequestAdmissionGate`. The loop owns scheduling, preemption, recompute and
   prefix-cache decisions, emits complete `StepRecord` rows plus ordered
   `KvCacheWork`, and advances one virtual clock only to the `StepResult`
-  returned by the existing pricing sink.
+  returned by the existing pricing sink. When a C11 compiler or built wheel
+  extension is available (`native_loop_accel_available()`),
+  `SurrogateServingLoop.run()` executes the unified CPython C-API steady-loop
+  engine `simllm.deploy._loop_accel` over `@dataclass(slots=True)` step records
+  and an `O(1)` intrusive block-pool deque while matching the pure-Python loop
+  byte for byte across every emission, KV operation, bookkeeping fact and free
+  block order.
 
 ## Estimator model class
 
@@ -173,16 +179,25 @@ every F3 row exact and closes DEPLOY-18, withdrawing the phantom surrogate
 allocator defect. Cache-enabled F7 omits only FREE because VLLM-47 records
 that the bridge cannot distinguish reclaimable cached blocks from discarded
 content; its 4, 4 and 6 FREE divergences remain visible as unscored
-observations. DEPLOY-19 owns only the genuine one-step-late finished identities
-in F4. DEPLOY-20 owns the remaining prefix decision-step and exact KV-accounting
-failures in F6, with VLLM-44, VLLM-46 and VLLM-47 providing the missing native
-observability. The published wall-time median is 58,711,515 ns for the
-surrogate versus 139,552,358 ns for the live vLLM loop, a ratio of 0.420713171
-against the frozen maximum of 0.01; the superseded attempt measured
-0.438690906 and reached the same verdict, and DEPLOY-21 remains open. All 78 fatal guards
-were evaluated and passed, including a KV control that starts from a passing F3
-row and changes it to a failing row. The qualified estimator claim is limited
-to F1, F2, F3, F5 and F7.
+observations. The follow-up
+[surrogate loop precision study](../../examples/surrogate_loop_precision_v1/RESULTS.md)
+preserves every file in `surrogate_conformance_v1` unchanged and closes both the
+inter-arrival finish-step lag and the steady-loop wall-time gap on the same
+pinned vLLM 0.27.1 surface: advancing `_admit_or_advance` across idle arrival
+gaps aligns `finished_request_ids` and priced `step_index` on all three F4 cells
+and F6's prefix cell (`4/4` scored instances, `0` normalized or direct native
+`SchedulerOutput` mismatches) while reproducing all `60` published F1, F2, F3
+and F5 artifact digests byte for byte, and the CPython C-API steady-loop engine
+(`simllm.deploy._loop_accel`) reduces the frozen 128-request surrogate median
+from `58,711,515` ns (`0.420713` ratio) to `762,786` ns against `131,936,292` ns
+live (`0.005781 <= 0.01`, `172.97x` speedup) and prices a paired prefix-cached
+128-request workload at `856,273` ns against `137,016,641` ns live
+(`0.006249 <= 0.01`, `160.02x` speedup) with byte-identical C-versus-Python
+projections across all 23 F1 through F5 cells plus both 128-request workloads.
+DEPLOY-20 owns the remaining exact KV-accounting parity in F6, with VLLM-44,
+VLLM-46 and VLLM-47 providing the missing native RESERVE, WRITE and cache-enabled
+FREE observability. All 78 fatal guards in `surrogate_conformance_v1` and all 6
+fatal guards in `surrogate_loop_precision_v1` hold.
 
 The nonvoid
 [frontier comparison](../../examples/frontier_comparison_v1/RESULTS.md) binds
@@ -259,38 +274,17 @@ protected disaggregated result.
   require every claimed agreement row to resolve its complete selection set.
   Any remaining failure or indeterminacy stays explicit; retain F-2-09 and
   every historical artifact unchanged.
-- DEPLOY-19 (Precision; P1; M): emit prefix-request finished identities in the
-  same decision step as the pinned scheduler. The corrected record withdraws
-  the former block-lifecycle attribution: every cache-enabled F7 row passes on
-  the authoritative alphabet, while the bridge's 4, 4 and 6 FREE divergences
-  are unscored observations owned by VLLM-47. The genuine surrogate finding is
-  that finished identities arrive one decision step late in all three F4
-  cells, visible in both the normalized record and retained native comparison.
-  Acceptance requires exact finish-step identity on all three cells without
-  changing F1, F2, F3, F5 or the authoritative F7 rows. Full F4 closure also
-  requires VLLM-47 to make the cache-enabled FREE projection authoritative.
-- DEPLOY-20 (Precision; P1; M): preserve native decision-step identity and
-  identical KV accounting when records enter the shared pricing chain. Frozen
-  F6 is honestly 0 of 3: all rows expose surrogate RESERVE and WRITE accounting
-  absent from the live sidecar, while the prefix cell also labels its second
-  priced row step 2 instead of step 1 and differs in FREE accounting. Keep the
-  clause exact. Use VLLM-44, VLLM-46 and VLLM-47 to observe the native service,
-  content state and pre-decision reserve identity rather than dropping any
-  compared field. Acceptance requires all three frozen F6 rows to match
-  `StepResult`, time to first token, time per output token and KV accounting
-  exactly through the identical lowerer and device runtime, with record, KV
-  and pricing mutation controls still firing.
-- DEPLOY-21 (Precision; P1; M): reduce the framework-free surrogate's steady
-  loop cost from the published 58,711,515 ns median on the frozen 128-request
-  workload. The live vLLM median is 139,552,358 ns, so the published ratio is
-  0.420713171 rather than the frozen maximum 0.01. The superseded attempts'
-  0.416430536 and 0.438690906 misses remain preserved and reach the same
-  verdict. Profile only
-  the steady loop, keep construction and capture outside the timed region, and
-  replace the identified Python hot paths without changing any decision, KV,
-  timestamp or metric byte. Acceptance is a median surrogate-to-live ratio at
-  or below 0.01 over seven runs on the same disclosed machine and pin, with
-  every exact passing family still byte-identical.
+- DEPLOY-20 (Precision; P1; M): preserve identical KV accounting when records
+  enter the shared pricing chain. Frozen F6 in `surrogate_conformance_v1`
+  exposes surrogate RESERVE and WRITE accounting absent from the live sidecar
+  and differs in cache-enabled FREE accounting (while the prefix cell's
+  decision-step `step_index == 1` alignment is now landed in
+  `surrogate_loop_precision_v1`). Keep the clause exact. Use VLLM-44, VLLM-46
+  and VLLM-47 to observe the native service, content state and pre-decision
+  reserve identity rather than dropping any compared field. Acceptance requires
+  all three frozen F6 rows to match `StepResult`, time to first token, time per
+  output token and KV accounting exactly through the identical lowerer and
+  device runtime, with record, KV and pricing mutation controls still firing.
 - DEPLOY-4 (Precision; P1; M): Replace the single input-local decode batch
   surface with content-addressed per-width coverage beyond the frozen 8, 16
   and 72 GPU shapes. Identify every width by measured entry keys and accept
