@@ -378,7 +378,7 @@ status and numbered open tasks; the README stays a map.
 
 | Module | Purpose | Doc |
 |---|---|---|
-| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
+| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
 | `simllm/deploy` | The planning rung: declared deployment candidates, closed-form capacity estimates and Pareto frontier scans in milliseconds, with every number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
 | `simllm/compute` | Pluggable compute-time providers, typed xPU PCIe/NVLink device ports, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL stack skeleton | [compute](docs/modules/compute.md) |

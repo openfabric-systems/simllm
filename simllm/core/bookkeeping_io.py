@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from simllm.core._wire import (
@@ -21,6 +21,7 @@ from simllm.core._wire import (
 )
 from simllm.core.bookkeeping import (
     BOOKKEEPING_SCHEMA,
+    BOOKKEEPING_V2_SCHEMA,
     BookkeepingEntry,
     BookkeepingLedger,
     BookkeepingScope,
@@ -37,8 +38,15 @@ from simllm.core.bookkeeping import (
 from simllm.core.execution import (
     CompletionEvent,
     EventPhase,
+    RegisteredDeviceRegistryView,
+    RegisteredDeviceResourceRef,
     ResourceKind,
     ResourceRef,
+)
+from simllm.core.execution_io import (
+    normalize_registered_device_registries,
+    resource_reference_v2_from_json,
+    resource_reference_v2_to_json,
 )
 
 
@@ -108,9 +116,15 @@ def _metadata_from_json(value: Any, path: str) -> ObjectMetadata:
     return tuple(result)
 
 
-def _resource_to_json(resource: ResourceRef | None) -> dict[str, str] | None:
+def _resource_to_json(resource: Any, path: str = "ledger.fact.resource") -> dict[str, str] | None:
     if resource is None:
         return None
+    if not isinstance(resource, ResourceRef):
+        _fail(
+            path,
+            "simllm-request-bookkeeping-v1 requires ResourceRef; use "
+            "simllm-request-bookkeeping-v2 for RegisteredDeviceResourceRef",
+        )
     return {"kind": resource.kind.value, "resource_id": resource.resource_id}
 
 
@@ -281,6 +295,164 @@ def bookkeeping_ledger_from_json(value: Any) -> BookkeepingLedger:
             BookkeepingEntry(
                 sequence=_integer(entry["sequence"], f"{path}.sequence", nonnegative=True),
                 fact=_fact_from_json(entry["fact"], f"{path}.fact"),
+            )
+        )
+    ledger = BookkeepingLedger(tuple(entries))
+    validate_bookkeeping_ledger(ledger)
+    return ledger
+
+
+def _fact_v2_to_json(
+    fact: CreatedObjectRecord | StageRecord | CompletionEvent,
+    *,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+    path: str,
+) -> dict[str, Any]:
+    if isinstance(fact, (CreatedObjectRecord, StageRecord)):
+        return _fact_to_json(fact)
+    if isinstance(fact, CompletionEvent):
+        return {
+            "kind": "completion",
+            "execution_id": fact.execution_id,
+            "operation_id": fact.operation_id,
+            "phase": fact.phase.value,
+            "timestamp_ps": fact.timestamp_ps,
+            "resource": resource_reference_v2_to_json(
+                fact.resource,
+                registries=registries,
+                path=f"{path}.resource",
+            ),
+            "completed_bytes": fact.completed_bytes,
+            "subject_object_id": fact.subject_object_id,
+        }
+    _fail(path, f"unsupported fact {type(fact).__name__}")
+
+
+def _completion_fact_v2_from_json(
+    obj: Mapping[str, Any],
+    path: str,
+    *,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+) -> CompletionEvent:
+    _fields(
+        obj,
+        path,
+        required={
+            "kind",
+            "execution_id",
+            "operation_id",
+            "phase",
+            "timestamp_ps",
+            "resource",
+            "completed_bytes",
+            "subject_object_id",
+        },
+    )
+    return CompletionEvent(
+        execution_id=_string(obj["execution_id"], f"{path}.execution_id"),
+        operation_id=_string(obj["operation_id"], f"{path}.operation_id"),
+        phase=_enum_value(EventPhase, obj["phase"], f"{path}.phase"),
+        timestamp_ps=_integer(
+            obj["timestamp_ps"], f"{path}.timestamp_ps", nonnegative=True
+        ),
+        resource=resource_reference_v2_from_json(
+            obj["resource"],
+            registries=registries,
+            path=f"{path}.resource",
+        ),
+        completed_bytes=_optional_integer(
+            obj["completed_bytes"], f"{path}.completed_bytes", nonnegative=True
+        ),
+        subject_object_id=_optional_string(
+            obj["subject_object_id"], f"{path}.subject_object_id"
+        ),
+    )
+
+
+def _fact_v2_from_json(
+    value: Any,
+    path: str,
+    *,
+    registries: Mapping[str, RegisteredDeviceRegistryView],
+) -> CreatedObjectRecord | StageRecord | CompletionEvent:
+    obj = _object(value, path)
+    if "kind" not in obj:
+        _fail(path, "missing fields ['kind']")
+    kind = _string(obj["kind"], f"{path}.kind")
+    if kind == "object":
+        return _object_fact_from_json(obj, path)
+    if kind == "stage":
+        return _stage_fact_from_json(obj, path)
+    if kind == "completion":
+        return _completion_fact_v2_from_json(obj, path, registries=registries)
+    _fail(
+        f"{path}.kind",
+        "unknown entry kind; expected one of ['object', 'stage', 'completion']",
+    )
+
+
+def bookkeeping_ledger_v2_to_json(
+    ledger: BookkeepingLedger,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
+) -> dict[str, Any]:
+    """Return a validated JSON-compatible v2 bookkeeping ledger."""
+
+    catalog = normalize_registered_device_registries(registries)
+    validate_bookkeeping_ledger(ledger)
+    for index, entry in enumerate(ledger.entries):
+        if isinstance(entry.fact, CompletionEvent) and isinstance(
+            entry.fact.resource, RegisteredDeviceResourceRef
+        ):
+            resource_reference_v2_to_json(
+                entry.fact.resource,
+                registries=catalog,
+                path=f"ledger.entries[{index}].fact.resource",
+            )
+    return {
+        "schema": BOOKKEEPING_V2_SCHEMA,
+        "entries": [
+            {
+                "sequence": entry.sequence,
+                "fact": _fact_v2_to_json(
+                    entry.fact,
+                    registries=catalog,
+                    path=f"ledger.entries[{index}].fact",
+                ),
+            }
+            for index, entry in enumerate(ledger.entries)
+        ],
+    }
+
+
+def bookkeeping_ledger_v2_from_json(
+    value: Any,
+    *,
+    registries: Mapping[str, Any] | Iterable[Any] | None = None,
+) -> BookkeepingLedger:
+    """Parse a strict schema-first v2 JSON bookkeeping ledger."""
+
+    catalog = normalize_registered_device_registries(registries)
+    obj = _object(value, "ledger")
+    _fields(obj, "ledger", required={"schema", "entries"})
+    schema = _string(obj["schema"], "ledger.schema")
+    if schema != BOOKKEEPING_V2_SCHEMA:
+        _fail("ledger.schema", f"expected {BOOKKEEPING_V2_SCHEMA!r}, got {schema!r}")
+    entries: list[BookkeepingEntry] = []
+    for index, value_entry in enumerate(_array(obj["entries"], "ledger.entries")):
+        path = f"ledger.entries[{index}]"
+        entry = _object(value_entry, path)
+        _fields(entry, path, required={"sequence", "fact"})
+        entries.append(
+            BookkeepingEntry(
+                sequence=_integer(
+                    entry["sequence"], f"{path}.sequence", nonnegative=True
+                ),
+                fact=_fact_v2_from_json(
+                    entry["fact"],
+                    f"{path}.fact",
+                    registries=catalog,
+                ),
             )
         )
     ledger = BookkeepingLedger(tuple(entries))

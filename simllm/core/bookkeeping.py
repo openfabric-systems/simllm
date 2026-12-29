@@ -21,11 +21,13 @@ from simllm.core.execution import (
     EventPhase,
     ExecutionGraph,
     OperationCorrelation,
+    RegisteredDeviceResourceRef,
     ResourceKind,
     ResourceRef,
 )
 
 BOOKKEEPING_SCHEMA = "simllm-request-bookkeeping-v1"
+BOOKKEEPING_V2_SCHEMA = "simllm-request-bookkeeping-v2"
 
 
 class ProcessingStage(enum.Enum):
@@ -328,11 +330,16 @@ def _validate_completion_event(fact: CompletionEvent, path: str) -> None:
     if fact.completed_bytes is not None:
         _require_integer(fact.completed_bytes, f"{path}.completed_bytes", nonnegative=True)
     if fact.resource is not None:
-        if not isinstance(fact.resource, ResourceRef):
-            raise ValueError(f"{path}.resource: expected ResourceRef")
-        if not isinstance(fact.resource.kind, ResourceKind):
-            raise ValueError(f"{path}.resource.kind: expected ResourceKind")
-        _require_text(fact.resource.resource_id, f"{path}.resource.resource_id")
+        if isinstance(fact.resource, ResourceRef):
+            if not isinstance(fact.resource.kind, ResourceKind):
+                raise ValueError(f"{path}.resource.kind: expected ResourceKind")  # noqa: TRY004
+            _require_text(fact.resource.resource_id, f"{path}.resource.resource_id")
+        elif isinstance(fact.resource, RegisteredDeviceResourceRef):
+            fact.resource.__post_init__()
+        else:
+            raise ValueError(
+                f"{path}.resource: expected ResourceRef or RegisteredDeviceResourceRef"
+            )
     if fact.subject_object_id is not None:
         _require_text(fact.subject_object_id, f"{path}.subject_object_id")
 
@@ -400,6 +407,9 @@ class _BookkeepingValidationState:
     objects: dict[str, CreatedObjectRecord] = field(default_factory=dict)
     subject_timestamps: dict[str, int] = field(default_factory=dict)
     completed_wqes: set[str] = field(default_factory=set)
+    registered_resources: dict[tuple[str, str], RegisteredDeviceResourceRef] = field(
+        default_factory=dict
+    )
 
     def transaction(self) -> _BookkeepingValidationState:
         """Return an isolated batch overlay that can be committed atomically."""
@@ -430,12 +440,23 @@ class _BookkeepingValidationState:
             return True
         return self.base is not None and self.base.wqe_is_completed(object_id)
 
+    def registered_resource_for(
+        self, key: tuple[str, str]
+    ) -> RegisteredDeviceResourceRef | None:
+        found = self.registered_resources.get(key)
+        if found is not None:
+            return found
+        if self.base is not None:
+            return self.base.registered_resource_for(key)
+        return None
+
     def commit(self) -> None:
         if self.base is None:
             raise RuntimeError("root validation state cannot be committed")
         self.base.objects.update(self.objects)
         self.base.subject_timestamps.update(self.subject_timestamps)
         self.base.completed_wqes.update(self.completed_wqes)
+        self.base.registered_resources.update(self.registered_resources)
 
 
 def _validate_bookkeeping_entry(
@@ -544,6 +565,19 @@ def _validate_bookkeeping_entry(
     if not isinstance(fact, CompletionEvent):
         raise TypeError(f"{path}.fact: unsupported fact {type(fact).__name__}")
     _validate_completion_event(fact, f"{path}.fact")
+    if isinstance(fact.resource, RegisteredDeviceResourceRef):
+        instance_key = (
+            fact.resource.device_instance_id,
+            fact.resource.resource_instance_id,
+        )
+        prior_resource = state.registered_resource_for(instance_key)
+        if prior_resource is not None and prior_resource != fact.resource:
+            raise ValueError(
+                f"{path}.fact.resource: duplicate (device_instance_id, "
+                f"resource_instance_id) {instance_key!r} bound to conflicting "
+                "registered resources"
+            )
+        state.registered_resources[instance_key] = fact.resource
     subject_id = fact.subject_object_id
     if subject_id is None:
         return
