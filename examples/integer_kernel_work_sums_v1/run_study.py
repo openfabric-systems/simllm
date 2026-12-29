@@ -319,11 +319,12 @@ def _evaluate_once(frozen: dict[str, Any]) -> dict[str, Any]:
             "family": "E3",
             "passed": (
                 float(s1_exact + 1) == float(s1_exact)
-                and float(s1_exact + 2) == float(s1_exact)
+                and float(s1_exact - 1) == float(s1_exact)
+                and float(s1_exact + 2) == float(s1_exact + 4)
                 and (s1_exact + 1) != s1_exact
-                and (s1_exact + 2) != s1_exact
+                and (s1_exact - 1) != s1_exact
             ),
-            "row_id": "E3_S1_float_masks_plus1_and_plus2_while_int_distinguishes",
+            "row_id": "E3_S1_float_masks_pm1_and_ties_plus2_while_int_distinguishes",
         }
     )
 
