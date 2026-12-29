@@ -39,6 +39,10 @@ def equivalent(keys, example):
         "fused_up": ("SeparateRootUp", "FusedRootUpOne", "FusedRootUpTwo", "FusedRootUpFour"),
         "upper_rows": ("OneRow128", "OneRow64", "TwoRows32", "TwoRows128"),
         "upper_hint": ("OriginalUpper", "UpperQuarter", "UpperHalf", "UpperAll"),
+        "lane_layout": ("OrderedLanes", "TransposeTwo", "TransposeFour"),
+        "scaled_activation": ("ScaleCoefficient", "ScaleActivation"),
+        "recoded_ffn": ("FfnOriginalBytes", "FfnPostFour", "FfnGateScaled"),
+        "row_four": ("LookupParent", "LookupFour", "WidePairsFour", "VectorLatent"),
         "early_lower": ("OriginalLower", "HintFront", "HintFull", "SignedWarpTable"),
         "fold_quarter": (
             "OriginalFold",
@@ -137,6 +141,7 @@ def equivalent(keys, example):
             "FourOrdinalKeys",
             "ColumnValuesFour",
             "ColumnValuesTwo",
+            "XorRankKeys",
         ),
         "projection": (
             "NaturalUp",

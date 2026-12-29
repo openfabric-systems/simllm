@@ -1014,7 +1014,7 @@ python -m examples.v100_cc1_n3000_v1.timeline timetable.html --strict examples/v
 python -m examples.v100_cc1_n3000_v1.vertical_pdf examples/v100_cc1_n3000_v1/strict.csv run499 0 timetable.pdf
 ```
 
-**DERIVED** across the 142 captures in this revision, selecting the
+**DERIVED** across the 142 captures in PR 276, selecting the
 fastest individual rank independently at each site gives 2,874,825 ns
 with all exposed network and unused time removed. Taking a slowest
 rank at each site before selecting gives 2,944,215 ns. Even the first
@@ -1022,3 +1022,210 @@ scenario still requires a 32.75% service reduction in the three
 projection families if all other groups stay fixed. The 2 ms objective
 therefore requires new measurements or a change in the graph. These
 relaxations are neither executable schedules nor physical bounds.
+
+## Repeating the schedule and changing the entry kernels
+
+MEASURED on the same restored eight-rank synthetic CC1 workload and
+1,380 MHz clocks. The six run499 steps in PR 276 remain the only
+qualification for that timetable. A separate 12-step attempt,
+run540, produced nine sets of receipts before a retirement fault
+during the second exchange of the next step. In run545, extending
+that exchange by 256 clocks and removing its 485-clock advance
+moved the stop one exchange later, on the eleventh step. A GPU
+deadline in group 34 also missed by 12 ns. Exclude both entire
+campaigns from the model. No sustained 3.8 ms claim is supported.
+
+The following discovery trials each used one dense and one tied
+step. Each step ran 40 layers, 89 live exchanges and 78 appended
+returns on image 8. They used the same longer second exchange and
+no advance. The measured interval starts at the common epoch and
+ends at the last token receipt. These discovery reservations include
+extra time for the new code. They exclude restoration and rearming.
+
+| Capture | Entry implementation | Commands per rank | Median sum of group maxima including dispatch (ns) | Median last token (ns) |
+|---|---|---:|---:|---:|
+| run585 | Original | 629 | 3,019,711 | 4,561,074.5 |
+| run551 | Fused | 617 | 3,063,994.5 | 4,563,861.5 |
+| run561 | Fused with aligned buffers | 617 | 3,066,591 | 4,563,588.5 |
+| run571 | Fused with relocated kernels | 617 | 3,072,326 | 4,563,553 |
+| run581 | Both changes | 617 | 3,079,277.5 | 4,563,542 |
+
+DERIVED from matched group receipts, run551 saved 20,046 and
+20,294 ns on the first twelve groups against run585. The rest of
+the graph cost an extra 63,442 and 65,465 ns. Give each entry
+layout separate measured prices including the unchanged suffix.
+Shortening the chain alone does not establish a schedule benefit.
+
+The four-row mixer alternatives in runs521, 522 and 523 added
+10,231.5, 28,589 and 59,533.5 ns of median group service against
+run491. The root-only L2 reader in run530 used 3,020,024 ns with
+no advance. The wider L2 reader trials 531 and 532 stopped and
+supply no price. Runs591 and 592 met the deadlines but returned
+different outputs. Their normalization index was wrong. Neither
+is admitted. The sparse scaled-activation trial run603 matched
+the reference. Against run491 the ten changed groups added 49,560
+ns and total group service increased by 116,638.5 ns at the median.
+These are observations over the two inputs. Unchanged groups can
+also move with code and data placement.
+
+## Resident kernel set and launch timing
+
+**MEASURED** with the original full-return commands, run587 in the
+expanded compilation had 3,088,971 ns median group service. The same
+work in run585 took 3,019,711 ns. Both steps of both captures returned
+the reference token and state. The 69,260 ns difference means the
+expanded build needs its own calibration even for unchanged groups.
+The model separates the expanded bank (31), the additional projection
+entries (32) and the FFN recoding bank (33). This comparison alone
+cannot attribute the difference to any individual cache or compiler
+mechanism.
+
+The two corrected lower projections in runs594 and 595 matched the
+reference. Their group service medians were 3,047,869 and 3,033,478.5
+ns. Run606 for the joint scaled recurrent and sparse input took
+3,187,600.5 ns. The FFN post and gate replacements in runs611 and 612
+took 3,105,665.5 and 3,120,857 ns. Each median covers one restored
+dense and one tied step on the same 40-layer row and includes
+dispatch. Different compiled banks limit direct kernel comparisons.
+
+Compiling only the selected entries produced 49 entries in layout 29
+and 44 in layout 30, including the unused blank entry. Run621 with
+the 629 original commands had 3,017,543.5 ns median group service.
+Run631 used 617 commands and took 3,004,860 ns. Their different
+discovery reservations gave last receipts of 4,560,978 and
+4,600,907.5 ns at the median. The layout-30 reader trials in runs632
+and 633 advanced 77 paired readers by 363 and 432 clocks respectively,
+keeping group 12 at full return. Their terminal medians were
+4,147,558.5 and 4,054,149.5 ns. The model charges the full schedule
+including the second exchange's 888-clock retirement.
+
+## Twelve restored steps on the compact entry graph
+
+**MEASURED** on two hosts with eight V100 and N3000 pairs. Each step
+restored one synthetic 40-layer CC1 row with 16,384 visible positions
+and 2,048 selected. Six dense and six tied inputs alternated. The
+clock was 1,380 MHz. The ASU dispatched 617 recorded GPU commands
+per rank. Each step included all 89 live exchanges, 78 of them with
+an appended result. The terminal was the last of the eight GPU token
+receipts. All steps returned the reference state and token. Each
+rank met all 91 deadlines on every step. The smallest observed
+margin was 23 ns, at FFN group 26.
+
+| Run | Steps | Median (ns) | Minimum (ns) | Maximum and nearest-rank p99 (ns) |
+|---|---:|---:|---:|---:|
+| run638 | 12 | 3,766,999 | 3,766,890 | 3,767,300 |
+
+The interval excludes restoration and rearming. It measures one
+step at a time. Sustained generation, trained weights and a worst-case
+time bound remain unverified. Earlier measurements describe the inputs
+to an empirical timetable. A 23 ns observation does not establish a
+guaranteed margin.
+
+**MODEL** using run634 alone for service times. At the 560-clock
+advance, the signed two-row lookup uses a distinct entry bank and
+retains the full return at group 12. The CP-SAT end is 3,768,720 ns.
+The observed median receipt precedes that reservation by 1,721 ns.
+These allowances came from previous trials, including unsuccessful
+ones. The holdout compares the resulting plan with a separate run
+of that plan. Reproduce it from the repository root with
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search --training run634 --guard-ns 1000 \
+  --site-guard 4 11500 \
+  --site-guard 11 5600 \
+  --site-guard 12 2600 \
+  --site-guard 19 2280 \
+  --site-guard 71 2480 \
+  --site-guard 33 1460 \
+  --site-guard 72 1460 \
+  --site-guard 51 1460 \
+  --site-guard 14 1880 \
+  --site-guard 10 1460 \
+  --site-guard 79 1460 \
+  --site-guard 13 1880 \
+  --site-guard 17 1460 \
+  --site-guard 20 1460 \
+  --site-guard 78 1650 \
+  --site-guard 30 1460 \
+  --site-guard 27 1350 \
+  --site-guard 67 1280 \
+  --site-guard 38 1560 \
+  --site-guard 86 1210 \
+  --site-guard 84 3480 \
+  --site-guard 44 1670 \
+  --site-guard 48 1670 \
+  --site-guard 49 1670 \
+  --site-guard 42 1670 \
+  --site-guard 18 1710 \
+  --site-guard 90 1860 \
+  --site-guard 43 1360 \
+  --site-guard 36 1360 \
+  --site-guard 77 1580 \
+  --site-guard 68 1360 \
+  --site-guard 29 1360 \
+  --site-guard 88 1390 \
+  --site-guard 56 1320 \
+  --site-guard 21 1660 \
+  --site-guard 57 1660 \
+  --site-guard 28 1450 \
+  --site-guard 89 1280 \
+  --site-guard 23 1270 \
+  --site-guard 45 1220 \
+  --site-guard 63 1990 \
+  --site-guard 81 1860 \
+  --site-guard 50 1650 \
+  --site-guard 40 1460 \
+  --site-guard 54 1460 \
+  --site-guard 9 1340 \
+  --site-guard 34 1520 \
+  --holdout run638 --out holdout.json
+```
+
+**DERIVED** from run638. The sum of the slowest rank per group has
+a median of 3,000,286 ns. Release through command send contributes
+7,949.5 ns at the median inside that sum. Later dispatch work remains
+inside GPU service. A total of 283,086 ns of the 863,172 ns broadcast
+reservation overlapped work, leaving 580,086 ns exposed. The median
+unused time through the final receipt was 186,753.5 ns. Medians taken
+independently need not add up.
+
+With unchanged network exposure and all unused reservation removed,
+the median reduction needed from the projection groups would be
+1,580,372 ns. Even removing all network exposure leaves a median
+service gap of 1,000,286 ns. Recomputing `site_relaxation` across
+166 captures and 536 steps gives 2,832,285 ns with independent
+best-rank choices and 2,899,464 ns with per-site slowest ranks.
+These deliberately optimistic combinations ignore compatibility
+and timing. The 2 ms objective remains open.
+
+### Exclusions and clock alignment
+
+Run635 completed six steps with matching outputs, but the local
+collection script reported a syntax error after saving the transport
+record. It had been modified while running. Omit the entire campaign.
+Run636 extended the six short entrance returns and stopped on rank 7
+at the fifth exchange of step nine. Run637 used a rate derived across
+sessions. It missed a deadline and stopped at the fifth exchange
+of step three. Both campaigns are excluded. Each session restores
+its clock settings, so a rate that includes the intervening idle
+time need not represent the clock during active operation.
+
+Run638 applied a fixed relative correction per rank before each
+restored start. The rates in parts per billion were
+`[0, -5, -13, 34, -33, -171, -2, 148]`, the per-rank medians of
+active clock fits from runs 621, 631 through 635 and 641. The
+reference epoch was the first start in the new session. This
+aligns starts without changing group intervals or adding a host
+operation between start and terminal. The observation does not
+establish the cause of every earlier stop.
+
+### Sparse key placement
+
+**MEASURED** on the same dense and tied pair, at full return. The
+alternate sparse layout changed the key addressing and kept the
+original score order. The ten sparse groups took 625,348.5 ns at
+the median for run641 and 611,515.5 ns for run662. The corresponding
+runs 491 and 631 took 605,283 and 607,821.5 ns. The compact trial
+added 4,143 ns to the median sum of all groups relative to run631.
+These numbers include dispatch. The two new banks retain separate
+prices and inherit no early reader qualification.
