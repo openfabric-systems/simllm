@@ -1,5 +1,9 @@
 # Where to stage each broadcast in the 40-layer CC1 graph
 
+The [subsequent pipeline experiment](PIPELINE.md) measured a 3.796832 ms
+median on the same restored synthetic workload. The results below describe
+the earlier schedule with serial releases.
+
 **MEASURED. Run 62 reached 4.890385 ms at the median of five steps on
 eight V100s and eight N3000s.** This saves 206.654 µs (4.05%) from
 [run 43](RESHAPE.md). The gap to 3.8 ms is 1.090385 ms. No tested

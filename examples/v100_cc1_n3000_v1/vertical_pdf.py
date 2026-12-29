@@ -21,7 +21,7 @@ WIDTH, HEIGHT = 792, 1008
 LEFT, RIGHT = 36, WIDTH - 36
 INK, MUTED, LINE, PALE = "142D43", "435E72", "CCDAE1", "EDF3F6"
 GPU, GUARD = "086D74", "CCDDE2"
-LEAD, TX, DRAIN, JOIN = "43689F", "D77721", "786095", "AD365B"
+LEAD, TX, DRAIN, JOIN, SHARED = "43689F", "D77721", "786095", "AD365B", "18394D"
 PHASES = ("Lead", "Sender slots", "Drain", "Join")
 COLORS = (LEAD, TX, DRAIN, JOIN)
 REGULAR, BOLD, MONO = "Helvetica", "Helvetica-Bold", "Courier"
@@ -45,6 +45,8 @@ class Window:
     drain: int
     join: int
     posted: bool
+    overlap: int = 0
+    prearm: int = 0
 
     @classmethod
     def read(cls, row):
@@ -57,8 +59,10 @@ class Window:
             tuple(int(row[f"rank{i}_ns"]) for i in RANKS),
             int(row["groups"]),
             *(TICK * int(row[name + "_cycles"]) for name in ("slot", "lead", "drain", "join")),
-            bool(int(row.get("site_mask", 0)) & (1 << 23))
+            bool(int(row.get("site_mask", row.get("kernel_mask", 0))) & (1 << 23))
             and row["key"] in {"ffn_pair", "gdn_project", "sparse_project"},
+            TICK * int(row.get("advance_cycles", 0)),
+            TICK * int(row.get("prearm_cycles", 0)),
         )
 
     @property
@@ -70,8 +74,14 @@ class Window:
         return self.release + max(self.ranks)
 
     @property
+    def reserved_until(self):
+        return self.arm + sum(self.phases)
+
+    @property
     def end(self):
-        return self.arm + sum(self.phases) if self.frames else aligned(self.release + self.budget)
+        if self.frames:
+            return self.reserved_until - self.overlap
+        return aligned(self.release + self.budget)
 
 
 def read_trial(path, capture, trial):
@@ -86,10 +96,14 @@ def read_trial(path, capture, trial):
         raise ValueError("Choose one complete 91-group trial with 89 broadcasts")
     start = 0
     for w in windows:
-        if w.release != start or w.arm != (aligned(start + w.budget) if w.frames else 0):
+        if w.release != start or w.arm != (aligned(start + w.budget) - w.prearm if w.frames else 0):
             raise ValueError(f"Calendar disagrees with the 6 ns clock at group {w.group}")
+        if min(w.prearm, w.overlap) < 0 or (
+            w.prearm + w.overlap and w.prearm + w.overlap >= sum(w.phases)
+        ):
+            raise ValueError("Invalid overlap")
         if min(w.ranks) < 0 or max(w.ranks) > w.budget:
-            raise ValueError(f"Group {w.group} falls outside the nonoverlapping calendar")
+            raise ValueError(f"Group {w.group} falls outside its GPU budget")
         start = w.end
     return windows, rows[0]
 
@@ -174,7 +188,8 @@ def overview(p, windows, meta, source):
     longest = sum(max(w.ranks) for w in windows)
     phases = tuple(map(sum, zip(*(w.phases for w in windows))))
     reserved = sum(phases)
-    remaining = last - longest - reserved
+    overlap = sum(w.overlap + w.prearm for w in windows)
+    remaining = last - longest - reserved + overlap
     slate = "Full" if int(meta["snapshots"]) else "Reduced"
     p.text(
         LEFT,
@@ -207,9 +222,15 @@ def overview(p, windows, meta, source):
 
     section(241, "Step time by interval")
     meter(272, "Last GPU in each group", longest, GPU)
-    meter(296, "Broadcast reservations", reserved, TX)
-    meter(320, "Unused time to last tag", remaining, GUARD)
-    p.text(LEFT, 346, "The slowest rank can change from group to group.", 10, MUTED)
+    meter(296, "Net broadcast time", reserved - overlap, TX)
+    meter(320, "Slack and clock rounding", remaining, GUARD)
+    p.text(
+        LEFT,
+        346,
+        f"Gross reservations {us(reserved)} µs ({reserved / last:.2%}) less {us(overlap)} µs of GPU budget overlap.",
+        10,
+        MUTED,
+    )
     section(390, "Measured GPU intervals")
     for i in RANKS:
         meter(420 + i * 23, f"GPU {i}", sum(w.ranks[i] for w in windows), GPU)
@@ -243,7 +264,7 @@ def overview(p, windows, meta, source):
     p.box(646, top, 62, bottom - top, PALE)
     for w in windows:
         p.box(570, top + w.release * scale, 62, max(w.ranks) * scale, GPU)
-        gap = (w.arm if w.frames else min(w.end, last)) - w.last
+        gap = (w.arm + w.prearm if w.frames else min(w.end, last)) - w.last
         p.box(570, top + w.last * scale, 62, gap * scale, GUARD)
         p.box(646, top + w.arm * scale, 62, sum(w.phases) * scale, TX)
     for t in range(0, last - 225_000, 500_000):
@@ -258,7 +279,7 @@ def overview(p, windows, meta, source):
     p.text(
         50,
         887,
-        "Shares divide elapsed or reserved time by the measured last tag. GPU lanes overlap. Sender slots run in order.",
+        "Shares use measured step time. Net broadcast time excludes overlap with aligned GPU budgets. GPU lanes run in parallel.",
         10.5,
     )
     p.text(
@@ -325,18 +346,17 @@ def exchange(p, windows):
             p.box(x + pitch * (j % 8), start + j * slot * scale, pitch - 1, slot * scale, TX)
         p.box(x, start + tx * scale, pitch * 8, drain * scale, DRAIN)
         p.box(x, start + (tx + drain) * scale, pitch * 8, join * scale, JOIN)
-        for row, ns in enumerate((*shape[2:], sum(shape[2:]))):
-            p.text(center, 732 + row * 22, us(ns), 11, INK, BOLD if row == 4 else MONO, "center")
-    for i, name in enumerate(("Lead", "Send", "Drain", "Join", "Total")):
-        p.text(LEFT, 732 + i * 22, name, 10, INK, BOLD)
-    p.box(LEFT, 801, 720, 0.7, LINE)
-    slots = ", ".join(str(n) for n in sorted({w.slot for w in windows if w.frames}))
+        for row, ns in enumerate((slot, *shape[2:], sum(shape[2:]))):
+            p.text(center, 724 + row * 20, us(ns), 11, INK, BOLD if row == 5 else MONO, "center")
+    for i, name in enumerate(("Slot", "Lead", "Send", "Drain", "Join", "Total")):
+        p.text(LEFT, 724 + i * 20, name, 10, INK, BOLD)
+    p.box(LEFT, 811, 720, 0.7, LINE)
     p.box(LEFT, 846, 720, 88, PALE)
     p.text(50, 870, "Sender order", 12, INK, BOLD)
     p.text(
         50,
         891,
-        f"Each source has one {slots} ns slot per frame group. Sources take turns from 0 through 7 and repeat for each frame group.",
+        "Slot is one sender's scheduled width in µs. Send includes all eight slots per frame group, in rank order from 0 through 7.",
         10.5,
     )
     p.text(
@@ -348,19 +368,22 @@ def exchange(p, windows):
     p.finish()
 
 
-def detail(p, rows):
+def detail(p, rows, previous):
+    # Split each reservation at the page boundary and carry its remaining
+    # phases to the next page beside the GPU that shares that interval.
     start, end = rows[0].release, rows[-1].end
     p.text(
         LEFT,
         100,
-        f"{us(start)} to {us(end)} µs from step start     /     Time increases downward     /     {sum(bool(w.frames) for w in rows)} broadcasts",
+        f"{us(start)} to {us(end)} µs from step start     /     Time increases downward     /     {sum(bool(w.frames) for w in rows)} broadcast starts",
         11,
         MUTED,
     )
     p.key(36, 132, GPU, "Release to tag")
-    p.key(160, 132, GUARD, "Time to arm or boundary")
-    for x, name, color in zip((346, 419, 553, 637), PHASES, COLORS):
+    p.key(148, 132, GUARD, "Unused GPU budget")
+    for x, name, color in zip((289, 354, 459, 537), PHASES, COLORS):
         p.key(x, 132, color, name)
+    p.key(600, 132, SHARED, "Budget overlap")
     top, bottom = 199, 883
     scale = (bottom - top) / (end - start)
     gx, gp = 224, 25
@@ -384,22 +407,43 @@ def detail(p, rows):
             p.text(x + (rank + 0.5) * pitch, 186, str(rank), 10, MUTED, BOLD, "center")
     for i, (name, color) in enumerate(zip(("L", "S", "D", "J"), COLORS)):
         p.text(fx + (i + 0.5) * fp, 186, name, 10, color, BOLD, "center")
+    p.text(525, 186, "O", 10, SHARED, BOLD, "center")
 
     for x, pitch, n in [(gx, gp, 8), (fx, fp, 4), (sx, sp, 8)]:
         for rank in range(n):
             p.box(x + rank * pitch + 1, top, pitch - 2, bottom - top, PALE)
     for w in rows:
+        p.box(LEFT, top + (w.release - start) * scale, RIGHT - LEFT, 0.55, LINE)
+
+    def reservation(w):
+        def span(x, width, ns, duration, color):
+            a, b = max(start, ns), min(end, ns + duration)
+            p.box(x, top + (a - start) * scale, width, (b - a) * scale, color)
+
+        cursor = w.arm
+        for i, duration in enumerate(w.phases):
+            span(fx + i * fp + 1, fp - 2, cursor, duration, COLORS[i])
+            if i == 1:
+                for j in range(8 * w.frames):
+                    x = sx + (j % 8) * sp + 1
+                    span(x, sp - 2, cursor + j * w.slot, w.slot, TX)
+            cursor += duration
+        span(522, 6, w.arm, w.prearm, SHARED)
+        span(522, 6, w.end, w.overlap, SHARED)
+
+    if previous and previous.overlap:
+        reservation(previous)
+    for w in rows:
         y = top + (w.release - start) * scale
         # Align each row label to the release, including short startup groups.
         baseline = y + 10
-        p.box(LEFT, y, RIGHT - LEFT, 0.55, LINE)
         p.text(LEFT, baseline, f"{w.group:02d}", 9.5, MUTED, MONO)
         p.text(64, baseline, w.site, 9.7, INK, BOLD)
         p.text(211, baseline, us(w.release), 10, INK, MONO, "right")
         p.text(RIGHT, baseline, us(max(w.ranks)), 10, INK, MONO, "right")
         for rank, elapsed in enumerate(w.ranks):
             x = gx + rank * gp + 1
-            gap = (w.arm if w.frames else w.end) - w.release - elapsed
+            gap = (w.arm + w.prearm if w.frames else w.end) - w.release - elapsed
             p.box(x, y, gp - 2, elapsed * scale, GPU)
             p.box(x, y + elapsed * scale, gp - 2, gap * scale, GUARD)
             if elapsed * scale >= 8.5:
@@ -415,8 +459,9 @@ def detail(p, rows):
                     "center",
                 )
         if w.frames:
-            if (w.arm - w.release) * scale >= 12:
-                mid = y + (w.arm - w.release) * scale / 2 + 3
+            gap_start = max(w.release, previous.reserved_until if previous else 0)
+            if (w.arm - gap_start) * scale >= 11:
+                mid = top + ((w.arm + gap_start) / 2 - start) * scale + 3
                 p.text(fx + fp * 2, mid, us(sum(w.phases)) + " µs", 9, INK, BOLD, "center")
                 method = "Post" if w.posted else "Read"
                 units = "frame" if w.frames == 1 else "frames"
@@ -429,14 +474,8 @@ def detail(p, rows):
                     REGULAR,
                     "center",
                 )
-            cursor = top + (w.arm - start) * scale
-            for i, duration in enumerate(w.phases):
-                p.box(fx + i * fp + 1, cursor, fp - 2, duration * scale, COLORS[i])
-                if i == 1:
-                    for j in range(8 * w.frames):
-                        x = sx + (j % 8) * sp + 1
-                        p.box(x, cursor + j * w.slot * scale, sp - 2, w.slot * scale, TX)
-                cursor += duration * scale
+            reservation(w)
+        previous = w
     p.box(LEFT, bottom, RIGHT - LEFT, 0.7, LINE)
     p.text(
         LEFT,
@@ -448,7 +487,7 @@ def detail(p, rows):
     p.text(
         LEFT,
         923,
-        "Labels appear where space permits. Each page uses a linear scale. See page 2 for enlarged sender slots and join intervals.",
+        "O marks time shared with an aligned GPU budget. Broadcast tails continue on the next page. See page 2 for slot widths.",
         10,
         MUTED,
     )
@@ -474,9 +513,11 @@ def main():
 
     overview(page("Decode timetable and utilization"), rows, meta, args.csv.name)
     exchange(page("Broadcast slots by sender"), rows)
+    previous = None
     for section in sections:
         title = f"Groups {section[0].group:02d} to {section[-1].group:02d}"
-        detail(page(title), section)
+        detail(page(title), section, previous)
+        previous = section[-1]
     doc.save()
 
 

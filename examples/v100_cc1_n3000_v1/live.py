@@ -38,11 +38,25 @@ class Window:
     snapshots: int = 1
     tied: int | None = None
     site_mask: int | None = None
+    advance_cycles: int = 0
+    smem_style: int = 0
+    front_end: int = 0
+    prearm_cycles: int = 0
 
     @property
-    def implementation(self) -> tuple[int, int, int]:
-        """Clock, kernel set and recording scope for compatible measurements."""
-        return self.sm_mhz, self.kernel_mask, self.snapshots
+    def prearm_ns(self) -> int:
+        """Early page read relative to the aligned GPU completion budget."""
+        if type(self.prearm_cycles) is not int or self.prearm_cycles < 0:
+            raise ValueError("invalid prearm")
+        return self.prearm_cycles * TICK_NS
+
+    @property
+    def implementation(self) -> tuple[int, ...]:
+        """Keep the original triple for the default launch configuration."""
+        base = (self.sm_mhz, self.kernel_mask, self.snapshots)
+        return base + (
+            (self.smem_style, self.front_end) if self.smem_style or self.front_end else ()
+        )
 
     @property
     def measured_ns(self) -> int:
@@ -50,12 +64,32 @@ class Window:
 
     @property
     def reserved_ns(self) -> int:
+        """Physical broadcast reservation, including the full join."""
         return TICK_NS * (
             self.lead_cycles
             + 8 * self.slot_cycles * self.groups
             + self.drain_cycles
             + self.join_cycles
         )
+
+    @property
+    def overlap_ns(self) -> int:
+        """Advance of the next GPU release relative to this wire's normal join."""
+        advance = self.advance_cycles
+        if (
+            type(advance) is not int
+            or advance < 0
+            or (
+                advance
+                and (
+                    not self.groups
+                    or self.join_cycles <= 0
+                    or advance * TICK_NS >= self.reserved_ns
+                )
+            )
+        ):
+            raise ValueError("invalid wire advance")
+        return advance * TICK_NS
 
 
 def captures(path: Path = DATA) -> dict[tuple[str, int], list[Window]]:
@@ -98,10 +132,14 @@ def replay(
             elapsed = max(elapsed, startup_ns)
         t = start + elapsed
         if w.groups:
-            t = align(t)
+            t = align(t) - w.prearm_ns
+            if t <= start or w.prearm_ns + w.overlap_ns >= w.reserved_ns:
+                raise ValueError("prearm exceeds available overlap")
             arms.append(t)
-            t += w.reserved_ns
+            t += w.reserved_ns - w.overlap_ns
         else:
+            if w.advance_cycles or w.prearm_cycles:
+                raise ValueError("advance without a wire")
             arms.append(0)
     return align(t), releases, arms
 
@@ -115,13 +153,17 @@ def summarize(windows: Sequence[Window]) -> dict[str, int]:
     times = [w.measured_ns for w in windows]
     measured = releases[-1] + times[-1]
     reserved = sum(w.reserved_ns for w in windows)
+    prearm = sum(w.prearm_ns for w in windows)
+    overlap = sum(w.overlap_ns for w in windows) + prearm
     return {
         "last_tag_ns": measured,
         "scheduled_ns": period,
         "sum_group_max_ns": sum(times),
         "sum_dispatch_max_ns": sum(w.dispatch_ns for w in windows),
         "reserved_ns": reserved,
-        "remaining_ns": measured - sum(times) - reserved,
+        **({"overlap_ns": overlap} if overlap else {}),
+        **({"prearm_ns": prearm} if prearm else {}),
+        "remaining_ns": measured - sum(times) - reserved + overlap,
         "missed": sum(w.measured_ns > w.budget_ns for w in windows),
         "min_slack_ns": min(w.budget_ns - w.measured_ns for w in windows),
         "payload_bytes": 64 * sum(w.payload_bytes for w in windows),
@@ -147,6 +189,8 @@ def price(rows: Sequence[Sequence[Window]], *, worst: bool = False) -> list[int]
                         w.packed,
                         w.implementation,
                         w.site_mask,
+                        w.advance_cycles,
+                        w.prearm_cycles,
                     )
                     for w in group
                 }
@@ -180,7 +224,16 @@ def choose_consumers(rows: Sequence[Sequence[Window]]) -> tuple[list[str], list[
         if (
             len(
                 {
-                    (w.key, w.payload_bytes, w.frame_bytes, w.groups, w.packed, w.implementation)
+                    (
+                        w.key,
+                        w.payload_bytes,
+                        w.frame_bytes,
+                        w.groups,
+                        w.packed,
+                        w.implementation,
+                        w.advance_cycles,
+                        w.prearm_cycles,
+                    )
                     for w in group
                 }
             )
