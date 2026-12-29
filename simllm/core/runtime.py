@@ -57,8 +57,10 @@ from simllm.core.execution import (
     ExecutionResult,
     KvCacheAction,
     KvCacheWork,
+    RegisteredDeviceResourceRef,
     ResourceKind,
     ResourceRef,
+    ResourceReference,
 )
 from simllm.core.execution_io import (
     effective_dependency_edges,
@@ -346,7 +348,7 @@ class QueueVisit:
 
     execution_id: str
     operation_id: str
-    resource: ResourceRef
+    resource: ResourceReference
     submitted_at_ps: int
     eligible_at_ps: int
     started_at_ps: int
@@ -359,8 +361,10 @@ class QueueVisit:
     def __post_init__(self) -> None:
         _require_text("execution_id", self.execution_id)
         _require_text("operation_id", self.operation_id)
-        if not isinstance(self.resource, ResourceRef):
-            raise TypeError("resource must be a ResourceRef")
+        if not isinstance(self.resource, (ResourceRef, RegisteredDeviceResourceRef)):
+            raise TypeError(
+                "resource must be a ResourceRef or RegisteredDeviceResourceRef"
+            )
         for name in (
             "submitted_at_ps",
             "eligible_at_ps",
@@ -1191,6 +1195,49 @@ def collective_goal_tags(
             f"base + {CONTROL_GOAL_TAG_OFFSET}"
         )
     return result
+
+
+def critical_path_attribution_for_visits(
+    operation: ExecutionOperation,
+    path: Sequence[QueueVisit],
+    segment_start_ps: int,
+    operation_completed_at_ps: int,
+) -> LatencyAttribution:
+    """Attribute one critical-path visit sequence across closed LatencyOwner fields."""
+
+    values = {
+        "queue_ps": 0,
+        "kv_ps": 0,
+        "kernel_ps": 0,
+        "dma_ps": 0,
+        "collective_ps": 0,
+        "nic_ps": 0,
+        "control_ps": 0,
+    }
+    cursor_ps = segment_start_ps
+    for visit in path:
+        values["queue_ps"] += max(0, visit.eligible_at_ps - cursor_ps)
+        values["queue_ps"] += max(
+            0,
+            visit.started_at_ps - max(visit.eligible_at_ps, cursor_ps),
+        )
+        if isinstance(visit.resource, RegisteredDeviceResourceRef):
+            field_name = visit.resource.latency_owner.value
+        else:
+            field_name = CoarseDeviceRuntime._attribution_field(
+                operation, visit.resource.kind
+            )
+        values[field_name] += max(
+            0,
+            visit.finished_at_ps - max(visit.started_at_ps, cursor_ps),
+        )
+        values[field_name] += max(
+            0,
+            visit.completed_at_ps - max(visit.finished_at_ps, cursor_ps),
+        )
+        cursor_ps = max(cursor_ps, visit.completed_at_ps)
+    values["queue_ps"] += max(0, operation_completed_at_ps - cursor_ps)
+    return LatencyAttribution(**values)
 
 
 class CoarseDeviceRuntime:
@@ -3494,34 +3541,12 @@ class CoarseDeviceRuntime:
         segment_start_ps: int,
         operation_completed_at_ps: int,
     ) -> LatencyAttribution:
-        values = {
-            "queue_ps": 0,
-            "kv_ps": 0,
-            "kernel_ps": 0,
-            "dma_ps": 0,
-            "collective_ps": 0,
-            "nic_ps": 0,
-            "control_ps": 0,
-        }
-        cursor_ps = segment_start_ps
-        for visit in path:
-            values["queue_ps"] += max(0, visit.eligible_at_ps - cursor_ps)
-            values["queue_ps"] += max(
-                0,
-                visit.started_at_ps - max(visit.eligible_at_ps, cursor_ps),
-            )
-            field = self._attribution_field(operation, visit.resource.kind)
-            values[field] += max(
-                0,
-                visit.finished_at_ps - max(visit.started_at_ps, cursor_ps),
-            )
-            values[field] += max(
-                0,
-                visit.completed_at_ps - max(visit.finished_at_ps, cursor_ps),
-            )
-            cursor_ps = max(cursor_ps, visit.completed_at_ps)
-        values["queue_ps"] += max(0, operation_completed_at_ps - cursor_ps)
-        return LatencyAttribution(**values)
+        return critical_path_attribution_for_visits(
+            operation,
+            path,
+            segment_start_ps,
+            operation_completed_at_ps,
+        )
 
     def _validate_bookkeeping_append(
         self,
