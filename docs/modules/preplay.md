@@ -102,8 +102,9 @@ The surface other code uses, all exported from `simllm.preplay`:
   that routed authority under the selected placement. A v2 capture joins into
   the same replay run through `join_framework_arrivals`, and its KV event
   stream is reconciled beside that run rather than consulted by it. The
-  SGLang adapter serves joined replay tokens; its live in-process smoke is
-  PLAY-16.
+  SGLang adapter serves joined `v1` and `v2` replay tokens through a live
+  in-process `Scheduler` with a byte-identical absent-replay record stream
+  ([the PLAY-16 results](../../examples/sglang_live_replay_v1/RESULTS.md)).
 - **Honesty rule.** A CPU run is one realization, not the deployment's
   exact token stream: CPU and GPU numerics differ, so sampled ids can
   diverge between the oracle and silicon. Greedy or fixed-seed sampling is
@@ -236,9 +237,18 @@ output, speculative batches and logprob batches. A mid-prompt chunked-prefill
 row, whose token SGLang discards, keeps the fabricated token and does not move
 the oracle index. With no replay run selected the fabricated-token path is
 unchanged, which a pytest enforces alongside the adapter's
-`reset_configuration()`. No live in-process SGLang scheduler has driven it and
-it has not reached a reported metric, so the live smoke and the
-live-reachability claim are PLAY-16.
+`reset_configuration()`. `PLAY-16` is now complete as well: `SglReplayTokenSource`
+loads both `simllm-preplay-trace-v1` and `simllm-preplay-trace-v2` oracle
+records through `read_replay_oracle_requests`, `SglangSchedulerPump` collects
+emitted detokenizer `output_ids` slices alongside completion metadata and
+exposes `enable_mixed_chunk` on `build_in_process_scheduler`, and a four-cell
+live in-process `Scheduler` study passed `18/18` fatal guards, `18/18`
+exact-oracle rows (`241` served and scheduler-emitted tokens across single,
+batched, staggered `MIXED` chunked-prefill, and capacity-queued regimes plus
+three byte-identical `replay_run_path=None` step-record streams), `7/7`
+prospective behavioral relations (`0.839938` Wave-2 TTFT shift ratio, `0.833272`
+makespan ratio, `0.999926` TPOT ratio), and `4/4` live refusal controls; see
+[the PLAY-16 results](../../examples/sglang_live_replay_v1/RESULTS.md).
 
 The v2 routing projection has a direct strict reader for traffic replay.
 `project_framework_routing` copies request, phase-local token, layer and
@@ -360,12 +370,4 @@ Tags follow the legend in [backends.md](backends.md#open-tasks).
 
 ### Completeness
 
-- PLAY-16 (Completeness; P2; M): drive the landed SGLang replay token source
-  from a live in-process SGLang scheduler before any live-reachability claim.
-  PLAY-7 landed the mechanism, its refusal boundaries and its exact
-  fabricated-token off path, all against stub batches. The identifying
-  observation is a real `Scheduler` iteration consuming the served tokens, so
-  acceptance requires an in-process smoke that reaches the oracle length under
-  the scheduler's own admission and completion decisions, exact agreement
-  between served and oracle token IDs, and a byte-identical record stream when
-  no replay run is selected.
+None.
