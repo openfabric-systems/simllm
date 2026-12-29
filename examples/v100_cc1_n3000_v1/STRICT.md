@@ -274,8 +274,9 @@ so neither number represents an end-to-end saving. These trials use
 629 commands with fusion and 707 without it.
 
 Run343 uses the two-row layout on 67 FFN and recurrent groups, with
-the original sparse and vocabulary readers. It limits consumer advance
-to 485 ticks, 400 after a sparse group, and zero at groups 8 and 12.
+the original sparse and vocabulary readers. The two-row readers advance
+by at most 485 ticks, 400 after a sparse group and zero at group 12.
+Group 8 also keeps zero and group 5 keeps its existing 666 ticks.
 Run354 keeps these same dates and changes the FFN decoder. Median
 total service fell by 56,183 ns. The network exposure of 597,240 ns in
 these two runs remains a cost of that profile. The measured graph has
@@ -300,7 +301,8 @@ includes 524,478 ns of exposed network time after overlap. The
 release-to-send sum had median 7,802 ns within GPU service.
 
 The solver took prices from runs335, 351 and 352. Run352 reduced
-the sum of FFN service by 29,998.5 ns against 335, while the recurrent
+service by 29,998.5 ns across the 39 changed FFN groups against 335.
+Across all 40 FFN groups the saving was 30,569 ns. The recurrent
 input change in 351 cost 2,539.5 ns on the changed groups. A 485-clock
 advance on the two-row fused reader costs more exposed time than its
 GPU savings here. Treat a change to the first read, output order or
