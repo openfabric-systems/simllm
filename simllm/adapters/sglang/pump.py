@@ -61,6 +61,7 @@ __all__ = [
     "build_in_process_scheduler",
     "chunked_prefill_refusal",
     "read_output_batch",
+    "read_output_token_ids",
     "tokenized_generate_request",
 ]
 
@@ -209,6 +210,33 @@ def read_output_batch(payload: Any) -> tuple[PumpCompletion, ...]:
     return tuple(rows)
 
 
+def read_output_token_ids(
+    payload: Any,
+) -> tuple[tuple[str, tuple[int, ...]], ...]:
+    """Project one ``BatchTokenIDOutput`` into emitted token-ID chunks.
+
+    When ``skip_tokenizer_init=True`` (the pump's in-process configuration),
+    ``Scheduler.output_streamer`` populates ``output_ids`` with each request's
+    newly streamed ``output_ids_through_stop`` slice. Concatenating slices per
+    ``rid`` in emission order reconstructs the exact token sequence the
+    scheduler published to its detokenizer channel.
+    """
+
+    rids = getattr(payload, "rids", None)
+    if not rids:
+        return ()
+    output_ids = getattr(payload, "output_ids", None)
+    if output_ids is None:
+        return ()
+    rows: list[tuple[str, tuple[int, ...]]] = []
+    for index, request_id in enumerate(rids):
+        chunk = _row(output_ids, index, None)
+        if chunk is None:
+            continue
+        rows.append((str(request_id), tuple(int(token) for token in chunk)))
+    return tuple(rows)
+
+
 def _no_grad() -> Any:
     """``torch.no_grad()`` when torch is importable, else a null context.
 
@@ -239,6 +267,7 @@ class SglangSchedulerPump:
         self.completions: list[PumpCompletion] = []
         self._submitted: set[str] = set()
         self._finished: set[str] = set()
+        self._output_token_ids: dict[str, list[int]] = {}
         self.collector = SchedulerOutputCollector()
         if attach_output_collector:
             self._attach_output_collector()
@@ -271,6 +300,21 @@ class SglangSchedulerPump:
         """Whether a submitted request has not yet been reported finished."""
 
         return bool(self._submitted - self._finished)
+
+    def output_token_ids(self, request_id: str) -> tuple[int, ...]:
+        """Return the cumulative token IDs the scheduler emitted for ``request_id``."""
+
+        return tuple(self._output_token_ids.get(request_id, ()))
+
+    @property
+    def emitted_token_ids(self) -> tuple[tuple[str, tuple[int, ...]], ...]:
+        """Return cumulative emitted token IDs keyed by sorted request ID."""
+
+        request_ids = sorted(self._submitted | set(self._output_token_ids))
+        return tuple(
+            (request_id, tuple(self._output_token_ids.get(request_id, ())))
+            for request_id in request_ids
+        )
 
     def submit(self, requests: Sequence[Any]) -> None:
         """Hand already tokenized requests to the scheduler.
@@ -330,6 +374,8 @@ class SglangSchedulerPump:
     def _collect(self) -> tuple[PumpCompletion, ...]:
         rows: list[PumpCompletion] = []
         for payload in self.collector.drain():
+            for request_id, chunk in read_output_token_ids(payload):
+                self._output_token_ids.setdefault(request_id, []).extend(chunk)
             for completion in read_output_batch(payload):
                 if completion.request_id in self._finished:
                     raise RuntimeError(
@@ -347,6 +393,8 @@ def tokenized_generate_request(
     input_token_ids: Sequence[int],
     max_new_tokens: int,
     tokenizer: Any = None,
+    stop_token_ids: Sequence[int] | None = None,
+    return_logprob: bool = False,
 ) -> Any:
     """Build one ``TokenizedGenerateReqInput`` the scheduler will accept.
 
@@ -367,10 +415,13 @@ def tokenized_generate_request(
         raise ValueError("input_token_ids must not be empty")
     if int(max_new_tokens) <= 0:
         raise ValueError("max_new_tokens must be positive")
-    sampling_params = SamplingParams(
-        temperature=0.0,
-        max_new_tokens=int(max_new_tokens),
-    )
+    sampling_kwargs: dict[str, Any] = {
+        "temperature": 0.0,
+        "max_new_tokens": int(max_new_tokens),
+    }
+    if stop_token_ids is not None:
+        sampling_kwargs["stop_token_ids"] = [int(token) for token in stop_token_ids]
+    sampling_params = SamplingParams(**sampling_kwargs)
     sampling_params.normalize(tokenizer)
     return TokenizedGenerateReqInput(
         rid=request_id,
@@ -380,7 +431,7 @@ def tokenized_generate_request(
         mm_inputs=None,
         token_type_ids=None,
         sampling_params=sampling_params,
-        return_logprob=False,
+        return_logprob=bool(return_logprob),
         logprob_start_len=-1,
         top_logprobs_num=0,
         token_ids_logprob=None,

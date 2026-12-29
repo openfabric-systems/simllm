@@ -1246,3 +1246,38 @@ def test_absent_replay_serves_the_fabricated_token_for_every_row(tmp_path):
         joined_replay_path(tmp_path), max_context_len=4096
     )
     assert sample_adapter_tokens(source, batch, rows, 512) == [20]
+
+
+def test_replay_loads_joined_framework_v2_sglang_trace(tmp_path):
+    from pathlib import Path
+
+    from simllm.core import RequestBookkeeper
+    from simllm.preplay import (
+        RequestArrival,
+        join_framework_arrivals,
+        write_preplay_replay_run,
+    )
+
+    fixture = (
+        Path(__file__).resolve().parents[1]
+        / "examples/sglang_composed_deployment_v1/fixtures/routing-trace.jsonl"
+    )
+    joined = join_framework_arrivals(
+        (RequestArrival(request_id="p0", arrived_at_ps=0),),
+        fixture,
+        RequestBookkeeper(),
+    )
+    replay_path = write_preplay_replay_run(joined.run, tmp_path / "joined-v2.json")
+    source = SglReplayTokenSource.from_path(replay_path, max_context_len=256)
+
+    req = FakeReq(
+        "p0",
+        origin_input_ids=[1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007],
+        sampling_params=replay_sampling_params(max_new_tokens=20),
+        vocab_size=49155,
+    )
+    batch = FakeScheduleBatch(reqs=[req], seq_lens_cpu=[8], extend_lens=[8])
+    rows = observe_schedule_batch(batch)
+    assert sample_adapter_tokens(source, batch, rows, 512) == [32]
+    assert source.snapshot().served_token_ids == (("p0", (32,)),)
+
