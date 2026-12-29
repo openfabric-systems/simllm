@@ -36,6 +36,10 @@ def equivalent(keys, example):
             "ScaleLeafOne",
             "ScaleLeafTwo",
         ),
+        "fused_up": ("SeparateRootUp", "FusedRootUpOne", "FusedRootUpTwo", "FusedRootUpFour"),
+        "upper_rows": ("OneRow128", "OneRow64", "TwoRows32", "TwoRows128"),
+        "upper_hint": ("OriginalUpper", "UpperQuarter", "UpperHalf", "UpperAll"),
+        "early_lower": ("OriginalLower", "HintFront", "HintFull", "SignedWarpTable"),
         "fold_quarter": (
             "OriginalFold",
             "QuarterPartials",
@@ -48,6 +52,16 @@ def equivalent(keys, example):
         ),
         "up": ("Pair", "Table", "Wide"),
         "axis": ("RegularInput", "JoinedInput", "PickJoined", "MaskJoined"),
+        "gdn_suffix": (
+            "OriginalRecurrent",
+            "AffineInput",
+            "AffinePage",
+            "AffineBoth",
+            "WarmQ4",
+            "AffineInputWarmQ4",
+            "WarmAffinePage",
+            "WarmAffineBoth",
+        ),
         "rank": (
             "Rank",
             "Sort",
@@ -138,6 +152,15 @@ def equivalent(keys, example):
         "stripe": ("Stripe32", "Stripe64", "Stripe128", "Stripe256"),
         "router": ("Router32", "Router64", "Router128", "Router256"),
         "lut": ("Lut32", "Lut64", "Lut128", "Lut256"),
+        "ffn_slice": ("WholeGate", "OrdinalGate", "TwoResidues", "FourResidues"),
+        "ffn_pull": (
+            "OriginalOutput",
+            "HintOutput",
+            "BiasOutput",
+            "HintBiasOutput",
+            "BiasViewOutput",
+            "HintBiasViewOutput",
+        ),
         "ffn_stream": (
             "OriginalGate",
             "TwoPanelHalf",
@@ -205,7 +228,7 @@ def early_grid(row, i):
     leaf = strict.lowering(reader.key, *strict.site(reader)).get("leaf", 0)
     if leaf not in (5, 6):
         return False
-    if w.image_id == live.TWO_SENDER_IMAGE and w.paired:
+    if w.image_id in strict.SUM_IMAGES and w.paired:
         return not strict.qualified_pair(w, reader)
     # Run332 matched the final raw bytes yet consumed stale sums. Run343
     # paid the full return at 12 and used no more than 485 ticks elsewhere.
@@ -229,7 +252,7 @@ def visibility_exclusions(row):
         or early_grid(row, i)
         or (
             w.paired
-            and (w.image_id == 4 or (w.advance_cycles and w.image_id != live.TWO_SENDER_IMAGE))
+            and (w.image_id == 4 or (w.advance_cycles and w.image_id not in strict.SUM_IMAGES))
         )
         or (
             w.image_id == 4

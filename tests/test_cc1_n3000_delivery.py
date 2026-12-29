@@ -479,3 +479,60 @@ def test_run407_replay_uses_only_the_earlier_capture(captures):
         "max_ns": 3864046,
         "min_slack_ns": 37,
     }
+
+
+def test_run449_replay_uses_only_the_earlier_capture(captures):
+    training = {"run439": captures["run439"]}
+    plan = delivery.search(
+        training,
+        guard_ns=1000,
+        site_guards={
+            4: 11500,
+            10: 1460,
+            11: 5600,
+            12: 2600,
+            13: 1880,
+            14: 1880,
+            17: 1460,
+            18: 1710,
+            19: 2280,
+            20: 1460,
+            21: 1290,
+            27: 1350,
+            29: 1360,
+            30: 1460,
+            33: 1460,
+            36: 1360,
+            38: 1280,
+            42: 1670,
+            43: 1360,
+            44: 1670,
+            48: 1670,
+            49: 1670,
+            51: 1460,
+            56: 1320,
+            67: 1280,
+            68: 1360,
+            71: 2480,
+            72: 1460,
+            77: 1580,
+            78: 1650,
+            79: 1460,
+            84: 3480,
+            86: 1210,
+            88: 1390,
+            90: 1860,
+        },
+    )
+    assert plan["period_ns"] == 3830742
+    assert plan["exposed_ns"] == 578550
+    assert plan["advance_cycles"].count(560) == 77
+    assert not plan["advance_cycles"][8] and not plan["advance_cycles"][12]
+    assert delivery.holdout(training, plan, "run449", captures["run449"]) == {
+        "capture": "run449",
+        "steps": 6,
+        "median_ns": 3828863.0,
+        "min_ns": 3828826,
+        "max_ns": 3829673,
+        "min_slack_ns": 100,
+    }
