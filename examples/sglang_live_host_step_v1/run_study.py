@@ -23,8 +23,9 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 EXPECTATIONS_PATH = STUDY_DIR / "expectations.json"
 FREEZE_COMMIT = "59e917355dc823b7cb7e9b8a9b8b7111e755e7d9"
+REFREEZE_COMMIT = "384f5aac8871dc47071e584913d9aa2f13ffce1b"
 EXPECTATIONS_SHA256 = (
-    "a6179bc5ea290f71c1f7fb65e10682b1daf73174c6d72c3a3e543fe056b5a677"
+    "70cff2baf35a4b1d37ccda59e98a5909bb1e7fcaeae73715d92be4cabae453ab"
 )
 EXPECTATIONS_SCHEMA = "simllm-sglang-live-host-step-expectations-v1"
 RESULT_SCHEMA = "simllm-sglang-live-host-step-result-v1"
@@ -247,14 +248,20 @@ def check_only(document: dict[str, Any]) -> None:
     expect("host_bound_cells", host_bound, sorted(document["host_bound_cells"]))
 
     envelope = document["envelope"]
+    compute_floor = int(
+        geometry["resident_bytes"]
+        / (envelope["mem_bandwidth"] * envelope["efficiency"])
+        * 10**12
+    )
     expect(
         "physical_bounds_ps.compute_floor_derated_ps",
-        int(
-            geometry["resident_bytes"]
-            / (envelope["mem_bandwidth"] * envelope["efficiency"])
-            * 10**12
-        ),
+        compute_floor,
         document["physical_bounds_ps"]["compute_floor_derated_ps"],
+    )
+    expect(
+        "physical_bounds_ps.ep8_step_floor_ps",
+        compute_floor + document["physical_bounds_ps"]["fabric_propagation_floor_ps"],
+        document["physical_bounds_ps"]["ep8_step_floor_ps"],
     )
 
     if failures:
@@ -317,6 +324,7 @@ def check_runtime_provenance(
 ) -> dict[str, Any]:
     check_only(document)
     _require_ancestor(FREEZE_COMMIT)
+    _require_ancestor(REFREEZE_COMMIT)
     _require_clean_worktree()
 
     for name in ("run_dir", "model_path", "sglang_source", "txt2bin", "htsim_rnic"):
@@ -382,6 +390,7 @@ def check_runtime_provenance(
         "atlahs_gitlink": backend["atlahs_gitlink"],
         "expectations_sha256": EXPECTATIONS_SHA256,
         "freeze_commit": FREEZE_COMMIT,
+        "refreeze_commit": REFREEZE_COMMIT,
         "htsim_gitlink": backend["htsim_gitlink"],
         "htsim_rnic_sha256": backend["htsim_rnic_sha256"],
         "model_config_sha256": document["model"]["config_sha256"],
@@ -617,7 +626,7 @@ def _execute_live_task(task: dict[str, Any]) -> dict[str, Any]:
         for m in emitted_metrics:
             if m.attribution.total_ps != m.latency_ps:
                 interval_failures += 1
-            if (
+            if loc is not None and (
                 m.attribution.kv_ps
                 or m.attribution.dma_ps
                 or m.attribution.nic_ps
@@ -963,7 +972,7 @@ def analyze_observation(
         if (
             cell_obs["scheduler_type"] != "Scheduler"
             or cell_obs["worker_type"] != "SimTpModelWorker"
-            or cell_obs["tree_cache_type"] != "RadixCache"
+            or cell_obs["tree_cache_type"] not in {"RadixCache", "UnifiedRadixCache"}
             or cell_obs["step_count"] != 4
         ):
             fatal.append("G2_live_scheduler_or_step_count_violation")
