@@ -16,6 +16,98 @@ dense and tied inputs. Restore, arming and collection outside that
 interval mean that these timings cannot establish sustained TPOT or
 throughput with trained weights.
 
+## What changed in the second campaign
+
+The same restored row now uses an ordered sparse key layout, striped
+reads of sparse values and a recurrent state layout with a separate
+plane for each component. The projection and reduction orders stay
+fixed. The solver learns the time from an entire group, including
+the output writes and the final rank's completion. A shorter simulated
+kernel can still make that group slower.
+
+| MEASURED capture | Training captures | Allowance ns | Steps | Median ms | Minimum margin ns |
+| --- | --- | ---: | ---: | ---: | ---: |
+| run159 | run154 | 1520 | 4 | 4.6342645 | 611 |
+| run180 | run136, run176, run177 | 1670 | 6 | 4.540083 | 786 |
+| run185 | run182 | 1610 | 6 | 4.324049 | 538 |
+| run190 | run183 | 1290 | 6 | 4.288142 | 284 |
+
+Run180 keeps the original forward command layout. Run185 uses the
+experimental childinvalidate layout. It retains the hardware grid
+dependency and the child data cache invalidation, and omits the extra
+parent L1 memory barrier. The external completions are unchanged.
+These comparisons include different armed budgets. They do not isolate
+the latency of a single command or establish memory ordering on other
+workloads or devices. Captures with a different command layout cannot
+supply a measured price.
+
+The text-prefetch layout uses the original group 5 reservation of
+43,938 ns on image 4. Run158 starved that source despite on-time GPU
+receipts. Runs178 and 179 missed deadlines by 102 and 488 ns. Run187
+missed a recurrent deadline by up to 1,462 ns. None supply training
+prices. The failures also motivate requiring a previously observed
+ordered pair of neighboring programs at each edge. This condition
+does not guarantee that the complete sequence has been measured.
+
+From the repository root, reproduce the selected calendars with
+
+```sh
+python -m examples.v100_cc1_n3000_v1.strict_search --training run154 --guard-ns 1520 --holdout run159
+python -m examples.v100_cc1_n3000_v1.strict_search --training run136 run176 run177 --guard-ns 1670 --observed-edges --holdout run180
+python -m examples.v100_cc1_n3000_v1.strict_search --training run182 --guard-ns 1610 --observed-edges --holdout run185
+python -m examples.v100_cc1_n3000_v1.strict_search --training run183 --guard-ns 1290 --observed-edges --holdout run190 --out plan190.json
+python -m examples.v100_cc1_n3000_v1.timeline timetable.html --strict examples/v100_cc1_n3000_v1/strict.csv --default run190
+```
+
+With a holdout, the JSON output includes all 91 budgets, releases and
+arm times, the measured interval and one sensitivity calculation per
+step. For each step, subtract the exposed broadcast reservation and
+all non-projection service from 2 ms. The result is the budget available
+for the 40 FFN, 30 recurrent and 10 sparse groups if *all* remaining
+allowances vanished. Dispatch is inside service. Per-step sums reconcile
+to the last tag, although separately computed medians need not add up.
+
+## How far the current graph is from 2 ms
+
+**MEASURED** run190 also uses childinvalidate. Its six trials range from
+4.288016 to 4.288202 ms. The largest observation is also the nearest-rank
+p99 in this small sample. There were no missed deadlines. All recorded
+commands, arm times and deadlines match the solver plan trained on run183.
+
+**DERIVED** using run190. At the median, the 91 group maxima add to
+3.5741545 ms. The release to send component within those groups is
+7.8545 microseconds. Broadcasts reserve 836.784 microseconds and overlap
+323.004 microseconds, leaving 513.780 microseconds exposed. Even with
+all unused time removed, the projections must collectively save
+2.037393 to 2.152975 ms across the six trials to reach the target
+at the same network and non-projection cost.
+
+| Projection group | Groups per step | Dense median sum in ns | Tied median sum in ns |
+| --- | ---: | ---: | ---: |
+| FFN | 40 | 1,668,396 | 1,654,329 |
+| Recurrent | 30 | 1,047,695 | 1,036,675 |
+| Sparse | 10 | 690,165 | 620,794 |
+
+**MEASURED** runs189 and 191 move three levels of the normalization
+tree into the recurrent state writer. Each page reader requires the
+corresponding private partials. Codes 10, 11 and 12 bind that pair with
+8, 16 and 32 output bytes per warp. In run189 the median change in
+group service against the same sites in run183 was +8,167 ns across
+nine 8-byte sites and +5,250 ns across nine 16-byte sites. For 28
+32-byte sites in run191 the median change was -47 ns. These are
+differences of site medians on complete groups. They include all
+changes in the program and cannot isolate PCIe latency.
+
+Run193 reads each activated pair once for two FFN output columns.
+The median sum of FFN group times was 1,618,809 ns across two steps,
+compared with 1,662,459.5 ns in the four-step run183. The new layout
+uses a distinct coefficient bank and has its own measured price. Run193
+used wider discovery budgets and took 5.0585045 ms end to end at the
+median. Full timing and all eight ranks are available for each of
+the 96 recorded steps in 24 campaigns.
+
+## First six captures
+
 | Image 4 capture | Steps | Median ms | Minimum margin ns | Use |
 | --- | ---: | ---: | ---: | --- |
 | run129 | 2 | 6.080718 | 4320 | Full return before use |
@@ -43,7 +135,7 @@ interval. It excludes the GPU's subsequent command processing. Removing
 the entire exposed broadcast reservation alone would still leave more
 than 4.13 ms in this trace.
 
-## Reproduce the held-out schedule
+## Reproduce the original held-out schedule
 
 Install the optional egglog and OR-Tools dependencies, then run from the
 repository root.

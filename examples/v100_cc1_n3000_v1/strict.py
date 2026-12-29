@@ -17,11 +17,119 @@ TARGET_NS = 2_000_000
 FIELDS = {"image_id", "paired", "append_bytes", "variant_id"}
 PROJECTIONS = {"ffn_pair": 40, "gdn_project": 30, "sparse_project": 10}
 
+# These command layouts have separate paired dense and tied observations.
+COMMANDS = {9: "forward", 16: "text", 20: "selective", 21: "childinvalidate"}
+# Run158 starved a source (0x10) despite on-time tags. Preserve the group 5
+# reservation from run154, independently of the holdout and the GPU price.
+TEXT_SOURCE_NS = 43_938
+
+
+def source_floor_ns(w: live.Window) -> int:
+    if (w.image_id, w.front_end, w.group) == (4, 16, 5):
+        return TEXT_SOURCE_NS
+    return 0
+
+
+def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
+    """Decode one whole program. A legal field alone carries no measured price."""
+    v = variant
+    if key == "commit":
+        if v not in (0, 1):
+            raise ValueError("unknown commit layout")
+        return {"commit": v}
+    if key not in PROJECTIONS and key != "vocab_pick":
+        if v:
+            raise ValueError("unexpected variant outside a projection")
+        return {}
+
+    # Common fields. The compiler emits at most one new tile per site.
+    split, up = v & 1, (v >> 7) & 3
+    phase = (v >> 10) & 15
+    page, stripe, router, lut, block, order = ((v >> shift) & 3 for shift in range(20, 32, 2))
+    gate = (v >> 16) & 7
+    mixer, appended = bool(mask & (1 << 45)), bool(mask & (1 << 44))
+    if up == 3 or (up == 2 and key != "gdn_project") or ((split or up) and not mixer):
+        raise ValueError("incompatible mixer")
+    if phase > 10 or (phase and not appended) or (appended and (not mixer or mask & (1 << 43))):
+        raise ValueError("incompatible return")
+    if sum(bool(x) for x in (page, stripe, router, lut, block)) > 1:
+        raise ValueError("multiple tile changes in one site")
+    if (stripe or router or lut or block) and not split:
+        raise ValueError("block layout requires the split projection")
+    if lut and up != 1:
+        raise ValueError("LUT block requires table Up")
+    if page and (key != "gdn_project" or page == 3):
+        raise ValueError("invalid recurrent output")
+    if gate > 4 or ((gate or router or block or order) and key != "ffn_pair"):
+        raise ValueError("invalid FFN variant")
+    if order == 3 or (order and not block) or block == 1 or (block and gate not in (0, 3)):
+        raise ValueError("invalid gate block or interleave")
+    allowed = 1 | (3 << 7) | (15 << 10) | (7 << 16) | (0xFFF << 20)
+    fields = {
+        "dot": split,
+        "up": up,
+        "delivery": int(appended),
+        "phase": phase,
+        "stripe": stripe,
+        "lut": lut,
+    }
+
+    if key == "gdn_project":
+        allowed |= 15 << 1
+        state = (v >> 1) & 15
+        if not 1 <= state <= 12 or (state >= 10 and page) or not mask & (1 << 46):
+            raise ValueError("invalid recurrent state")
+        fields.update(state=state - 1, page=page)
+    elif key == "ffn_pair":
+        allowed |= 0x7E | (1 << 19)
+        duo = (v >> 19) & 1
+        co_grid, wide, columns = (v >> 1) & 1, (v >> 2) & 1, (v >> 3) & 15
+        packed, keyed = (mask >> 40) & 1, (mask >> 41) & 1
+        if duo and not wide:
+            raise ValueError("paired coefficients require the wide post")
+        if columns not in (2, 4, 8) or (wide and columns != 2):
+            raise ValueError("invalid FFN post layout")
+        if (gate or router or block) and (not packed or keyed or co_grid):
+            raise ValueError("alternate gate or router requires packed 100 layout")
+        fields.update(
+            gate=gate,
+            router=router,
+            gate_block=1 + 3 * (block - 2) + order if block else 0,
+            wide=wide + duo,
+            co_grid=co_grid,
+            packed=packed,
+            keyed=keyed,
+            post=columns.bit_length() - 2,
+        )
+    elif key == "sparse_project":
+        allowed |= 0x3E
+        rank, values = (v >> 1) & 7, (v >> 4) & 3
+        separated = (mask >> 49) & 1
+        if rank > 5 or values > 2 or (values and not separated):
+            raise ValueError("invalid sparse rank or KV layout")
+        fields.update(
+            rank=rank,
+            values=values,
+            split_kv=separated,
+            vote=(mask >> 48) & 1,
+            sparse_gate=(mask >> 50) & 1,
+        )
+    else:
+        allowed |= 0x3E
+        digit, pick = (v >> 1) & 3, (v >> 3) & 7
+        if digit not in (1, 2) or pick not in (3, 5, 6):
+            raise ValueError("invalid vocabulary layout")
+        fields.update(digit=digit - 1, pick=(3, 5, 6).index(pick))
+    if v & ~allowed:
+        raise ValueError("unknown physical variant bits")
+    return fields
+
 
 def site(w: live.Window) -> tuple[int, int]:
     """The mask describes the site. The ID distinguishes physical lowerings."""
     if w.site_mask is None or min(w.site_mask, w.kernel_mask) < 0 or w.site_mask & ~w.kernel_mask:
         raise ValueError("missing or inconsistent site mask")
+    lowering(w.key, w.site_mask, w.variant_id)
     return w.site_mask, w.variant_id
 
 
@@ -66,6 +174,7 @@ def shape(row):
             w.key,
             w.fusion,
             w.packed,
+            w.kernel_mask,
             w.sm_mhz,
             w.snapshots,
             w.front_end,
@@ -117,6 +226,8 @@ def price(training):
         costs = live.price(rows, worst=True)
         for row in rows:
             profile = shape(row)
+            if any(w.budget_ns < source_floor_ns(w) for w in row):
+                raise ValueError("unqualified source reservation in training profile")
             if reference is None:
                 reference = profile
             if profile != reference:
