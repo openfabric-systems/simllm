@@ -1,0 +1,4738 @@
+{
+  "as_of_commit": "69499660171c35930b036aec3ea583aee37b0094",
+  "chronology": {
+    "candidate_record_accessed_or_loaded": false,
+    "scored_run_existed_before_freeze": false,
+    "surface_priced_sglang_session_executed_before_freeze": false,
+    "tracked_worktree_before_freeze": "clean",
+    "zero_fitted_parameters_in_service_model": true
+  },
+  "curves": [
+    {
+      "configuration_id": "sglang-p1-d1-prompt8",
+      "decode_engines": 1,
+      "points": [
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 13014423,
+                "numerator": 2600000000
+              },
+              "upper": {
+                "denominator": 39036219,
+                "numerator": 8200000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1114352400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1485560600
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1114352400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1485560600
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 50,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 39039747,
+              "numerator": 8000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1158988000
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1299616000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1299616000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 105679485323,
+                "numerator": 62400000000000
+              },
+              "upper": {
+                "denominator": 105623085323,
+                "numerator": 65600000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1114352400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1485560600
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1114352400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1485560600
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 150,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 105651309323,
+              "numerator": 64000000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1158988000
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1299616000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1299616000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 16313383,
+                "numerator": 15600000000
+              },
+              "upper": {
+                "denominator": 3242369,
+                "numerator": 3280000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 970590600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1983046400
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1327440600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1983046400
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2485077600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2990170400
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3083922600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3680364400
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 250,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 8133917,
+              "numerator": 8000000000
+            },
+            "max_decode_batch_size": 2,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1751837875
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1584496000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1657008000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 2772080000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 3358160000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 8877197,
+                "numerator": 15600000000
+              },
+              "upper": {
+                "denominator": 865061,
+                "numerator": 1640000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2822880000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3658601600
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3230851200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4352649600
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2799226500
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4311063300
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3499717200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 6366832000
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 500,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 8775767,
+              "numerator": 16000000000
+            },
+            "max_decode_batch_size": 6,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 6656303625
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 3396088000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3766792000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 3483940000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 4800784000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 466097,
+                "numerator": 1200000000
+              },
+              "upper": {
+                "denominator": 5454287,
+                "numerator": 16400000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1689711600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2286036400
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3626771400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4496953200
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 7769577600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 11004169800
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 11860069200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 17053219600
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 1000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 5756783,
+              "numerator": 16000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 2,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 3842340875
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1983088000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4054960000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 9309580000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 14404304000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 1416137,
+                "numerator": 3900000000
+              },
+              "upper": {
+                "denominator": 2481427,
+                "numerator": 8200000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1628840400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2179592200
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2554006200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3485688200
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 12229566900
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 16370274400
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 20701891800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 27141573000
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 2000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 664801,
+              "numerator": 2000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 5,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 4972280250
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1912488000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3013560000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 14282480000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 23897304000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 5456423,
+                "numerator": 15600000000
+              },
+              "upper": {
+                "denominator": 19187,
+                "numerator": 65600000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1592437800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2179592200
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2141331600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2866883400
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 14443230300
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 17999803000
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 25743780600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 32097448000
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 4000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 5121881,
+              "numerator": 16000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 8,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 5574748250
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1883320000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 2487520000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 16153028000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 28825088000
+            }
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 8,
+      "segments": [
+        {
+          "from_offered_load_rps": 50,
+          "per_token_delay_direction": "flat",
+          "per_token_delay_explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "to_offered_load_rps": 150
+        },
+        {
+          "from_offered_load_rps": 150,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 250
+        },
+        {
+          "from_offered_load_rps": 250,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->6): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 500
+        },
+        {
+          "from_offered_load_rps": 500,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 6->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "from_offered_load_rps": 1000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "from_offered_load_rps": 2000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 4000
+        }
+      ]
+    },
+    {
+      "configuration_id": "sglang-p1-d1-prompt16",
+      "decode_engines": 1,
+      "points": [
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 26029357,
+                "numerator": 5200000000
+              },
+              "upper": {
+                "denominator": 78073971,
+                "numerator": 16400000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1126309800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1498131200
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1126309800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1498131200
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 50,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 78081027,
+              "numerator": 16000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1162054000
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1311880000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1311880000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 8129662871,
+                "numerator": 4800000000000
+              },
+              "upper": {
+                "denominator": 105629217323,
+                "numerator": 65600000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1126309800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1498131200
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1126309800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1498131200
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 150,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 105657441323,
+              "numerator": 64000000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1162054000
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1311880000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1311880000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 1631689,
+                "numerator": 1560000000
+              },
+              "upper": {
+                "denominator": 16260901,
+                "numerator": 16400000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 974576400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1987236600
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1331426400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1987236600
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2424093300
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3026242200
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3142648800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3608204400
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 250,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 1631689,
+              "numerator": 1600000000
+            },
+            "max_decode_batch_size": 2,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1756379125
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1588584000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1661096000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 2736940000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 3373088000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 4458421,
+                "numerator": 7800000000
+              },
+              "upper": {
+                "denominator": 428557,
+                "numerator": 820000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2838823200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3695591800
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3250780200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4352067400
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2797853700
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4420262700
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3514864800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 6679350400
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 500,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 8824823,
+              "numerator": 16000000000
+            },
+            "max_decode_batch_size": 6,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 6759419625
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 3416528000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3787232000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 3693048000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 4928456000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 3054127,
+                "numerator": 7800000000
+              },
+              "upper": {
+                "denominator": 2746939,
+                "numerator": 8200000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1713579600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2306946400
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3670568400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4547170000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 8044317000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 11336884800
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 12168879000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 17454962200
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 1000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 5805779,
+              "numerator": 16000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 2,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 3922344875
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 2007568000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4108040000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 9621952000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 14796272000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 2852059,
+                "numerator": 7800000000
+              },
+              "upper": {
+                "denominator": 626479,
+                "numerator": 2050000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1632818400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2179592200
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2617669800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3560980600
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 12605628300
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 16694748400
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 21083920200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 27466047000
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 2000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 214319,
+              "numerator": 640000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 4,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 10097890125
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1883320000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3082936000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 14642768000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 24213840000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 5505389,
+                "numerator": 15600000000
+              },
+              "upper": {
+                "denominator": 1211429,
+                "numerator": 4100000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1592437800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2179592200
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2224877400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2954713600
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 14825165100
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 18401324200
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 26125715400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 32498969200
+              }
+            }
+          },
+          "configuration": [
+            1,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 4000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 103417,
+              "numerator": 320000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 8,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 5672686250
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1883320000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 2573216000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 16544780000
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 29216840000
+            }
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 16,
+      "segments": [
+        {
+          "from_offered_load_rps": 50,
+          "per_token_delay_direction": "flat",
+          "per_token_delay_explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "to_offered_load_rps": 150
+        },
+        {
+          "from_offered_load_rps": 150,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 250
+        },
+        {
+          "from_offered_load_rps": 250,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->6): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 500
+        },
+        {
+          "from_offered_load_rps": 500,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 6->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "from_offered_load_rps": 1000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "from_offered_load_rps": 2000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 4000
+        }
+      ]
+    },
+    {
+      "configuration_id": "sglang-p1-d2-prompt8",
+      "decode_engines": 2,
+      "points": [
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 325573759,
+                "numerator": 65000000000
+              },
+              "upper": {
+                "denominator": 976545027,
+                "numerator": 205000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1201331472
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1603238168
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1201331472
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1603238168
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 50,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 976633227,
+              "numerator": 200000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1261316320
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1401944320
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1401944320
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 105884141963,
+                "numerator": 62400000000000
+              },
+              "upper": {
+                "denominator": 105827741963,
+                "numerator": 65600000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1201331472
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1603238168
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1201331472
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1603238168
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 150,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 105855965963,
+              "numerator": 64000000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1261316320
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1401944320
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1401944320
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 426495253,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 420552403,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3051271200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4018453376
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3092382504
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4297772928
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3860155380
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4802421264
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5437006032
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7206167952
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 250,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 52607291,
+              "numerator": 50000000000
+            },
+            "max_decode_batch_size": 2,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 3414867595
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 3520707840
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3595329280
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 4537186560
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 5732113920
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 19244831,
+                "numerator": 30000000000
+              },
+              "upper": {
+                "denominator": 233149403,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 6096791496
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7531792084
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 7277510568
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 9348335952
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 4612894224
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 5962583340
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 6846646992
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 13472226488
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 500,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 245700203,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 7,
+            "max_prefill_batch_size": 2,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 6087771375
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 6862822400
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 8172119680
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 5195117440
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 7962538240
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 3152789,
+                "numerator": 7500000000
+              },
+              "upper": {
+                "denominator": 39261257,
+                "numerator": 102500000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3795862320
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4547763212
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 8286202200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 9114911800
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5952432372
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7135748976
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 19350815760
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 22420992760
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 1000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 159843953,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 5,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 12643691695
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 4288739680
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 8654366400
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 6561136160
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 20002688000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 145085003,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 135844403,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3716405436
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4468210912
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 6301476288
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7437239688
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 9637984788
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 12918608900
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 22910474928
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 26053084032
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 2000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 142051853,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 7,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 13332967245
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 4022267360
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 7107741120
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 11163674080
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 25269540480
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 141439853,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 64259689,
+                "numerator": 205000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3676020936
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4356612684
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5581146288
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 6792482872
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 12683826600
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 16039906100
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 25500067128
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 30597524032
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 4000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 33744857,
+              "numerator": 100000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 8,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 14138879245
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 4014095360
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 6179318080
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 14332686400
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 28006364480
+            }
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 8,
+      "segments": [
+        {
+          "from_offered_load_rps": 50,
+          "per_token_delay_direction": "flat",
+          "per_token_delay_explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "to_offered_load_rps": 150
+        },
+        {
+          "from_offered_load_rps": 150,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 250
+        },
+        {
+          "from_offered_load_rps": 250,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 500
+        },
+        {
+          "from_offered_load_rps": 500,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "from_offered_load_rps": 1000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (1000->2000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (1000->2000 RPS, max decode batch 8->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "from_offered_load_rps": 2000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 4000
+        }
+      ]
+    },
+    {
+      "configuration_id": "sglang-p1-d2-prompt16",
+      "decode_engines": 2,
+      "points": [
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 651160293,
+                "numerator": 130000000000
+              },
+              "upper": {
+                "denominator": 1953128379,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1213288872
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1615808768
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1213288872
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1615808768
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 50,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 1953304779,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1264382320
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1414208320
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1414208320
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 105890273963,
+                "numerator": 62400000000000
+              },
+              "upper": {
+                "denominator": 105833873963,
+                "numerator": 65600000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1018515072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1411046568
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1213288872
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1615808768
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1213288872
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1615808768
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 150,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 105862097963,
+              "numerator": 64000000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1264382320
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1214440320
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1414208320
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1414208320
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 16352303,
+                "numerator": 15000000000
+              },
+              "upper": {
+                "denominator": 104537407,
+                "numerator": 102500000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3059242800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4031023976
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3104339904
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4310343528
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3803704128
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4713532772
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5509068048
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7393925648
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 250,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 52760591,
+              "numerator": 50000000000
+            },
+            "max_decode_batch_size": 2,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 3407326345
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 3528883840
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3603505280
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 4450466080
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 5854753920
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 62851907,
+                "numerator": 97500000000
+              },
+              "upper": {
+                "denominator": 234374603,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5928477168
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7617215584
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 7378185168
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 9449701728
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 4585348992
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 6065557792
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 7267301304
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 12954570000
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 500,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 243829703,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 7,
+            "max_prefill_batch_size": 2,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 12099425715
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 6501997920
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 8221111680
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 5237700320
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 8578418560
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 165169553,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 154640453,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3839620320
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4554040312
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 8023396800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 9219494600
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5882719716
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7298969976
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 18623543760
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 22822636960
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 1000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 80534239,
+              "numerator": 200000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 4,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 12833110195
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 4294863680
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 8756398400
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 6527605440
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 20394536000
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 146426603,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 136833353,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3727754436
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4468210912
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 6401214888
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 7566889888
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 9917579688
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 12795957400
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 23219027328
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 26454605232
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 2000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 143276003,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 7,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 13528831245
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 4054907360
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 7234229120
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 11488082080
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 25661268480
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 142664153,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 64871839,
+                "numerator": 205000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3699892836
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4381708784
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 5652765888
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 6867775272
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 13053874200
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 16428930500
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 25882048728
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 30999094432
+              }
+            }
+          },
+          "configuration": [
+            1,
+            2,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 4000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 8512733,
+              "numerator": 25000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 8,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 14334767245
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 4038579360
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 6252774080
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 14712222400
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 28398140480
+            }
+          }
+        }
+      ],
+      "prefill_engines": 1,
+      "prompt_tokens": 16,
+      "segments": [
+        {
+          "from_offered_load_rps": 50,
+          "per_token_delay_direction": "flat",
+          "per_token_delay_explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "to_offered_load_rps": 150
+        },
+        {
+          "from_offered_load_rps": 150,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 250
+        },
+        {
+          "from_offered_load_rps": 250,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 500
+        },
+        {
+          "from_offered_load_rps": 500,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "from_offered_load_rps": 1000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (1000->2000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (1000->2000 RPS, max decode batch 8->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "from_offered_load_rps": 2000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 4000
+        }
+      ]
+    },
+    {
+      "configuration_id": "sglang-p2-d1-prompt8",
+      "decode_engines": 1,
+      "points": [
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 40679621,
+                "numerator": 8125000000
+              },
+              "upper": {
+                "denominator": 488067327,
+                "numerator": 102500000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1257360096
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1635902024
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1257360096
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1635902024
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 50,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 488111427,
+              "numerator": 100000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1195656640
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1446290560
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1446290560
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 105752822603,
+                "numerator": 62400000000000
+              },
+              "upper": {
+                "denominator": 105696422603,
+                "numerator": 65600000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1257360096
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1635902024
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1257360096
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1635902024
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 150,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 105724646603,
+              "numerator": 64000000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1195656640
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1446290560
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1446290560
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 408931381,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 406646881,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1375109832
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2033160208
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1385725632
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2033160208
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2646031380
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3113741284
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2846240376
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3749633408
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 250,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 101846389,
+              "numerator": 100000000000
+            },
+            "max_decode_batch_size": 2,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1877087785
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1633387520
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1705899520
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 2896332160
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 3522555520
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 225557081,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 54462839,
+                "numerator": 102500000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3116723160
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3800053240
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3491879760
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4877163256
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3470992452
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 5046897680
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 4427928120
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 9050421728
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 500,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 219995681,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 7,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 2,
+              "numerator": 6941397135
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 3339217600
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4113453120
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 3980043520
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 6000217280
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 81303253,
+                "numerator": 195000000000
+              },
+              "upper": {
+                "denominator": 148741331,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2031487008
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2582764224
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3898712784
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4565253296
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 10805518872
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 14031270648
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 15723925872
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 20702213368
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 1000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 157072481,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 2,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 4701195950
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 2333626880
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4318282240
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 12839799840
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 18613233920
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 122588831,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 118500281,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1718407800
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2147074608
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3467805840
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4321470576
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 12786263976
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 14608489968
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 19143578472
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 21603680368
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 2000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 121079231,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 3,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 4824854520
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1905048000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3910829440
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 13849921920
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 20530209920
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 58328749,
+                "numerator": 195000000000
+              },
+              "upper": {
+                "denominator": 111450173,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1694984400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2116337400
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2927841168
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3563322192
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 14349329376
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 16250512744
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 23037694776
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 26576953144
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            8
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 4000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 114053423,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 5,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 5297951840
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1905048000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3243140480
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 15351663360
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 24531951360
+            }
+          }
+        }
+      ],
+      "prefill_engines": 2,
+      "prompt_tokens": 8,
+      "segments": [
+        {
+          "from_offered_load_rps": 50,
+          "per_token_delay_direction": "flat",
+          "per_token_delay_explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "to_offered_load_rps": 150
+        },
+        {
+          "from_offered_load_rps": 150,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 250
+        },
+        {
+          "from_offered_load_rps": 250,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 500
+        },
+        {
+          "from_offered_load_rps": 500,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "from_offered_load_rps": 1000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "from_offered_load_rps": 2000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 4000
+        }
+      ]
+    },
+    {
+      "configuration_id": "sglang-p2-d1-prompt16",
+      "decode_engines": 1,
+      "points": [
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 50072269,
+                "numerator": 10000000000
+              },
+              "upper": {
+                "denominator": 1952465991,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1318725192
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1700414048
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1318725192
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1700414048
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 50,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 1952642391,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1211391280
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1509229120
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1509229120
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 105784291883,
+                "numerator": 62400000000000
+              },
+              "upper": {
+                "denominator": 105727891883,
+                "numerator": 65600000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 931536000
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1293369000
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1318725192
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1700414048
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1318725192
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 1700414048
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 150,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 105756115883,
+              "numerator": 64000000000000
+            },
+            "max_decode_batch_size": 1,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1211391280
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1112112000
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 1509229120
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 1509229120
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 410701687,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 406282387,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1395564864
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2054664216
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1406180664
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2293676832
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2742273708
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3774391832
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3304805184
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4295060344
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 250,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 51011039,
+              "numerator": 50000000000
+            },
+            "max_decode_batch_size": 2,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 1927625695
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1726879040
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 1726879040
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 2958605600
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 3549434880
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 112795081,
+                "numerator": 195000000000
+              },
+              "upper": {
+                "denominator": 217411937,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3123323520
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3683213080
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3710802984
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 5059261312
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3609016884
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 5089226244
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 4800670776
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 9110967904
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 500,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 220024187,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 7,
+            "max_prefill_batch_size": 1,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 3581559420
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 3457755200
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4180434240
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 4141578240
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 6139168640
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 168364637,
+                "numerator": 390000000000
+              },
+              "upper": {
+                "denominator": 155034887,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 2060551992
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2698025556
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 4026018768
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4870114208
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 12769108344
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 15749699220
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 17687515344
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 22590880336
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 1000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 40008803,
+              "numerator": 100000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 2,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 4896575180
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 2386760640
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4271828480
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 13675938240
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 19561307840
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 64440481,
+                "numerator": 195000000000
+              },
+              "upper": {
+                "denominator": 123721937,
+                "numerator": 410000000000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1694984400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2116337400
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 4040375136
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 4966402216
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 14156244744
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 16672308936
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 20772735144
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 23667499336
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": true,
+          "offered_load_requests_per_second": 2000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 126300887,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 3,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 5256130680
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1905048000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 4456136960
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 15270851840
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 22201139840
+            }
+          }
+        },
+        {
+          "bands": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "lower": {
+                "denominator": 10152501,
+                "numerator": 32500000000
+              },
+              "upper": {
+                "denominator": 3661191,
+                "numerator": 12812500000
+              }
+            },
+            "tpot_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 1694984400
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 2116337400
+              }
+            },
+            "tpot_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 3361620072
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 3919256968
+              }
+            },
+            "ttft_p50_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 15764581344
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 18203347336
+              }
+            },
+            "ttft_p95_ps": {
+              "lower": {
+                "denominator": 1,
+                "numerator": 25306071744
+              },
+              "upper": {
+                "denominator": 1,
+                "numerator": 27761037736
+              }
+            }
+          },
+          "configuration": [
+            2,
+            1,
+            16
+          ],
+          "held_out": false,
+          "offered_load_requests_per_second": 4000,
+          "predicted": {
+            "aggregated_output_throughput_tokens_per_second": {
+              "denominator": 119225937,
+              "numerator": 400000000000
+            },
+            "max_decode_batch_size": 8,
+            "max_prefill_batch_size": 6,
+            "per_token_request_delay_ps": {
+              "denominator": 1,
+              "numerator": 5711752960
+            },
+            "tpot_p50_ps": {
+              "denominator": 1,
+              "numerator": 1905048000
+            },
+            "tpot_p95_ps": {
+              "denominator": 1,
+              "numerator": 3590393920
+            },
+            "ttft_p50_ps": {
+              "denominator": 1,
+              "numerator": 17006867840
+            },
+            "ttft_p95_ps": {
+              "denominator": 1,
+              "numerator": 26187155840
+            }
+          }
+        }
+      ],
+      "prefill_engines": 2,
+      "prompt_tokens": 16,
+      "segments": [
+        {
+          "from_offered_load_rps": 50,
+          "per_token_delay_direction": "flat",
+          "per_token_delay_explanation": "Zero-contention isolated regime (50->150 RPS): single-request total residency (4.64-5.06 ms) is strictly below the 6.67 ms interarrival spacing at 150 RPS, yielding 0 ps prefill/decode queue wait and identical batch-1 service on every request.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Sub-overlap isolated arrivals (50->150 RPS): every request completes at batch 1 before the next arrives, so aggregate completion rate scales almost linearly with arrival rate.",
+          "to_offered_load_rps": 150
+        },
+        {
+          "from_offered_load_rps": 150,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (150->250 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (150->250 RPS, max decode batch 1->2): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 250
+        },
+        {
+          "from_offered_load_rps": 250,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (250->500 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (250->500 RPS, max decode batch 2->7): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 500
+        },
+        {
+          "from_offered_load_rps": 500,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Overlap and non-mixed EXTEND preemption onset (500->1000 RPS): arrivals overlap active decodes; stock SGLang (chunked_prefill_size=-1) pauses running_batch to admit newly handed-off decode requests in a separate EXTEND step while total step duration S(b) rises with batch size.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Decode batch-amortization regime (500->1000 RPS, max decode batch 7->8): measured Hopper CUDA-graph decode service scales sublinearly (1.111 ms at b=1 to 1.893 ms at b=8, 4.69x per-request gain), so higher decode occupancy raises aggregate output token rate.",
+          "to_offered_load_rps": 1000
+        },
+        {
+          "from_offered_load_rps": 1000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (1000->2000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (1000->2000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 2000
+        },
+        {
+          "from_offered_load_rps": 2000,
+          "per_token_delay_direction": "increase",
+          "per_token_delay_explanation": "Post-knee D/D/c backlog growth (2000->4000 RPS): offered load exceeds the max-batch decode service knee, accumulating waiting_queue delay behind max_running_requests=8.",
+          "throughput_direction": "increase",
+          "throughput_explanation": "Saturated decode drain compression (2000->4000 RPS, max decode batch 8): decode engines saturate at max_running_requests=8 while tighter interarrival spacing shrinks the 32-request admission window relative to the fixed drain tail.",
+          "to_offered_load_rps": 4000
+        }
+      ]
+    }
+  ],
+  "deployment": {
+    "arrangement_rule": "each role enables DP attention and uses its complete simulated role width for attn_dp, dense_dp and ep",
+    "chunked_prefill_size": -1,
+    "context_length": 64,
+    "max_running_requests": 8,
+    "max_total_tokens": 1024,
+    "pool_ratios": [
+      {
+        "decode_engines": 1,
+        "prefill_engines": 1
+      },
+      {
+        "decode_engines": 2,
+        "prefill_engines": 1
+      },
+      {
+        "decode_engines": 1,
+        "prefill_engines": 2
+      }
+    ],
+    "prompt_prefix_rule": "token 0 equals 2000 + cell_ordinal * 100 + request_index so RadixCache remains enabled with zero prefix hits",
+    "scheduler_tensor_parallel_size": 1,
+    "session_isolation": "one fresh process-isolated SglangDisaggregatedSession per cell",
+    "simulated_gpus_per_engine": 8
+  },
+  "evidence_classes": {
+    "exact_oracle_concurrent_conservation_cells": 42,
+    "exact_oracle_isolated_control_rows": 6,
+    "exact_oracle_preservation_manifests": 6,
+    "fatal_guards": 12,
+    "prospective_batching_regime_instances": 6,
+    "prospective_delay_segment_direction_instances": 36,
+    "prospective_held_out_band_instances": 60,
+    "prospective_throughput_segment_direction_instances": 36
+  },
+  "fatal_guards": [
+    "pinned_source_model_fixture_or_runtime_disagreement",
+    "direct_candidate_record_access_or_whole_record_load",
+    "accepted_preservation_manifest_byte_disagreement",
+    "pool_role_process_isolation_or_parent_clock_disagreement",
+    "duplicate_lost_or_aliased_request_identity",
+    "admission_handoff_terminal_or_token_conservation_failure",
+    "radix_cache_prefix_hit_or_decode_retraction_detected",
+    "decode_surface_lookup_miss_or_false_calibration_claim",
+    "nonmonotonic_timestamp_or_ttft_decomposition_disagreement",
+    "constant_sensitivity_or_packet_signed_delta_disagreement",
+    "curve_schema_request_or_output_token_conservation_failure",
+    "step_service_decode_rate_or_packet_service_outside_physical_bounds"
+  ],
+  "frontend": {
+    "commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "device": "cpu",
+    "dtype": "float32",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "name": "sglang",
+    "prompt_fixture_path": "examples/preplay_trace_v1/granite_length_cap.jsonl",
+    "prompt_fixture_sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "python_version": "3.10.18",
+    "version": "0.5.19.dev345+gbfeae4e79"
+  },
+  "imported_decode_surface": {
+    "acceptance_status": "candidate",
+    "calibration_claim": false,
+    "campaign_id": "hopper-local-candidate-2026-08-26",
+    "coverage": "complete-kernel-stream",
+    "deepseek_row_decoded_or_captured_by_successful_reader": false,
+    "forbidden_direct_path": "examples/hopper_kernel_cycle_candidate_v1/candidate-record.json",
+    "held_out_batch_32_decoded_or_captured": false,
+    "path": "examples/pd_session_load_delay_v1/surface.json",
+    "points": [
+      {
+        "batch_size": 1,
+        "cv_ppm": 4232,
+        "entry_key_sha256": "d8fdebd7051f530bed3232cfeb2e3d5c87a1ab9a22fe68db9cca51436853a502",
+        "evidence_class": "MEASURED",
+        "measured_service_ps": 1110576000,
+        "split": "calibration"
+      },
+      {
+        "batch_size": 8,
+        "cv_ppm": 1538,
+        "entry_key_sha256": "38978457b27e56dbc0e9ffbe2385b7d53538a2515c826284be4d6d414520c830",
+        "evidence_class": "MEASURED",
+        "measured_service_ps": 1892831500,
+        "split": "calibration"
+      }
+    ],
+    "record_device_kind_id": "nvidia-gh200-sm90",
+    "record_sha256": "ff46f6d8a79ddae899da89d4db6eb34373f8042acd06cab50b6336c8fb9a8f52",
+    "schema": "simllm-pd-session-load-delay-surface-v1",
+    "sha256": "26fc547d8b47ccec7108872e05fbedfe71ebb6229b88799ca254089d3f2b6e9d",
+    "whole_record_loaded": false
+  },
+  "isolated_preservation_controls": {
+    "surface_priced_controls": {
+      "constant_100ms_ttft_ps": 1299616000,
+      "constant_200ms_ttft_ps": 1399616000,
+      "constant_ttft_delta_ps": 100000000,
+      "expected_tpot_ps": {
+        "denominator": 1,
+        "numerator": 1112112000
+      },
+      "max_total_tokens": 1024,
+      "packet_400g_ttft_ps": 1222697600,
+      "packet_signed_ttft_delta_ps": -76918400,
+      "prompt_tokens": 8
+    },
+    "uncalibrated_comparator_100ms": {
+      "expected_tpot_ps": {
+        "denominator": 1,
+        "numerator": 76800000
+      },
+      "expected_ttft_ps": 264304000,
+      "handoff_ps": 100000000,
+      "max_total_tokens": 64,
+      "prompt_tokens": 8
+    },
+    "uncalibrated_constant_sensitivity_200ms": {
+      "expected_tpot_delta_ps": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "expected_ttft_delta_ps": 100000000,
+      "handoff_ps": [
+        100000000,
+        200000000
+      ],
+      "max_total_tokens": 64,
+      "prompt_tokens": 8
+    },
+    "uncalibrated_packet_arm_400g": {
+      "aggregate_kv_bytes": 393216,
+      "chunks": 8,
+      "expected_packet_duration_ps": 23081600,
+      "expected_packet_service_ps": 3081600,
+      "expected_packet_ttft_ps": 187385600,
+      "expected_signed_handoff_delta_ps": -76918400,
+      "expected_signed_ttft_delta_ps": -76918400,
+      "expected_tpot_delta_ps": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "linkspeed_bps": 400000000000,
+      "max_total_tokens": 64,
+      "pcie_submission_ps": 20000000,
+      "prompt_tokens": 8,
+      "rank_pairs": [
+        [
+          0,
+          8
+        ],
+        [
+          1,
+          9
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          11
+        ],
+        [
+          4,
+          12
+        ],
+        [
+          5,
+          13
+        ],
+        [
+          6,
+          14
+        ],
+        [
+          7,
+          15
+        ]
+      ]
+    }
+  },
+  "physical_bounds": {
+    "client_visible_decode_tokens_per_second": {
+      "ceiling": 100000,
+      "floor": 10
+    },
+    "packet_service_ceiling_ps": 81457280,
+    "packet_shard_serialization_floor_ps": 983040,
+    "per_step_service_ps": {
+      "ceiling": 100000000000,
+      "floor": 1000000
+    }
+  },
+  "preservation_manifests": {
+    "examples/pd_session_batching_service_v1": {
+      "directory": "examples/pd_session_batching_service_v1",
+      "file_count": 18,
+      "files": [
+        {
+          "bytes": 9275,
+          "path": "examples/pd_session_batching_service_v1/EXPECTATIONS.md",
+          "sha256": "95b7c402a12b109fae2bca618bf81b10ccfad510ce9b6c89f9c95f99563ce99e"
+        },
+        {
+          "bytes": 4271,
+          "path": "examples/pd_session_batching_service_v1/HELD_OUT_RESULTS.md",
+          "sha256": "d5362308a14708cf643631c3a1c131acc9603bdfe15fc6750511a7369f070195"
+        },
+        {
+          "bytes": 6222,
+          "path": "examples/pd_session_batching_service_v1/NON_HELD_OUT_RESULTS.md",
+          "sha256": "e3fd88ed946ca23643a6f53bb87dcafd3a6a9b053fd82481b025be3c3c2e1123"
+        },
+        {
+          "bytes": 11050,
+          "path": "examples/pd_session_batching_service_v1/RESULTS.md",
+          "sha256": "08b85f7d3bd75b53c0844a6f2e036c00c1c09d170e31eec99db95ea6ca04bb28"
+        },
+        {
+          "bytes": 1591,
+          "path": "examples/pd_session_batching_service_v1/access_protocol.json",
+          "sha256": "0706303d2d69502a06a362dec0f9bf83ff2306b02dfad8a0e842b5167aab769a"
+        },
+        {
+          "bytes": 137593,
+          "path": "examples/pd_session_batching_service_v1/expectations.json",
+          "sha256": "95a5921d2075136073189ead7ca7fdc9eca4c8fcb6482cffda7e04eee35989da"
+        },
+        {
+          "bytes": 11739,
+          "path": "examples/pd_session_batching_service_v1/field_reader.py",
+          "sha256": "73d9d5891efbbbe2d0e521da6343be9f9cac9cdf0ce65ce4975559b761b360f6"
+        },
+        {
+          "bytes": 3,
+          "path": "examples/pd_session_batching_service_v1/forbidden_access_ledger.json",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        {
+          "bytes": 18010,
+          "path": "examples/pd_session_batching_service_v1/freeze_expectations.py",
+          "sha256": "21cefc4afa117c6f9dfe92323c3d01ee6795518bfb3b7d8668f8d8763158e116"
+        },
+        {
+          "bytes": 34118,
+          "path": "examples/pd_session_batching_service_v1/held_out_results.json",
+          "sha256": "cd44064338f9caa2c4b736be16ecf0ca080839e563f633e7ef3084eb3fdf96e2"
+        },
+        {
+          "bytes": 5019,
+          "path": "examples/pd_session_batching_service_v1/merge_cells.py",
+          "sha256": "321b182a94700d3484622ab4f3d0e91278b253da4a136f703317018419c077cc"
+        },
+        {
+          "bytes": 52739,
+          "path": "examples/pd_session_batching_service_v1/non_held_out_results.json",
+          "sha256": "fc4da7edba47c527515a945156021f4ce53b11fc1b8b73508270ed44dd089097"
+        },
+        {
+          "bytes": 19519,
+          "path": "examples/pd_session_batching_service_v1/publish_results.py",
+          "sha256": "930460053fbb22002828798255d7ed6366f7ea09da1dbef61a414da97f78081b"
+        },
+        {
+          "bytes": 85527,
+          "path": "examples/pd_session_batching_service_v1/results.json",
+          "sha256": "72c61712aed3c68ef22d974417980eb285674e5b3a08dff3a04deb8a1a13f131"
+        },
+        {
+          "bytes": 3713,
+          "path": "examples/pd_session_batching_service_v1/run_cell.py",
+          "sha256": "5ea3abb7c14892319347bf0bcd6b94ff510b37f1d3bffa05a0aced09cdccbe60"
+        },
+        {
+          "bytes": 3558,
+          "path": "examples/pd_session_batching_service_v1/run_cells_local.py",
+          "sha256": "a83891fa12b718c15ac8eff2fdad79c3a6a1295da28fa31a6fa6527582ce3090"
+        },
+        {
+          "bytes": 24714,
+          "path": "examples/pd_session_batching_service_v1/run_study.py",
+          "sha256": "ad2513733c3fc6f9555c2c997f9a599fc2bff634ce3cda042d5f496b742a21d9"
+        },
+        {
+          "bytes": 12386,
+          "path": "examples/pd_session_batching_service_v1/service_model.py",
+          "sha256": "10ae0207581302f1e685c2374ce8e2348f4fd589e08368178b90ad51d56b3a3f"
+        }
+      ],
+      "manifest_sha256": "5003aad0d4bf0f2c2aa56ec61ff2f2c531e6563fca00616f4c4344bd503479d0",
+      "total_bytes": 441047
+    },
+    "examples/pd_session_concurrent_v1": {
+      "directory": "examples/pd_session_concurrent_v1",
+      "file_count": 9,
+      "files": [
+        {
+          "bytes": 14,
+          "path": "examples/pd_session_concurrent_v1/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+        },
+        {
+          "bytes": 4809,
+          "path": "examples/pd_session_concurrent_v1/RESULTS.md",
+          "sha256": "c9506adae9726bb3aee9f16284a9b9a9c37eda307665ff3bd315f894b2965abf"
+        },
+        {
+          "bytes": 1753,
+          "path": "examples/pd_session_concurrent_v1/expectations-load-amendment.json",
+          "sha256": "d3fa6fffc4c414162f34f32ac6bce24b202f4fc2da5f609f27d00d4743b20351"
+        },
+        {
+          "bytes": 1820,
+          "path": "examples/pd_session_concurrent_v1/expectations-load-amendment.md",
+          "sha256": "74024ed5816c6744e9c22761302dd788746fd793471afd0fe610e4cbb436667b"
+        },
+        {
+          "bytes": 669,
+          "path": "examples/pd_session_concurrent_v1/expectations-provenance-correction.md",
+          "sha256": "7149dd8d11a813d96674e761f0a39bec88b1c116d045e2c5b04d6b82ea3600b5"
+        },
+        {
+          "bytes": 5740,
+          "path": "examples/pd_session_concurrent_v1/expectations.json",
+          "sha256": "52ca3038daceceb2b86b2d511879a1dab2b6be1421cc913bbcb08d672258ffa2"
+        },
+        {
+          "bytes": 7453,
+          "path": "examples/pd_session_concurrent_v1/expectations.md",
+          "sha256": "fdec83f039abb9267c526d2ee783fbc1d78cb600d45b7ff51a836a9dc26a5186"
+        },
+        {
+          "bytes": 3442,
+          "path": "examples/pd_session_concurrent_v1/results.json",
+          "sha256": "ce6cbd1500ddfbd09baf899b7e22a3f692892aa3d0d92c2b55856f6968939bb2"
+        },
+        {
+          "bytes": 30795,
+          "path": "examples/pd_session_concurrent_v1/run_study.py",
+          "sha256": "d8d0b9196d7d8401ce76beb47927e624a501b8ab03c9a3e523f01f499f7b5786"
+        }
+      ],
+      "manifest_sha256": "4291bf0401a7d405ce36588b9108db301c6959b5e2252fb83cbceda118ce04a8",
+      "total_bytes": 56495
+    },
+    "examples/pd_session_fabric_handoff_v1": {
+      "directory": "examples/pd_session_fabric_handoff_v1",
+      "file_count": 8,
+      "files": [
+        {
+          "bytes": 14,
+          "path": "examples/pd_session_fabric_handoff_v1/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+        },
+        {
+          "bytes": 4482,
+          "path": "examples/pd_session_fabric_handoff_v1/RESULTS.md",
+          "sha256": "de9baecae8429bbf9637ee20d1fe4b1cbc9032bd53e1d65f032465ca6c12c4f6"
+        },
+        {
+          "bytes": 1182,
+          "path": "examples/pd_session_fabric_handoff_v1/expectations-converter-correction.md",
+          "sha256": "c4a074556d71c6b67bae66f77f92e1365977439c3bbf78bb6d6625346a978bac"
+        },
+        {
+          "bytes": 715,
+          "path": "examples/pd_session_fabric_handoff_v1/expectations-provenance-correction.md",
+          "sha256": "285221b1d64dacfd38f2ee8d0319f7ff9aa5c1e4beda50b43cc22d6d66a9a9fc"
+        },
+        {
+          "bytes": 5193,
+          "path": "examples/pd_session_fabric_handoff_v1/expectations.json",
+          "sha256": "815630e8daa75768efc68c3c60ddcf73159a6e698158d8f5efec4fcd5a4ef466"
+        },
+        {
+          "bytes": 6470,
+          "path": "examples/pd_session_fabric_handoff_v1/expectations.md",
+          "sha256": "5159e35ac5624d0b2db2621c40c688bf1b058a337b8606cac82ed39902e19bc0"
+        },
+        {
+          "bytes": 3071,
+          "path": "examples/pd_session_fabric_handoff_v1/results.json",
+          "sha256": "969a1d9dde209921e15aeeb4cac573b493e53155583b054236e98aad00a03aa5"
+        },
+        {
+          "bytes": 23092,
+          "path": "examples/pd_session_fabric_handoff_v1/run_study.py",
+          "sha256": "37830e18578c45afaa11b156c28bced04e36b64837cdd6492dfe88f1805a18a2"
+        }
+      ],
+      "manifest_sha256": "cf8c1f1b3424b6d4b3ffe4d010162d08ebddaeef857dfbb2e55cbe996c4e3273",
+      "total_bytes": 44219
+    },
+    "examples/pd_session_load_delay_v1": {
+      "directory": "examples/pd_session_load_delay_v1",
+      "file_count": 17,
+      "files": [
+        {
+          "bytes": 14,
+          "path": "examples/pd_session_load_delay_v1/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+        },
+        {
+          "bytes": 1921,
+          "path": "examples/pd_session_load_delay_v1/ACCESS_PROTOCOL.md",
+          "sha256": "f35b3a6bc9546efab2b3dfc6350da56f39969088b46971b58785d3298d421385"
+        },
+        {
+          "bytes": 6417,
+          "path": "examples/pd_session_load_delay_v1/EXPECTATIONS.md",
+          "sha256": "d1ba30a834c613f679bf029d3ca651d55a881670df7ed48d17c610999b2b1e39"
+        },
+        {
+          "bytes": 9376,
+          "path": "examples/pd_session_load_delay_v1/RESULTS.md",
+          "sha256": "a321d2af9a429f98a8b1f704eb3f06b2cbedccfeed5b5e2cb1037df03abde99f"
+        },
+        {
+          "bytes": 8705,
+          "path": "examples/pd_session_load_delay_v1/VLLM40_RESULTS.md",
+          "sha256": "e50adc211ea7782bb9b58d09594b1e51a7a754b7adcd8ffd59eef8212af24bef"
+        },
+        {
+          "bytes": 3113,
+          "path": "examples/pd_session_load_delay_v1/access_ledger.jsonl",
+          "sha256": "0394d2789a11e8dc68c6d3a18c563d19f493d1d27c21d53b3ea74f37b3d14fec"
+        },
+        {
+          "bytes": 2080,
+          "path": "examples/pd_session_load_delay_v1/access_protocol.json",
+          "sha256": "8460ed1325a2ae4e32d0aa18f99cd919f0af64efeeab7ec1dcc8c27938b8b925"
+        },
+        {
+          "bytes": 31144,
+          "path": "examples/pd_session_load_delay_v1/expectations.json",
+          "sha256": "28cee81deffe771836b5c38d7fe605185f4dc31a953087c80288ceb7a3a84e22"
+        },
+        {
+          "bytes": 14553,
+          "path": "examples/pd_session_load_delay_v1/field_reader.py",
+          "sha256": "5283f3e8872290aa7ce4a2b87ea59b955d9aa9e801b897f2ef380d41df9ab7b5"
+        },
+        {
+          "bytes": 13202,
+          "path": "examples/pd_session_load_delay_v1/freeze_expectations.py",
+          "sha256": "27f72d7cbba9998a88da2373479a3890c63e0b8d107c5d87b3024ac69b1136c0"
+        },
+        {
+          "bytes": 6049,
+          "path": "examples/pd_session_load_delay_v1/publish_results.py",
+          "sha256": "87941bdca9653286f40b3d40cdcfc5b7e1a2564a88c3a811c60fbc8aa5afc825"
+        },
+        {
+          "bytes": 6577,
+          "path": "examples/pd_session_load_delay_v1/queue_model.py",
+          "sha256": "21b292023ad7e3ae7149e03bce9e502470bb105dd535afb7584003b40ee676a8"
+        },
+        {
+          "bytes": 81298,
+          "path": "examples/pd_session_load_delay_v1/results.json",
+          "sha256": "8ae71a8ade4b2305df88724d97a0ae8cde0aa1714aec1f73413036db6c0e1b89"
+        },
+        {
+          "bytes": 29776,
+          "path": "examples/pd_session_load_delay_v1/run_study.py",
+          "sha256": "2d9b923d914f52aa20f9b51bfaf4ae70912947944dd9074ad9a92fa3c9441364"
+        },
+        {
+          "bytes": 3946,
+          "path": "examples/pd_session_load_delay_v1/surface.json",
+          "sha256": "26fc547d8b47ccec7108872e05fbedfe71ebb6229b88799ca254089d3f2b6e9d"
+        },
+        {
+          "bytes": 2028,
+          "path": "examples/pd_session_load_delay_v1/vllm40_access_ledger.jsonl",
+          "sha256": "8a61a6e0b58a213259a19a593b8b3f4ec08cea6a7c854f5481ccbd7bc2dc5914"
+        },
+        {
+          "bytes": 59729,
+          "path": "examples/pd_session_load_delay_v1/vllm40_results.json",
+          "sha256": "2e70e4e5c01427d97afd74412a519847e87e5fe3a88163a69998a407f790ce0e"
+        }
+      ],
+      "manifest_sha256": "e5a70d9177951ba1d4fbdadc4da56b7b96488d00447cfafb60d0fe5499bea622",
+      "total_bytes": 279928
+    },
+    "examples/pd_session_v1": {
+      "directory": "examples/pd_session_v1",
+      "file_count": 6,
+      "files": [
+        {
+          "bytes": 14,
+          "path": "examples/pd_session_v1/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+        },
+        {
+          "bytes": 10385,
+          "path": "examples/pd_session_v1/RESULTS.md",
+          "sha256": "fea7a659879c0c1bf9a2a7a2751edb7ec84286a9e790f7a193ac8b2933f96276"
+        },
+        {
+          "bytes": 3750,
+          "path": "examples/pd_session_v1/expectations.json",
+          "sha256": "064d48044820b673ff99c0fb2ea6d185e8caca1633314a3146fcc3cfb3ff0aba"
+        },
+        {
+          "bytes": 10953,
+          "path": "examples/pd_session_v1/expectations.md",
+          "sha256": "12aa356846d9a0f316d47e48024db498dd71bd034c9ef1c589e96f55614bac82"
+        },
+        {
+          "bytes": 2513,
+          "path": "examples/pd_session_v1/results.json",
+          "sha256": "9660a5bcd47706fe857694d68340aab9fdab2d7096632624e6f310118d4a435e"
+        },
+        {
+          "bytes": 33633,
+          "path": "examples/pd_session_v1/run_study.py",
+          "sha256": "56d96ba0f1979ddf5160b93c19c4e93b57406c6ebf76d61e4a5661f9b317410b"
+        }
+      ],
+      "manifest_sha256": "f08e5971a8859952f77c2cd93cdeb2e8bb2f1279b4cd660482a0a31f17c96cf4",
+      "total_bytes": 61248
+    },
+    "examples/sglang_pd_session_v1": {
+      "directory": "examples/sglang_pd_session_v1",
+      "file_count": 6,
+      "files": [
+        {
+          "bytes": 14,
+          "path": "examples/sglang_pd_session_v1/.gitattributes",
+          "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+        },
+        {
+          "bytes": 5197,
+          "path": "examples/sglang_pd_session_v1/RESULTS.md",
+          "sha256": "36628ba04b54a5b3710307be0a14c1bf51bc20043434effa8b6fd8ca5d546dad"
+        },
+        {
+          "bytes": 7871,
+          "path": "examples/sglang_pd_session_v1/expectations.json",
+          "sha256": "8bfebb77879b43b91cb27d4c1750ef978cb4a9b35d1399328b52884b051e44e2"
+        },
+        {
+          "bytes": 9921,
+          "path": "examples/sglang_pd_session_v1/expectations.md",
+          "sha256": "7f8413d7a1563a63f7fd4114d56ed9a517215ce24dbe52b2e47d76f5074f8974"
+        },
+        {
+          "bytes": 4870,
+          "path": "examples/sglang_pd_session_v1/results.json",
+          "sha256": "d9e3104acf2c593d78df292d6ee3939e56e8ec2cea59cf142326c95fcd80b8fd"
+        },
+        {
+          "bytes": 39664,
+          "path": "examples/sglang_pd_session_v1/run_study.py",
+          "sha256": "36d1eec37153bfaa011b88693e251d55914a77970f3577913cd914bca97dab97"
+        }
+      ],
+      "manifest_sha256": "c7441ac807609312535968785aab2f860c4deff49eb54eb8e7ce78da9ad54c42",
+      "total_bytes": 67537
+    }
+  },
+  "runtime": {
+    "atlahs_gitlink": "6ffbc358337c17101e9489c7218ba10c7d05bafa",
+    "collective_profile": "rnic-nn-fluid",
+    "htsim_gitlink": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "htsim_rnic_sha256": "6207fe5569d5002e7f2bc24a04577fef2416264505b5c681c47bdcbfd34da100",
+    "native_seam_residual_task": "SGL-35",
+    "native_seam_status": "unreachable-bufferless-worker-bfeae4e",
+    "selected_join": "driver-level",
+    "timing_authority": "simllm-parent-virtual-clock-v1",
+    "txt2bin_sha256": "59947fb257b10e1481eec670324e080e8ecb799345ffd1d695201eea1707fbc7"
+  },
+  "schema": "simllm-sglang-pd-load-surface-expectations-v1",
+  "source_audit_sha256": {
+    "sglang/srt/arg_groups/pd_disaggregation_hook.py": "87a2468af7d584a79d76683a9c821266189f49de7898e02ceea3d4270fdba005",
+    "sglang/srt/disaggregation/decode.py": "a3677012e2cb2e86be5f643e0557ef32c0f9f9581211774771c6c6901c468998",
+    "sglang/srt/disaggregation/fake/conn.py": "b0d6a7889317b68308bc258a56bf2b72b8feae7b4ad37a272f9372904d204375",
+    "sglang/srt/disaggregation/prefill.py": "b7dfc5e984207cb9cc17806382580cd5b7678ad95296c963fadc021069c69877",
+    "sglang/srt/managers/schedule_batch.py": "eb19797bef1cef89be86504767f69156f61a9bd478434ead1c3e004da52c0e1c",
+    "sglang/srt/managers/schedule_policy.py": "64f3ea4ab0ac071d56639e407abd36ea392a656c2966ed92e6614dfa85cc02e8",
+    "sglang/srt/managers/scheduler.py": "1f620da28d06edd7253b101ed1d96b6b35a25c1a579a0faa0c849d8d4b6198a8",
+    "simllm/adapters/sglang/pd_session.py": "69f85bcaf252ca0be4ce1df1584ecea57ecbd7a5810036ee99522aa58e8dd16e",
+    "simllm/adapters/sglang/pump.py": "265e1436b2deeba8f858173cd014454b4b46c5fa21445e073d4555595198e94b",
+    "simllm/adapters/sglang/worker.py": "5107e1636b42e0719a744c82f895636d44272ea7e77ac8d03ec8f23bae9876c0",
+    "simllm/backends/step_lowerer.py": "bc3e8afc428761761f3e9a772f65aab31a20c772ff0fe27364942b8581948757",
+    "simllm/backends/step_sink.py": "9a1ef8bd5d5958a5b529c204ea56dce53d301d83851a7e30640fe37ae256c218",
+    "simllm/calibration/batch_service_surface.py": "e249bf9357f789bac1af3994420818b815cc193e0369c28e238c31abe6fc45f1",
+    "simllm/compute/provider.py": "37d4cbf8f0139686788cbef6745b48ac2e4a6a628123023358e6a45c77d46d3f",
+    "simllm/compute/transformer.py": "9bf8f98e3a34e5c60ecaa287c5f08daf60d8a4da951abeb57a7037faee389091",
+    "simllm/core/pd_session.py": "dcaf8550b1dfa1f6425245c3b4b3d9c186a6de142f1037609e141537ad078cc2",
+    "simllm/placement/disaggregated.py": "50f53e69a4c7b6201c01eb6228ddeddf2054cfa256a3d12841ca417f56ab71a3",
+    "simllm/traffic/kv_handoff.py": "c820598755f4d6125c40900f7161dd61f8fb90fcb10684a0e19a40e76cc7783d"
+  },
+  "sweep": {
+    "calibration_offered_load_requests_per_second": [
+      50,
+      150,
+      500,
+      1000,
+      4000
+    ],
+    "cells": 42,
+    "declared_handoff_ps": 100000000,
+    "decode_output_tokens_per_request": 4,
+    "held_out_cells": 12,
+    "held_out_offered_load_requests_per_second": [
+      250,
+      2000
+    ],
+    "interarrival_ps": [
+      20000000000,
+      6666666666,
+      4000000000,
+      2000000000,
+      1000000000,
+      500000000,
+      250000000
+    ],
+    "offered_load_requests_per_second": [
+      50,
+      150,
+      250,
+      500,
+      1000,
+      2000,
+      4000
+    ],
+    "prompt_tokens": [
+      8,
+      16
+    ],
+    "requests_per_cell": 32,
+    "total_decode_tokens": 5376,
+    "total_requests": 1344
+  }
+}

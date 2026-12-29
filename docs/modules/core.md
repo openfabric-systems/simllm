@@ -1105,9 +1105,11 @@ stays open through VLLM-39; see
 [the concurrent-session results](../../examples/pd_session_concurrent_v1/RESULTS.md).
 The corresponding SGLang session also conserves 144 request lifecycles and 576
 decode tokens with 0 ps maximum decomposition residual, and its packet handoff
-moves TTFT by the exact signed -76,918,400 ps difference without moving TPOT.
-Its throughput is nondecreasing in 4 of 6 frozen curves, so SGL-33 remains open
-through SGL-36. The scored CORE-54 freeze resolves the allocation finding
+moves TTFT by the exact signed -76,918,400 ps difference without moving TPOT;
+its 42-cell surface-priced load sweep
+([sglang_pd_load_surface_v1](../../examples/sglang_pd_load_surface_v1/RESULTS.md))
+closes SGL-33 and SGL-36 with 36 of 36 increasing throughput segments and 60 of
+60 held-out bands held. The scored CORE-54 freeze resolves the allocation finding
 before its first run: the four-node EP32 prefill and nine-node EP72 decode
 disclosures are separate experiments on the 12-node cluster. Their
 simultaneous 104-rank render remains a structural comparator and is not called
@@ -1776,6 +1778,6 @@ capture exists.
   three-anchor verdict REFUTED. The deployment-frontier figure stays
   byte-locked because its v2 contract has no MTP marker slot. CORE-54 stays
   open on COMP-76's decode calibration reproduction, COMP-74 distribution
-  propagation now partially unlocked by two retained observations, COMP-72's
-  Granite campaign arm (COMP-78 folded into it on 2026-09-07) and SGL-36;
-  CORE-52, TRAF-61 and TRAF-64 are complete.
+  propagation now partially unlocked by two retained observations, and COMP-72's
+  Granite campaign arm (COMP-78 folded into it on 2026-09-07);
+  CORE-52, SGL-33, SGL-36, TRAF-61 and TRAF-64 are complete.

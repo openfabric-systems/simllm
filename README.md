@@ -442,11 +442,12 @@ fidelity plan).
       TRAF-62, TRAF-64), shared multi-producer native KV handoffs
       (CORE-71), concurrent vLLM load-delay, queue-onset and
       batching-service qualification (VLLM-35, VLLM-39, VLLM-40, VLLM-41,
-      VLLM-42), live 56-engine / 448-worker host-scale retention (CORE-52)
-      and independent-engine completion timing (CORE-68) have landed;
-      kernel-cycle lookup pricing (CORE-53), SGLang curve-shape residuals
-      (SGL-33, SGL-36) and producer-buffer / multi-sequence independent
-      engine retention (CORE-70) remain
+      VLLM-42), concurrent SGLang disaggregated load-surface qualification
+      (SGL-33, SGL-36), live 56-engine / 448-worker host-scale retention
+      (CORE-52) and independent-engine completion timing (CORE-68) have
+      landed; kernel-cycle lookup pricing (CORE-53), the bufferless native
+      SGLang P/D connector (SGL-35) and producer-buffer / multi-sequence
+      independent engine retention (CORE-70) remain
 - [ ] M7 (in progress): the rest of the RNIC module set and deep
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including
