@@ -9,9 +9,12 @@ Status: **PASS** (`CORE-45` closed).
   (`expectations.json` SHA-256
   `6b30a0cd479e48f04dd37e50f55bbb0a7212529129b6f9270b6d81b14853c86f`)
 - Implementation and scored-run commit:
-  `1768efe24bdc5717df3273b2b9ace8af19268f3b`
+  `bf41c8181813dbba7d5d29a5b997b76185912a1d` (isolating `run_provenance_ref` on
+  `ProvenanceStepResult(StepResult)` after initial implementation
+  `1768efe24bdc5717df3273b2b9ace8af19268f3b` so base `StepResult` preserves its
+  five frozen dataclass fields under `dataclasses.asdict` and `value_snapshot`)
 - Scored result (`results.json` SHA-256
-  `e30ac15ffad076599c814da196d75fbcf3c31e5fe59449c9ad90c60e8b7d35ad`)
+  `8ff85ee095b29178b49045a304d9f7c3b2443779c7cb56fa66f9811ef619cad1`)
 
 ## Evidence summary by class
 

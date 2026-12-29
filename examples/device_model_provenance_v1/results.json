@@ -172,7 +172,7 @@
     "as_of_commit": "3ace7def91c017908e579e90ab4aa48a535535ab",
     "expectations_commit": "8a50a9d96249290d006951685168e0339bfa097d",
     "expectations_sha256": "6b30a0cd479e48f04dd37e50f55bbb0a7212529129b6f9270b6d81b14853c86f",
-    "run_head": "1768efe24bdc5717df3273b2b9ace8af19268f3b"
+    "run_head": "bf41c8181813dbba7d5d29a5b997b76185912a1d"
   },
   "schema": "simllm-device-model-provenance-result-v1",
   "status": "PASS"
