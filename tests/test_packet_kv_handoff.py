@@ -363,3 +363,17 @@ def test_target_topology_packet_policy_forwards_and_verifies_ring_window_ps(
     assert captured_cfg["config"].extra_flags["-rnic_cn_ring_window_ps"] == "2000000"
     manifest = json.loads(policy.artifacts[0].manifest_path.read_text())
     assert manifest["target_topology"]["ring_window_ps"] == 2_000_000
+
+
+def test_traffic_package_imports_cleanly_before_backends() -> None:
+    import subprocess
+    import sys
+
+    completed = subprocess.run(
+        [sys.executable, "-c", "import simllm.traffic"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+

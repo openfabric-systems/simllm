@@ -8,10 +8,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from simllm.backends.rail_topology import (
-    DisaggregatedClosProjection,
-    project_disaggregated_clos,
-)
 from simllm.core import (
     PACKET_KV_HANDOFF_AUTHORITY,
     KvHandoffEvent,
@@ -24,6 +20,7 @@ from simllm.traffic.patterns import pairwise_all_to_allv
 
 if TYPE_CHECKING:
     from simllm.backends.htsim_rnic import FlowCompletion
+    from simllm.backends.rail_topology import DisaggregatedClosProjection
 
 PACKET_KV_HANDOFF_SCHEMA = "simllm-packet-kv-handoff-artifact-v1"
 DEFAULT_PACKET_KV_TAG = 6_200
@@ -321,6 +318,8 @@ class PacketKvHandoffPolicy:
                 raise ValueError(
                     "ring_window_ps is valid only for profile='rnic-cn'"
                 )
+            from simllm.backends.rail_topology import project_disaggregated_clos
+
             projection = project_disaggregated_clos(
                 self.deployment.fabric, linkspeed_bps=self.linkspeed_bps
             )
