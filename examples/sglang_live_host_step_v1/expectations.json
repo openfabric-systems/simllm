@@ -260,7 +260,7 @@
   "physical_bounds_ps": {
     "compute_floor_derated_ps": 98866834,
     "ep8_step_ceiling_ps": 2500000000,
-    "ep8_step_floor_ps": 300000000,
+    "ep8_step_floor_ps": 194866834,
     "fabric_propagation_floor_ps": 96000000,
     "single_rank_step_ceiling_ps": 1400000000,
     "single_rank_step_floor_ps": 99000000

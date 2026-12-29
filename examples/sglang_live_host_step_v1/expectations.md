@@ -138,7 +138,11 @@ This freeze settles the authority as follows:
   for the 32-token prefill step and `208,035,888` ps for each 4-token decode
   step.
 - Step latency span: every single-rank step lies in `[99,000,000, 1,400,000,000]`
-  ps and every `ep8_sink` step lies in `[300,000,000, 2,500,000,000]` ps.
+  ps and every `ep8_sink` step lies in `[194,866,834, 2,500,000,000]` ps
+  (post-specified guard-floor refreeze after `run3` voided on an arithmetic typo
+  that wrote `300,000,000` ps instead of the derived compute-plus-propagation
+  floor `98,866,834 + 96,000,000 = 194,866,834` ps; zero scored exact-oracle,
+  behavioral, or refusal expectations changed).
 
 ## Evidence classes (strictly separate, never summed)
 
@@ -148,9 +152,9 @@ This freeze settles the authority as follows:
   (`0.5.19.dev345+gbfeae4e79`), Granite `config.json` SHA-256, and accepted
   `htsim_rnic` / `txt2bin` digests.
 - `G2`: in-process live scheduler identity (`Scheduler`, `SimTpModelWorker`,
-  `RadixCache`, `4` emitted steps, `0` cached tokens, `0` retractions, `4`
-  terminal completions with `finish_reason == "length"` and `4` tokens each) in
-  every live cell.
+  `RadixCache` or `UnifiedRadixCache`, `4` emitted steps, `0` cached tokens, `0`
+  retractions, `4` terminal completions with `finish_reason == "length"` and `4`
+  tokens each) in every live cell.
 - `G3`: `ideal` byte-identity both against the pre-seam hand-built `ep8_sink`
   reference (`step-records.jsonl` SHA-256, `StepResult` values, GOAL rollup
   SHA-256, TTFT, TPOT) and against the accepted live `v2-batch4-unchunked`
