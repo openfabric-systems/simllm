@@ -338,3 +338,144 @@ def test_folded_plan_replays_all_six_held_out_steps(captures):
         "max_ns": 3995604,
         "min_slack_ns": 82,
     }
+
+
+def test_run403_replay_uses_only_the_earlier_capture(captures):
+    training = {"run402": captures["run402"]}
+    plan = delivery.search(
+        training,
+        guard_ns=1000,
+        site_guards={
+            4: 11500,
+            10: 1460,
+            11: 5600,
+            12: 2600,
+            13: 1880,
+            14: 1880,
+            17: 1460,
+            18: 1710,
+            19: 2280,
+            20: 1460,
+            27: 1350,
+            29: 1360,
+            30: 1460,
+            33: 1460,
+            36: 1360,
+            38: 1280,
+            42: 1670,
+            43: 1360,
+            44: 1670,
+            48: 1670,
+            49: 1670,
+            51: 1460,
+            67: 1280,
+            68: 1360,
+            71: 2480,
+            72: 1460,
+            77: 1360,
+            78: 1650,
+            79: 1460,
+            84: 3480,
+            86: 1210,
+            90: 1860,
+        },
+    )
+    assert plan["period_ns"] == 3944232
+    assert plan["exposed_ns"] == 637686
+    assert plan["advance_cycles"].count(432) == 77
+    assert not plan["advance_cycles"][8] and not plan["advance_cycles"][12]
+    assert delivery.holdout(training, plan, "run403", captures["run403"]) == {
+        "capture": "run403",
+        "steps": 6,
+        "median_ns": 3942352.5,
+        "min_ns": 3942252,
+        "max_ns": 3943291,
+        "min_slack_ns": 207,
+    }
+
+
+def test_launch_overlap_is_specific_to_observed_readers(captures):
+    from dataclasses import replace
+
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    plain = captures["run404"][0]
+    root = captures["run406"][0]
+    for row in (plain, root):
+        assert not strict_search.visibility_exclusions(row)
+        assert strict.qualified_pair(row[13], row[14])
+        assert strict.unqualified_wave(replace(row[13], advance_cycles=688))
+        assert strict.unqualified_wave(replace(row[13], advance_cycles=559))
+        assert strict.unqualified_wave(replace(row[13], front_end=22))
+    assert not strict.qualified_pair(plain[13], root[14])
+    assert not strict.qualified_pair(root[13], plain[14])
+    mixed = list(root)
+    mixed[14] = replace(mixed[14], variant_id=captures["run421"][0][14].variant_id)
+    with pytest.raises(ValueError, match="unmeasured reader"):
+        strict.shape(mixed)
+    assert "run405" not in captures and "run398" not in captures
+
+
+def test_grouped_leaves_keep_all_layouts_with_no_advance(captures):
+    for n, code in ((421, 5), (422, 6), (423, 4), (424, 7)):
+        name = f"run{n}"
+        row = captures[name][0]
+        assert all(
+            strict.lowering(w.key, *strict.site(w))["fold_quarter"] == code for w in row[12:90]
+        )
+        assert all(w.advance_cycles == 0 for w in row if w.paired)
+        assert delivery.menus({name: captures[name]})[0][13][0].source == name
+
+
+def test_run407_replay_uses_only_the_earlier_capture(captures):
+    training = {"run406": captures["run406"]}
+    plan = delivery.search(
+        training,
+        guard_ns=1000,
+        site_guards={
+            4: 11500,
+            10: 1460,
+            11: 5600,
+            12: 2600,
+            13: 1880,
+            14: 1880,
+            17: 1460,
+            18: 1710,
+            19: 2280,
+            20: 1460,
+            27: 1350,
+            29: 1360,
+            30: 1460,
+            33: 1460,
+            36: 1360,
+            38: 1280,
+            42: 1670,
+            43: 1360,
+            44: 1670,
+            48: 1670,
+            49: 1670,
+            51: 1460,
+            67: 1280,
+            68: 1360,
+            71: 2480,
+            72: 1460,
+            77: 1360,
+            78: 1650,
+            79: 1460,
+            84: 3480,
+            86: 1210,
+            90: 1860,
+        },
+    )
+    assert plan["period_ns"] == 3865734
+    assert plan["exposed_ns"] == 578550
+    assert plan["advance_cycles"].count(560) == 77
+    assert not plan["advance_cycles"][8] and not plan["advance_cycles"][12]
+    assert delivery.holdout(training, plan, "run407", captures["run407"]) == {
+        "capture": "run407",
+        "steps": 6,
+        "median_ns": 3863916.0,
+        "min_ns": 3863824,
+        "max_ns": 3864046,
+        "min_slack_ns": 37,
+    }

@@ -365,6 +365,59 @@ def test_best_holdout_and_complete_tree_and_ffn_prices(forward):
         assert plan["profiles"] == [strict.site(w) for w in forward[name][0]]
 
 
+def test_folded_physical_cuts_are_distinct_in_egglog(forward):
+    pytest.importorskip("egglog")
+    from examples.v100_cc1_n3000_v1 import strict_search
+
+    row = forward["run365"][0]
+    # Calendar IDs are structural examples only. No timing is copied.
+    calendars = {
+        12: (2199032515101, 4398055770653, 6597079026205),
+        13: (2199031663149, 4398054918701, 6597078174253),
+        15: (2199032711727, 4398055967279, 6597079222831),
+        89: (2199031663147, 4398054918699, 6597078174251),
+    }
+    keys = set()
+    for i, variants in calendars.items():
+        w = row[i]
+        original = strict.lowering(w.key, *strict.site(w))
+        keys.add((i, *strict.site(w)))
+        for code, v in enumerate(
+            variants + tuple(w.variant_id | (c << 41) for c in range(4, 8)), 1
+        ):
+            assert v == w.variant_id | (code << 41)
+            fields = strict.lowering(w.key, w.site_mask, v)
+            assert fields == dict(original, fold_quarter=code)
+            keys.add((i, w.site_mask, v))
+    assert strict_search.equivalent(keys, row) == keys
+
+
+def test_folded_cuts_require_the_packed_two_row_parent(forward):
+    from dataclasses import replace
+
+    row = forward["run365"][0]
+    w = row[12]
+    v = w.variant_id | (1 << 41)
+    for code in range(1, 8):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, w.variant_id | (code << 41) | (1 << 35))
+    for bit in (0, 9, 11, 14, 23, 32, 35, 38, 44):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask, v ^ (1 << bit))
+    for bit in (18, 35, 37, 43, 44, 45, 46):
+        with pytest.raises(ValueError):
+            strict.lowering(w.key, w.site_mask ^ (1 << bit), v)
+    for change in ({"group": 8}, {"fusion": "split"}, {"packed": 3}, {"snapshots": 1}):
+        with pytest.raises(ValueError):
+            strict.site(replace(w, variant_id=v, **change))
+    raw = forward["run358"][0][12]
+    with pytest.raises(ValueError):
+        strict.lowering(raw.key, raw.site_mask, v & ~(2 << 10))
+    sparse = row[15]
+    with pytest.raises(ValueError):
+        strict.lowering(sparse.key, sparse.site_mask, sparse.variant_id | (3 << 35) | (2 << 41))
+
+
 def test_octet_programs_preserve_ids_and_normalization(forward):
     pytest.importorskip("egglog")
     from examples.v100_cc1_n3000_v1 import strict_search
@@ -579,3 +632,22 @@ def test_new_projection_encodings(forward):
     assert strict.lowering(g.key, *strict.site(g))["axis"] == 2
     f = forward["run352"][0][12]
     assert strict.lowering(f.key, *strict.site(f))["wide"] == 6
+
+
+def test_family_sensitivity_does_not_sum_unrelated_rank_peaks(forward):
+    from examples.v100_cc1_n3000_v1 import target_cost
+
+    rows = forward["run401"]
+    result = target_cost.requirements(rows, first=0, last=90, families=["gdn_project"], wire_ns=0)
+    samples = result["trials"]
+    assert min(x["max_other_rank_ns"] for x in samples) == 2_135_777
+    assert max(x["max_other_rank_ns"] for x in samples) == 2_184_833
+    for x in samples:
+        assert x["selected_groups"] == 30
+        assert x["max_other_rank_ns"] <= x["other_service_ns"]
+        assert x["available_ns"] < 0
+        assert x["required_speedup"] is None
+    with pytest.raises(ValueError, match="unknown projection"):
+        target_cost.requirements(rows, families=["unknown"])
+    with pytest.raises(ValueError, match="no matching"):
+        target_cost.requirements(rows, first=12, last=12, families=["gdn_project"])

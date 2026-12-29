@@ -36,6 +36,16 @@ def equivalent(keys, example):
             "ScaleLeafOne",
             "ScaleLeafTwo",
         ),
+        "fold_quarter": (
+            "OriginalFold",
+            "QuarterPartials",
+            "NormAtRoot",
+            "QuarterPartialsNormAtRoot",
+            "NormAtRoot64",
+            "NormAtRoot128",
+            "NormAtRoot256",
+            "NormAtRoot512",
+        ),
         "up": ("Pair", "Table", "Wide"),
         "axis": ("RegularInput", "JoinedInput", "PickJoined", "MaskJoined"),
         "rank": (
@@ -111,6 +121,8 @@ def equivalent(keys, example):
             "JointFoldFour",
             "TwoOrdinalKeys",
             "FourOrdinalKeys",
+            "ColumnValuesFour",
+            "ColumnValuesTwo",
         ),
         "projection": (
             "NaturalUp",
@@ -194,9 +206,7 @@ def early_grid(row, i):
     if leaf not in (5, 6):
         return False
     if w.image_id == live.TWO_SENDER_IMAGE and w.paired:
-        return not (
-            w.advance_cycles == 363 and strict.site(reader) == strict.paired_site(i + 1, True)
-        )
+        return not strict.qualified_pair(w, reader)
     # Run332 matched the final raw bytes yet consumed stale sums. Run343
     # paid the full return at 12 and used no more than 485 ticks elsewhere.
     return (

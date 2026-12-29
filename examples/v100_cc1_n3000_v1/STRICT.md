@@ -718,7 +718,7 @@ in run372 instead saved 9,207.5 ns across the ten sparse site medians
 against run362. This is a local comparison across two and four steps
 respectively. Total GPU service increased by 10,135 ns at the median.
 
-### Reproduce the fastest accepted step
+### Reproduce the run380 holdout
 
 **MEASURED** run380 completed six restored synthetic CC1 steps on
 image 8 with a median of **3.995573 ms**, range 3.995541 to 3.995604 ms.
@@ -747,3 +747,93 @@ median sum of release to command send. The exposed network cost was
 At the same network exposure, even with all unused time removed, a 2 ms
 step would need GPU service to fall to 1,330,436 ns or less. That
 scenario is not built. The new measurements do not bound future steps.
+
+## How early can the GPU consume the FPGA result?
+
+**MEASURED** on image 8, run407 took **3.863916 ms** at the median of
+six restored single-row steps, with range 3.863824 to 3.864046 ms. The
+sample p99 is its maximum. The smallest observed margin was 37 ns.
+All ranks returned token 220042 on each step. The same 91 groups, 629
+commands, 89 live exchanges and 78 exact FPGA sums were required.
+Each step retained 31,813,888 raw delivery bytes, 2,555,904 sum bytes,
+66,060,288 mutable bytes and 248,320 logits across eight ranks.
+Restoring the two synthetic inputs and rearming are outside the interval.
+The 2 ms goal remains open.
+
+| Training | Holdout | Advance on 77 sums, ticks | Normalization writer | Scheduled ns | Measured median ns | Min margin ns |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| run389 | run401 | 432 | Projection leaf | 3,957,522 | 3,956,422 | 8 |
+| run402 | run403 | 432 | Following root | 3,944,232 | 3,942,352.5 | 207 |
+| run406 | run407 | 560 | Following root | 3,865,734 | 3,863,916 | 37 |
+
+At 432 clocks the release aligns with the modeled final sum write. At
+560 the GPU command starts its dispatch 768 ns earlier. This is a change
+to the scheduled release. The actual first load was uninstrumented.
+Keep both programs and their exact delivery together. Groups 8 and 12
+retain their full return. With 688 clocks of advance, run405 met every
+deadline and all eight ranks still chose the same token. In both steps
+the transmitted vectors first diverged from the reference at group 14.
+The final canonical sums matched the actual incoming payloads. Neither
+step can supply a price. Run398 also failed at group 84 and is excluded.
+
+The two-row projection first used the leaf to publish normalized
+activations. Run393 moves that write to 32 independent warps in the
+following root grid. Run392 instead reduces the first two levels of
+the square tree early, and run394 does both. All three keep the same
+rounded partials and the same order of additions. The column layouts
+in runs396 and 397 keep four or two partials per warp in the sparse
+value path. Run395 supplies the corresponding original-order state
+comparison. The joint sparse reader in runs391 and 399 has a distinct
+advance profile. A measured choice for one layout cannot price another.
+
+Holding the full paired return fixed, larger blocks increased service
+in all four trials. **MEASURED** over two steps per layout, these
+numbers sum the slowest rank at each group before taking the median.
+The median includes the other groups in the same step.
+
+| Capture | Threads per leaf block | Blocks per leaf | Median GPU service ns |
+| --- | ---: | ---: | ---: |
+| run393 | 32 | 1,040 | 3,108,133.5 |
+| run423 | 64 | 520 | 3,124,222 |
+| run421 | 128 | 260 | 3,121,108 |
+| run422 | 256 | 130 | 3,215,623 |
+| run424 | 512 | 65 | 3,158,149 |
+
+### Replay the run407 holdout
+
+Egglog retains the ordered lowering at every site. CP-SAT selects the
+minimum timetable on run406 prices with these empirical allowances.
+Only the holdout supplies the six new measurements.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search \
+    --training run406 --holdout run407 --guard-ns 1000 \
+    --site-guard 4 11500 --site-guard 11 5600 --site-guard 12 2600 \
+    --site-guard 19 2280 --site-guard 71 2480 --site-guard 33 1460 \
+    --site-guard 72 1460 --site-guard 51 1460 --site-guard 14 1880 \
+    --site-guard 10 1460 --site-guard 79 1460 --site-guard 13 1880 \
+    --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 \
+    --site-guard 30 1460 --site-guard 27 1350 --site-guard 67 1280 \
+    --site-guard 38 1280 --site-guard 86 1210 --site-guard 84 3480 \
+    --site-guard 44 1670 --site-guard 48 1670 --site-guard 49 1670 \
+    --site-guard 42 1670 --site-guard 18 1710 --site-guard 90 1860 \
+    --site-guard 43 1360 --site-guard 36 1360 --site-guard 77 1360 \
+    --site-guard 68 1360 --site-guard 29 1360 --out holdout.json
+python -m examples.v100_cc1_n3000_v1.target_cost run407 --first 0 --last 90 --family gdn_project --wire-ns 0
+```
+
+**DERIVED** from those six steps, the median sum of group maxima was
+3,108,766 ns. This includes a median 7,949 ns from card release to
+command send, which excludes the rest of dispatch and device startup.
+The 861,636 ns exchange reservation overlapped 283,086 ns of other
+work, leaving 578,550 ns exposed. Median unused reservation to the
+last tag was 176,673 ns. Compute medians independently.
+
+**MODEL, not built.** Even with zero network cost, no unused time,
+and all 30 recurrent groups free, the busiest rank in each step still
+needs 2,112,150 to 2,169,184 ns at unchanged service for the rest.
+The family calculation takes the maximum of eight per-rank sums and
+allows rank overlap. With the measured exposed wire and all other
+groups fixed, the three projection families together would have
+1,208,143 ns at the median. These are sensitivities to the selected
+work, without any claim of worst-case timing or sustained TPOT.
