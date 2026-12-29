@@ -115,6 +115,7 @@ from simllm.traffic.kv_handoff import (
     PACKET_KV_HANDOFF_SCHEMA,
     PacketKvHandoffArtifact,
     PacketKvHandoffPolicy,
+    PacketKvResolvedPath,
 )
 from simllm.traffic.locality import (
     DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND,
@@ -302,6 +303,7 @@ __all__ = [
     "NcclRingProtocolModel",
     "PacketKvHandoffArtifact",
     "PacketKvHandoffPolicy",
+    "PacketKvResolvedPath",
     "PipelineStepLowerer",
     "RequestFidelityError",
     "RequestFidelityReport",

@@ -6,7 +6,12 @@ from dataclasses import asdict, replace
 import pytest
 
 from simllm.backends.htsim_rnic import FlowCompletion
-from simllm.backends.rail_topology import HtsimClosProjection, project_declared_clos
+from simllm.backends.rail_topology import (
+    DisaggregatedClosProjection,
+    HtsimClosProjection,
+    project_declared_clos,
+    project_disaggregated_clos,
+)
 from simllm.core import CollectiveWork, ExecutionGraph, ExecutionOperation, OperationCorrelation
 from simllm.placement import (
     FabricTopologyManifest,
@@ -162,3 +167,32 @@ def test_projection_rejects_nonbijective_endpoints():
         HtsimClosProjection("", (0,) * 64)
     with pytest.raises(ValueError, match="bijection"):
         HtsimClosProjection("", (False, *range(1, 64)))
+
+
+def test_disaggregated_clos_projects_16_and_448_rank_manifests():
+    small = disaggregated_manifests(prefill_nodes=1, decode_nodes=1)
+    small_proj = project_disaggregated_clos(small.fabric)
+    assert small_proj.leaf_count == 2
+    assert small_proj.spine_count == 8
+    assert small_proj.endpoint_by_rank == tuple(range(16))
+    assert "Nodes 16\nTiers 2\nPodsize 16\n" in small_proj.topology_text
+    assert "Radix_Down 2\n" in small_proj.topology_text
+
+    target = disaggregated_manifests(prefill_nodes=16, decode_nodes=40)
+    target_proj = project_disaggregated_clos(
+        target.fabric, linkspeed_bps=200_000_000_000
+    )
+    assert isinstance(target_proj, DisaggregatedClosProjection)
+    assert target_proj.leaf_count == 56
+    assert target_proj.spine_count == 8
+    assert target_proj.endpoint_by_rank == tuple(range(448))
+    assert target_proj.required_ring_wire_capacity_bytes() == 2_096_640
+    assert "Nodes 448\nTiers 2\nPodsize 448\n" in target_proj.topology_text
+    assert "Downlink_speed_Gbps 200\n" in target_proj.topology_text
+    assert "Radix_Down 56\n" in target_proj.topology_text
+
+    disabled = disaggregated_manifests(
+        prefill_nodes=1, decode_nodes=1, render_physical_topology=False
+    )
+    with pytest.raises(ValueError, match="enabled physical rendering"):
+        project_disaggregated_clos(disabled.fabric)
