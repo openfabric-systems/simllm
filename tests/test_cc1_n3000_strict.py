@@ -239,12 +239,12 @@ def test_reject_incompatible_encodings(forward):
     ffn, gdn, sparse = example[12:14] + [example[15]]
     for w, v in (
         (gdn, 1),
-        (gdn, 1 | (15 << 1)),
+        (gdn, 1 | (18 << 1)),
         (gdn, 1 | (10 << 1) | (1 << 20)),
         (gdn, 3 | (3 << 20)),
         (gdn, 3 | (1 << 24)),
         (gdn, 3 | (1 << 32)),
-        (ffn, 0x15 | (6 << 16)),
+        (ffn, 0x15 | (7 << 16)),
         (ffn, 0x15 | (5 << 16) | (1 << 24)),
         (ffn, 0x25 | (1 << 19) | (1 << 15)),
         (ffn, 0x15 | (1 << 20)),

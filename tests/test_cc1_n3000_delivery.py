@@ -121,3 +121,36 @@ def test_stale_sum_on_repeat_excludes_the_sender(captures):
     with pytest.raises(ValueError, match="advance"):
         delivery.menus({"run240": captures["run240"]})
     assert delivery.strict_search.visibility_exclusions(captures["run240"][0]) == (12,)
+
+
+@pytest.mark.parametrize("order", [("run239", "run240"), ("run240", "run239")])
+def test_visibility_applies_to_every_donor(captures, order):
+    training = {name: captures[name] for name in order}
+    with pytest.raises(ValueError, match="unsafe producer advances"):
+        delivery.strict_search.search(
+            training, guard_ns=1460, startup_ns=14500, observed_edges=True
+        )
+    with pytest.raises(ValueError, match="unsafe consumer advance"):
+        delivery.menus(training)
+
+
+def test_tighter_donor_pair_uses_zero_advance_at_the_corrected_site(captures):
+    train = {k: captures[k] for k in ("run247", "run248")}
+    plan = delivery.search(train, guard_ns=1080)
+    assert plan["advance_cycles"][12] == 0
+    assert plan["period_ns"] == 4_054_422
+    assert plan["exposed_ns"] == 517_776
+    obs = delivery.holdout(train, plan, "run267", captures["run267"])
+    assert obs["median_ns"] == 4_052_657
+    assert obs["min_slack_ns"] == 162
+
+
+@pytest.mark.parametrize("name", ["run251", "run252", "run253", "run261", "run266"])
+def test_partition_and_page_prices_remain_separate(captures, name):
+    train = {name: captures[name]}
+    if name in {"run252", "run253"}:
+        with pytest.raises(ValueError, match="advance"):
+            delivery.menus(train)
+    else:
+        plan = delivery.search(train, guard_ns=1460)
+        assert [strict.site(w) for w in train[name][0]] == plan["profiles"]

@@ -27,6 +27,8 @@ def equivalent(keys, example):
             "PackedSort",
             "SpanSort",
             "RmsSpan",
+            "LateGate",
+            "DeferredValue",
         ),
         "values": ("Values", "Neighbors", "OrderedKeysStripedValues"),
         "state": (
@@ -44,9 +46,19 @@ def equivalent(keys, example):
             "TreePageFour",
             "PackedTree",
             "PackedPlane",
+            "PageVector8",
+            "PageQuad8",
+            "PageQuad16",
         ),
-        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier", "RouteTail"),
-        "wide": ("PlainPost", "WidePost", "PairedCoefficients", "PairedBlock", "VectorStore"),
+        "gate": ("Gate", "Dual", "Compact", "Tier", "DualTier", "RouteTail", "Prepack4"),
+        "wide": (
+            "PlainPost",
+            "WidePost",
+            "PairedCoefficients",
+            "PairedBlock",
+            "VectorStore",
+            "Lookup8",
+        ),
         "co_grid": ("Separate", "CoGrid"),
         "split_kv": ("FusedKV", "SplitKV"),
         "vote": ("SeparateVote", "CombinedVote"),
@@ -137,9 +149,12 @@ def search(training, *, guard_ns, startup_ns, observed_edges=False):
     first = example[0]
     if first.front_end not in strict.COMMANDS:
         raise ValueError("unsupported command front end")
-    excluded = visibility_exclusions(example)
-    if excluded:
-        raise ValueError(f"unsafe producer advances at {excluded}")
+    # A shared wire shape does not imply a shared producing kernel.
+    # live.price has already required a stable program across each capture.
+    for name, rows in training.items():
+        excluded = visibility_exclusions(rows[0])
+        if excluded:
+            raise ValueError(f"unsafe producer advances at {excluded} in {name}")
     eligible = equivalent({(i, m, v) for i, menu in enumerate(menus) for m, v in menu}, example)
     if any(w.prearm_cycles for w in example):
         raise ValueError("strict pricing does not support producer prearm")

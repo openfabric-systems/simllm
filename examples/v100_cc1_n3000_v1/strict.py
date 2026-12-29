@@ -61,8 +61,8 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
     if page and (key != "gdn_project" or page == 3):
         raise ValueError("invalid recurrent output")
     if (
-        gate > 5
-        or (gate == 5 and router)
+        gate > 6
+        or (gate >= 5 and router)
         or ((gate or router or block or order) and key != "ffn_pair")
     ):
         raise ValueError("invalid FFN variant")
@@ -79,9 +79,9 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
     }
 
     if key == "gdn_project":
-        allowed |= 15 << 1
-        state = (v >> 1) & 15
-        if not 1 <= state <= 14 or (state >= 10 and page) or not mask & (1 << 46):
+        allowed |= 31 << 1
+        state = (v >> 1) & 31
+        if not 1 <= state <= 17 or (state >= 10 and page) or not mask & (1 << 46):
             raise ValueError("invalid recurrent state")
         fields.update(state=state - 1, page=page)
     elif key == "ffn_pair":
@@ -92,6 +92,13 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
         grouped = (v >> 15) & 1
         if (grouped and not duo) or (duo and not wide):
             raise ValueError("paired coefficients require the wide post")
+        # Column code 1 identifies eight outputs with a warp lookup
+        # for each signed nibble. Other column codes are literal widths.
+        lookup = columns == 1
+        if lookup:
+            if not (duo and wide and not grouped):
+                raise ValueError("invalid lookup store")
+            columns = 8
         if columns not in (2, 4, 8) or (wide and columns != 2 and (not duo or grouped)):
             raise ValueError("invalid FFN post layout")
         if (gate or router or block) and (not packed or keyed or co_grid):
@@ -100,25 +107,25 @@ def lowering(key: str, mask: int, variant: int) -> dict[str, int]:
             gate=gate,
             router=router,
             gate_block=1 + 3 * (block - 2) + order if block else 0,
-            wide=4 if duo and columns > 2 else wide + duo + grouped,
+            wide=5 if lookup else 4 if duo and columns > 2 else wide + duo + grouped,
             co_grid=co_grid,
             packed=packed,
             keyed=keyed,
             post=columns.bit_length() - 2,
         )
     elif key == "sparse_project":
-        allowed |= 0x3E
+        allowed |= 0x7E
         rank, values = (v >> 1) & 7, (v >> 4) & 3
         separated = (mask >> 49) & 1
         if (
-            rank > 7
+            (v & 64 and rank not in (6, 7))
             or (rank in (6, 7) and not mask & (1 << 48))
             or values > 2
             or (values and not separated)
         ):
             raise ValueError("invalid sparse rank or KV layout")
         fields.update(
-            rank=rank,
+            rank=(15 - rank if v & 64 else rank),
             values=values,
             split_kv=separated,
             vote=(mask >> 48) & 1,
