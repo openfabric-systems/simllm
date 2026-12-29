@@ -963,3 +963,62 @@ the 39 changed groups saved 4,052.5 ns and the following groups took
 10,374 ns more. Total median service rose by 6,033 ns. A search
 pricing only the changed operators would miss this interaction.
 The combined choice has a distinct identity and no early release.
+
+## Six-step timetable below 3.8 ms
+
+**MEASURED** run499 completed six restored synthetic CC1 steps on
+image 8 at 1,380 MHz. The interval from card epoch to the last token
+receipt ranged from 3,798,098 to 3,798,388 ns, with a median of
+**3,798,154.5 ns**. Each step issued 629 recorded commands per GPU
+and 89 live exchanges. The 78 paired exchanges preserved all raw
+payloads and appended a sum for the next group. All 4,368 rank
+intervals met their deadlines. The smallest margin was 190 ns.
+The dense and tied comparisons matched state, payloads, sums, routes,
+selected positions, every logit and the winning token. These are
+restored steps. Sustained TPOT and worst-case timing remain unverified.
+
+**DERIVED** from those steps, the median sum of group maxima was
+3,021,728.5 ns including dispatch. Release to command send accounted
+for 7,867.5 ns at the median, before device startup. Of 861,636 ns
+of exchange, 283,086 ns overlapped other work and 578,550 ns remained
+exposed. The remaining unused reservation to the last receipt had a
+median of 197,846.5 ns. Medians are computed separately.
+
+**MODEL** using only run496 service prices, the timetable reserved
+3,799,974 ns. The allowances reflect earlier failures. Run497 missed
+group 57 by 9 ns. Run498 missed group 81 by 179 ns and group 63 by
+353 ns. Both matched the reference, but neither contributes prices.
+The run499 holdout is separate from training and allowance selection.
+
+```sh
+python -m examples.v100_cc1_n3000_v1.delivery_search \
+    --training run496 --holdout run499 --guard-ns 1000 \
+    --site-guard 4 11500 --site-guard 11 5600 --site-guard 12 2600 \
+    --site-guard 19 2280 --site-guard 71 2480 --site-guard 33 1460 \
+    --site-guard 72 1460 --site-guard 51 1460 --site-guard 14 1880 \
+    --site-guard 10 1460 --site-guard 79 1460 --site-guard 13 1880 \
+    --site-guard 17 1460 --site-guard 20 1460 --site-guard 78 1650 \
+    --site-guard 30 1460 --site-guard 27 1350 --site-guard 67 1280 \
+    --site-guard 38 1560 --site-guard 86 1210 --site-guard 84 3480 \
+    --site-guard 44 1670 --site-guard 48 1670 --site-guard 49 1670 \
+    --site-guard 42 1670 --site-guard 18 1710 --site-guard 90 1860 \
+    --site-guard 43 1360 --site-guard 36 1360 --site-guard 77 1580 \
+    --site-guard 68 1360 --site-guard 29 1360 --site-guard 88 1390 \
+    --site-guard 56 1320 --site-guard 21 1660 --site-guard 57 1660 \
+    --site-guard 28 1450 --site-guard 89 1280 --site-guard 23 1270 \
+    --site-guard 45 1220 --site-guard 63 1990 --site-guard 81 1860 \
+    --site-guard 50 1650 --site-guard 40 1460 --site-guard 54 1460 \
+    --site-guard 9 1340 \
+    --out holdout.json
+python -m examples.v100_cc1_n3000_v1.timeline timetable.html --strict examples/v100_cc1_n3000_v1/strict.csv --default run499
+python -m examples.v100_cc1_n3000_v1.vertical_pdf examples/v100_cc1_n3000_v1/strict.csv run499 0 timetable.pdf
+```
+
+**DERIVED** across the 142 captures in this revision, selecting the
+fastest individual rank independently at each site gives 2,874,825 ns
+with all exposed network and unused time removed. Taking a slowest
+rank at each site before selecting gives 2,944,215 ns. Even the first
+scenario still requires a 32.75% service reduction in the three
+projection families if all other groups stay fixed. The 2 ms objective
+therefore requires new measurements or a change in the graph. These
+relaxations are neither executable schedules nor physical bounds.
