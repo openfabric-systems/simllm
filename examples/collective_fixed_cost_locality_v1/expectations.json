@@ -1,0 +1,212 @@
+{
+  "behavioral_expectations": [
+    {
+      "family": "BF1_realized_local_floor_and_arm_ordering",
+      "id": "B1",
+      "metric": "local_nvlink_sub_propagation_realized_service_vs_remote_floor",
+      "propagation_reference_ps": 2000000,
+      "rule": "on all_intra_nvlink, per-collective realized service under intra-off (450 GB/s) and intra-lower (70.027 GB/s, 0 ps surcharge) is strictly below the 2,000,000 ps fluid propagation reference on 8-token prefill and 1-token decode steps, whereas all_remote_compat realizes strictly above 2,000,000 ps per collective"
+    },
+    {
+      "family": "BF1_realized_local_floor_and_arm_ordering",
+      "id": "B2",
+      "metric": "closed_loop_ttft_tpot_arm_ordering",
+      "rule": "on locality-bearing cells (all_intra_nvlink and mixed_2node_tp4_ep4), closed-loop mean TTFT and mean TPOT order strictly as intra-off < intra-lower < intra-upper < cross-upper, while on all_remote_compat intra-off == intra-lower < intra-upper < cross-upper"
+    },
+    {
+      "family": "BF2_per_collective_evidence_partition",
+      "id": "B3",
+      "metric": "intra_node_dense_vs_moe_evidence_surcharge_split",
+      "rule": "on all_intra_nvlink under intra-upper (width 8), switching from dense_tp (48 ring all-reduces) to moe_reducing_ep (24 ring all-reduces + 48 pairwise all-to-allvs) moves the transferred-at-use surcharge share from 0/1,446,145,392 (0.0) to 1,446,145,392/2,169,218,088 (2/3) while retaining 723,072,696 ps (1/3) as calibrated"
+    },
+    {
+      "family": "BF2_per_collective_evidence_partition",
+      "id": "B4",
+      "metric": "calibrated_vs_fabric_crossing_collective_progression",
+      "rule": "on 24-layer MoE under intra-upper, moving from 1-node all_intra_nvlink (TP8+EP8) to 2-node mixed_2node_tp4_ep4 (intra-node TP4 + cross-node EP4) to 2-node cross_tp4_ep4 (cross-node TP4 + cross-node EP4) monotonically decreases calibrated collective count (24 -> 24 -> 0) and strictly increases fabric-crossing collective count (0 -> 48 -> 72)"
+    },
+    {
+      "family": "BF3_bandwidth_sensitivity_under_mixed_locality",
+      "id": "B5",
+      "metric": "mixed_locality_fabric_halving_isolates_transferred_collectives",
+      "rule": "halving fabric link rate from 400G to 200G on mixed_2node_tp4_ep4 under intra-upper moves the 24 calibrated intra-node TP4 all-reduce services and realized fixed costs by 0 ps while strictly increasing the 48 transferred-at-use cross-fabric EP4 all-to-allv services, step latencies, and per-request TTFT and TPOT"
+    },
+    {
+      "family": "BF3_bandwidth_sensitivity_under_mixed_locality",
+      "id": "B6",
+      "expected_upper_ratio_corrected": 1.708966,
+      "expected_upper_ratio_pre_traf42": 1.602582,
+      "metric": "cross_over_local_realized_fixed_cost_bracket_correction",
+      "rule": "at width 8, replacing the fabric-contaminated [2,000,000, 32,128,029] ps local bracket with path-true [0, 30,128,029] ps removes the phantom 2,000,000 ps lower floor on NVLink and raises the cross-upper over intra-upper realized fixed-cost ratio from 51,487,789/32,128,029 (1.602582) to 51,487,789/30,128,029 (1.708966)"
+    }
+  ],
+  "calibration_claim": false,
+  "constants": {
+    "b200_cross_provisional_latency_ps": {
+      "2": 13487792,
+      "4": 24042207,
+      "8": 49487789
+    },
+    "b200_local_bandwidth_bytes_per_second": 70027079100,
+    "b200_local_latency_ps": {
+      "2": 10722112,
+      "4": 15745167,
+      "8": 30128029
+    },
+    "legacy_nvlink_bandwidth_bytes_per_second": 450000000000,
+    "propagation_reference_ps": 2000000
+  },
+  "exact_oracles": [
+    {
+      "envelope_id": "intra-node-fixed-cost-v1",
+      "expected_crosses_fabric_false": {
+        "2": [
+          0,
+          10722112
+        ],
+        "4": [
+          0,
+          15745167
+        ],
+        "8": [
+          0,
+          30128029
+        ]
+      },
+      "expected_crosses_fabric_true": {
+        "2": [
+          2000000,
+          12722112
+        ],
+        "4": [
+          2000000,
+          17745167
+        ],
+        "8": [
+          2000000,
+          32128029
+        ]
+      },
+      "id": "E1"
+    },
+    {
+      "envelope_id": "cross-node-fixed-cost-provisional-v1",
+      "expected_crosses_fabric_false": {
+        "2": [
+          10722112,
+          13487792
+        ],
+        "4": [
+          15745167,
+          24042207
+        ],
+        "8": [
+          30128029,
+          49487789
+        ]
+      },
+      "expected_crosses_fabric_true": {
+        "2": [
+          12722112,
+          15487792
+        ],
+        "4": [
+          17745167,
+          26042207
+        ],
+        "8": [
+          32128029,
+          51487789
+        ]
+      },
+      "id": "E2"
+    },
+    {
+      "cell": "all_intra_nvlink_moe_intra_upper_w8",
+      "expected_calibrated_count": 24,
+      "expected_calibrated_surcharge_ps": 723072696,
+      "expected_realized_propagation_sum_ps": 0,
+      "expected_total_surcharge_ps": 2169218088,
+      "expected_transferred_count": 48,
+      "expected_transferred_surcharge_ps": 1446145392,
+      "id": "E3"
+    },
+    {
+      "cell": "all_intra_nvlink_dense_intra_upper_w8",
+      "expected_calibrated_count": 48,
+      "expected_calibrated_surcharge_ps": 1446145392,
+      "expected_realized_propagation_sum_ps": 0,
+      "expected_transferred_count": 0,
+      "expected_transferred_surcharge_ps": 0,
+      "id": "E4"
+    },
+    {
+      "cell": "all_intra_nvlink_moe_intra_lower_w8",
+      "expected_realized_fixed_cost_sum_ps": 0,
+      "expected_realized_propagation_sum_ps": 0,
+      "expected_structural_floor_count": 72,
+      "id": "E5"
+    },
+    {
+      "cell": "mixed_2node_tp4_ep4_moe_intra_upper_w4",
+      "expected_calibrated_count": 24,
+      "expected_calibrated_realized_fixed_cost_sum_ps": 377884008,
+      "expected_calibrated_surcharge_ps": 377884008,
+      "expected_transferred_count": 48,
+      "expected_transferred_realized_fixed_cost_sum_ps": 851768016,
+      "expected_transferred_surcharge_ps": 755768016,
+      "id": "E6"
+    },
+    {
+      "cell": "cross_2node_tp4_ep4_moe_intra_upper_w4",
+      "expected_calibrated_count": 0,
+      "expected_transferred_count": 72,
+      "expected_transferred_realized_fixed_cost_sum_ps": 1277652024,
+      "expected_transferred_surcharge_ps": 1133652024,
+      "id": "E7"
+    },
+    {
+      "accepted_results_summary_sha256": "6e75b52b4f2dc9b8a109fb0c82e7d823b5be43d8ccbe24cf37c5308d4ce53c20",
+      "id": "E8",
+      "rule": "all-remote ep8-400g cells reproduce collective_fixed_cost_envelope_v1 step latencies at 0 ps residual with exact frozen 9-field StepCollectiveTimingOutcome asdict schema"
+    },
+    {
+      "id": "E9",
+      "rule": "all-remote default and explicit off-arm runs remain byte-identical across StepResult, outcomes, locality_outcomes, collective_timing_outcomes, and emitted .goal files"
+    },
+    {
+      "id": "E10",
+      "profile_id": "a100-nccl-2.31-cross-node-socket-v1",
+      "rule": "cross-fabric ring all-reduce at width 2 evaluates to calibrated (realized_fixed_cost_ps=42,140,799), while intra-node ring all-reduce (40,140,799) and cross-fabric pairwise all-to-allv (42,140,799) evaluate to transferred-at-use"
+    },
+    {
+      "id": "E11",
+      "rule": "selecting b200-nccl-2.27-local-v1 via intra-node-fixed-cost-v1 upper, cross-node-fixed-cost-provisional-v1 lower, or bare profile_id yields identical per-collective evidence_class and realized_fixed_cost_ps across all topologies"
+    },
+    {
+      "id": "E12",
+      "rule": "4-request staggered closed-loop cells conserve step_latency_ps into HtsimRequestMetricReducer TTFT and TPOT at 0 ps residual across all_intra_nvlink, mixed_2node_tp4_ep4, and all_remote_compat"
+    }
+  ],
+  "fatal_guards": [
+    "G1_frozen_expectations_sha256_and_ancestor_verified",
+    "G2_real_htsim_rnic_and_txt2bin_executed_on_all_fabric_cells_and_zero_on_all_local",
+    "G3_bijective_per_collective_records_and_zero_ps_surcharge_sum_parity",
+    "G4_locked_asdict_dataclass_fields_and_deferred_publications_preserved",
+    "G5_zero_ps_step_and_request_ttft_tpot_conservation",
+    "G6_clean_worktree_and_no_writes_outside_output_dir"
+  ],
+  "refusal_controls": [
+    "R1_non_bool_crosses_fabric_rejected_on_profile_and_envelope",
+    "R2_malformed_captured_collectives_or_locality_rejected_on_provenance",
+    "R3_invalid_operation_or_locality_arguments_rejected_on_evidence_queries",
+    "R4_inconsistent_executed_collective_fixed_cost_record_rejected",
+    "R5_step_outcome_rejects_mismatched_executed_collectives_ledger",
+    "R6_envelope_point_of_use_cannot_upgrade_to_calibrated"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "collective_fixed_cost_locality_v1",
+  "tasks": [
+    "TRAF-42"
+  ]
+}
