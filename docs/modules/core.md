@@ -521,9 +521,18 @@ cannot enter physical bottleneck classification.
 `CoarseDeviceRuntime(serial_compute=True)` grants one compute operation per
 group. This explicit diagnostic policy preserves the graph's queues and
 causal edges. The default false value preserves the existing grouped resource
-schedule exactly. Independently admitting new work during an active group
-remains CORE-12 work; a graph longest-path calculation does not establish that
-runtime behavior.
+schedule on non-incremental ranks, while binding `IncrementalDeviceService`
+(`bind_incremental_device_services` or
+`CompactDeviceServiceConfig(execution_mode="incremental")`) enables
+transactional later-arrival admission into an active device engine (CORE-12,
+[incremental_device_service_v1](../../examples/incremental_device_service_v1/RESULTS.md)):
+at each logical timestamp the runtime drains and publishes device-internal
+completions and due `external-frontier` releases before evaluating readiness
+and arbitration, stages `ArbitrationPolicy` and `RequestBookkeeper` state,
+prepares every participant before committing in fixed infallible order
+(`device_engine -> arbitration_policy -> runtime_state -> bookkeeping_batch ->
+callbacks`), and aborts cleanly on preflight, dispatch, advance, prepare, or
+dead-state failure without callbacks or live-state mutation.
 
 `ExecutionLowerer` and `DeviceRuntime` remain narrow protocols.
 `CoarseDeviceRuntime` is the first additive implementation. Its
@@ -1451,27 +1460,6 @@ capture exists.
   byte and throughput counters. Acceptance must freeze a compute-duration,
   copy-size and bandwidth sweep, change graph JCT into the measured bands, and
   retain the zero-HBM independent-lane baseline and identity path exactly.
-- CORE-12 (Precision; P1; M): admit a kernel that becomes legal while a
-  concurrent kernel batch is already active. The first coarse runtime freezes
-  the co-runnable set at dispatch and waits until batch completion before a
-  later arrival can enter. This task is the sole owner of transactional
-  later-arrival admission into an active device engine; COMP-25's complete-tuple
-  batch service does not close it. Identify admission and completion offsets
-  from a reproducible multi-stream trace. Acceptance must vary arrival offset
-  and residency pressure, match the observed overlap bands, preserve the
-  simultaneous-arrival and single-kernel baselines exactly, and prove that
-  resolution, feasibility, dispatch, advance or prepare failure aborts without
-  callbacks or mutation of live engine, arbitration, runtime or bookkeeping
-  state. Successful adoption follows one fixed infallible order after every
-  participant prepares: device engine, arbitration policy, runtime state, one
-  bookkeeping batch, then callbacks. Consume the compute-owned transaction's
-  pure `admissible`, timestamped mutating `dispatch_granted`,
-  `peek_next_event_ps`, typed `advance`, compute-owned `release_held`, read-only
-  `accounting`, and `prepare`/`commit`/`abort` capabilities;
-  drain equal-time events to a finite fixed point. The device-engine transaction
-  is quiescent when runtime requests its physical closure; this does not require
-  unrelated network or background work to drain and does not change the
-  separate framework-completion or optional physical-quiescence boundary.
 - CORE-13 (Precision; P1; L): replace the flat per-endpoint intra-node
   NVLink-class serializer with calibrated compute-owned NCCL/NVLink service.
   The current surrogate uses payload bytes and one configured rate; it does

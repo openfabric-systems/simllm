@@ -1,0 +1,280 @@
+{
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "incremental_device_service_v1",
+  "task_ids": [
+    "CORE-12"
+  ],
+  "chronology": {
+    "class": "expectations-only",
+    "authored_before_implementation": true,
+    "parent_commit_anchor": "807b91c1",
+    "contains_measured_values": false
+  },
+  "evidence_classes": {
+    "study_cells": "DECLARED_SYNTHETIC",
+    "mixing_forbidden": true
+  },
+  "multi_stream_trace_fixture": {
+    "clock_hz": 1000000000,
+    "ps_per_cycle": 1000,
+    "residency_half_comp_then_mem": [
+      {
+        "offset_ps": 0,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 14000,
+        "s1_started_ps": 14000,
+        "s1_completed_ps": 243000,
+        "s1_queue_ps": 14000,
+        "makespan_ps": 243000
+      },
+      {
+        "offset_ps": 4000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 14000,
+        "s1_started_ps": 14000,
+        "s1_completed_ps": 243000,
+        "s1_queue_ps": 10000,
+        "makespan_ps": 243000
+      },
+      {
+        "offset_ps": 7000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 14000,
+        "s1_started_ps": 14000,
+        "s1_completed_ps": 243000,
+        "s1_queue_ps": 7000,
+        "makespan_ps": 243000
+      },
+      {
+        "offset_ps": 14000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 14000,
+        "s1_started_ps": 14000,
+        "s1_completed_ps": 243000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 243000
+      },
+      {
+        "offset_ps": 20000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 14000,
+        "s1_started_ps": 20000,
+        "s1_completed_ps": 249000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 249000
+      }
+    ],
+    "backfill_zero_mem_then_comp": [
+      {
+        "offset_ps": 0,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 132000,
+        "s1_started_ps": 0,
+        "s1_completed_ps": 7000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 132000,
+        "batch_comparator_s1_completed_ps": 7000,
+        "batch_comparator_makespan_ps": 132000
+      },
+      {
+        "offset_ps": 4000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 132000,
+        "s1_started_ps": 4000,
+        "s1_completed_ps": 11000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 132000,
+        "batch_comparator_s1_completed_ps": 139000,
+        "batch_comparator_makespan_ps": 139000
+      },
+      {
+        "offset_ps": 20000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 132000,
+        "s1_started_ps": 20000,
+        "s1_completed_ps": 27000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 132000,
+        "batch_comparator_s1_completed_ps": 139000,
+        "batch_comparator_makespan_ps": 139000
+      },
+      {
+        "offset_ps": 60000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 132000,
+        "s1_started_ps": 60000,
+        "s1_completed_ps": 67000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 132000,
+        "batch_comparator_s1_completed_ps": 139000,
+        "batch_comparator_makespan_ps": 139000
+      },
+      {
+        "offset_ps": 132000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 132000,
+        "s1_started_ps": 132000,
+        "s1_completed_ps": 139000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 139000,
+        "batch_comparator_s1_completed_ps": 139000,
+        "batch_comparator_makespan_ps": 139000
+      },
+      {
+        "offset_ps": 150000,
+        "s0_started_ps": 0,
+        "s0_completed_ps": 132000,
+        "s1_started_ps": 150000,
+        "s1_completed_ps": 157000,
+        "s1_queue_ps": 0,
+        "makespan_ps": 157000,
+        "batch_comparator_s1_completed_ps": 157000,
+        "batch_comparator_makespan_ps": 157000
+      }
+    ]
+  },
+  "fatal_guards": [
+    {
+      "id": "G1",
+      "name": "freeze-chronology-and-clean-worktree",
+      "claim": "The expectations-only freeze commit is an ancestor of HEAD, its LF-normalized expectations.json SHA-256 matches the working tree copy, and tracked files are clean at scored execution."
+    },
+    {
+      "id": "G2",
+      "name": "off-path-and-batch-mode-byte-identity",
+      "claim": "Scalar off-path, legacy SmSchedulerModel, and COMP-25 BatchKernelService runs preserve their visits, reports, timestamps, TTFT, TPOT, and canonical StepResult bytes identically."
+    },
+    {
+      "id": "G3",
+      "name": "incremental-contract-and-event-ordering",
+      "claim": "IncrementalDeviceService.begin(snapshot) accepts snapshot as its sole argument, exposes pure admissible, mutating dispatch_granted, peek_next_event_ps, typed advance, release_held, read-only accounting, and prepare/commit/abort, and sorts events by (time, admission_sequence, epoch_index, kind) with work-finished before service-fact."
+    },
+    {
+      "id": "G4",
+      "name": "fixed-infallible-adoption-order-and-atomic-rollback",
+      "claim": "Every participant prepares before commit, adoption follows device engine -> arbitration policy -> runtime state -> one bookkeeping batch -> callbacks, and any failure before adoption emits zero callbacks and leaves every live participant unchanged."
+    },
+    {
+      "id": "G5",
+      "name": "exact-rational-accounting-and-equal-time-fixed-point",
+      "claim": "Equal-time completions and newly feasible grants drain to a finite fixed point with completions published before readiness and arbitration, and DeviceAccounting conserves throughput and reservations inside signed 128-bit bounds."
+    },
+    {
+      "id": "G6",
+      "name": "evidence-class-separation",
+      "claim": "Every mechanism cell is tagged DECLARED_SYNTHETIC without mixing or summing across distinct evidence classes."
+    }
+  ],
+  "exact_oracles": [
+    {
+      "id": "E1",
+      "name": "multi-stream-trace-offset-and-residency-exact-parity",
+      "tolerance_ps": 0,
+      "claim": "Across all 11 reproducible two-stream 1 GHz trace cells (5 half-SM residency-saturated offsets and 6 zero-shared backfill offsets), CoarseDeviceRuntime incremental admission matches SmSchedulerModel trace admission, completion, queue wait, and step makespan to 0 ps while eliminating the +128,000 ps batch wait on mid-flight backfill arrivals."
+    },
+    {
+      "id": "E2",
+      "name": "simultaneous-arrival-and-single-kernel-baseline-identity",
+      "tolerance_ps": 0,
+      "claim": "Across all six COMP-25 single-request (TP1/TP2, 32/64/128-token) prefill + 3-step decode cells and all simultaneous offset=0 co-runnable tuples, IncrementalDeviceService matches BatchKernelService ServiceFact timestamps, DeviceAccounting, TTFT, TPOT, and StepResult JSON bytes to 0 ps."
+    },
+    {
+      "id": "E3",
+      "name": "mid-epoch-same-axis-sharing-and-resumable-snapshot-continuity",
+      "tolerance_ps": 0,
+      "claim": "When a 2,000,000 ps sm-cycles stream arrives at t = 1,000,000 ps alongside an active 4,000,000 ps sm-cycles stream started at t = 0, the streams complete at (6,000,000, 5,000,000) ps, and checkpointing a nonempty resumable DeviceServiceSnapshot at t = 2,500,000 ps into a fresh IncrementalDeviceService.begin(snapshot) reproduces (6,000,000, 5,000,000) ps and DeviceAccounting to 0 ps."
+    },
+    {
+      "id": "E4",
+      "name": "external-frontier-lease-retention-and-release-held-fact",
+      "tolerance_ps": 0,
+      "claim": "A 2-epoch 64-CTA external-frontier stage finishing work at 2,500,000 ps emits ServiceFactEvent at 1,000,000 ps and only WorkFinishedEvent at 2,500,000 ps, retains 64 CTAs with peek_next_event_ps() == None until release_held at 4,000,000 ps returns work_finished_at = 2,500,000 and finished_at = completed_at = 4,000,000 (held_reservation_ps = 256,000,000 CTA-ps), and immediately admits a waiting 64-CTA neighbor at 4,000,000 ps."
+    },
+    {
+      "id": "E5",
+      "name": "completion-before-arbitration-and-separate-network-quiescence",
+      "tolerance_ps": 0,
+      "claim": "At t = 2,000,000 ps, device-internal completion releases 64 CTAs before readiness and arbitration so an eligible 64-CTA successor admits at 2,000,000 ps (finishing at 4,000,000 ps), and the device transaction closes quiescently at 4,000,000 ps while background asynchronous ControlWork finishes physical quiescence separately at 9,000,000 ps."
+    },
+    {
+      "id": "E6",
+      "name": "fixed-infallible-adoption-order-trace",
+      "tolerance_ps": 0,
+      "claim": "Instrumented prepare/commit hooks record every participant preparing before commit and adopting in the exact sequence device_engine -> arbitration_policy -> runtime_state -> bookkeeping_batch -> callbacks."
+    }
+  ],
+  "behavioral_laws": [
+    {
+      "id": "B1",
+      "name": "later-arrival-offset-overlap-envelope",
+      "claim": "Sweeping later-arrival offset delta across {0, 500,000, 1,000,000, 2,000,000, 3,000,000, 4,000,000, 5,000,000} ps for a 2,000,000 ps orthogonal HBM task alongside a 4,000,000 ps compute task yields makespan max(4,000,000, delta + 2,000,000) ps, strictly beating batch makespan 6,000,000 ps for all 0 < delta < 4,000,000 ps."
+    },
+    {
+      "id": "B2",
+      "name": "residency-pressure-threshold-transition",
+      "claim": "At staggered offset 500,000 ps against 100-CTA capacity, sweeping per-stream CTA demand across {25, 50, 51, 100} admits stream 1 immediately at 500,000 ps for {25, 50} and gates stream 1 until 4,000,000 ps for {51, 100}."
+    },
+    {
+      "id": "B3",
+      "name": "candidate-enumeration-permutation-invariance",
+      "claim": "Permuting independent stream arrival declarations under StrictPriorityArbitrationPolicy with distinct priorities yields identical per-subject admission and completion timestamps."
+    },
+    {
+      "id": "B4",
+      "name": "live-step-sink-incremental-ttft-gain",
+      "claim": "On a two-request observed step where req-0 (4,000,000 ps compute, 40 CTAs) starts at 0 ps and req-1 (1,500,000 ps HBM, 40 CTAs) becomes eligible at 500,000 ps, DeviceRuntimeStepSink with execution_mode='incremental' lowers req-1 TTFT from 5,500,000 ps (batch) to 2,000,000 ps while keeping req-0 TTFT at 4,000,000 ps."
+    },
+    {
+      "id": "B5",
+      "name": "traffic-first-versus-compute-first-external-frontier-release",
+      "claim": "For an external-frontier stage with work_finished_at = 2,500,000 ps, traffic terminal 1,500,000 ps releases immediately at 2,500,000 ps whereas traffic terminal 4,000,000 ps releases at 4,000,000 ps, satisfying rank_release_at_ps = max(work_finished_at, traffic_terminal_at)."
+    },
+    {
+      "id": "B6",
+      "name": "stateful-arbitration-credit-progression-and-abort-preservation",
+      "claim": "WeightedRoundRobinArbitrationPolicy advances its internal credits across committed incremental executions, while an aborted execution in between leaves its live credit state byte-for-byte unchanged."
+    }
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1",
+      "name": "non-monotone-time-or-mismatched-dispatch-now-rejected",
+      "claim": "IncrementalDeviceServiceTransaction rejects advance(to_ps < current_time_ps) and dispatch_granted(..., now_ps != current_time_ps)."
+    },
+    {
+      "id": "R2",
+      "name": "illegal-release-held-calls-rejected",
+      "claim": "release_held rejects work-finish subjects, calls before WorkFinishedEvent, release_at_ps != current_time_ps, and duplicate second releases."
+    },
+    {
+      "id": "R3",
+      "name": "non-quiescent-prepare-rejected",
+      "claim": "prepare() rejects any transaction with an active compute epoch or an unreleased external-frontier held subject."
+    },
+    {
+      "id": "R4",
+      "name": "admissible-query-purity-enforced",
+      "claim": "Repeated admissible() queries on feasible, residency-blocked, and over-capacity requests mutate zero transaction state, accounting totals, or next-event timestamps."
+    },
+    {
+      "id": "R5",
+      "name": "resolution-or-preflight-failure-rolls-back-all-participants",
+      "claim": "A missing binding or over-capacity request aborts before mutation, emitting zero callbacks and preserving live device snapshots, WRR arbitration credits, runtime cursors, and RequestBookkeeper records."
+    },
+    {
+      "id": "R6",
+      "name": "dispatch-or-advance-failure-rolls-back-all-participants",
+      "claim": "An injected failure during dispatch_granted or advance aborts the transaction with zero callbacks and zero mutation to live snapshots, WRR arbitration credits, runtime cursors, or RequestBookkeeper records."
+    },
+    {
+      "id": "R7",
+      "name": "prepare-failure-rolls-back-all-participants",
+      "claim": "An injected failure during prepare (device engine or bookkeeping validation) aborts before adoption with zero callbacks and zero mutation to live snapshots, WRR arbitration credits, runtime cursors, or RequestBookkeeper records."
+    },
+    {
+      "id": "R8",
+      "name": "dead-state-detection-and-clean-rollback",
+      "claim": "A pending unscheduled request with neither feasibility nor a future device event (and no held external wait) raises RuntimeError as a fatal dead state and leaves all live state unchanged."
+    }
+  ]
+}
