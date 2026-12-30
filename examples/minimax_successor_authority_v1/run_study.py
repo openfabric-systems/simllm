@@ -1379,8 +1379,8 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         "successor_effective_quotient",
         "successor_outcome",
     ]
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         for row in rows:
             writer.writerow({key: row[key] for key in fieldnames})
