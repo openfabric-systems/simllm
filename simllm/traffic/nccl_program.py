@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 NCCL_SOURCE_COMMIT = "7b83616df3ae082a1f32bb74c27458bfe8153a13"
 PROTOCOLS = ("LL", "LL128", "SIMPLE")
+CONNECTION_MODES = ("buffered", "buffered_read")
 LL_CLEAN_MASK = 0x7FFFFFF8
 BUFFER_BYTES = {"LL": 524288, "LL128": 4915200, "SIMPLE": 4194304}
 
@@ -107,8 +108,8 @@ class NcclRingProgram:
             object.__setattr__(self, "channel_rank_orders", tuple(tuple(order) for order in self.channel_rank_orders))
         if self.source_commit != NCCL_SOURCE_COMMIT:
             raise ValueError("NCCL program source identity is not supported")
-        if self.protocol not in PROTOCOLS or self.connection_mode != "buffered":
-            raise ValueError("only LL/LL128/Simple buffered peer-write branches are implemented")
+        if self.protocol not in PROTOCOLS or self.connection_mode not in CONNECTION_MODES:
+            raise ValueError("only LL/LL128/Simple buffered and buffered_read branches are implemented")
         if (type(self.payload_bytes) is not int or self.payload_bytes <= 0 or self.payload_bytes % 4
                 or len(self.ranks) not in (2, 4) or len(set(self.ranks)) != len(self.ranks)
                 or any(type(rank) is not int or rank < 0 for rank in self.ranks)):
