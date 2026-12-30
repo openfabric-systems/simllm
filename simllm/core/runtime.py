@@ -9,10 +9,11 @@ native session in structural mode.
 
 from __future__ import annotations
 
+import copy
 import enum
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -22,8 +23,14 @@ if TYPE_CHECKING:
         BatchKernelServiceResult,
         CopyDirection,
         CopyEngineServiceModel,
+        DeviceAccounting,
+        DeviceServiceEvent,
         DeviceServiceSnapshot,
+        IncrementalDeviceService,
+        IncrementalDeviceServiceTransaction,
         KernelLaunch,
+        ServiceFact,
+        ServiceReleaseMode,
         SmSchedulerModel,
     )
 from simllm.core.authority import (
@@ -319,6 +326,22 @@ class WeightedRoundRobinArbitrationPolicy:
         """Expose the credit state for audit, never as a second scheduling seam."""
 
         return dict(self._remaining)
+
+    def clone(self) -> WeightedRoundRobinArbitrationPolicy:
+        """Return an isolated credit copy for transactional runtime execution."""
+
+        cloned = WeightedRoundRobinArbitrationPolicy(
+            self._weights,
+            default_weight=self._default_weight,
+            class_aware=self.class_aware,
+        )
+        cloned._remaining = dict(self._remaining)
+        return cloned
+
+    def _adopt_staged(self, staged: WeightedRoundRobinArbitrationPolicy) -> None:
+        """Infallibly adopt staged credits in place without breaking caller identity."""
+
+        self._remaining = dict(staged._remaining)
 
     def select(self, candidates: tuple[ArbitrationCandidate, ...]) -> ArbitrationCandidate:
         if not candidates:
@@ -1021,6 +1044,18 @@ class _ScheduledOperation:
     wqes: list[WqeLifecycleProjection] = field(default_factory=list)
 
 
+@dataclass
+class _InFlightIncrementalOp:
+    operation: ExecutionOperation
+    rank: int
+    eligible_at_ps: int
+    causal_witness: _CausalWitness | None
+    launch: QueueVisit
+    release_mode: ServiceReleaseMode
+    facts: list[ServiceFact] = field(default_factory=list)
+    work_finished_at_ps: int | None = None
+
+
 @dataclass(frozen=True)
 class _CausalWitness:
     predecessor_id: str
@@ -1258,8 +1293,12 @@ class CoarseDeviceRuntime:
         kernel_services: Mapping[int, SmSchedulerModel] | None = None,
         kernel_launches: Mapping[str, KernelLaunch] | None = None,
         batch_kernel_services: Mapping[int, BatchKernelService] | None = None,
+        incremental_device_services: Mapping[int, IncrementalDeviceService] | None = None,
         device_instance_ids: Mapping[int, str] | None = None,
         resolved_operation_bindings: object | None = None,
+        release_modes_by_operation: Mapping[str, ServiceReleaseMode] | None = None,
+        external_release_frontiers_ps: Mapping[str, int] | None = None,
+        adoption_observer: Callable[[str], None] | None = None,
         kv_pools: Iterable[KvPoolSpec] | None = None,
         precision: PrecisionConfig | None = None,
         receiver_ingress: bool = False,
@@ -1307,8 +1346,21 @@ class CoarseDeviceRuntime:
             if not isinstance(launch, KernelLaunch):
                 raise TypeError("kernel_launches values must be KernelLaunch records")
         self.batch_kernel_services: dict[int, BatchKernelService] = {}
+        self.incremental_device_services: dict[int, IncrementalDeviceService] = {}
         self.device_instance_ids: dict[int, str] = {}
         self.resolved_operation_bindings = resolved_operation_bindings
+        if adoption_observer is not None and not callable(adoption_observer):
+            raise TypeError("adoption_observer must be callable or None")
+        self.adoption_observer = adoption_observer
+        self.release_modes_by_operation: dict[str, ServiceReleaseMode] = dict(
+            release_modes_by_operation or {}
+        )
+        self.external_release_frontiers_ps: dict[str, int] = dict(
+            external_release_frontiers_ps or {}
+        )
+        for op_id, frontier_ps in self.external_release_frontiers_ps.items():
+            _require_text("external release frontier operation_id", op_id)
+            _require_int("external release frontier timestamp", frontier_ps)
 
         if authority_mode is RnicAuthorityMode.BYPASS:
             if native_session is not None:
@@ -1332,12 +1384,22 @@ class CoarseDeviceRuntime:
         self._state = _RuntimeState()
         self.last_report: RuntimeReport | None = None
         self.last_batch_service_results: tuple[BatchKernelServiceResult, ...] = ()
+        self.last_incremental_accountings: dict[int, DeviceAccounting] = {}
+        self.last_incremental_events: dict[int, tuple[DeviceServiceEvent, ...]] = {}
+        self.last_adoption_trace: tuple[str, ...] = ()
         self._selected_critical_visits: dict[tuple[str, int], tuple[QueueVisit, ...]] = {}
         #: read-only projection of the KV authority after the last execution
         self.last_kv_report: KvAccountingReport | None = None
-        if batch_kernel_services is not None or device_instance_ids is not None:
+        if batch_kernel_services is not None or (
+            device_instance_ids is not None and incremental_device_services is None
+        ):
             self.bind_batch_kernel_services(
                 batch_kernel_services or {},
+                device_instance_ids=device_instance_ids,
+            )
+        if incremental_device_services is not None:
+            self.bind_incremental_device_services(
+                incremental_device_services,
                 device_instance_ids=device_instance_ids,
             )
 
@@ -1372,13 +1434,71 @@ class CoarseDeviceRuntime:
                 raise ValueError(
                     f"rank {rank} cannot bind both SmSchedulerModel and BatchKernelService"
                 )
+            if rank in self.incremental_device_services:
+                raise ValueError(
+                    f"rank {rank} cannot bind both IncrementalDeviceService and BatchKernelService"
+                )
             node, gpu = self.profile.node_gpu(rank)
             instance_id = instance_map.get(rank, f"node-{node}:gpu-{gpu}")
             instance_map[rank] = instance_id
             snapshots[rank] = service.initial_snapshot(instance_id)
         self.batch_kernel_services = services
-        self.device_instance_ids = instance_map
-        self._state.device_snapshots = snapshots
+        merged_instances = dict(self.device_instance_ids)
+        merged_instances.update(instance_map)
+        self.device_instance_ids = merged_instances
+        merged_snaps = dict(self._state.device_snapshots)
+        merged_snaps.update(snapshots)
+        self._state.device_snapshots = merged_snaps
+
+    def bind_incremental_device_services(
+        self,
+        incremental_device_services: Mapping[int, IncrementalDeviceService],
+        *,
+        device_instance_ids: Mapping[int, str] | None = None,
+    ) -> None:
+        """Bind per-rank IncrementalDeviceService engines before step execution."""
+
+        from simllm.compute.incremental_service import IncrementalDeviceService
+
+        if self._state.execution_ids:
+            raise RuntimeError(
+                "cannot bind incremental_device_services after graph execution"
+            )
+        services = dict(incremental_device_services)
+        instance_map = dict(device_instance_ids or {})
+        for rank, instance_id in instance_map.items():
+            _require_int("device instance rank", rank)
+            _require_text("device instance ID", instance_id)
+            self.profile.node_gpu(rank)
+        snapshots: dict[int, DeviceServiceSnapshot] = {}
+        for rank, service in services.items():
+            _require_int("incremental device service rank", rank)
+            if not isinstance(service, IncrementalDeviceService):
+                raise TypeError(
+                    "incremental_device_services values must be "
+                    "IncrementalDeviceService instances"
+                )
+            if rank in self.kernel_services:
+                raise ValueError(
+                    f"rank {rank} cannot bind both SmSchedulerModel and "
+                    "IncrementalDeviceService"
+                )
+            if rank in self.batch_kernel_services:
+                raise ValueError(
+                    f"rank {rank} cannot bind both BatchKernelService and "
+                    "IncrementalDeviceService"
+                )
+            node, gpu = self.profile.node_gpu(rank)
+            instance_id = instance_map.get(rank, f"node-{node}:gpu-{gpu}")
+            instance_map[rank] = instance_id
+            snapshots[rank] = service.initial_snapshot(instance_id)
+        self.incremental_device_services = services
+        merged_instances = dict(self.device_instance_ids)
+        merged_instances.update(instance_map)
+        self.device_instance_ids = merged_instances
+        merged_snaps = dict(self._state.device_snapshots)
+        merged_snaps.update(snapshots)
+        self._state.device_snapshots = merged_snaps
 
     @property
     def device_snapshots(self) -> dict[int, DeviceServiceSnapshot]:
@@ -1417,27 +1537,64 @@ class CoarseDeviceRuntime:
         on_event: CompletionHandler | None = None,
         bookkeeping: RequestBookkeeper | None = None,
         resolved_operation_bindings: object | None = None,
+        release_modes_by_operation: Mapping[str, ServiceReleaseMode] | None = None,
+        external_release_frontiers_ps: Mapping[str, int] | None = None,
+        adoption_observer: Callable[[str], None] | None = None,
     ) -> ExecutionResult:
         """Advance ``graph`` to its logical boundary and physical quiescence."""
+
+        from simllm.compute.batch_service import ServiceReleaseMode
 
         effective_bindings = (
             resolved_operation_bindings
             if resolved_operation_bindings is not None
             else self.resolved_operation_bindings
         )
-        validate_execution_graph(graph)
-        resolved_entry_by_op = self._preflight(
-            graph,
-            resolved_operation_bindings=effective_bindings,
+        eff_release_modes: dict[str, ServiceReleaseMode] = dict(
+            self.release_modes_by_operation
         )
-        if graph.execution_id in self._state.execution_ids:
-            raise ValueError(f"execution ID {graph.execution_id!r} was already executed")
+        if release_modes_by_operation is not None:
+            for op_id, mode in release_modes_by_operation.items():
+                _require_text("release mode operation_id", op_id)
+                if not isinstance(mode, ServiceReleaseMode):
+                    raise TypeError(
+                        "release_modes_by_operation values must be ServiceReleaseMode"
+                    )
+                eff_release_modes[op_id] = mode
+        eff_frontiers: dict[str, int] = dict(self.external_release_frontiers_ps)
+        if external_release_frontiers_ps is not None:
+            for op_id, frontier_ps in external_release_frontiers_ps.items():
+                _require_text("external release frontier operation_id", op_id)
+                _require_int("external release frontier timestamp", frontier_ps)
+                eff_frontiers[op_id] = frontier_ps
+        eff_observer = (
+            adoption_observer
+            if adoption_observer is not None
+            else self.adoption_observer
+        )
+        if eff_observer is not None and not callable(eff_observer):
+            raise TypeError("adoption_observer must be callable or None")
         if on_event is not None and not callable(on_event):
             raise TypeError("on_event must be callable")
         if bookkeeping is not None and not isinstance(bookkeeping, RequestBookkeeper):
             raise TypeError("bookkeeping must be a RequestBookkeeper")
 
+        validate_execution_graph(graph)
+        if graph.execution_id in self._state.execution_ids:
+            raise ValueError(f"execution ID {graph.execution_id!r} was already executed")
+        resolved_entry_by_op, pending_kv = self._preflight(
+            graph,
+            resolved_operation_bindings=effective_bindings,
+            release_modes_by_operation=eff_release_modes,
+        )
+
         state = self._state.clone()
+        if self.arbitration_policy is None:
+            staged_policy: ArbitrationPolicy | None = None
+        elif hasattr(self.arbitration_policy, "clone"):
+            staged_policy = self.arbitration_policy.clone()  # type: ignore[union-attr]
+        else:
+            staged_policy = copy.deepcopy(self.arbitration_policy)
         bypass = self._bypass_ledger.clone() if self._bypass_ledger is not None else None
         native_transaction = (
             self._native_session.begin_transaction()
@@ -1457,6 +1614,16 @@ class CoarseDeviceRuntime:
         )
         assert wqe_authority is not None
         native_committed = False
+        incremental_txs: dict[int, IncrementalDeviceServiceTransaction] = {}
+        incremental_committed: set[int] = set()
+        inc_events_by_rank: dict[int, list[DeviceServiceEvent]] = {}
+        adoption_steps: list[str] = []
+
+        def _mark_step(step_name: str) -> None:
+            adoption_steps.append(step_name)
+            if eff_observer is not None:
+                eff_observer(step_name)
+
         try:
             tags = collective_goal_tags(graph, base_tag=self.profile.goal_base_tag)
             collective_plans = {
@@ -1474,94 +1641,136 @@ class CoarseDeviceRuntime:
                 incoming_edges[edge.operation_id].append(edge)
             launch_visits = self._schedule_launches(graph, state)
             scheduled: dict[str, _ScheduledOperation] = {}
-            unscheduled = {operation.operation_id for operation in graph.operations}
             all_wqes: list[WqeLifecycleProjection] = []
             batch_results: list[BatchKernelServiceResult] = []
 
-            while unscheduled:
-                ready_data: dict[str, _ReadyOperation] = {}
-                for operation in graph.operations:
-                    operation_id = operation.operation_id
-                    if operation_id not in unscheduled:
-                        continue
-                    predecessors = {
-                        edge.predecessor_id
-                        for edge in incoming_edges[operation_id]
-                    }
-                    if not predecessors.issubset(scheduled):
-                        continue
-                    (
-                        by_rank,
-                        causal_witnesses,
-                        eligible_at_ps,
-                    ) = (
-                        self._operation_readiness(
+            if self.incremental_device_services:
+                for rank, svc in sorted(self.incremental_device_services.items()):
+                    incremental_txs[rank] = svc.begin(state.device_snapshots[rank])
+                    inc_events_by_rank[rank] = []
+                self._schedule_incremental_graph(
+                    graph=graph,
+                    state=state,
+                    wqe_authority=wqe_authority,
+                    staged_policy=staged_policy,
+                    tags=tags,
+                    collective_plans=collective_plans,
+                    operation_by_id=operation_by_id,
+                    operation_index=operation_index,
+                    incoming_edges=incoming_edges,
+                    launch_visits=launch_visits,
+                    resolved_entry_by_op=resolved_entry_by_op,
+                    eff_release_modes=eff_release_modes,
+                    eff_frontiers=eff_frontiers,
+                    incremental_txs=incremental_txs,
+                    inc_events_by_rank=inc_events_by_rank,
+                    scheduled=scheduled,
+                    all_wqes=all_wqes,
+                    batch_results=batch_results,
+                    pending_kv=pending_kv,
+                )
+            else:
+                unscheduled = {operation.operation_id for operation in graph.operations}
+                while unscheduled:
+                    ready_data: dict[str, _ReadyOperation] = {}
+                    for operation in graph.operations:
+                        operation_id = operation.operation_id
+                        if operation_id not in unscheduled:
+                            continue
+                        predecessors = {
+                            edge.predecessor_id
+                            for edge in incoming_edges[operation_id]
+                        }
+                        if not predecessors.issubset(scheduled):
+                            continue
+                        (
+                            by_rank,
+                            causal_witnesses,
+                            eligible_at_ps,
+                        ) = self._operation_readiness(
                             operation,
                             launch_visits[operation_id],
                             scheduled,
                             tuple(incoming_edges[operation_id]),
                         )
-                    )
-                    ready_data[operation_id] = (
-                        by_rank,
-                        causal_witnesses,
-                        eligible_at_ps,
-                    )
-                if not ready_data:
-                    raise RuntimeError("validated graph made no scheduling progress")
+                        ready_data[operation_id] = (
+                            by_rank,
+                            causal_witnesses,
+                            eligible_at_ps,
+                        )
+                    if not ready_data:
+                        raise RuntimeError("validated graph made no scheduling progress")
 
-                selected_id = self._select_ready_operation(
-                    ready_data,
-                    operation_by_id,
-                    operation_index,
-                )
-                selected = operation_by_id[selected_id]
-                if isinstance(selected.work, ComputeWork):
-                    group_ids = self._compute_group(
-                        selected,
+                    selected_id = self._select_ready_operation(
                         ready_data,
                         operation_by_id,
                         operation_index,
-                        state,
+                        policy=staged_policy,
                     )
-                    group = self._schedule_compute_group(
-                        graph,
-                        tuple(
-                            operation_by_id[operation_id]
-                            for operation_id in group_ids
-                        ),
-                        ready_data,
-                        launch_visits,
-                        state,
-                        resolved_entry_by_op,
-                        batch_results,
-                    )
-                    for operation_id, outcome in group.items():
-                        scheduled[operation_id] = outcome
-                        unscheduled.remove(operation_id)
-                    continue
+                    selected = operation_by_id[selected_id]
+                    if isinstance(selected.work, ComputeWork):
+                        group_ids = self._compute_group(
+                            selected,
+                            ready_data,
+                            operation_by_id,
+                            operation_index,
+                            state,
+                            policy=staged_policy,
+                        )
+                        group = self._schedule_compute_group(
+                            graph,
+                            tuple(
+                                operation_by_id[operation_id]
+                                for operation_id in group_ids
+                            ),
+                            ready_data,
+                            launch_visits,
+                            state,
+                            resolved_entry_by_op,
+                            batch_results,
+                        )
+                        for operation_id, outcome in group.items():
+                            scheduled[operation_id] = outcome
+                            unscheduled.remove(operation_id)
+                        continue
 
-                (
-                    by_rank,
-                    causal_witnesses,
-                    eligible_at_ps,
-                ) = ready_data[selected_id]
-                outcome = self._schedule_noncompute(
-                    graph,
-                    selected,
-                    by_rank,
-                    causal_witnesses,
-                    eligible_at_ps,
-                    launch_visits[selected_id],
-                    tags,
-                    collective_plans,
-                    state,
-                    wqe_authority,
-                    operation_index[selected_id],
+                    (
+                        by_rank,
+                        causal_witnesses,
+                        eligible_at_ps,
+                    ) = ready_data[selected_id]
+                    outcome = self._schedule_noncompute(
+                        graph,
+                        selected,
+                        by_rank,
+                        causal_witnesses,
+                        eligible_at_ps,
+                        launch_visits[selected_id],
+                        tags,
+                        collective_plans,
+                        state,
+                        wqe_authority,
+                        operation_index[selected_id],
+                        pending_kv=pending_kv,
+                    )
+                    scheduled[selected_id] = outcome
+                    unscheduled.remove(selected_id)
+                    all_wqes.extend(outcome.wqes)
+
+            # Prepare Phase: every participant prepares before any live state mutates.
+            for rank in sorted(incremental_txs):
+                incremental_txs[rank].prepare()
+            if native_transaction is not None:
+                native_transaction.prepare()
+            _mark_step("prepare:device_engine")
+
+            if staged_policy is not None and not isinstance(
+                staged_policy, ArbitrationPolicy
+            ):
+                raise TypeError(
+                    "staged arbitration_policy must implement ArbitrationPolicy"
                 )
-                scheduled[selected_id] = outcome
-                unscheduled.remove(selected_id)
-                all_wqes.extend(outcome.wqes)
+            _mark_step("prepare:arbitration_policy")
 
             required_ids = graph.completion_operation_ids or tuple(operation_by_id)
             completed_at_ps = max(
@@ -1590,48 +1799,94 @@ class CoarseDeviceRuntime:
                 required_ids,
                 wqe_authority,
             )
-
             if self.receiver_ingress:
                 check_completion_event_projection(graph, result, report)
-            if bookkeeping is not None:
-                self._validate_bookkeeping_append(
-                    bookkeeping,
-                    graph,
-                    scheduled,
-                    all_wqes,
-                    events,
-                    result,
-                    report,
-                )
-            if native_transaction is not None:
-                native_transaction.prepare()
-            if bookkeeping is not None:
-                self._append_bookkeeping(
-                    bookkeeping,
-                    graph,
-                    scheduled,
-                    all_wqes,
-                    events,
-                )
-            if native_transaction is not None:
-                native_transaction.commit()
-                native_committed = True
-
-            state.execution_ids.add(graph.execution_id)
-            self._state = state
-            if bypass is not None:
-                self._bypass_ledger = bypass
-            if self._pending_kv is not None:
-                self._kv_ledger = self._pending_kv.ledger
-                self.last_kv_report = self._kv_ledger.report(self._pending_kv.demands)
-            self.last_report = report
-            self.last_batch_service_results = tuple(batch_results)
-            self._selected_critical_visits = {
+            prepared_kv_report = (
+                None
+                if pending_kv is None
+                else pending_kv.ledger.report(pending_kv.demands)
+            )
+            prepared_critical_visits = {
                 (operation_id, rank): tuple(path)
                 for operation_id, outcome in scheduled.items()
                 for rank, path in outcome.participant_paths.items()
             }
+            prepared_inc_accountings = {
+                rank: incremental_txs[rank].accounting()
+                for rank in sorted(incremental_txs)
+            }
+            prepared_inc_events = {
+                rank: tuple(inc_events_by_rank[rank])
+                for rank in sorted(incremental_txs)
+            }
+            _mark_step("prepare:runtime_state")
+
+            staged_bookkeeper: RequestBookkeeper | None = None
+            if bookkeeping is not None:
+                staged_bookkeeper = RequestBookkeeper(bookkeeping.snapshot())
+                self._append_bookkeeping(
+                    staged_bookkeeper,
+                    graph,
+                    scheduled,
+                    all_wqes,
+                    events,
+                )
+                check_bookkeeping_projection(
+                    staged_bookkeeper.snapshot(),
+                    graph,
+                    result,
+                    report,
+                )
+            _mark_step("prepare:bookkeeping_batch")
+
+            # Infallible Adoption Phase:
+            # device_engine -> arbitration_policy -> runtime_state -> bookkeeping_batch -> callbacks
+            _mark_step("commit:device_engine")
+            for rank in sorted(incremental_txs):
+                state.device_snapshots[rank] = incremental_txs[rank].commit()
+                incremental_committed.add(rank)
+            if native_transaction is not None:
+                native_transaction.commit()
+                native_committed = True
+
+            _mark_step("commit:arbitration_policy")
+            if self.arbitration_policy is not None and staged_policy is not None:
+                if hasattr(self.arbitration_policy, "_adopt_staged"):
+                    self.arbitration_policy._adopt_staged(staged_policy)  # type: ignore[union-attr]
+                elif hasattr(self.arbitration_policy, "__dict__") and hasattr(
+                    staged_policy, "__dict__"
+                ):
+                    self.arbitration_policy.__dict__.clear()
+                    self.arbitration_policy.__dict__.update(staged_policy.__dict__)
+                else:
+                    self.arbitration_policy = staged_policy
+
+            _mark_step("commit:runtime_state")
+            state.execution_ids.add(graph.execution_id)
+            self._state = state
+            if bypass is not None:
+                self._bypass_ledger = bypass
+            self._pending_kv = pending_kv
+            if pending_kv is not None:
+                self._kv_ledger = pending_kv.ledger
+                self.last_kv_report = prepared_kv_report
+            self.last_report = report
+            self.last_batch_service_results = tuple(batch_results)
+            self.last_incremental_accountings = prepared_inc_accountings
+            self.last_incremental_events = prepared_inc_events
+            self._selected_critical_visits = prepared_critical_visits
+
+            _mark_step("commit:bookkeeping_batch")
+            if bookkeeping is not None and staged_bookkeeper is not None:
+                bookkeeping._validation_state = staged_bookkeeper._validation_state
+                bookkeeping._entries = list(staged_bookkeeper._entries)
+
+            _mark_step("commit:callbacks")
+            self.last_adoption_trace = tuple(adoption_steps)
         except BaseException:
+            for rank, tx in incremental_txs.items():
+                if rank not in incremental_committed:
+                    tx.abort()
             if native_transaction is not None and not native_committed:
                 native_transaction.abort()
             raise
@@ -1640,12 +1895,397 @@ class CoarseDeviceRuntime:
                 on_event(event)
         return result
 
+    def _schedule_incremental_graph(
+        self,
+        *,
+        graph: ExecutionGraph,
+        state: _RuntimeState,
+        wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
+        staged_policy: ArbitrationPolicy | None,
+        tags: Mapping[str, tuple[int, ...]],
+        collective_plans: Mapping[str, CollectivePlan],
+        operation_by_id: Mapping[str, ExecutionOperation],
+        operation_index: Mapping[str, int],
+        incoming_edges: Mapping[str, list[EffectiveDependencyEdge]],
+        launch_visits: Mapping[str, QueueVisit],
+        resolved_entry_by_op: Mapping[str, str],
+        eff_release_modes: Mapping[str, ServiceReleaseMode],
+        eff_frontiers: Mapping[str, int],
+        incremental_txs: Mapping[int, IncrementalDeviceServiceTransaction],
+        inc_events_by_rank: dict[int, list[DeviceServiceEvent]],
+        scheduled: dict[str, _ScheduledOperation],
+        all_wqes: list[WqeLifecycleProjection],
+        batch_results: list[BatchKernelServiceResult],
+        pending_kv: _PendingKvAccounting | None,
+    ) -> None:
+        from simllm.compute.batch_service import (
+            ResolvedDeviceServiceRequest,
+            ServiceReleaseMode,
+        )
+        from simllm.compute.incremental_service import (
+            ServiceFactEvent,
+            WorkFinishedEvent,
+        )
+
+        unscheduled = {operation.operation_id for operation in graph.operations}
+        in_flight: dict[str, _InFlightIncrementalOp] = {}
+        next_seq_by_rank: dict[int, int] = {
+            rank: max(
+                (
+                    s.admission_sequence + 1
+                    for s in state.device_snapshots[rank].resident_states
+                ),
+                default=0,
+            )
+            for rank in incremental_txs
+        }
+        max_compute_finished_by_rank: dict[int, int] = {}
+        uses_hbm_by_rank: dict[int, bool] = {}
+
+        def _finalize_in_flight(op_id: str) -> None:
+            infl = in_flight.pop(op_id)
+            op = infl.operation
+            assert isinstance(op.work, ComputeWork)
+            rank = infl.rank
+            node, gpu = self.profile.node_gpu(rank)
+            op_started = infl.facts[0].started_at
+            op_finished = infl.facts[-1].finished_at
+            max_compute_finished_by_rank[rank] = max(
+                max_compute_finished_by_rank.get(rank, 0),
+                op_finished,
+            )
+            gpu_visit = QueueVisit(
+                execution_id=graph.execution_id,
+                operation_id=op_id,
+                resource=ResourceRef(
+                    ResourceKind.GPU_WORK_QUEUE,
+                    f"node-{node}:gpu-{gpu}:work",
+                ),
+                submitted_at_ps=infl.launch.completed_at_ps,
+                eligible_at_ps=infl.eligible_at_ps,
+                started_at_ps=op_started,
+                finished_at_ps=op_finished,
+                completed_at_ps=op_finished + self.profile.completion_delivery_ps,
+                service_bytes=op.work.hbm_bytes,
+            )
+            visits = [infl.launch, gpu_visit]
+            if op.work.hbm_bytes:
+                visits.append(
+                    QueueVisit(
+                        execution_id=graph.execution_id,
+                        operation_id=op_id,
+                        resource=ResourceRef(
+                            ResourceKind.HBM_QUEUE,
+                            f"node-{node}:gpu-{gpu}:hbm",
+                        ),
+                        submitted_at_ps=infl.launch.completed_at_ps,
+                        eligible_at_ps=infl.eligible_at_ps,
+                        started_at_ps=op_started,
+                        finished_at_ps=op_finished,
+                        completed_at_ps=op_finished,
+                        service_bytes=op.work.hbm_bytes,
+                    )
+                )
+            logical_completed = gpu_visit.completed_at_ps
+            witness = infl.causal_witness
+            scheduled[op_id] = _ScheduledOperation(
+                operation=op,
+                logical_completed_at_ps=logical_completed,
+                physical_completed_at_ps=logical_completed,
+                participant_completed_at_ps={rank: logical_completed},
+                participant_paths={rank: [infl.launch, gpu_visit]},
+                participant_causal_witnesses={rank: witness},
+                visits=visits,
+                logical_paths=[[infl.launch, gpu_visit]],
+                eligible_at_ps=infl.eligible_at_ps,
+                critical_predecessor_id=(
+                    None if witness is None else witness.predecessor_id
+                ),
+                critical_predecessor_completed_at_ps=(
+                    None if witness is None else witness.completed_at_ps
+                ),
+            )
+
+        t_now = max(
+            [
+                graph.released_at_ps,
+                *(tx.current_time_ps for tx in incremental_txs.values()),
+            ]
+        )
+
+        while unscheduled or in_flight:
+            fixed_point_iters = 0
+            while True:
+                fixed_point_iters += 1
+                if fixed_point_iters > 100_000:
+                    raise RuntimeError(
+                        "incremental runtime exceeded equal-time fixed-point bound"
+                    )
+
+                # 1. Release and publish all device-internal completions at <= t_now FIRST.
+                drained = False
+                for rank in sorted(incremental_txs):
+                    tx = incremental_txs[rank]
+                    nxt_ev = tx.peek_next_event_ps()
+                    if tx.current_time_ps < t_now or (
+                        nxt_ev is not None and nxt_ev <= t_now
+                    ):
+                        evs = tx.advance(t_now)
+                        if evs:
+                            drained = True
+                            inc_events_by_rank[rank].extend(evs)
+                            for ev in evs:
+                                if isinstance(ev, ServiceFactEvent):
+                                    subj = ev.fact.subject_key
+                                    if subj in in_flight:
+                                        entry = self.incremental_device_services[
+                                            rank
+                                        ].entry_for_id(resolved_entry_by_op[subj])
+                                        in_flight[subj].facts.append(ev.fact)
+                                        if ev.fact.epoch_index + 1 == len(entry.epochs):
+                                            _finalize_in_flight(subj)
+                                elif isinstance(ev, WorkFinishedEvent):
+                                    subj = ev.subject_key
+                                    if subj in in_flight:
+                                        in_flight[subj].work_finished_at_ps = ev.at_ps
+
+                    for subj in tx.held_subject_keys:
+                        infl = in_flight.get(subj)
+                        if infl is None or infl.work_finished_at_ps is None:
+                            continue
+                        ext_frontier = eff_frontiers.get(subj)
+                        if ext_frontier is None:
+                            continue
+                        release_boundary = max(infl.work_finished_at_ps, ext_frontier)
+                        if release_boundary <= t_now:
+                            if tx.current_time_ps < t_now:
+                                evs2 = tx.advance(t_now)
+                                if evs2:
+                                    inc_events_by_rank[rank].extend(evs2)
+                            final_fact = tx.release_held(subj, t_now)
+                            inc_events_by_rank[rank].append(
+                                ServiceFactEvent(fact=final_fact)
+                            )
+                            infl.facts.append(final_fact)
+                            _finalize_in_flight(subj)
+                            drained = True
+
+                if drained:
+                    continue
+
+                # 2. Evaluate readiness and admissibility at t_now.
+                admissible_ops: dict[str, tuple[_ReadyOperation, int]] = {}
+                future_ready_times: list[int] = []
+
+                for operation in graph.operations:
+                    op_id = operation.operation_id
+                    if op_id not in unscheduled:
+                        continue
+                    preds = {
+                        edge.predecessor_id for edge in incoming_edges[op_id]
+                    }
+                    if not preds.issubset(scheduled):
+                        continue
+                    by_rank, witnesses, op_eligible_ps = self._operation_readiness(
+                        operation,
+                        launch_visits[op_id],
+                        scheduled,
+                        tuple(incoming_edges[op_id]),
+                    )
+                    if (
+                        isinstance(operation.work, ComputeWork)
+                        and operation.rank in incremental_txs
+                    ):
+                        rank = operation.rank
+                        eff_ready_ps = by_rank[rank]
+                        if operation.work.hbm_bytes:
+                            eff_ready_ps = max(
+                                eff_ready_ps, state.hbm_available.get(rank, 0)
+                            )
+                        if eff_ready_ps > t_now:
+                            future_ready_times.append(eff_ready_ps)
+                            continue
+                        tx = incremental_txs[rank]
+                        req = ResolvedDeviceServiceRequest(
+                            subject_key=op_id,
+                            service_entry_id=resolved_entry_by_op[op_id],
+                            release_mode=eff_release_modes.get(
+                                op_id, ServiceReleaseMode.WORK_FINISH
+                            ),
+                        )
+                        feas = tx.admissible(req, t_now)
+                        serial_blocked = self.serial_compute and bool(
+                            tx.active_subject_keys or tx.held_subject_keys
+                        )
+                        if feas.feasible and not serial_blocked:
+                            admissible_ops[op_id] = (
+                                (by_rank, witnesses, op_eligible_ps),
+                                eff_ready_ps,
+                            )
+                    elif isinstance(operation.work, ComputeWork):
+                        rank = operation.rank
+                        eff_ready_ps = max(
+                            by_rank[rank],
+                            state.gpu_available.get(rank, 0),
+                            (
+                                state.hbm_available.get(rank, 0)
+                                if operation.work.hbm_bytes
+                                else 0
+                            ),
+                        )
+                        if eff_ready_ps > t_now:
+                            future_ready_times.append(eff_ready_ps)
+                        else:
+                            admissible_ops[op_id] = (
+                                (by_rank, witnesses, op_eligible_ps),
+                                eff_ready_ps,
+                            )
+                    elif op_eligible_ps > t_now:
+                        future_ready_times.append(op_eligible_ps)
+                    else:
+                        admissible_ops[op_id] = (
+                            (by_rank, witnesses, op_eligible_ps),
+                            op_eligible_ps,
+                        )
+
+                if not admissible_ops:
+                    break
+
+                earliest_elig = min(item[1] for item in admissible_ops.values())
+                candidates = tuple(
+                    ArbitrationCandidate(
+                        operation_id=op_id,
+                        baseline_sequence=operation_index[op_id],
+                        eligible_at_ps=admissible_ops[op_id][1],
+                        class_label=operation_by_id[op_id].priority,
+                    )
+                    for op_id in sorted(
+                        admissible_ops, key=operation_index.__getitem__
+                    )
+                    if admissible_ops[op_id][1] == earliest_elig
+                )
+                selected_id = self._grant(
+                    candidates, policy=staged_policy
+                ).operation_id
+                selected_op = operation_by_id[selected_id]
+                (by_rank, witnesses, op_eligible_ps), eff_ready_ps = (
+                    admissible_ops[selected_id]
+                )
+
+                if (
+                    isinstance(selected_op.work, ComputeWork)
+                    and selected_op.rank in incremental_txs
+                ):
+                    rank = selected_op.rank
+                    tx = incremental_txs[rank]
+                    rel_mode = eff_release_modes.get(
+                        selected_id, ServiceReleaseMode.WORK_FINISH
+                    )
+                    req = ResolvedDeviceServiceRequest(
+                        subject_key=selected_id,
+                        service_entry_id=resolved_entry_by_op[selected_id],
+                        release_mode=rel_mode,
+                    )
+                    seq = next_seq_by_rank[rank]
+                    next_seq_by_rank[rank] = seq + 1
+                    tx.dispatch_granted(req, seq, t_now)
+                    unscheduled.remove(selected_id)
+                    in_flight[selected_id] = _InFlightIncrementalOp(
+                        operation=selected_op,
+                        rank=rank,
+                        eligible_at_ps=eff_ready_ps,
+                        causal_witness=witnesses[rank],
+                        launch=launch_visits[selected_id],
+                        release_mode=rel_mode,
+                    )
+                    if selected_op.work.hbm_bytes:
+                        uses_hbm_by_rank[rank] = True
+                    continue
+
+                if isinstance(selected_op.work, ComputeWork):
+                    ready_subset = {
+                        selected_id: (by_rank, witnesses, op_eligible_ps)
+                    }
+                    group = self._schedule_compute_group(
+                        graph,
+                        (selected_op,),
+                        ready_subset,
+                        launch_visits,
+                        state,
+                        resolved_entry_by_op,
+                        batch_results,
+                    )
+                    for gid, outcome in group.items():
+                        scheduled[gid] = outcome
+                        unscheduled.remove(gid)
+                    continue
+
+                outcome = self._schedule_noncompute(
+                    graph,
+                    selected_op,
+                    by_rank,
+                    witnesses,
+                    op_eligible_ps,
+                    launch_visits[selected_id],
+                    tags,
+                    collective_plans,
+                    state,
+                    wqe_authority,
+                    operation_index[selected_id],
+                    pending_kv=pending_kv,
+                )
+                scheduled[selected_id] = outcome
+                unscheduled.remove(selected_id)
+                all_wqes.extend(outcome.wqes)
+
+            if not unscheduled and not in_flight:
+                break
+
+            next_times: list[int] = list(future_ready_times)
+            for tx in incremental_txs.values():
+                nxt_ev = tx.peek_next_event_ps()
+                if nxt_ev is not None:
+                    if nxt_ev <= t_now:
+                        raise AssertionError("undrained same-time device event")
+                    next_times.append(nxt_ev)
+                for subj in tx.held_subject_keys:
+                    infl = in_flight.get(subj)
+                    ext_f = eff_frontiers.get(subj)
+                    if (
+                        infl is not None
+                        and infl.work_finished_at_ps is not None
+                        and ext_f is not None
+                    ):
+                        rel_b = max(infl.work_finished_at_ps, ext_f)
+                        if rel_b > t_now:
+                            next_times.append(rel_b)
+
+            if not next_times:
+                raise RuntimeError(
+                    "incremental device runtime reached dead state: pending work "
+                    "has neither an admissible candidate nor a future event"
+                )
+            t_now = min(next_times)
+
+        for rank, finished_ps in max_compute_finished_by_rank.items():
+            state.gpu_available[rank] = max(
+                state.gpu_available.get(rank, 0), finished_ps
+            )
+            if uses_hbm_by_rank.get(rank):
+                state.hbm_available[rank] = max(
+                    state.hbm_available.get(rank, 0), finished_ps
+                )
+
     def _extract_resolved_entry_map(
         self,
         graph: ExecutionGraph,
         resolved_operation_bindings: object | None,
     ) -> dict[str, str]:
-        if not self.batch_kernel_services and resolved_operation_bindings is None:
+        if (
+            not self.batch_kernel_services
+            and not self.incremental_device_services
+            and resolved_operation_bindings is None
+        ):
             return {}
         if resolved_operation_bindings is None:
             return {}
@@ -1689,18 +2329,20 @@ class CoarseDeviceRuntime:
                 raise ValueError(
                     f"resolved operation binding references unknown operation {op_id!r}"
                 )
-            batch_svc = self.batch_kernel_services.get(graph_op.rank)
-            if batch_svc is not None:
+            bound_svc = self.batch_kernel_services.get(
+                graph_op.rank
+            ) or self.incremental_device_services.get(graph_op.rank)
+            if bound_svc is not None:
                 expected_instance = self.device_instance_ids[graph_op.rank]
                 if device_instance_id != expected_instance:
                     raise ValueError(
                         f"resolved operation binding for {op_id!r} targets "
                         f"{device_instance_id!r}, expected {expected_instance!r}"
                     )
-                if model_sha != batch_svc.device_model_sha256:
+                if model_sha != bound_svc.device_model_sha256:
                     raise ValueError(
                         f"resolved operation binding for {op_id!r} model digest "
-                        "disagrees with bound BatchKernelService"
+                        "disagrees with bound compact device service"
                     )
             mapped[op_id] = entry_id
         return mapped
@@ -1710,12 +2352,14 @@ class CoarseDeviceRuntime:
         graph: ExecutionGraph,
         *,
         resolved_operation_bindings: object | None = None,
-    ) -> dict[str, str]:
+        release_modes_by_operation: Mapping[str, ServiceReleaseMode] | None = None,
+    ) -> tuple[dict[str, str], _PendingKvAccounting | None]:
         from simllm.compute.batch_service import (
             ResolvedDeviceServiceRequest,
             ServiceReleaseMode,
         )
 
+        eff_modes = release_modes_by_operation or {}
         resolved_entry_by_op = self._extract_resolved_entry_map(
             graph,
             resolved_operation_bindings,
@@ -1755,7 +2399,28 @@ class CoarseDeviceRuntime:
                         ResolvedDeviceServiceRequest(
                             subject_key=operation.operation_id,
                             service_entry_id=entry_id,
-                            release_mode=ServiceReleaseMode.WORK_FINISH,
+                            release_mode=eff_modes.get(
+                                operation.operation_id,
+                                ServiceReleaseMode.WORK_FINISH,
+                            ),
+                        )
+                    )
+                elif operation.rank in self.incremental_device_services:
+                    entry_id = resolved_entry_by_op.get(operation.operation_id)
+                    if entry_id is None:
+                        raise ValueError(
+                            f"compute operation {operation.operation_id!r} on "
+                            f"incremental-served rank {operation.rank} has no resolved "
+                            "service_entry_id"
+                        )
+                    self.incremental_device_services[operation.rank].preflight_request(
+                        ResolvedDeviceServiceRequest(
+                            subject_key=operation.operation_id,
+                            service_entry_id=entry_id,
+                            release_mode=eff_modes.get(
+                                operation.operation_id,
+                                ServiceReleaseMode.WORK_FINISH,
+                            ),
                         )
                     )
                 elif operation.rank in self.kernel_services:
@@ -1828,8 +2493,8 @@ class CoarseDeviceRuntime:
                     )
             else:
                 raise TypeError(f"unsupported work payload {type(work).__name__}")
-        self._pending_kv = self._account_kv(graph)
-        return resolved_entry_by_op
+        pending_kv = self._account_kv(graph)
+        return resolved_entry_by_op, pending_kv
 
     def _account_kv(self, graph: ExecutionGraph) -> _PendingKvAccounting | None:
         """Replay this graph's KV lifecycle before any resource is scheduled.
@@ -1866,10 +2531,15 @@ class CoarseDeviceRuntime:
             },
         )
 
-    def _kv_demand_bytes(self, operation_id: str) -> int:
-        if self._pending_kv is None:
+    def _kv_demand_bytes(
+        self,
+        operation_id: str,
+        pending_kv: _PendingKvAccounting | None = None,
+    ) -> int:
+        active_kv = pending_kv if pending_kv is not None else self._pending_kv
+        if active_kv is None:
             return 0
-        return self._pending_kv.bytes_by_operation.get(operation_id, 0)
+        return active_kv.bytes_by_operation.get(operation_id, 0)
 
     def _schedule_launches(
         self,
@@ -1950,6 +2620,8 @@ class CoarseDeviceRuntime:
         ready_data: Mapping[str, _ReadyOperation],
         operation_by_id: Mapping[str, ExecutionOperation],
         operation_index: Mapping[str, int],
+        *,
+        policy: ArbitrationPolicy | None = None,
     ) -> str:
         earliest = min(value[2] for value in ready_data.values())
         candidates = tuple(
@@ -1962,16 +2634,22 @@ class CoarseDeviceRuntime:
             for operation_id, (_, _, eligible_at_ps) in ready_data.items()
             if eligible_at_ps == earliest
         )
-        return self._grant(candidates).operation_id
+        return self._grant(candidates, policy=policy).operation_id
 
     def _grant(
         self,
         candidates: tuple[ArbitrationCandidate, ...],
+        *,
+        policy: ArbitrationPolicy | None = None,
     ) -> ArbitrationCandidate:
         """Ask the arbitration policy for one grant and refuse an illegal answer."""
 
-        policy = self.arbitration_policy or IdentityArbitrationPolicy()
-        selected = policy.select(candidates)
+        active_policy = (
+            policy
+            if policy is not None
+            else (self.arbitration_policy or IdentityArbitrationPolicy())
+        )
+        selected = active_policy.select(candidates)
         if selected not in candidates:
             raise ValueError("arbitration policy selected a candidate outside the legal set")
         return selected
@@ -1982,6 +2660,8 @@ class CoarseDeviceRuntime:
         ready_data: Mapping[str, _ReadyOperation],
         operation_by_id: Mapping[str, ExecutionOperation],
         operation_index: Mapping[str, int],
+        *,
+        policy: ArbitrationPolicy | None = None,
     ) -> tuple[str, ...]:
         """Order one already-fixed co-runnable set by repeated arbitration.
 
@@ -2008,7 +2688,7 @@ class CoarseDeviceRuntime:
                 remaining[operation_id]
                 for operation_id in sorted(remaining, key=operation_index.__getitem__)
             )
-            granted = self._grant(candidates)
+            granted = self._grant(candidates, policy=policy)
             del remaining[granted.operation_id]
             order.append(granted.operation_id)
         return tuple(order)
@@ -2032,6 +2712,8 @@ class CoarseDeviceRuntime:
         operation_by_id: Mapping[str, ExecutionOperation],
         operation_index: Mapping[str, int],
         state: _RuntimeState,
+        *,
+        policy: ArbitrationPolicy | None = None,
     ) -> tuple[str, ...]:
         assert isinstance(selected.work, ComputeWork)
         if self.serial_compute:
@@ -2056,6 +2738,7 @@ class CoarseDeviceRuntime:
             ready_data,
             operation_by_id,
             operation_index,
+            policy=policy,
         )
 
     def _schedule_compute_group(
@@ -2097,7 +2780,6 @@ class CoarseDeviceRuntime:
         if batch_service is not None:
             from simllm.compute.batch_service import (
                 ResolvedDeviceServiceRequest,
-                ServiceFact,
                 ServiceReleaseMode,
                 validate_batch_kernel_service_result,
             )
@@ -2258,6 +2940,8 @@ class CoarseDeviceRuntime:
         state: _RuntimeState,
         wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
         operation_index: int,
+        *,
+        pending_kv: _PendingKvAccounting | None = None,
     ) -> _ScheduledOperation:
         if isinstance(operation.work, DmaWork):
             causal_witness = _completion_causal_witness(
@@ -2273,7 +2957,7 @@ class CoarseDeviceRuntime:
                 state,
             )
         if isinstance(operation.work, KvCacheWork):
-            demand_bytes = self._kv_demand_bytes(operation.operation_id)
+            demand_bytes = self._kv_demand_bytes(operation.operation_id, pending_kv)
             if demand_bytes:
                 return self._schedule_kv_traffic(
                     graph,
