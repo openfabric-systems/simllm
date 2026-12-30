@@ -1641,8 +1641,11 @@ G2. Those two findings now have registered forms: the
 them through the component scheduler and through the live CORE-4 metric chain,
 passing 11 genuine-risk instances across four families with all 124 fatal
 guards holding. Its residuals are COMP-24 (the forms cover one fixture and one
-residency-gated task), COMP-25 (no production step path selects the concurrent
-kernel service) and CORE-49, which closed with
+residency-gated task), COMP-25, which closed with
+[the live batch-service study](../../examples/batch_kernel_service_step_v1/RESULTS.md)
+(declarative `ImplementationSelector`, `OperationServiceResolver`, and
+complete-tuple `BatchKernelService` wired into `CoarseDeviceRuntime` and
+`DeviceRuntimeStepSink` alongside `CORE-45` provenance), and CORE-49, which closed with
 [the arbitrated-order study](../../examples/arbitrated_order_v1/RESULTS.md):
 the co-runnable group is now ordered by repeated arbitration grants rather than
 by graph order. The built-in
@@ -2456,28 +2459,6 @@ semantic comparison remains DEPLOY-12's scope.
   fitting that form. On untouched silicon cells, both mixed completion and
   queue wait must remain within the larger of two GPU cycles or 10 percent;
   every synthetic fixture row remains exact.
-- COMP-25 (Precision; P1; M): connect the concurrent kernel service to a
-  production step path. The trace-driven SM scheduler is reachable through
-  `CoarseDeviceRuntime(kernel_services=...)` and COMP-12 demonstrated the
-  chain to `StepResult`, TTFT and TPOT, but no production study or step sink
-  selects it. Every reported production step therefore takes the scalar
-  `ComputeWork.nominal_duration_ps` path, whose concurrent makespan is the
-  independent-resource maximum and carries neither registered form. Implement
-  the device-model-owned synthetic `ImplementationSelector`, resolve and
-  validate one immutable total `ResolvedOperationServiceBindingSet` plus
-  digest per graph before scheduling, and select the complete-tuple
-  `BatchKernelService` on the live path while preserving the existing batch
-  order, cursor and cycle-ceiling mechanics. COMP-6 owns observed
-  physical bindings and shapes; CORE-12 owns incremental later-arrival
-  admission. Freeze the pure selector and resolved-set digest first, let
-  CORE-45 consume that digest, then close both tasks through shared live
-  integration. Before implementation, freeze one no-contention single-request
-  prefill and decode fixture. The selected critical-path device-service delta
-  must equal the `StepResult` latency delta and signed TTFT delta exactly, and
-  the fixed decode chain's TPOT delta must equal its per-step selected service
-  delta exactly. Report the before-and-after TTFT and TPOT values. The
-  explicit scalar off path must keep every accepted service call tuple,
-  cursor, visit, report, timestamp and result byte exactly.
 - COMP-28 (Precision; P2; L): After COMP-21 supplies device-bound structural
   captures for CPU-proxy and GPU-initiated network submission, fit and
   validate their scalar host-initiation projections for the analytical

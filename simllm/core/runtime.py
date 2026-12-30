@@ -18,8 +18,11 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from simllm.compute import (
+        BatchKernelService,
+        BatchKernelServiceResult,
         CopyDirection,
         CopyEngineServiceModel,
+        DeviceServiceSnapshot,
         KernelLaunch,
         SmSchedulerModel,
     )
@@ -984,6 +987,7 @@ class _RuntimeState:
     control_available: dict[int, int] = field(default_factory=dict)
     nccl_available: dict[tuple[int, str], int] = field(default_factory=dict)
     nvlink_available: dict[int, int] = field(default_factory=dict)
+    device_snapshots: dict[int, DeviceServiceSnapshot] = field(default_factory=dict)
     execution_ids: set[str] = field(default_factory=set)
 
     def clone(self) -> _RuntimeState:
@@ -995,6 +999,7 @@ class _RuntimeState:
             control_available=dict(self.control_available),
             nccl_available=dict(self.nccl_available),
             nvlink_available=dict(self.nvlink_available),
+            device_snapshots=dict(self.device_snapshots),
             execution_ids=set(self.execution_ids),
         )
 
@@ -1252,6 +1257,9 @@ class CoarseDeviceRuntime:
         arbitration_policy: ArbitrationPolicy | None = None,
         kernel_services: Mapping[int, SmSchedulerModel] | None = None,
         kernel_launches: Mapping[str, KernelLaunch] | None = None,
+        batch_kernel_services: Mapping[int, BatchKernelService] | None = None,
+        device_instance_ids: Mapping[int, str] | None = None,
+        resolved_operation_bindings: object | None = None,
         kv_pools: Iterable[KvPoolSpec] | None = None,
         precision: PrecisionConfig | None = None,
         receiver_ingress: bool = False,
@@ -1298,6 +1306,9 @@ class CoarseDeviceRuntime:
             _require_text("kernel launch key", key)
             if not isinstance(launch, KernelLaunch):
                 raise TypeError("kernel_launches values must be KernelLaunch records")
+        self.batch_kernel_services: dict[int, BatchKernelService] = {}
+        self.device_instance_ids: dict[int, str] = {}
+        self.resolved_operation_bindings = resolved_operation_bindings
 
         if authority_mode is RnicAuthorityMode.BYPASS:
             if native_session is not None:
@@ -1320,9 +1331,60 @@ class CoarseDeviceRuntime:
         self._pending_kv: _PendingKvAccounting | None = None
         self._state = _RuntimeState()
         self.last_report: RuntimeReport | None = None
+        self.last_batch_service_results: tuple[BatchKernelServiceResult, ...] = ()
         self._selected_critical_visits: dict[tuple[str, int], tuple[QueueVisit, ...]] = {}
         #: read-only projection of the KV authority after the last execution
         self.last_kv_report: KvAccountingReport | None = None
+        if batch_kernel_services is not None or device_instance_ids is not None:
+            self.bind_batch_kernel_services(
+                batch_kernel_services or {},
+                device_instance_ids=device_instance_ids,
+            )
+
+    def bind_batch_kernel_services(
+        self,
+        batch_kernel_services: Mapping[int, BatchKernelService],
+        *,
+        device_instance_ids: Mapping[int, str] | None = None,
+    ) -> None:
+        """Bind per-rank BatchKernelService engines before step execution."""
+
+        from simllm.compute.batch_service import BatchKernelService
+
+        if self._state.execution_ids:
+            raise RuntimeError(
+                "cannot bind batch_kernel_services after graph execution"
+            )
+        services = dict(batch_kernel_services)
+        instance_map = dict(device_instance_ids or {})
+        for rank, instance_id in instance_map.items():
+            _require_int("device instance rank", rank)
+            _require_text("device instance ID", instance_id)
+            self.profile.node_gpu(rank)
+        snapshots: dict[int, DeviceServiceSnapshot] = {}
+        for rank, service in services.items():
+            _require_int("batch kernel service rank", rank)
+            if not isinstance(service, BatchKernelService):
+                raise TypeError(
+                    "batch_kernel_services values must be BatchKernelService instances"
+                )
+            if rank in self.kernel_services:
+                raise ValueError(
+                    f"rank {rank} cannot bind both SmSchedulerModel and BatchKernelService"
+                )
+            node, gpu = self.profile.node_gpu(rank)
+            instance_id = instance_map.get(rank, f"node-{node}:gpu-{gpu}")
+            instance_map[rank] = instance_id
+            snapshots[rank] = service.initial_snapshot(instance_id)
+        self.batch_kernel_services = services
+        self.device_instance_ids = instance_map
+        self._state.device_snapshots = snapshots
+
+    @property
+    def device_snapshots(self) -> dict[int, DeviceServiceSnapshot]:
+        """Copy the latest committed compute-owned snapshots per rank."""
+
+        return dict(self._state.device_snapshots)
 
     @property
     def selected_critical_visits(self) -> dict[tuple[str, int], tuple[QueueVisit, ...]]:
@@ -1354,11 +1416,20 @@ class CoarseDeviceRuntime:
         *,
         on_event: CompletionHandler | None = None,
         bookkeeping: RequestBookkeeper | None = None,
+        resolved_operation_bindings: object | None = None,
     ) -> ExecutionResult:
         """Advance ``graph`` to its logical boundary and physical quiescence."""
 
+        effective_bindings = (
+            resolved_operation_bindings
+            if resolved_operation_bindings is not None
+            else self.resolved_operation_bindings
+        )
         validate_execution_graph(graph)
-        self._preflight(graph)
+        resolved_entry_by_op = self._preflight(
+            graph,
+            resolved_operation_bindings=effective_bindings,
+        )
         if graph.execution_id in self._state.execution_ids:
             raise ValueError(f"execution ID {graph.execution_id!r} was already executed")
         if on_event is not None and not callable(on_event):
@@ -1405,6 +1476,7 @@ class CoarseDeviceRuntime:
             scheduled: dict[str, _ScheduledOperation] = {}
             unscheduled = {operation.operation_id for operation in graph.operations}
             all_wqes: list[WqeLifecycleProjection] = []
+            batch_results: list[BatchKernelServiceResult] = []
 
             while unscheduled:
                 ready_data: dict[str, _ReadyOperation] = {}
@@ -1461,6 +1533,8 @@ class CoarseDeviceRuntime:
                         ready_data,
                         launch_visits,
                         state,
+                        resolved_entry_by_op,
+                        batch_results,
                     )
                     for operation_id, outcome in group.items():
                         scheduled[operation_id] = outcome
@@ -1551,6 +1625,7 @@ class CoarseDeviceRuntime:
                 self._kv_ledger = self._pending_kv.ledger
                 self.last_kv_report = self._kv_ledger.report(self._pending_kv.demands)
             self.last_report = report
+            self.last_batch_service_results = tuple(batch_results)
             self._selected_critical_visits = {
                 (operation_id, rank): tuple(path)
                 for operation_id, outcome in scheduled.items()
@@ -1565,7 +1640,86 @@ class CoarseDeviceRuntime:
                 on_event(event)
         return result
 
-    def _preflight(self, graph: ExecutionGraph) -> None:
+    def _extract_resolved_entry_map(
+        self,
+        graph: ExecutionGraph,
+        resolved_operation_bindings: object | None,
+    ) -> dict[str, str]:
+        if not self.batch_kernel_services and resolved_operation_bindings is None:
+            return {}
+        if resolved_operation_bindings is None:
+            return {}
+        if isinstance(resolved_operation_bindings, Mapping):
+            mapped: dict[str, str] = {}
+            for op_id, entry_id in resolved_operation_bindings.items():
+                _require_text("resolved binding operation_id", op_id)
+                _require_text("resolved binding service_entry_id", entry_id)
+                mapped[op_id] = entry_id
+            return mapped
+
+        bindings = getattr(resolved_operation_bindings, "bindings", None)
+        if not isinstance(bindings, tuple):
+            raise TypeError(
+                "resolved_operation_bindings must expose a tuple .bindings or be a Mapping"
+            )
+        op_by_id = {op.operation_id: op for op in graph.operations}
+        mapped = {}
+        for index, binding in enumerate(bindings):
+            op_id = getattr(binding, "operation_id", None)
+            launch_ordinal = getattr(binding, "launch_ordinal", None)
+            device_instance_id = getattr(binding, "device_instance_id", None)
+            model_sha = getattr(binding, "device_model_sha256", None)
+            entry_id = getattr(binding, "service_entry_id", None)
+            _require_text(f"resolved_operation_bindings[{index}].operation_id", op_id)
+            _require_text(
+                f"resolved_operation_bindings[{index}].service_entry_id",
+                entry_id,
+            )
+            if launch_ordinal != 0:
+                raise ValueError(
+                    f"resolved_operation_bindings[{index}]: version-1 batch "
+                    "runtime supports only launch_ordinal == 0"
+                )
+            if op_id in mapped:
+                raise ValueError(
+                    f"duplicate resolved operation binding for {op_id!r}"
+                )
+            graph_op = op_by_id.get(op_id)
+            if graph_op is None:
+                raise ValueError(
+                    f"resolved operation binding references unknown operation {op_id!r}"
+                )
+            batch_svc = self.batch_kernel_services.get(graph_op.rank)
+            if batch_svc is not None:
+                expected_instance = self.device_instance_ids[graph_op.rank]
+                if device_instance_id != expected_instance:
+                    raise ValueError(
+                        f"resolved operation binding for {op_id!r} targets "
+                        f"{device_instance_id!r}, expected {expected_instance!r}"
+                    )
+                if model_sha != batch_svc.device_model_sha256:
+                    raise ValueError(
+                        f"resolved operation binding for {op_id!r} model digest "
+                        "disagrees with bound BatchKernelService"
+                    )
+            mapped[op_id] = entry_id
+        return mapped
+
+    def _preflight(
+        self,
+        graph: ExecutionGraph,
+        *,
+        resolved_operation_bindings: object | None = None,
+    ) -> dict[str, str]:
+        from simllm.compute.batch_service import (
+            ResolvedDeviceServiceRequest,
+            ServiceReleaseMode,
+        )
+
+        resolved_entry_by_op = self._extract_resolved_entry_map(
+            graph,
+            resolved_operation_bindings,
+        )
         collective_goal_tags(graph, base_tag=self.profile.goal_base_tag)
         collective_plans = {
             plan.operation_id: plan for plan in graph.collective_plans
@@ -1590,7 +1744,21 @@ class CoarseDeviceRuntime:
             self.profile.node_gpu(operation.rank)
             if isinstance(work, ComputeWork):
                 work.require_executable()
-                if operation.rank in self.kernel_services:
+                if operation.rank in self.batch_kernel_services:
+                    entry_id = resolved_entry_by_op.get(operation.operation_id)
+                    if entry_id is None:
+                        raise ValueError(
+                            f"compute operation {operation.operation_id!r} on batch-served "
+                            f"rank {operation.rank} has no resolved service_entry_id"
+                        )
+                    self.batch_kernel_services[operation.rank].preflight_request(
+                        ResolvedDeviceServiceRequest(
+                            subject_key=operation.operation_id,
+                            service_entry_id=entry_id,
+                            release_mode=ServiceReleaseMode.WORK_FINISH,
+                        )
+                    )
+                elif operation.rank in self.kernel_services:
                     self._kernel_launch(operation)
                 elif work.nominal_duration_ps is None:
                     raise ValueError(
@@ -1661,6 +1829,7 @@ class CoarseDeviceRuntime:
             else:
                 raise TypeError(f"unsupported work payload {type(work).__name__}")
         self._pending_kv = self._account_kv(graph)
+        return resolved_entry_by_op
 
     def _account_kv(self, graph: ExecutionGraph) -> _PendingKvAccounting | None:
         """Replay this graph's KV lifecycle before any resource is scheduled.
@@ -1896,6 +2065,8 @@ class CoarseDeviceRuntime:
         ready_data: Mapping[str, _ReadyOperation],
         launches: Mapping[str, QueueVisit],
         state: _RuntimeState,
+        resolved_entry_by_op: Mapping[str, str] | None = None,
+        batch_results: list[BatchKernelServiceResult] | None = None,
     ) -> dict[str, _ScheduledOperation]:
         from simllm.compute import GpuTask, GpuTaskKind
 
@@ -1917,9 +2088,53 @@ class CoarseDeviceRuntime:
         if uses_hbm:
             started_at_ps = max(started_at_ps, state.hbm_available.get(rank, 0))
 
+        started_by_op: dict[str, int] = {
+            operation.operation_id: started_at_ps for operation in operations
+        }
         completions: dict[str, int] = {}
+        batch_service = self.batch_kernel_services.get(rank)
         service = self.kernel_services.get(rank)
-        if service is None:
+        if batch_service is not None:
+            from simllm.compute.batch_service import (
+                ResolvedDeviceServiceRequest,
+                ServiceFact,
+                ServiceReleaseMode,
+                validate_batch_kernel_service_result,
+            )
+
+            entry_map = resolved_entry_by_op or {}
+            requests = tuple(
+                ResolvedDeviceServiceRequest(
+                    subject_key=operation.operation_id,
+                    service_entry_id=entry_map[operation.operation_id],
+                    release_mode=ServiceReleaseMode.WORK_FINISH,
+                )
+                for operation in operations
+            )
+            snapshot = state.device_snapshots[rank]
+            batch_result = batch_service.dispatch_batch(
+                requests,
+                started_at_ps,
+                snapshot,
+            )
+            validate_batch_kernel_service_result(
+                batch_result,
+                requests=requests,
+                common_start_ps=started_at_ps,
+                input_snapshot=snapshot,
+                service=batch_service,
+            )
+            facts_by_subject: dict[str, list[ServiceFact]] = defaultdict(list)
+            for fact in batch_result.service_facts:
+                facts_by_subject[fact.subject_key].append(fact)
+            for operation in operations:
+                subject_facts = facts_by_subject[operation.operation_id]
+                started_by_op[operation.operation_id] = subject_facts[0].started_at
+                completions[operation.operation_id] = subject_facts[-1].finished_at
+            state.device_snapshots[rank] = batch_result.next_snapshot
+            if batch_results is not None:
+                batch_results.append(batch_result)
+        elif service is None:
             for operation in operations:
                 assert isinstance(operation.work, ComputeWork)
                 assert operation.work.nominal_duration_ps is not None
@@ -1959,6 +2174,7 @@ class CoarseDeviceRuntime:
         for operation in operations:
             assert isinstance(operation.work, ComputeWork)
             operation_id = operation.operation_id
+            op_started = started_by_op[operation_id]
             completed = completions[operation_id]
             gpu_visit = QueueVisit(
                 execution_id=graph.execution_id,
@@ -1969,7 +2185,7 @@ class CoarseDeviceRuntime:
                 ),
                 submitted_at_ps=launches[operation_id].completed_at_ps,
                 eligible_at_ps=eligible[operation_id],
-                started_at_ps=started_at_ps,
+                started_at_ps=op_started,
                 finished_at_ps=completed,
                 completed_at_ps=completed + self.profile.completion_delivery_ps,
                 service_bytes=operation.work.hbm_bytes,
@@ -1986,7 +2202,7 @@ class CoarseDeviceRuntime:
                         ),
                         submitted_at_ps=launches[operation_id].completed_at_ps,
                         eligible_at_ps=eligible[operation_id],
-                        started_at_ps=started_at_ps,
+                        started_at_ps=op_started,
                         finished_at_ps=completed,
                         completed_at_ps=completed,
                         service_bytes=operation.work.hbm_bytes,
