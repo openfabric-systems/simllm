@@ -783,9 +783,19 @@ remains an explicit bypass for non-host shapes, and host-CPU submission stays
 compute-free. The
 [GPU producer study](../../examples/rnic_gpu_producer_v1/RESULTS.md) measures
 exact issue-sharing and residency-delay relations while retaining all accepted
-default bytes. BACK-37 owns the remaining GPU CQ-consumer and runner-callback
-work. VLLM-13 and CORE-5 consume the recorded CQ-owner decision once that path
-is live. COMP-28's fixed CPU-proxy and GPU-initiated constants remain the
+default bytes. BACK-37 now connects GPU-owned CQ polling and its model-runner
+callback (`RnicProducerShape::GpuInitiated`) to timed tasks on
+`SmSchedulerModel`, joins compute-owned consumption timestamps back to
+`RnicCqConsumptionRecord` v2 by stable `(cqe_sequence, wqe_id)` identity without
+advancing CQE visibility independently of the native RNIC authority, and
+projects the resulting completion timing through `CoarseDeviceRuntime` into
+`CompletionEvent`, `StepResult`, `TTFT` and `TPOT` at `0 ps` residual across all
+`72` sweep cells
+([GPU CQ consumer study](../../examples/rnic_gpu_cq_consumer_v1/RESULTS.md)),
+preserving every `BACK-20` row and predecessor artifact under
+`host_cpu_driver`, `cpu_proxy` and the explicit caller-timestamp bypass.
+VLLM-13 consumes the recorded CQ-owner decision once the GPU-present model
+runner is live. COMP-28's fixed CPU-proxy and GPU-initiated constants remain the
 analytical fallback while structural submission is disabled.
 
 ### WQE authority and projection contract
@@ -1755,18 +1765,6 @@ created" statement stands and refers to different, never-registered work.
   BACK-11 and BACK-12 own when semantic lookup, DMA, CQE and fault events
   occur; BACK-17 only lowers optional events not already represented by the
   landed base transaction path into shared-fabric PCIe service classes.
-- BACK-37 (Completeness; P1; L): connect the GPU-owned CQ consumer and its
-  runner callback to explicitly submitted work on the concurrent compute
-  service. The current enabled producer path stops at the immutable submission
-  task link; CQ polling and callback work still use caller-supplied native
-  timestamps. Join compute-owned consumption timing to the existing CQ
-  consumption record by stable CQE identity, charge callback work to the
-  configured consumer, and project the resulting completion through
-  `CompletionEvent`, `StepResult`, TTFT and TPOT. The host-CPU consumer and an
-  explicit caller-timestamp bypass must preserve the accepted BACK-20 rows,
-  predecessor bytes and random draws exactly. Enabled GPU consumption must
-  change an end-to-end metric in the registered direction and must never
-  advance CQE lifecycle state independently of the native RNIC authority.
 - BACK-39 (Completeness; P2; L): join ABI-v2 packet attempts to request
   identity only if a future study needs packet-level request attribution. The
   current request dispatch lifetime intentionally stops at collective flow
