@@ -386,7 +386,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, locality and switched NVLink packet domains, locality-aware collective fixed-cost brackets and per-collective evidence ledgers, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
-| `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`), composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
+| `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`) with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, native `BlockPool` KV reserve-decision and reference-count ownership projection, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker` with live-confirmed sampled-row identity, `SglangTpCohortPump` live multi-rank `gloo` shard alignment (`require_tp_shard_match`), `configure(dims=...)` per-rank geometry alignment, live nonideal host-step composition, multi-architecture `framework-layer-id` MoE routing audit to TTFT/TPOT, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
@@ -453,7 +453,8 @@ fidelity plan).
 - [ ] M7 (in progress): the rest of the RNIC module set and deep
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including
-      GPU-initiated rings, the flagged vLLM model-runner skeleton, the
+      GPU-initiated rings, shape-dependent second-device effective-hardware
+      snapshots (BACK-50), the flagged vLLM model-runner skeleton, the
       zero-time vLLM and SGLang communicators wired to native operation-specific
       NCCL collective and point-to-point entries (VLLM-20, SGL-14), the NCCL
       protocol and channel-FIFO send/receive slices, and the opt-in mlx5-class
