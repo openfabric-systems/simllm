@@ -1,0 +1,244 @@
+{
+  "as_of_commit": "0e68b7d3e809c545900e31d9928aa3654e8d6df9",
+  "behavioral_bands": {
+    "B3_control_ep4_over_ep8_step0_ratio": [
+      1.45,
+      1.65
+    ],
+    "B4_unoverridden_over_ep8_step0_ratio": [
+      9.5,
+      9.75
+    ]
+  },
+  "cells": {
+    "control_cells": [
+      {
+        "cell_id": "control-ep8-matched",
+        "configure_mode": "hook_dims",
+        "ep_world": 8,
+        "expected_makespan_ps": 4256961444,
+        "expected_resident_weight_bytes": 553654272,
+        "expected_step0_ps": 98937051,
+        "expected_steps": 43
+      },
+      {
+        "cell_id": "control-ep8-config-override",
+        "configure_mode": "config_model_dims_override",
+        "ep_world": 8,
+        "expected_makespan_ps": 4256961444,
+        "expected_resident_weight_bytes": 553654272,
+        "expected_step0_ps": 98937051,
+        "expected_steps": 43
+      },
+      {
+        "cell_id": "control-ep4-matched",
+        "configure_mode": "hook_dims",
+        "ep_world": 4,
+        "expected_makespan_ps": 4895082776,
+        "expected_resident_weight_bytes": 855644160,
+        "expected_step0_ps": 152863817,
+        "expected_steps": 32
+      },
+      {
+        "cell_id": "control-unoverridden-baseline",
+        "configure_mode": "none",
+        "ep_world": null,
+        "expected_makespan_ps": 15254709386,
+        "expected_resident_weight_bytes": 5335166976,
+        "expected_step0_ps": 952848822,
+        "expected_steps": 16
+      }
+    ],
+    "sink_cells": [
+      {
+        "bandwidth_bps": 400000000000,
+        "cell_id": "ep8-400g",
+        "configure_mode": "hook_dims",
+        "ep_world": 8,
+        "expected_htsim_runs": 1248,
+        "expected_peak_rank_egress": 17848320,
+        "expected_resident_weight_bytes": 553654272,
+        "expected_routed_bytes": 35696640,
+        "expected_steps": 26
+      },
+      {
+        "bandwidth_bps": 200000000000,
+        "cell_id": "ep8-200g",
+        "configure_mode": "hook_dims",
+        "ep_world": 8,
+        "expected_htsim_runs": 1152,
+        "expected_peak_rank_egress": 17848320,
+        "expected_resident_weight_bytes": 553654272,
+        "expected_routed_bytes": 35696640,
+        "expected_steps": 24
+      },
+      {
+        "bandwidth_bps": 100000000000,
+        "cell_id": "ep8-100g",
+        "configure_mode": "hook_dims",
+        "ep_world": 8,
+        "expected_htsim_runs": 1008,
+        "expected_peak_rank_egress": 17848320,
+        "expected_resident_weight_bytes": 553654272,
+        "expected_routed_bytes": 35696640,
+        "expected_steps": 21
+      },
+      {
+        "bandwidth_bps": 400000000000,
+        "cell_id": "ep4-400g",
+        "configure_mode": "hook_dims",
+        "ep_world": 4,
+        "expected_htsim_runs": 1152,
+        "expected_peak_rank_egress": 10334208,
+        "expected_resident_weight_bytes": 855644160,
+        "expected_routed_bytes": 20668416,
+        "expected_steps": 24
+      },
+      {
+        "bandwidth_bps": 400000000000,
+        "cell_id": "ep8-400g-legacy",
+        "configure_mode": "none",
+        "ep_world": 8,
+        "expected_htsim_runs": 1248,
+        "expected_peak_rank_egress": 17848320,
+        "expected_resident_weight_bytes": 553654272,
+        "expected_routed_bytes": 35696640,
+        "expected_steps": 26
+      },
+      {
+        "bandwidth_bps": 400000000000,
+        "cell_id": "ep4-400g-legacy",
+        "configure_mode": "none",
+        "ep_world": 4,
+        "expected_htsim_runs": 1152,
+        "expected_peak_rank_egress": 10334208,
+        "expected_resident_weight_bytes": 855644160,
+        "expected_routed_bytes": 20668416,
+        "expected_steps": 24
+      }
+    ]
+  },
+  "denominators": {
+    "behavioral_families": 4,
+    "behavioral_instances": 12,
+    "exact_oracle_rows": 14,
+    "fatal_guards": 6,
+    "refusal_controls": 4
+  },
+  "frontend": {
+    "commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "python_version": "3.10.18",
+    "version": "0.5.19.dev345+gbfeae4e79"
+  },
+  "geometries": {
+    "ep4_per_rank": {
+      "dtype_bytes": 2,
+      "head_size": 64,
+      "hidden_size": 1024,
+      "intermediate_size": 512,
+      "lm_head_bytes": 100669440,
+      "local_num_experts": 8,
+      "moe_intermediate_size": 512,
+      "num_experts": 32,
+      "num_heads": 16,
+      "num_kv_heads": 8,
+      "num_layers": 24,
+      "resident_weight_bytes": 855644160,
+      "top_k": 8,
+      "vocab_size": 49155,
+      "weight_bytes": 754974720
+    },
+    "ep8_per_rank": {
+      "dtype_bytes": 2,
+      "head_size": 64,
+      "hidden_size": 1024,
+      "intermediate_size": 512,
+      "lm_head_bytes": 100669440,
+      "local_num_experts": 4,
+      "moe_intermediate_size": 512,
+      "num_experts": 32,
+      "num_heads": 16,
+      "num_kv_heads": 8,
+      "num_layers": 24,
+      "resident_weight_bytes": 553654272,
+      "top_k": 8,
+      "vocab_size": 49155,
+      "weight_bytes": 452984832
+    },
+    "unoverridden_reader_fallback": {
+      "dtype_bytes": 4,
+      "head_size": 64,
+      "hidden_size": 1024,
+      "intermediate_size": 512,
+      "lm_head_bytes": 201338880,
+      "local_num_experts": 32,
+      "moe_intermediate_size": 512,
+      "num_experts": 32,
+      "num_heads": 16,
+      "num_kv_heads": 8,
+      "num_layers": 24,
+      "resident_weight_bytes": 5335166976,
+      "top_k": 8,
+      "vocab_size": 49155,
+      "weight_bytes": 5133828096
+    }
+  },
+  "layer_calc_rounding_ceiling_ps": 24000,
+  "model": {
+    "config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445"
+  },
+  "preserved_end_to_end_v1_files": {
+    "examples/sglang_end_to_end_v1/RESULTS.md": "ff3056ec741b3dce2cac6d92e7c065b29c41d89a2dc733d3a4b7abe00895ff5b",
+    "examples/sglang_end_to_end_v1/expectations.md": "8ff95181db4ccfbf8aaac4e25610e790e7c4435afa905796fd0d3e9639b62665",
+    "examples/sglang_end_to_end_v1/run_study.py": "048ca88d84f8c75bcd0a91cf7f705bd5b66dd6667d3d54aa0fb9f917713979be"
+  },
+  "refusal_controls": [
+    "R1_non_model_dims_hook",
+    "R2_hook_vs_config_conflict",
+    "R3_hook_vs_sink_conflict",
+    "R4_reset_clears_dims_hook"
+  ],
+  "routing_trace": {
+    "path": "examples/sglang_composed_deployment_v1/fixtures/routing-trace.jsonl",
+    "schema": "simllm-preplay-trace-v2",
+    "sha256": "da0096b696564f365003d11565f4cbc5bed33ab47f7236c52b3ca7c989fd4982"
+  },
+  "sanity_bounds_ps": {
+    "control_ep4_step0_bounds_ps": [
+      90000000,
+      250000000
+    ],
+    "control_ep8_step0_bounds_ps": [
+      60000000,
+      200000000
+    ]
+  },
+  "scheduler": {
+    "arrival_spacing_ps": 1000000000,
+    "chunked_prefill_size": -1,
+    "context_length": 512,
+    "device": "cpu",
+    "dtype": "float32",
+    "gpu_envelope": "b100",
+    "max_new_tokens": 12,
+    "max_running_requests": 8,
+    "max_total_tokens": 4096,
+    "page_size": 1,
+    "profile": "rnic-nn-fluid",
+    "prompt_tokens": 8,
+    "random_seed": 173,
+    "request_ids": [
+      "p0",
+      "p1",
+      "p2",
+      "p3"
+    ],
+    "roofline_efficiency": 0.7,
+    "tp_size": 1
+  },
+  "schema": "simllm-sglang-control-geometry-expectations-v1",
+  "status": "EXPECTATIONS_ONLY",
+  "task_id": "SGL-25"
+}
