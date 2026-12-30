@@ -127,11 +127,14 @@ backend submodules.
   timestamps, counters and a replayable transaction trace; it reproduces the
   C++ device's completion timestamps exactly, and two identical stimulus
   sequences trace identically.
-  Its receive entry point takes wire packets and its
-  congestion-notification event reaches the reaction point; the marking event
-  stays refused, because no measured switch makes one, and the pause and rate
-  kinds stay refused because no block consumes them.
-- `RnicTxPipeline` (BACK-56): the opt-in transmit slice, selected by
+  Its receive entry point takes wire data, ACK/NAK, CNP and (on `pfc_enabled`
+  caller profiles) PFC control frames, while `rnic_cm_event` routes
+  `CNP_RECEIVED`, explicit `RATE_UPDATED` standing-rate updates, and
+  `PFC_PAUSED`/`PFC_RESUMED` pause holds under the same trace-determinism guard
+  while keeping `ECN_MARKED` (`ANOM-07`) and disabled-profile pause stimuli
+  failing closed ([control & NIC-pacer study](../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md),
+  closing BACK-55).
+- `RnicTxPipeline` + `RnicNicPacer` (BACK-56): the opt-in transmit slice, selected by
   `RnicNetworkConfig::abi_version = 2` with an enabled packetization block.
   The default stays ABI v1 with packetization off, which is the same code path
   as before the field existed, so every accepted v1 timestamp, counter and
@@ -140,12 +143,16 @@ backend submodules.
   still submits one flow extent per WQE, and the pipeline segments it at the
   MTU with wire header bytes and a per-QP PSN, bounds in-flight WQEs, bytes
   and packets per QP from first packet issue to last packet terminal, and
-  paces issue against per-QP and per-NIC bit-rate and message-rate ceilings
-  with exact rational arithmetic. It stamps the TX start at the paced issue
-  instant, which is what fills `first_packet_at_ps` and `last_packet_at_ps`,
-  and it emits the one extent terminal when the last packet of a WQE retires.
-  Its measured behavior is in
-  [the golden-model slice-B study](../../examples/rnic_cmodel_v1/RESULTS.md).
+  paces issue against per-QP and shared per-NIC (`RnicNicPacer` /
+  `rnic_cm_nic_pacer` via `rnic_cm_create_on_nic`) bit-rate and message-rate
+  ceilings with exact rational arithmetic, caller-order-independent round-robin
+  multi-QP arbitration, and work-conserving idle-capacity borrowing (`kConnectX5_100G`
+  `rx_pps_per_nic = 9,650,000` restated `declared`). It stamps the TX start at
+  the paced issue instant, which is what fills `first_packet_at_ps` and
+  `last_packet_at_ps`, and it emits the one extent terminal when the last
+  packet of a WQE retires. Its measured behavior is in
+  [the golden-model slice-B study](../../examples/rnic_cmodel_v1/RESULTS.md)
+  and [the multi-QP NIC-pacer and control-facade study](../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md).
 - `RnicRxPipeline` (BACK-57): the opt-in receive slice, selected by an enabled
   receive block on the same ABI v2 network configuration. The default leaves it
   off, which is the slice-B code path unchanged. Selected, it is three blocks
@@ -1842,42 +1849,6 @@ created" statement stands and refers to different, never-registered work.
   contention; this landing is contention-free by construction with zero bus
   cost, and the default composition must preserve every accepted artifact
   byte for byte. COMP-49 owns the xPU counterpart, a streaming crossbar.
-- BACK-55 (Completeness; P1; S) (remaining half): complete the golden model's
-  C facade on the receive side. The profile, the anomaly table with its
-  generated projection, and the transmit and control halves of the facade are
-  landed: the facade reproduces the C++ device timestamps exactly, two
-  identical stimulus sequences trace byte-identically, the rendered anomaly
-  table equals the committed projection byte for byte, and the profile record
-  hashes reproducibly and separately from the effective-hardware record.
-  `rnic_cm_rx_packet` now lands a data packet on the receive pipeline and an
-  ACK or a NAK on the requester transport, and `rnic_cm_nic_counters` reads
-  the NIC-named observable state without moving a field of the existing
-  counter set. What remains is the control-event kinds, which still fail
-  closed with an unsupported status because the rate control behind them is
-  BACK-58. Acceptance: a control event reaches the rate-control gate under the
-  same trace-determinism guard the receive entry point already runs under.
-- BACK-56 (Completeness; P1; M) (remaining half): reconcile the transmit
-  pipeline's depth-ratio residual and extend it past one QP. The packetizer,
-  the outstanding-work window and the pacer are landed behind an opt-in whose
-  off path is the unchanged v1 code, and
-  [the slice-B study](../../examples/rnic_cmodel_v1/RESULTS.md) meets every
-  registered band except one: the depth-1024 over depth-1 ratio at 8 KiB is
-  7.62 against the measured 5.9, because a lossless pipeline saturates at the
-  goodput ceiling where the silicon sat in the loss equilibrium BACK-57 owns.
-  The model-internal ratio check passes at the same cell, which localizes the
-  disagreement to the missing mechanism. The ingress meter has since landed
-  and
-  [the slice-C study](../../examples/rnic_cmodel_rx_v1/RESULTS.md) closes that
-  band: the ratio is 6.23 with the meter enabled, and the slice-B rows are
-  byte-identical with it disabled. What remains here is the second half only:
-  give the pacer real per-NIC arbitration across several QPs, which one QP
-  cannot exercise. The same cell owes the profile one measurement: the per-NIC
-  receive ceiling of 9.65e6 comes from the instrument whose per-QP figure P6
-  re-attributed, and no wire point can reach it at the payload sizes a 100 GbE
-  port allows, so it is currently retained rather than confirmed. Acceptance:
-  a multi-QP cell shows the per-NIC ceiling binding while each per-QP ceiling
-  does not, and the per-NIC value is either confirmed on the wire or restated
-  as declared.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N
