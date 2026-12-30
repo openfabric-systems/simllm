@@ -115,6 +115,14 @@ class _Claim:
     returned: bool = False
 
 
+@dataclass(slots=True)
+class _ResponseGate:
+    request_index: int
+    callback: Callable[[], None]
+    request_visible: bool = False
+    released_at_ps: int | None = None
+
+
 class NvlinkCausalEngine:
     """One finite, monotonically advancing domain transaction.
 
@@ -198,6 +206,7 @@ class NvlinkCausalEngine:
         self._packets: list[NvlinkFlitPacket] = []
         self._tx_queues: list[deque[int]] = []
         self._read_requests: dict[str, int] = {}
+        self._response_gates: dict[str, _ResponseGate] = {}
         self._domains: dict[tuple[int, str], deque[int]] = {}
         self._rx_done: set[int] = set()
         self._visible: set[int] = set()
@@ -309,8 +318,10 @@ class NvlinkCausalEngine:
             raise TypeError("include_switch must be a boolean")
         if not transfers or any(not isinstance(t, NvlinkTransfer) for t in transfers):
             raise ValueError("a retained phase needs transfer records")
-        if any(t.operation is not NvlinkOperation.PEER_WRITE for t in transfers):
-            raise ValueError("retained local phases currently require peer writes")
+        if any(t.operation not in (NvlinkOperation.PEER_WRITE, NvlinkOperation.PEER_READ) for t in transfers):
+            raise ValueError("retained local phases require peer writes or peer reads")
+        if self._causal is not None and any(t.operation is not NvlinkOperation.PEER_WRITE for t in transfers):
+            raise ValueError("packet-only critical-path capture currently requires peer writes")
         if self.options.replay_counts:
             raise ValueError("retained local phases do not select injected component replays")
         queued = include_switch and self.profile.switch.mode is NvlinkSwitchMode.QUEUED
@@ -354,6 +365,8 @@ class NvlinkCausalEngine:
         self._packets.extend(probe._packets)
         self._transfers.extend(transfers)
         self._tx_queues.extend(deque(offset + i for i in queue) for queue in probe._tx_queues)
+        for extent_id, request_index in probe._read_requests.items():
+            self._read_requests[extent_id] = offset + request_index
         for key, queue in probe._domains.items():
             self._domains.setdefault(key, deque()).extend(offset + i for i in queue)
         for extent_id in ids:
@@ -413,6 +426,33 @@ class NvlinkCausalEngine:
         self._next_callback += 1
         self._callbacks[index] = callback
         self._schedule(at_ps, "callback", index)
+
+    def install_response_gate(self, extent_id: str, on_request_visible: Callable[[], None]) -> None:
+        """Hold a peer-read response until its request is visible and external service releases."""
+        if self._causal is not None:
+            raise ValueError("packet-only critical-path capture rejects an external service gate")
+        if not isinstance(extent_id, str) or extent_id not in self._read_requests:
+            raise ValueError("response gate requires an admitted peer-read extent")
+        if not callable(on_request_visible):
+            raise TypeError("response gate callback must be callable")
+        if extent_id in self._response_gates:
+            raise ValueError("duplicate response gate for peer-read extent")
+        request_index = self._read_requests[extent_id]
+        if request_index in self._visible:
+            raise ValueError("response gate must be installed before request visibility")
+        self._response_gates[extent_id] = _ResponseGate(request_index, on_request_visible)
+
+    def release_response_gate(self, extent_id: str) -> None:
+        """Release an installed peer-read response gate once after request arrival."""
+        gate = self._response_gates.get(extent_id)
+        if gate is None:
+            raise ValueError("response gate release requires an installed gate")
+        if not gate.request_visible:
+            raise ValueError("response gate cannot release before request visibility")
+        if gate.released_at_ps is not None:
+            raise ValueError("response gate can only release once")
+        gate.released_at_ps = self._now
+        self._schedule(self._now, "wake", -1)
 
     def advance_until(self, completed: Callable[[], bool], *, max_events: int = 2000000) -> int:
         """Resume physical and GPU work until an explicit protocol frontier."""
@@ -545,9 +585,18 @@ class NvlinkCausalEngine:
             count = (transfer.payload_bytes + payload_limit - 1) // payload_limit
             wire = 16 * (fmt.header_flits + transfer.address_extension_flits + transfer.byte_enable_flits
                          + (payload_limit + 15) // 16)
-            horizon += count * packet_bound(transfer.source, transfer.destination, wire)
+            if transfer.operation is NvlinkOperation.PEER_READ:
+                request_wire = 16 * (
+                    fmt.header_flits + transfer.address_extension_flits + transfer.byte_enable_flits
+                )
+                horizon += packet_bound(transfer.source, transfer.destination, request_wire)
+                horizon += count * packet_bound(transfer.destination, transfer.source, wire)
+                total_wire = request_wire + count * wire
+            else:
+                horizon += count * packet_bound(transfer.source, transfer.destination, wire)
+                total_wire = count * wire
             if transfer.offered_rate_bytes_per_second is not None:
-                horizon += _serialize_ps(count * wire, transfer.offered_rate_bytes_per_second)
+                horizon += _serialize_ps(total_wire, transfer.offered_rate_bytes_per_second)
         if horizon > maximum:
             raise ValueError("physical completion horizon exceeds unsigned 64-bit picoseconds")
 
@@ -706,6 +755,11 @@ class NvlinkCausalEngine:
             if request_visible is None:
                 raise AssertionError("NVLink read request has no visibility timestamp")
             ready = max(ready, request_visible)
+            gate = self._response_gates.get(packet.extent_id)
+            if gate is not None:
+                if gate.released_at_ps is None:
+                    return None
+                ready = max(ready, gate.released_at_ps)
         return ready
 
     def _tx_candidate(self, index: int) -> tuple[int, int, str, int] | None:
@@ -1066,6 +1120,11 @@ class NvlinkCausalEngine:
             )
             self._observe("consumer_visible", visible_index)
             self._retire_if_complete(visible_index)
+            if visible_packet.direction is NvlinkPacketDirection.REQUEST:
+                gate = self._response_gates.get(visible_packet.extent_id)
+                if gate is not None and gate.request_index == visible_index:
+                    gate.request_visible = True
+                    self.schedule_callback(self._now, gate.callback)
 
     def _handle(self, kind: str, index: int) -> None:
         if kind == "wake":

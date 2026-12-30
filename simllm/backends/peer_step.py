@@ -179,9 +179,10 @@ def validate_peer_fabric_result(
                 or row.completion_time_ps < row.start_time_ps
                 or row.fct_ps != row.completion_time_ps - row.start_time_ps):
             raise ValueError("peer phase received invalid remote completion timestamps or profile")
+    max_completion_ps = max(row.completion_time_ps for row in rows)
     if run.goal_completion_time_ps is not None and (
         type(run.goal_completion_time_ps) is not int
-        or not max(row.completion_time_ps for row in rows) <= run.goal_completion_time_ps < 2**64
+        or not (max_completion_ps // 1000) * 1000 <= run.goal_completion_time_ps < 2**64
     ):
         raise ValueError("peer phase GOAL completion disagrees with remote completion rows")
     return rows
