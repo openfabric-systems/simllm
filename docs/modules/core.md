@@ -17,8 +17,12 @@ own modules.
   must not replace the logical scheduled-token fields. Absent optional counts
   keep legacy v1 records valid and select the consumer's documented
   approximation. Optional `sampled_request_ids` identifies an exact sampled
-  subset and must agree with `num_sampled`; legacy readers remain valid when
-  it is absent.
+  subset and must agree with `num_sampled`; both vLLM (`StepTranslator`) and
+  SGLang (`SglStepTranslator`) populate it whenever `0 < num_sampled <
+  len(scheduled)` while preserving zero-sample, all-sample and legacy omitted
+  wire behavior
+  ([strict_subset_sampled_ids_v1](../../examples/strict_subset_sampled_ids_v1/RESULTS.md),
+  closing CORE-17).
 - `StepResult`: the scheduler-facing result (step latency and completion time
   on the virtual clock), sampled per-request `RequestMetric` rows and a
   graph-wide `AdditiveVisitTotals` work sum. Each request row carries exact
@@ -141,11 +145,26 @@ own modules.
 
 Created objects use typed portable identities and opaque owner-native handles:
 framework request and vRAM allocation, execution operation, NCCL command,
-SQ/RQ/CQ and network WQE. The current v1 compatibility ledger also records
-either a DCQCN QP or an `rnic-cn` directed L2 link pair. In that compatibility
-shape, every WQE names exactly one SQ, RQ and CQ. Physical compatibility WQEs
-name exactly one QP or link pair;
-topology-free null profiles instead record `transport_kind=none`. BACK-11 will
+SQ/RQ/SRQ/CQ and network WQE. The v1 and v2 compatibility ledgers retain the
+older WQE shape in which every `CreatedObjectRecord` of kind `network-wqe` names
+exactly one SQ, RQ and CQ (plus at most one QP or link pair, or
+`transport_kind=none`). `simllm-request-bookkeeping-v3` replaces that
+compatibility shape with a versioned structural WQE projection while retaining
+strict v1 and v2 readers and writers unchanged: `StructuralWqeRecord` (`"wqe"`)
+keys conservation solely on
+`StructuralWqeKey(session_id, endpoint, wq_kind, wq_id, post_sequence)` and
+carries `wr_id`, `goal_flow_id`, `native_wqe_id` and `backend_tokens` in
+`StructuralWqeAliases` as non-key aliases only. A send WQE names one local
+`SEND_QUEUE` and send `COMPLETION_QUEUE` with no receive-queue parent; a receive
+WQE names one `RECEIVE_QUEUE` or `SHARED_RECEIVE_QUEUE` (unbound to any QP at
+post time) and receive `COMPLETION_QUEUE`; `StructuralRxMatchRecord`
+(`"wqe-rx-match"`) records 1-to-1 two-sided RX matching later while one-sided
+opcodes emit no receive WQE and reject RX matching; and
+`StructuralWqeLifecycleRecord` (`"wqe-event"`) records `transport-retired`,
+`sq-reclaimed`, optional `cqe-visible` and `cq-polled` as distinct facts so a
+successful unsignaled send never fabricates a CQ completion
+([the structural WQE bookkeeping v3 results](../../examples/structural_wqe_bookkeeping_v1/RESULTS.md),
+closing CORE-9). BACK-11 will
 give every full-RNIC policy a hardware QP and retain CC/link-pair identity as a
 separate policy context. Packet objects are intentionally absent. Framework
 pointers remain strings owned by the adapter; the core records them but never
@@ -795,6 +814,19 @@ publication and `group_compatible_provenance_v2` /
 aggregation ([frozen study](../../examples/device_model_provenance_v1/RESULTS.md):
 8/8 fatal guards, 5/5 live publication rows, 4/4 v1/v2 byte-compatibility locks
 and 12/12 prospective refusals).
+
+CORE-9 is complete. `simllm-request-bookkeeping-v3` and
+`project_rnic_bookkeeping_to_ledger` replace the v1 WQE compatibility shape with
+the structural WQE projection (`StructuralWqeKey`, `StructuralWqeAliases`,
+`StructuralWqeRecord`, `StructuralWqeLifecycleRecord`, `StructuralRxMatchRecord`
+and `CreatedObjectKind.SHARED_RECEIVE_QUEUE`) while preserving strict v1 and v2
+readers and canonical bytes unchanged
+([frozen study](../../examples/structural_wqe_bookkeeping_v1/RESULTS.md): 16/16
+scored genuine-risk refusals across 4 families, 5/5 fatal guards including 11/11
+native C++ `simllm_rnic` CTests and v1/v2 byte-identity locks, and 16/16
+exact-oracle rows covering send, RQ receive, SRQ receive, one-sided no-receive,
+unsignaled no-CQE and live C++ `simllm_rnic_wq_probe` cross-language
+projection).
 
 BRIDGE-3 is complete. Native simulator invocations now pass through one owned
 child boundary. Linux uses a handshake launcher that arms a parent-death
@@ -1632,17 +1664,6 @@ capture exists.
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.
-- CORE-9 (Completeness; P1; M): replace the bookkeeping-v1 WQE compatibility
-  shape with a versioned structural projection while retaining a strict v1
-  reader. A send WQE names one local SQ and send CQ, a receive WQE names one RQ
-  or SRQ and receive CQ, and RX matching is a later relation. Represent
-  transport retirement, SQ reclamation, optional CQE visibility and CQ poll as
-  distinct facts so an unsignaled success never fabricates a CQ completion.
-  Preserve the native session, endpoint, WQ kind, WQ identity and post
-  sequence as the conservation key; WR ID, GOAL flow ID and backend tokens are
-  explicit aliases only. Acceptance covers send, RQ receive, SRQ receive,
-  one-sided no-receive and unsignaled no-CQE records plus v1 round-trip
-  compatibility.
 - CORE-14 (Completeness; P2; L): generalize `CoarseDeviceProfile` beyond the
   fixed eight GPUs, eight affine RNICs and arithmetic rank mapping. Consume the
   repository placement and fabric manifests through the existing schemas,
@@ -1658,16 +1679,6 @@ capture exists.
   authority mutates. Acceptance must cover remainder byte conservation and
   tag uniqueness across adjacent collective and control operations while the
   current divisible-payload and bounded-fanout baselines remain byte-identical.
-- CORE-17 (Completeness; P1; M): populate
-  `StepRecord.sampled_request_ids` from vLLM and SGLang whenever an exact
-  `num_sampled` is a strict subset of the scheduled batch. The current CORE-5
-  reducer accepts explicit identities, infers the decode-only subset when that
-  is uniquely determined, preserves the absent-count all-scheduled legacy
-  approximation, and rejects an ambiguous partial prefill subset instead of
-  assigning TTFT arbitrarily. Acceptance must use a mixed chunked-prefill,
-  completed-prefill and decode batch, match the framework's actual token
-  production mask request by request, and preserve zero-sample, all-sample and
-  legacy wire behavior exactly.
 - CORE-29 (Completeness; P2; M): support explicit early and background
   graph completion boundaries separately from full backend quiescence. The
   checked GOAL projector currently rejects any completion set other than the

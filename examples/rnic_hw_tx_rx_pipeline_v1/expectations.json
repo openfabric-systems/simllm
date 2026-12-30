@@ -1,0 +1,189 @@
+{
+  "behavioral_instances": {
+    "B1_completion_latency_increases_with_bernoulli_wire_loss_rate": {
+      "drop_ppms": [
+        0,
+        50000,
+        150000
+      ],
+      "strict_completion_time_monotonic": true
+    },
+    "B2_contiguous_burst_recovers_in_fewer_gbn_episodes_than_spaced_losses": {
+      "burst_episodes_less_than_spaced_episodes": true,
+      "burst_jct_less_than_spaced_jct": true,
+      "dropped_packets_budget": 4
+    },
+    "B3_shrinking_pfc_headroom_increases_overflow_drops": {
+      "headroom_bytes_ladder": [
+        8192,
+        4096,
+        1024
+      ],
+      "strict_drops_increasing_as_headroom_shrinks": true
+    },
+    "B4_multi_qp_round_robin_aggregates_to_mac_line_rate": {
+      "qp_counts": [
+        1,
+        2,
+        4
+      ],
+      "strict_makespan_halving_across_qp_doubling": true
+    },
+    "B5_rdma_read_two_leg_wire_scaling_vs_one_leg_write": {
+      "one_way_wire_delays_ps": [
+        500,
+        2500,
+        10000
+      ],
+      "read_delta_equals_twice_wire_delta": true,
+      "write_arrival_delta_equals_once_wire_delta": true
+    },
+    "B6_wider_pfc_xon_xoff_hysteresis_reduces_pause_oscillations": {
+      "narrow_band_pause_frames_greater_than_wide_band": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_tx_pipeline_stages_opcode_dma_packetization_and_mac_serialization": {
+      "atomic_faa_8b": {
+        "packets_sent": 1,
+        "requester_cqe_at_ps": 4110,
+        "requester_tx_dma_bytes": 0,
+        "responder_cqe_count": 0,
+        "rq_consumed": 0,
+        "total_wire_bytes": 148
+      },
+      "rdma_read_2048b": {
+        "packets_sent": 1,
+        "read_response_packets": 2,
+        "requester_cqe_at_ps": 45930,
+        "requester_tx_dma_bytes": 0,
+        "responder_cqe_count": 0,
+        "rq_consumed": 0,
+        "total_wire_bytes": 2208
+      },
+      "send_2048b": {
+        "packets_sent": 2,
+        "requester_cqe_at_ps": 45610,
+        "requester_tx_dma_bytes": 2048,
+        "responder_cqe_at_ps": 44150,
+        "responder_cqe_count": 1,
+        "rq_consumed": 1,
+        "total_wire_bytes": 2208
+      }
+    },
+    "E2_multi_qp_round_robin_arbitration_and_dcqcn_rate_gate": {
+      "grant_qpn_sequence": [
+        101,
+        102,
+        101,
+        102
+      ],
+      "post_cnp_qp101_rate_bps": 200000000000,
+      "post_cnp_qp102_rate_bps": 400000000000,
+      "total_mac_done_at_ps": 80000
+    },
+    "E3_pfc_per_priority_xoff_xon_hysteresis_refresh_and_headroom_drop": {
+      "headroom_drop_evidence": "controlled",
+      "headroom_drop_location": "rx_pipeline",
+      "headroom_drop_reason": "pfc_headroom_overflow",
+      "headroom_drops": 1,
+      "pause_duration_10_quanta_100g_ps": 51200,
+      "prio0_blocked_by_prio3_xoff": false,
+      "xoff_frames_emitted": 1,
+      "xoff_refreshes_emitted": 1,
+      "xon_frames_emitted": 1
+    },
+    "E4_psn_nak_go_back_n_recovery_vs_rto_timeout_and_err_transition": {
+      "persistent_loss_err": {
+        "cqe_status": "transport_retry_exceeded",
+        "qp_state": "err",
+        "timeouts": 3
+      },
+      "psn_nak_recovery": {
+        "asserted_nak_faults": 1,
+        "controlled_wire_faults": 1,
+        "cqe_status": "success",
+        "naks_received": 1,
+        "retransmitted_packets": 3
+      },
+      "rto_tail_recovery": {
+        "controlled_wire_faults": 1,
+        "cqe_status": "success",
+        "inferred_rto_faults": 1,
+        "retransmitted_packets": 1,
+        "timeouts": 1
+      }
+    },
+    "E5_rnr_nak_backoff_and_recovery_vs_rnr_exhaustion": {
+      "rnr_exhaustion": {
+        "cqe_status": "rnr_retry_exceeded",
+        "qp_state": "err",
+        "rnr_naks": 3
+      },
+      "rnr_single_recovery": {
+        "asserted_rnr_faults": 1,
+        "cqe_status": "success",
+        "rnr_naks": 1,
+        "rq_consumed": 1
+      }
+    },
+    "E6_deterministic_bernoulli_and_burst_fault_injection_across_three_boundaries": {
+      "bernoulli_1m_ppm_drops": 400,
+      "bernoulli_repeat_identical": true,
+      "bernoulli_zero_ppm_drops": 0,
+      "burst_rx_dropped_indices": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "deterministic_tx_dropped_indices": [
+        1,
+        4
+      ]
+    },
+    "E7_htsim9_pfc_frame_transport_envelope_fidelity": {
+      "class_enable_vec": 8,
+      "ethertype": 34824,
+      "non_paused_priority_delay_ps": 0,
+      "opcode": 257,
+      "peer_paused_at_ps": 1500,
+      "peer_resumed_at_ps": 52700,
+      "wire_frame_bytes": 64
+    },
+    "E8_dcqcn_calibrated_reaction_before_pfc_threshold_avoids_headroom_drop": {
+      "dcqcn_off_pfc_off_drops_positive": true,
+      "dcqcn_on_cnp_cuts_positive": true,
+      "dcqcn_on_drops": 0,
+      "dcqcn_on_pfc_xoff_frames": 0
+    }
+  },
+  "fatal_guards": {
+    "G1_provenance_and_external_output_dir": true,
+    "G2_existing_tx_rx_cc_header_byte_locks": {
+      "rnic_cc_h_sha256": "7d3d83f0791df6421f7b5603bdd65c5abd6f81e19bef754a87e99f26b19a5a49",
+      "rnic_rx_pipeline_h_sha256": "7b77e49c271009cf2c4de7068db85372d584905f9eaf0db4393307739775696a",
+      "rnic_tx_pipeline_h_sha256": "b5df582c548e868f035ac28dc3f8e6af1ab679fcd39ca7512944e626887f6eef"
+    },
+    "G3_native_rnic_werror_release_ctest": true,
+    "G4_every_loss_reports_location_reason_and_evidence_class": true,
+    "G5_one_sided_never_consumes_rq_while_send_consumes_one_rq_or_rnrs": true,
+    "G6_pfc_xoff_xon_hysteresis_and_quanta_conservation": true
+  },
+  "owner": "BACK-12",
+  "refusal_controls": [
+    "R1_pfc_xon_threshold_at_or_above_xoff_threshold_rejects",
+    "R2_pfc_priority_index_above_7_rejects",
+    "R3_bernoulli_drop_ppm_above_one_million_rejects",
+    "R4_zero_mtu_or_zero_mac_wire_rate_rejects",
+    "R5_burst_injector_with_zero_burst_length_rejects",
+    "R6_submitting_wqe_to_qp_in_err_state_rejects",
+    "R7_delivering_pfc_frame_when_pfc_disabled_rejects",
+    "R8_delivering_cnp_when_dcqcn_adapter_disabled_rejects",
+    "R9_enabling_retry_transport_with_zero_rto_rejects",
+    "R10_fault_record_with_missing_location_or_reason_rejects"
+  ],
+  "schema": "simllm-rnic-hw-tx-rx-pipeline-expectations-v1",
+  "study": "rnic_hw_tx_rx_pipeline_v1"
+}

@@ -5,23 +5,32 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "simllm/rnic/rnic_device.h"
+#include "simllm/rnic/session_record.h"
 
 namespace {
 
+using simllm::rnic::CompletionEntry;
 using simllm::rnic::Picoseconds;
 using simllm::rnic::PostStatus;
+using simllm::rnic::RnicAuthorityAudit;
 using simllm::rnic::RnicDevice;
 using simllm::rnic::RnicDeviceAttachments;
 using simllm::rnic::RnicDeviceConfig;
+using simllm::rnic::RnicHardwareMode;
 using simllm::rnic::WorkQueueConfig;
 using simllm::rnic::WorkRequest;
+using simllm::rnic::makeStructuralSessionConfigRecord;
+using simllm::rnic::projectStructuralSessionResult;
+using simllm::rnic::renderRnicBookkeepingProjectionJson;
 using simllm::rnic::testing::FakeNetworkPort;
 
 struct Options {
@@ -34,6 +43,7 @@ struct Options {
     std::uint64_t fetch_service_ps{10};
     std::uint64_t sq_depth{64};
     std::uint64_t cq_depth{64};
+    std::optional<std::string> bookkeeping_out;
 };
 
 std::uint64_t parseUnsigned(const std::string& text, const char* option) {
@@ -59,6 +69,14 @@ Options parseOptions(int argc, char** argv) {
             throw std::invalid_argument("every RNIC probe option needs a value");
         }
         const std::string option = argv[index];
+        if (option == "--bookkeeping-out") {
+            if (std::string(argv[index + 1]).empty()) {
+                throw std::invalid_argument(
+                    "--bookkeeping-out must be a nonblank path");
+            }
+            options.bookkeeping_out = argv[index + 1];
+            continue;
+        }
         const std::uint64_t value = parseUnsigned(argv[index + 1], argv[index]);
         if (option == "--wqes") {
             options.wqes = value;
@@ -129,10 +147,13 @@ int run(const Options& options) {
     RnicDeviceAttachments attachments;
     attachments.network_port = &network;
     RnicDevice queue(device_config, attachments);
+    RnicAuthorityAudit audit(RnicHardwareMode::Structural, {true, false});
 
     for (std::uint64_t index = 1; index <= options.wqes; ++index) {
         WorkRequest request;
         request.wr_id = index;
+        request.flow_id = index - 1;
+        request.flow_tag = static_cast<std::uint32_t>(index);
         request.destination = 1;
         request.payload_bytes = 4096;
         request.signaled = index % options.signal_every == 0
@@ -141,6 +162,7 @@ int run(const Options& options) {
         if (posted.status != PostStatus::Accepted) {
             throw std::runtime_error("RNIC probe unexpectedly rejected a WQE");
         }
+        audit.noteNativePost();
         if (index % options.doorbell_batch == 0 || index == options.wqes) {
             queue.ringDoorbell(0);
         }
@@ -149,6 +171,7 @@ int run(const Options& options) {
     Picoseconds now_ps = 0;
     Picoseconds jct_ps = 0;
     std::uint64_t polled_cqes = 0;
+    std::vector<CompletionEntry> all_completions;
     std::uint64_t iterations = 0;
     while (queue.hasPendingPhysicalWork()) {
         if (++iterations > 1'000'000) {
@@ -169,6 +192,7 @@ int run(const Options& options) {
         const auto cqes = queue.pollCompletionQueue(
             std::numeric_limits<std::size_t>::max(), now_ps);
         polled_cqes += cqes.size();
+        all_completions.insert(all_completions.end(), cqes.begin(), cqes.end());
         if (!cqes.empty()) {
             jct_ps = now_ps;
         }
@@ -177,6 +201,24 @@ int run(const Options& options) {
     if (queue.occupiedSqEntries() != 0 || queue.fatal()
         || !queue.evidence().empty()) {
         throw std::runtime_error("RNIC probe did not drain cleanly");
+    }
+    if (options.bookkeeping_out.has_value()) {
+        const auto session_config = makeStructuralSessionConfigRecord(
+            "wq-probe-session", "rnic-nn", queue);
+        const auto session_result = projectStructuralSessionResult(
+            session_config, queue, all_completions, audit);
+        const std::string payload =
+            renderRnicBookkeepingProjectionJson(session_result);
+        std::ofstream out(*options.bookkeeping_out, std::ios::binary);
+        if (!out) {
+            throw std::runtime_error(
+                "cannot open --bookkeeping-out path for writing");
+        }
+        out << payload << '\n';
+        if (!out) {
+            throw std::runtime_error(
+                "failed writing --bookkeeping-out payload");
+        }
     }
 
     const auto& counters = queue.counters();

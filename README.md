@@ -311,9 +311,10 @@ port interface, [vendor-port study](examples/vendor_peer_ports_v1/RESULTS.md)).
     (no NoC on the GPU: point-to-point, contention-free by design)
 ```
 
-Subsystems stream work to each other over a crossbar rather than a
-shared bus; reifying that crossbar as the common interface is
-[COMP-49](docs/modules/compute.md#open-tasks), and the ports' packet
+Subsystems stream work to each other over a point-to-point streaming
+crossbar rather than a shared bus
+([xPU crossbar study](examples/xpu_streaming_crossbar_v1/RESULTS.md)),
+and the ports' packet
 emission and measured ceilings are
 [COMP-40 and COMP-41](docs/modules/compute.md#open-tasks). Kernel
 service times are deterministic constants; latency tails come from the
@@ -379,16 +380,16 @@ status and numbered open tasks; the README stays a map.
 
 | Module | Purpose | Doc |
 |---|---|---|
-| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, transactional later-arrival `IncrementalDeviceService` runtime scheduling, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
-| `simllm/deploy` | The planning rung: declared deployment candidates, structural host-packing feasibility and placement/fabric rendering, closed-form capacity estimates, Pareto frontier scans, Wave P-4 five-way `candidate_key` frontier-to-simulation promotion (`simllm-deployment-promotion-record-v1`), and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time) in sub-millisecond runs, with every planning number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
+| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, transactional later-arrival `IncrementalDeviceService` runtime scheduling, v2 registered-device resource and v3 structural WQE bookkeeping projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
+| `simllm/deploy` | The planning rung: declared deployment candidates, structural host-packing feasibility and placement/fabric rendering, closed-form capacity estimates, Pareto frontier scans, Wave P-4 five-way `candidate_key` frontier-to-simulation promotion (`simllm-deployment-promotion-record-v1`), and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time, exact `F6` pricing and 10-action KV-accounting parity) in sub-millisecond runs, with every planning number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, combined `WorkloadSpec` precision routing, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
-| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe, NVLink, and declared xGMI (RCCL) and UALink device ports, concurrent SM/HBM/copy task service, declarative `ImplementationSelector` with complete-tuple `BatchKernelService` and transactional `IncrementalDeviceService` live step execution, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
+| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe, NVLink, and declared xGMI (RCCL) and UALink device ports, point-to-point xPU streaming crossbar, concurrent SM/HBM/copy task service and content-addressed `COMP-50` concurrent replay records, declarative `ImplementationSelector` with complete-tuple `BatchKernelService` and transactional `IncrementalDeviceService` live step execution, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, split MoE layer ordering and shared-expert overlap (`MoeLayerComputeSplit`), directional MoE dispatch/combine activation precision (`MoeActivationPrecision`), locality and switched NVLink packet domains, source-ordered NCCL Ring channel FIFOs with buffered Simple peer-read placement (`buffered_read`, TRAF-93), explicit H200 collective-completion authority selection (`floor-v1` vs `anchor-v4`), locality-aware collective fixed-cost brackets, per-collective evidence ledgers, and opt-in backend-propagation deduplication (`*-dedup-v1`), Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
-| `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`) over a Qt-style signal-slot NoC subsystem bus with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
-| `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, native `BlockPool` KV reserve-decision and reference-count ownership projection, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
+| `simllm/backends` | Modular RNIC device (`SQ/RQ/SRQ` and shared standalone `CQ` registry, `QPC`, `PCIe/DMA`, `CC`) over a Qt-style signal-slot NoC subsystem bus with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, near-crossing `nvlink`, `co-critical`, and `fabric` step ownership attribution, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
+| `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, native `BlockPool` `v2` and `v3` KV reserve-decision, `slot-write`, and reference-count ownership projection, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker` with live-confirmed sampled-row identity, `SglangTpCohortPump` live multi-rank `gloo` shard alignment (`require_tp_shard_match`), `configure(dims=...)` per-rank geometry alignment, live nonideal host-step composition, multi-architecture `framework-layer-id` MoE routing audit to TTFT/TPOT, `SglangDisaggregatedSession` across pool arrangements (driver-level join and opt-in bufferless native P/D connector), `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
 ## Development
@@ -415,7 +416,10 @@ fidelity plan).
       transactional later-arrival `IncrementalDeviceService` step selection
       with provenance v2 / step-result v3 publication (COMP-25, CORE-12,
       CORE-45, `batch_kernel_service_step_v1`,
-      `incremental_device_service_v1`, `device_model_provenance_v1`), the
+      `incremental_device_service_v1`, `device_model_provenance_v1`),
+      automatic strict-subset sampled-request identity projection across live
+      vLLM and SGLang chunked-prefill batches (CORE-17,
+      `strict_subset_sampled_ids_v1`), the
       online stateful co-simulator session over a retained native HTSIM
       flow session (BRIDGE-2, `cosim_session_v1`), and
       steady-state plus load-bearing Slingshot calibration have landed;
@@ -478,15 +482,20 @@ fidelity plan).
       (COMP-14), the NCCL protocol and channel-FIFO send/receive slices
       including buffered Simple peer-read placement (`buffered_read`, TRAF-93),
       the Qt-style signal-slot NoC subsystem bus (BACK-53), the GPU-owned
-      completion-queue consumer and runner callback coupling (BACK-37), and the
+      completion-queue consumer and runner callback coupling (BACK-37),
+      structural multi-queue RDMA work queues (`SQ/RQ/SRQ`) and shared
+      standalone CQs with `v3` bookkeeping reconciliation (BACK-9), QP
+      lifecycle, two-RNIC pairing (`manual_oob_tcp` and `rdma_cm` or `ib_cm`),
+      three-tier `QPC`, `WQE`, and `MPT-MTT` context placement (BACK-11), the
+      TX/RX hardware pipelines with per-priority PFC, DCQCN adapter gating,
+      ACK/NAK/RNR retry/ERR transitions, and three-boundary fault injection
+      (BACK-12), and the
       opt-in mlx5-class
       golden C-model TX/RX/CC slices with complete C-facade control events,
       shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
       stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
-      structural RDMA work queues
-      (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
-      pipelines (BACK-12), and the model-runner seam
-      under a real GPU worker (VLLM-13) remain
+      the model-runner seam
+      under a real GPU worker (VLLM-13) remains
 
 Everything deeper lives in the developer guide
 [docs/README_PRO.md](docs/README_PRO.md): the open task registry, the full

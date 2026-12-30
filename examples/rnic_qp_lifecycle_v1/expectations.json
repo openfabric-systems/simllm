@@ -1,0 +1,192 @@
+{
+  "behavioral_instances": {
+    "B1_qpc_thrash_cliff_above_on_die_sram_capacity": {
+      "post_warmup_misses_zero_at_or_below_capacity": true,
+      "qpc_cache_entries": 4,
+      "strict_miss_and_latency_increase_above_capacity": true,
+      "working_set_qp_counts": [
+        2,
+        4,
+        8,
+        16
+      ]
+    },
+    "B2_mpt_mtt_working_set_page_stride_scaling": {
+      "distinct_4k_pages": [
+        1,
+        4,
+        16
+      ],
+      "mpt_mtt_cache_entries": 2,
+      "strict_mtt_mpt_pcie_reads_increasing": true
+    },
+    "B3_pairing_control_plane_latency_scales_with_control_rtt": {
+      "control_one_way_rtts_ps": [
+        2000,
+        10000,
+        50000
+      ],
+      "manual_oob_tcp_faster_than_rdma_cm_at_each_rtt": true,
+      "strict_monotonic_both_mechanisms": true
+    },
+    "B4_cm_timeout_scales_linearly_with_retry_budget": {
+      "cm_retry_timeout_ps": 15000,
+      "exact_step_delta_ps": 15000,
+      "max_cm_retries": [
+        0,
+        1,
+        3,
+        7
+      ]
+    },
+    "B5_three_tier_sram_lt_device_memory_lt_host_icm_ordering": {
+      "strict_ordering": "on_die_sram_hit_ps < device_memory_hit_ps < host_pinned_icm_miss_ps"
+    },
+    "B6_independent_cache_domains_prevent_cross_eviction": {
+      "mr_churn_zero_qpc_evictions": true,
+      "qp_churn_zero_mpt_mtt_evictions": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_qp_state_machine_and_firmware_command_timeline": {
+      "destroyed_at_ps": 27000,
+      "err_at_ps": 24000,
+      "flush_error_count": 3,
+      "init_at_ps": 3000,
+      "live_host_allocations_after_teardown": 0,
+      "recv_allowed_in_init": true,
+      "rtr_at_ps": 5000,
+      "rts_at_ps": 7000,
+      "send_allowed_in_init": false,
+      "send_allowed_in_rts": true,
+      "sqd_drained_at_ps": 13500,
+      "sqd_draining_at_ps": 12000,
+      "sqd_reenabled_rts_at_ps": 16000,
+      "sqe_entered_at_ps": 18000,
+      "sqe_recovered_rts_at_ps": 21000
+    },
+    "E2_manual_oob_tcp_vs_rdma_cm_pairing_timelines": {
+      "iwarp_rdma_cm": {
+        "both_rts_at_ps": 37000,
+        "data_transport": "iwarp_tcp_stream",
+        "tcp_carries_data_plane": true
+      },
+      "roce_manual_oob_tcp": {
+        "attr_exchanged_at_ps": 21000,
+        "both_rts_at_ps": 25000,
+        "control_event_count": 10,
+        "data_transport": "rdma_native_wire",
+        "tcp_carries_data_plane": false,
+        "tcp_connected_at_ps": 15000
+      },
+      "roce_rdma_cm": {
+        "both_rts_at_ps": 37000,
+        "cm_event_sequence": [
+          "addr_resolved",
+          "route_resolved",
+          "cm_req",
+          "cm_rep",
+          "cm_rtu",
+          "established"
+        ],
+        "data_transport": "rdma_native_wire",
+        "initiator_rts_at_ps": 30000,
+        "tcp_carries_data_plane": false
+      }
+    },
+    "E3_failed_and_timed_out_pairing": {
+      "mismatch_rejection": {
+        "ep0_final_state": "init",
+        "ep1_final_state": "reset",
+        "reason": "mtu_mismatch",
+        "rejected_at_ps": 22000,
+        "status": "rejected"
+      },
+      "unresponsive_timeout": {
+        "attempts_sent": 4,
+        "status": "timed_out",
+        "timed_out_at_ps": 92000
+      }
+    },
+    "E4_pd_mr_mpt_mtt_ownership_and_virtual_host_memory": {
+      "initial_live_allocations": 5,
+      "initial_mpt_entries": 2,
+      "initial_mtt_entries": 12,
+      "post_mr1_dereg_live_allocations": 4,
+      "post_mr1_dereg_mpt_entries": 1,
+      "post_mr1_dereg_mtt_entries": 8,
+      "post_teardown_live_allocations": 0,
+      "registration_events": 5,
+      "teardown_events": 5
+    },
+    "E5_separate_qpc_wqe_and_mpt_mtt_cache_locality_and_translation_counts": {
+      "cold_access_data_translation_stages": [
+        "mkey",
+        "mpt",
+        "mtt"
+      ],
+      "cold_access_qpc_translation_stages": [],
+      "cold_access_sq_ring_translation_stages": [
+        "queue_page_list"
+      ],
+      "cross_domain_qp_churn_mpt_mtt_evictions": 0,
+      "cross_domain_qp_churn_qpc_evictions": 1,
+      "warm_access_extra_mtt_mpt_pcie_reads": 0,
+      "warm_access_extra_qpc_icm_pcie_reads": 0,
+      "warm_access_extra_wqe_pcie_reads": 0,
+      "warm_qpc_hit_latency_ps": 20
+    },
+    "E6_three_tier_hierarchy_cx7_default_vs_device_memory_middle_tier": {
+      "cx7_default_device_memory_hits": 0,
+      "cx7_default_reaccess_uses_host_icm": true,
+      "sram_hit_ps": 20,
+      "three_tier_device_memory_hit_ps": 120,
+      "three_tier_device_memory_hits": 1,
+      "three_tier_reaccess_host_icm_reads": 0
+    },
+    "E7_shared_hardware_qp_across_dcqcn_rnic_nn_and_rnic_cn_policies": {
+      "all_both_rts_at_ps": 25000,
+      "policies": [
+        "dcqcn",
+        "rnic-nn",
+        "rnic-cn"
+      ],
+      "unique_hardware_qpc_hashes": 1,
+      "unique_policy_tokens": 3
+    },
+    "E8_compatibility_ledger_migration_preserves_v1_and_v2_readers": {
+      "migrated_qp_state": "rts",
+      "migrated_wqe_count": 4,
+      "v1_reader_exact_match": true,
+      "v3_ledger_round_trip_exact": true
+    }
+  },
+  "fatal_guards": {
+    "G1_provenance_and_external_output_dir": true,
+    "G2_compatibility_ledger_and_host_memory_byte_locks": {
+      "host_memory_cpp_sha256": "c0d417647a2367501812cc55f152acbc4fae4f5f4bd0ae4538c76fb51f7e3754",
+      "host_memory_h_sha256": "895f1b1a0f5d6f05ff15e428ed48f63a5e5c5f2c7ba72f331aaa75cae782566c",
+      "session_record_h_sha256": "fda26b195fd5098956237dc643851574c35ba4af241bc6fe7e0572fd72799af8"
+    },
+    "G3_native_rnic_werror_release_ctest": true,
+    "G4_cx7_middle_device_memory_tier_disabled_by_default": true,
+    "G5_qpc_fetch_never_takes_mkey_mpt_mtt_translation": true,
+    "G6_tcp_role_roce_ib_control_only_vs_iwarp_data_transport": true
+  },
+  "owner": "BACK-11",
+  "refusal_controls": [
+    "R1_illegal_qp_state_transition_reset_to_rtr_or_init_to_rts_rejects",
+    "R2_post_send_before_rts_or_post_recv_in_reset_rejects",
+    "R3_cross_pd_mr_binding_or_missing_remote_access_flag_rejects",
+    "R4_destroy_pd_with_live_qp_or_live_mr_rejects",
+    "R5_device_memory_context_placement_when_middle_tier_disabled_rejects",
+    "R6_tcp_data_transport_on_roce_or_infiniband_rejects",
+    "R7_psn_exceeding_24_bits_or_retry_count_above_7_rejects",
+    "R8_invalid_path_mtu_or_zero_destination_qpn_in_rtr_rejects",
+    "R9_qpc_allocation_with_mkey_or_non_host_pinned_icm_rejects",
+    "R10_pairing_incompatible_transport_families_roce_vs_iwarp_rejects"
+  ],
+  "schema": "simllm-rnic-qp-lifecycle-expectations-v1",
+  "study": "rnic_qp_lifecycle_v1"
+}
