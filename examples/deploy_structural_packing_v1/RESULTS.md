@@ -22,14 +22,19 @@ Pre-registered study closing `DEPLOY-2` (`calibration_claim: false`).
     literal was not in `expectations.json`).
   - `run5` (`c0739cb4a21c780196c3e83f7a39a6b6283af23d`, `26174ccf` strict
     ancestor): scored `verdict: "PASS"` (`results.json` SHA-256
-    `e9451c7a56a9ecc49e25aeac37587e958d3b3ec1179b7977240e86a42283caca`),
-    validating totality across all `20` rendered manifest pairs including the `3`
-    accepted `scan_with_placements` outputs.
+    `e9451c7a56a9ecc49e25aeac37587e958d3b3ec1179b7977240e86a42283caca`).
+  - `run6` (`23a69ce12413aa5c444f7b05c4d9a5d1c8abf472`, after moving
+    `scan_with_placements` into `simllm/deploy/structural.py` so
+    `simllm/deploy/frontier.py` stays byte-locked at its frozen SHA-256
+    `31e827288d8adcd4a48978b2f8d1295824e8497bc560c2e0a6a50680b853ef5e`): scored
+    `verdict: "PASS"` (`results.json` SHA-256
+    `c80fa7507c39f968208d2d5dd91876d3bb11a27b35ec3a4f41be422242d78988`),
+    reproducing every `run5` value across all `20` rendered manifest pairs.
 - Portable reproduction command:
 
 ```bash
 PYTHONPATH=. "$SIMLLM_VLLM_PYTHON" examples/deploy_structural_packing_v1/run_study.py \
-  --out-dir "$SIMLLM_DATA_ROOT/deploy2-runs/run5"
+  --out-dir "$SIMLLM_DATA_ROOT/deploy2-runs/run6"
 ```
 
 ## Mechanism summary
