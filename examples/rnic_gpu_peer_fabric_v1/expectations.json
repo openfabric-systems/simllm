@@ -1,0 +1,187 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "On a 4,096 B (8-MRd) PcieSwitchP2p NonPostedRead at Gen5 x16 with switch base latency 120,000 ps and completer read latency 40,000 ps, increasing max_outstanding_read_requests across {1, 2, 64} strictly decreases completion time (1,391,216 > 705,511 > 235,221 ps) and strictly decreases waits.outstanding_read_ps (30,660 > 13,140 > 0 ps).",
+      "expected": {
+        "completed_at_ps_by_window": {
+          "1": 1391216,
+          "2": 705511,
+          "64": 235221
+        },
+        "outstanding_read_wait_ps_by_window": {
+          "1": 30660,
+          "2": 13140,
+          "64": 0
+        }
+      },
+      "id": "B1_outstanding_read_tag_window_ladder_on_d2d_nonposted_read"
+    },
+    {
+      "description": "Enabling fixed switch_path (+80,000 ps, 1,000,000 ppm) and acs redirect (+150,000 ps, 1,000,000 ppm) analytical penalties on the peer GpuMemory path strictly increases 4,096 B PcieSwitchP2p PostedWrite and NonPostedRead completion latency (base < base_plus_switch < base_plus_switch_plus_acs), recording exact per-fragment occurrence counts (16 on PostedWrite, 8 on NonPostedRead).",
+      "expected": {
+        "nonposted_read_fragments": 8,
+        "posted_write_fragments": 16,
+        "strict_monotonic_arms": [
+          "base",
+          "base_plus_switch",
+          "base_plus_switch_plus_acs"
+        ]
+      },
+      "id": "B2_switch_and_acs_path_penalties_shift_p2p_completion_monotonically"
+    },
+    {
+      "description": "Issuing a 16,384 B GPU 4002 -> GPU 4003 PcieSwitchP2p PostedWrite at t = 0 ps on a shared PcieFabric contends on both upstream and downstream links and strictly delays an RNIC 4001 4,096 B WQE doorbell posted at t = 1,000 ps relative to an otherwise identical fabric without the P2P transfer.",
+      "expected": {
+        "contended_slower_than_isolated": true,
+        "positive_link_queue_wait": true
+      },
+      "id": "B3_concurrent_p2p_and_rnic_dma_contention_on_shared_pcie_links"
+    },
+    {
+      "description": "Comparing 3-step projected TTFT and TPOT between gpu_p2p_direct (GPU 4002 -> GPU 4003 over PcieSwitchP2p, then RNIC 4001 GPUDirect read from GPU 4003) and host_bounce (GPU 4002 -> Host 4000, then RNIC 4001 host read) at Gen5 x16 and 400 Gbps demonstrates a two-regime crossover: under zero path penalties host_bounce finishes 4,445 ps earlier (1 fewer 256 B TLP switch hop), whereas under Root Complex NUMA/DDIO host penalties (+25,000 ps/fragment on host_pinned_memory vs +2,000 ps/fragment local switch_path on gpu_memory) gpu_p2p_direct finishes strictly earlier across both 4,096 B and 16,384 B payloads.",
+      "expected": {
+        "local_switch_beats_rc_penalized_host_bounce": true,
+        "zero_penalty_extra_tlp_hop_ps": 4445
+      },
+      "id": "B4_pcie_switch_p2p_crossover_against_root_complex_host_bounce"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "Across all 12 PcieSwitchP2p PostedWrite cells (P in {256, 4096, 16384} B x L in {16, 8} Gen5 lanes x switch base latency sw_ps in {0, 120000} ps), GpuDevice::transfer (GPU 4002 -> GPU 4003) records request_direction == 'device_to_device', requester_endpoint_id == 4002, completer_endpoint_id == 4003, completer_kind == 'gpu', modeled_link_bytes == 2 * N_frag * 280 split equally across device_to_host and host_to_device, and exact completed_at_ps at 0 ps residual.",
+      "expected": {
+        "cell_count": 12,
+        "completed_at_ps": {
+          "16384_16_0": 288820,
+          "16384_16_120000": 408820,
+          "16384_8_0": 577638,
+          "16384_8_120000": 697638,
+          "256_16_0": 8888,
+          "256_16_120000": 128888,
+          "256_8_0": 17774,
+          "256_8_120000": 137774,
+          "4096_16_0": 75539,
+          "4096_16_120000": 195539,
+          "4096_8_0": 151076,
+          "4096_8_120000": 271076
+        },
+        "max_residual_ps": 0,
+        "modeled_link_bytes_total": {
+          "16384": 35840,
+          "256": 560,
+          "4096": 8960
+        }
+      },
+      "id": "E1_two_leg_pcie_p2p_posted_write_closed_form"
+    },
+    {
+      "description": "Across all 12 PcieSwitchP2p NonPostedRead cells (P in {512, 4096, 16384} B x L in {16, 8} Gen5 lanes x (sw_ps, read_ps) in {(0, 0), (120000, 40000)} ps, max_outstanding_read_requests = 64), GpuDevice::transfer (GPU 4002 -> GPU 4003) records request_direction == 'device_to_device', modeled_link_bytes == {1152, 9216, 36864} B split equally across device_to_host and host_to_device, exact completion_ready_at_ps, and exact completed_at_ps at 0 ps residual.",
+      "expected": {
+        "cell_count": 12,
+        "completed_at_ps": {
+          "16384_16_0": 296881,
+          "16384_16_120000": 445456,
+          "16384_8_0": 593761,
+          "16384_8_120000": 730910,
+          "4096_16_0": 77506,
+          "4096_16_120000": 235221,
+          "4096_8_0": 155011,
+          "4096_8_120000": 310441,
+          "512_16_0": 13902,
+          "512_16_120000": 173902,
+          "512_8_0": 27804,
+          "512_8_120000": 187804
+        },
+        "completion_ready_at_ps": {
+          "16_0": 762,
+          "16_120000": 160762,
+          "8_0": 1524,
+          "8_120000": 161524
+        },
+        "max_residual_ps": 0,
+        "modeled_link_bytes_total": {
+          "16384": 36864,
+          "4096": 9216,
+          "512": 1152
+        }
+      },
+      "id": "E2_two_leg_pcie_p2p_nonposted_read_closed_form"
+    },
+    {
+      "description": "Comparing two-leg PcieSwitchP2p PostedWrite completion against twice an unpipelined single-hop PostedWrite (2 * T_single_hop) at sw_ps = 0: single-TLP P = 256 B exhibits zero overlap (8,888 == 2 * 4,444 ps at x16; 17,774 == 2 * 8,887 ps at x8), whereas multi-TLP switch pipelining saves exact closed-form picoseconds {66649, 133300, 279930, 559862} ps across {4096, 16384} B x {16, 8} lanes at 0 ps residual.",
+      "expected": {
+        "max_residual_ps": 0,
+        "pipelining_savings_ps": {
+          "16384_16": 279930,
+          "16384_8": 559862,
+          "256_16": 0,
+          "256_8": 0,
+          "4096_16": 66649,
+          "4096_8": 133300
+        }
+      },
+      "id": "E3_per_tlp_switch_pipelining_savings_over_unpipelined_two_hop"
+    },
+    {
+      "description": "Across 4 three-device shared-fabric DMA cells (Host 4000, RNIC 4001, GPU 4002 -> GPU 4003 PcieSwitchP2p PostedWrite followed by RNIC 4001 GPUDirect read from GPU 4003, P in {4096, 16384} B x L in {16, 8} Gen5 lanes, R = 400 Gbps), Host 4000 serves only the 7 RNIC control/metadata/CQE transactions (676 useful bytes, 0 payload bytes), GPU 4002 is requester for P useful bytes, GPU 4003 is completer for 2 * P useful bytes (2 transactions), and 3-step ComposedRnicSession -> CoarseDeviceRuntime (STRUCTURAL) -> CompletionReducer projects TTFT(gpu_p2p_direct) - TTFT(gpu_direct) == TPOT(gpu_p2p_direct) - TPOT(gpu_direct) == T_p2p(P, L) ({75539, 151076, 288820, 577638} ps) at 0 ps residual.",
+      "expected": {
+        "cell_count": 4,
+        "host_control_transactions": 7,
+        "host_control_useful_bytes": 676,
+        "max_residual_ps": 0,
+        "p2p_delta_ps": {
+          "16384_16": 288820,
+          "16384_8": 577638,
+          "4096_16": 75539,
+          "4096_8": 151076
+        }
+      },
+      "id": "E4_three_device_peer_stage_plus_rnic_gpudirect_conservation_and_ttft_projection"
+    },
+    {
+      "description": "renderEffectiveHardwareConfigJson omits peer_route when Disabled (preserving all BACK-50 hashes byte for byte), emits 'pcie_switch_p2p' or 'dedicated_scale_up_port' when non-default, yields 3 pairwise-distinct SHA-256 digests across {Disabled, PcieSwitchP2p, DedicatedScaleUpPort}, and validates identically in native C++ validateEffectiveHardwareConfigJson and Python parse_effective_hardware_json.",
+      "expected": {
+        "disabled_omits_peer_route_key": true,
+        "distinct_route_hashes": 3,
+        "native_and_python_validators_agree": true
+      },
+      "id": "E5_effective_hardware_peer_route_projection_and_hash_separation"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_output_root",
+    "G2_native_rnic_ctest_release_werror_all_green",
+    "G3_accepted_rnic_artifacts_and_back50_effective_hardware_digests_byte_identical",
+    "G4_zero_host_endpoint_charge_and_100pct_endpoint_conservation_on_peer_transfers",
+    "G5_zero_mkey_mpt_mtt_translation_reads_on_gpu_peer_transfers",
+    "G6_transactional_peer_route_and_endpoint_rejections_leave_fabric_and_registry_unchanged"
+  ],
+  "frozen_artifact_sha256": {
+    "examples/rnic_device_v1/native_tests.csv": "969963477314bfb723770556a02e4f038c7220820d522ae60dfa8c80744a202d",
+    "examples/rnic_device_v1/results.csv": "7a0b8423d0a99de9538047f307bb7fd2f20c8d19bd408ef90fe02199da868934",
+    "examples/rnic_effective_hardware_second_device_v1/results.json": "74c1cecba336894e3c282f82a39d7acd88279b02c2c5ae9cfd6eb85b159d568f",
+    "examples/rnic_gpu_endpoint_v1/results.csv": "fdd37c933d079aa945b9b626d21545af4acb0852ca2c203b921cc0c780a8eb9e",
+    "examples/rnic_hostmem_v1/results.csv": "1bc7bcc8e72b7aef9fda1ed7e6ca2078d60c48a00377cbf8dfded75ff4d2fa53",
+    "examples/rnic_pcie_v1/results.csv": "464b92fd5327287db6b5e71a5449add5b893285bc3c4bcdf6a4950355339a5e2",
+    "examples/rnic_session_records_v1/results.json": "d83575d1c873d3375bc24819c4d6eca0b85ea3a414fe8578f30262268a39fdf6",
+    "examples/rnic_submission_v1/results.csv": "8f74c6fd92d012f2c70c1c2b09d6f49a4d99bcc35fd418a239f7b577777edbc7",
+    "examples/rnic_wq_v1/results.csv": "598f0e10ca4e5a83a9dfb8ed8289e25cdc4c80fc24f92f2f70db967724be5682"
+  },
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_default_disabled_peer_route_refuses_peer_device_local_transfer",
+    "R2_dedicated_scale_up_port_route_refuses_pcie_peer_transfer_naming_comp34_comp35",
+    "R3_self_device_local_transfer_and_self_peer_owner_refused_under_p2p_route",
+    "R4_ungranted_peer_gpu_region_refused_under_p2p_route",
+    "R5_detached_or_unattributed_peer_completer_refused_under_p2p_route",
+    "R6_device_to_device_direction_rejected_on_host_store_or_host_pinned_path",
+    "R7_device_to_device_direction_rejected_when_unattributed_or_naming_host_endpoint",
+    "R8_malformed_or_disabled_peer_route_in_effective_hardware_json_rejected_in_cpp_and_python"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_gpu_peer_fabric_v1",
+  "task_ids": [
+    "BACK-51"
+  ]
+}
