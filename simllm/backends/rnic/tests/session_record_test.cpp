@@ -932,8 +932,6 @@ RnicDeviceConfig attributedSubmissionConfig(
     config.host_memory.work_queue.rq_ring_allocation_id = 23;
     config.host_memory.work_queue.cq_ring_allocation_id = 24;
     config.host_memory.work_queue.doorbell_record_allocation_id = 25;
-    constexpr std::uint64_t vbase = UINT64_C(0x300000000);
-    constexpr std::uint64_t pbase = UINT64_C(0x400000000);
     auto make_unattr_alloc = [](
         std::uint64_t alloc_id,
         HostMemoryObjectKind obj_kind,
@@ -945,6 +943,8 @@ RnicDeviceConfig attributedSubmissionConfig(
         std::size_t pages,
         std::uint64_t bytes,
         std::optional<std::uint32_t> mkey = std::nullopt) {
+        constexpr std::uint64_t vbase = UINT64_C(0x300000000);
+        constexpr std::uint64_t pbase = UINT64_C(0x400000000);
         constexpr std::uint64_t page_size = 4096;
         HostMemoryAllocation alloc;
         alloc.allocation_id = alloc_id;

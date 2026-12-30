@@ -9,6 +9,12 @@ from simllm.backends.composed_rnic import (
     ComposedWqeObservation,
     invoke_composed_tier_a_producer,
 )
+from simllm.backends.cosim_htsim import (
+    NATIVE_COSIM_AUTHORITY,
+    HtsimCosimBackend,
+    HtsimCosimSessionConfig,
+    HtsimCosimStepSink,
+)
 from simllm.backends.dependency_cross_check import (
     DependencyCrossCheckPlan,
     DependencyCrossCheckReport,
@@ -254,6 +260,7 @@ __all__ = [
     "LOGGOPSIM_NETWORK_TYPES",
     "MODEL_FIELDS",
     "NATIVE_AUTHORITY",
+    "NATIVE_COSIM_AUTHORITY",
     "NVLINK_ALIGNED_PROFILE_IMPLEMENTATION",
     "NVLINK_CANDIDATE_EVIDENCE_CLASS",
     "NVLINK_CANDIDATE_PROFILE_IMPLEMENTATION",
@@ -299,6 +306,9 @@ __all__ = [
     "FlowSessionDrain",
     "FlowSessionError",
     "FlowSessionUpdate",
+    "HtsimCosimBackend",
+    "HtsimCosimSessionConfig",
+    "HtsimCosimStepSink",
     "HtsimDcqcnConfig",
     "HtsimPersistentStepSink",
     "HtsimRequestMetricReducer",

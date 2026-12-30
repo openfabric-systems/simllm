@@ -610,3 +610,5 @@ examples/dependency_index_v1/** text eol=lf
 
 examples/dgx_nvlink_v1/* text eol=lf
 examples/v100_dispatch_v1/* text eol=lf
+docs/design/rnic-anomaly-table.md text eol=lf
+docs/design/rnic-cmodel.md text eol=lf
