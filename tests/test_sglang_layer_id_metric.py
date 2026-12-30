@@ -30,6 +30,8 @@ from simllm.preplay import (
     FrameworkTraceProvenance,
     PromptFormat,
     SamplingConfig,
+    framework_runner,
+    read_framework_preplay_trace,
 )
 from simllm.preplay.framework_runner import (
     _qualified_sglang_model_and_layers,
@@ -273,9 +275,10 @@ def test_strict_subset_routed_expert_ids_extracts_moe_layers_and_rejects_dense_n
     [
         ("MixtralForCausalLM", [0, 1, 2, 3]),
         ("Qwen3MoeForCausalLM", [1, 3]),
+        ("Glm4MoeForCausalLM", [2, 3]),
     ],
 )
-def test_sidecar_qualifies_mixtral_and_qwen3_subset_models(
+def test_sidecar_qualifies_mixtral_qwen3_and_glm4_subset_models(
     model_class: str,
     layer_ids: list[int],
 ) -> None:
@@ -363,4 +366,148 @@ def test_unified_tree_node_eviction_extracts_full_component_slots(
             "token_slot_ids": [11, 12, 13],
         }
     ]
+
+
+def test_sglang_cpu_runner_reads_n_routed_experts_from_glm4_config(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    model_dir = tmp_path / "glm4_subset"
+    model_dir.mkdir()
+    (model_dir / "config.json").write_text(
+        json.dumps(
+            {
+                "architectures": ["Glm4MoeForCausalLM"],
+                "eos_token_id": 0,
+                "first_k_dense_replace": 2,
+                "n_routed_experts": 8,
+                "num_experts_per_tok": 2,
+                "num_hidden_layers": 4,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "trace.jsonl"
+    raw = tmp_path / "raw.json"
+    sidecar = tmp_path / "sidecar.jsonl"
+
+    class _FakeEngine:
+        def __init__(self, **_kwargs: object) -> None:
+            self.server_args = types.SimpleNamespace(page_size=1, max_total_tokens=32)
+            sidecar.write_text(
+                "\n".join(
+                    json.dumps({"schema": ORACLE_OBSERVATION_SCHEMA, **row})
+                    for row in (
+                        {
+                            "kind": "plugin-active",
+                        },
+                        {
+                            "kind": "capture-storage-qualified",
+                            "device": "cpu",
+                            "pinned": False,
+                        },
+                        {
+                            "kind": "dispatch-layer-qualified",
+                            "layer_ids": [2, 3],
+                            "mapping": "framework-layer-id",
+                            "selected_experts_unchanged": True,
+                        },
+                    )
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+        def generate(self, **_kwargs: object) -> list[dict[str, object]]:
+            with sidecar.open("a", encoding="utf-8") as handle:
+                for row in (
+                    {
+                        "kind": "worker-qualified",
+                        "worker_class": "TpModelWorker",
+                        "model_runner_class": "ModelRunner",
+                        "model_class": "Glm4MoeForCausalLM",
+                        "parameter_devices": ["cpu"],
+                    },
+                    {
+                        "kind": "prefix-hit",
+                        "request_id": "r0",
+                        "framework_step": 0,
+                        "token_count": 0,
+                        "token_slot_ids": [],
+                    },
+                    {
+                        "kind": "allocation",
+                        "request_id": "r0",
+                        "framework_step": 0,
+                        "token_count": 1,
+                        "token_slot_ids": [1],
+                    },
+                ):
+                    handle.write(
+                        json.dumps({"schema": ORACLE_OBSERVATION_SCHEMA, **row}) + "\n"
+                    )
+            flat = [0, 0, 0, 0, 6, 1, 4, 2]
+            return [
+                {
+                    "output_ids": [99],
+                    "text": "x",
+                    "meta_info": {
+                        "id": "r0",
+                        "cached_tokens": 0,
+                        "num_retractions": 0,
+                        "finish_reason": {"type": "length"},
+                        "routed_experts": _encode_int32_buffer(flat),
+                    },
+                }
+            ]
+
+        def shutdown(self) -> None:
+            return None
+
+    fake_sglang = types.SimpleNamespace(Engine=_FakeEngine)
+    fake_torch = types.SimpleNamespace(__version__="2.6.0")
+
+    monkeypatch.delitem(sys.modules, "sglang", raising=False)
+    monkeypatch.setattr(
+        framework_runner.importlib,
+        "import_module",
+        lambda name: fake_sglang if name == "sglang" else fake_torch,
+    )
+    monkeypatch.setattr(
+        framework_runner.importlib.metadata,
+        "version",
+        lambda _name: "0.5.19",
+    )
+
+    runner = framework_runner.SglangCpuRunner(
+        model_id="synthetic/glm4-moe-subset",
+        model_revision="0" * 40,
+        model_path=model_dir,
+        tokenizer_sha256="a" * 64,
+        observed_source="bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+        authored_against_source="bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    )
+    req = FrameworkOracleRequest(
+        request_id="r0",
+        prompt_sha256="b" * 64,
+        prompt_format=PromptFormat.TEXT,
+        input_token_ids=(7,),
+        max_new_tokens=1,
+    )
+    written = runner.capture(
+        (req,),
+        output,
+        max_total_tokens=32,
+        context_length=32,
+        max_running_requests=1,
+        observation_path=sidecar,
+        raw_response_path=raw,
+    )
+    trace = read_framework_preplay_trace(written)
+    assert trace.provenance.model_class == "Glm4MoeForCausalLM"
+    assert trace.provenance.expert_count == 8
+    assert trace.provenance.moe_layer_indices == (2, 3)
+    assert [r.layer_index for r in trace.requests[0].prefill_dispatch[0].routing] == [2, 3]
+
 

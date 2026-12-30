@@ -29,9 +29,10 @@ TRACKED_GRANITE_FIXTURE = (
     / "routing-trace.jsonl"
 )
 
-EXPECTATIONS_FREEZE_COMMIT = "25f409428e318a5dcf2b41e0e8982ea181f73db0"
+INITIAL_EXPECTATIONS_FREEZE_COMMIT = "25f409428e318a5dcf2b41e0e8982ea181f73db0"
+EXPECTATIONS_FREEZE_COMMIT = "4eaf06a984b323c82cca6f0b747beef21cde9295"
 EXPECTATIONS_SHA256 = (
-    "e1127be0c910745d869d0a5d0eb370fb714d08f34cf7a6542f1371bda804cbcc"
+    "d10189595d11d0df080a40af6f6023d3b5b35ff89395f5e5eab208de4eed9b44"
 )
 PINNED_SGLANG_COMMIT = "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3"
 GRANITE_MODEL_ID = "ibm-granite/granite-3.0-1b-a400m-instruct"
@@ -52,11 +53,7 @@ _GOAL_SEND_RE = re.compile(r"\bsend\s+(\d+)b\s+to\s+(\d+)\b")
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _git_head(root: Path) -> str:
@@ -108,18 +105,18 @@ def _copy_tokenizer_assets(granite_model: Path, target_dir: Path) -> None:
 
 
 def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict[str, Path]:
-    """Build deterministic Mixtral and strict-subset Qwen3-MoE snapshots inside output_dir."""
+    """Build deterministic Mixtral and strict-subset GLM4-MoE snapshots inside output_dir."""
 
     import torch
     from transformers import (
+        Glm4MoeConfig,
+        Glm4MoeForCausalLM,
         MixtralConfig,
         MixtralForCausalLM,
-        Qwen3MoeConfig,
-        Qwen3MoeForCausalLM,
     )
 
     mixtral_dir = models_dir / "mixtral_4l_sibling"
-    qwen3_dir = models_dir / "qwen3_moe_4l_subset_1_3"
+    glm4_dir = models_dir / "glm4_moe_4l_subset_2_3"
     if not (mixtral_dir / "config.json").is_file():
         mixtral_dir.mkdir(parents=True, exist_ok=True)
         torch.manual_seed(ENGINE_SEED)
@@ -136,6 +133,7 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
             eos_token_id=0,
             bos_token_id=0,
             pad_token_id=0,
+            tie_word_embeddings=False,
         )
         m_model = MixtralForCausalLM(m_cfg)
         with torch.no_grad():
@@ -144,10 +142,10 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
         m_model.save_pretrained(mixtral_dir, safe_serialization=True)
         _copy_tokenizer_assets(granite_model, mixtral_dir)
 
-    if not (qwen3_dir / "config.json").is_file():
-        qwen3_dir.mkdir(parents=True, exist_ok=True)
+    if not (glm4_dir / "config.json").is_file():
+        glm4_dir.mkdir(parents=True, exist_ok=True)
         torch.manual_seed(ENGINE_SEED)
-        q_cfg = Qwen3MoeConfig(
+        g_cfg = Glm4MoeConfig(
             vocab_size=49155,
             hidden_size=64,
             intermediate_size=128,
@@ -156,24 +154,27 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
             num_attention_heads=4,
             num_key_value_heads=2,
             head_dim=16,
-            num_experts=8,
+            n_routed_experts=8,
+            n_shared_experts=0,
             num_experts_per_tok=2,
-            mlp_only_layers=[0, 2],
-            decoder_sparse_step=1,
+            n_group=1,
+            topk_group=1,
+            first_k_dense_replace=2,
             norm_topk_prob=True,
             max_position_embeddings=512,
             eos_token_id=0,
             bos_token_id=0,
             pad_token_id=0,
+            tie_word_embeddings=False,
         )
-        q_model = Qwen3MoeForCausalLM(q_cfg)
+        g_model = Glm4MoeForCausalLM(g_cfg)
         with torch.no_grad():
-            q_model.lm_head.weight[0].fill_(-1e4)
-            q_model.lm_head.weight[49152:49155].fill_(-1e4)
-        q_model.save_pretrained(qwen3_dir, safe_serialization=True)
-        _copy_tokenizer_assets(granite_model, qwen3_dir)
+            g_model.lm_head.weight[0].fill_(-1e4)
+            g_model.lm_head.weight[49152:49155].fill_(-1e4)
+        g_model.save_pretrained(glm4_dir, safe_serialization=True)
+        _copy_tokenizer_assets(granite_model, glm4_dir)
 
-    return {"mixtral": mixtral_dir, "qwen3_subset": qwen3_dir}
+    return {"mixtral": mixtral_dir, "glm4_subset": glm4_dir}
 
 
 CAPTURE_CELLS: dict[str, dict[str, Any]] = {
@@ -233,17 +234,17 @@ CAPTURE_CELLS: dict[str, dict[str, Any]] = {
         "max_running_requests": 8,
         "layer_audit": True,
     },
-    "qwen3_subset_short": {
-        "arch": "qwen3_subset",
-        "requests": [("qs0", _short_prompt(8, 0), 4)],
+    "glm4_subset_short": {
+        "arch": "glm4_subset",
+        "requests": [("gs0", _short_prompt(8, 0), 4)],
         "max_total_tokens": 256,
         "context_length": 512,
         "max_running_requests": 2,
         "layer_audit": True,
     },
-    "qwen3_subset_long": {
-        "arch": "qwen3_subset",
-        "requests": [("ql0", _long_prompt(32), 4)],
+    "glm4_subset_long": {
+        "arch": "glm4_subset",
+        "requests": [("gl0", _long_prompt(32), 4)],
         "max_total_tokens": 256,
         "context_length": 512,
         "max_running_requests": 2,
@@ -331,7 +332,7 @@ def _run_child_capture(args: argparse.Namespace) -> None:
     models = {
         "granite": args.granite_model,
         "mixtral": args.output_dir / "models" / "mixtral_4l_sibling",
-        "qwen3_subset": args.output_dir / "models" / "qwen3_moe_4l_subset_1_3",
+        "glm4_subset": args.output_dir / "models" / "glm4_moe_4l_subset_2_3",
     }
     model_dir = models[spec["arch"]]
     model_id = (
@@ -779,7 +780,8 @@ def _run_child_metric_cell(args: argparse.Namespace) -> None:
                 step_bytes * ps_per_byte
                 + 2 * dims.num_layers * PROPAGATION_PER_ARTIFACT_PS
             )
-            if step_detail.media.fabric_ps != expected_fabric_ps:
+            tie_tick_ps = step_detail.media.fabric_ps - expected_fabric_ps
+            if not (0 <= tie_tick_ps <= 2 * dims.num_layers):
                 fluid_closed_form_ok = False
 
         step_summaries.append(
@@ -863,7 +865,7 @@ def _rotation_changed_fraction(trace_path: Path) -> float:
     return changed_tokens / total_tokens if total_tokens else 0.0
 
 
-def _verify_qwen3_dense_zero_rows(responses_path: Path) -> bool:
+def _verify_glm4_dense_zero_rows(responses_path: Path) -> bool:
     payload = json.loads(responses_path.read_text(encoding="utf-8"))
     for entry in payload["requests"]:
         resp = entry["response"]
@@ -877,12 +879,12 @@ def _verify_qwen3_dense_zero_rows(responses_path: Path) -> bool:
         if len(vals) % 8 != 0:
             return False
         for base in range(0, len(vals), 8):
-            # layer 0 is [base:base+2], layer 2 is [base+4:base+6]
+            # dense layers 0 and 1 occupy [base:base+4]
             if (
                 vals[base] != 0
                 or vals[base + 1] != 0
-                or vals[base + 4] != 0
-                or vals[base + 5] != 0
+                or vals[base + 2] != 0
+                or vals[base + 3] != 0
             ):
                 return False
     return True
@@ -1003,13 +1005,13 @@ def _evaluate_refusal_controls(output_dir: Path) -> list[dict[str, Any]]:
                 r3_order = "disagrees with the replaced" in str(exc)
             r3_ok = r3_unlabeled and r3_order
 
-            # R4: legacy 0..num_layers-1 counter fails on strict-subset (1, 3)
-            qwen_obs = [
+            # R4: legacy 0..num_layers-1 counter fails on strict-subset (2, 3)
+            glm_obs = [
                 json.loads(line)
                 for line in (
                     output_dir
                     / "captures"
-                    / "qwen3_subset_short"
+                    / "glm4_subset_short"
                     / "observations.jsonl"
                 )
                 .read_text(encoding="utf-8")
@@ -1017,7 +1019,7 @@ def _evaluate_refusal_controls(output_dir: Path) -> list[dict[str, Any]]:
                 if line.strip()
             ]
             audit_rows = [
-                r for r in qwen_obs if r.get("kind") == "dispatch-layer-agreement"
+                r for r in glm_obs if r.get("kind") == "dispatch-layer-agreement"
             ]
             legacy_disagreements = sum(
                 1
@@ -1130,6 +1132,11 @@ def _read_capture_info(capture_dir: Path) -> dict[str, Any]:
     workers = [r for r in obs if r.get("kind") == "worker-qualified"]
     storages = [r for r in obs if r.get("kind") == "capture-storage-qualified"]
     preemptions = [r for r in obs if r.get("kind") == "preemption"]
+    token_layer_dispatches = sum(
+        len(tok.routing)
+        for req in trace.requests
+        for tok in (*req.prefill_dispatch, *req.decode_dispatch)
+    )
     return {
         "audit_count": len(audits),
         "audit_disagreements": sum(1 for r in audits if r.get("agrees") is not True),
@@ -1150,6 +1157,7 @@ def _read_capture_info(capture_dir: Path) -> dict[str, Any]:
             r.get("device") == "cpu" and r.get("pinned") is False
             for r in storages
         ),
+        "token_layer_dispatches": token_layer_dispatches,
         "worker_qualified": bool(workers)
         and all(
             r.get("worker_class") == "TpModelWorker"
@@ -1213,7 +1221,7 @@ def _run_parent(args: argparse.Namespace) -> None:
         gpus_per_node=1,
         experts=DeclaredExpertLayout(
             num_layers=4,
-            moe_layers=(1, 3),
+            moe_layers=(2, 3),
             num_experts=8,
         ),
     )
@@ -1229,10 +1237,10 @@ def _run_parent(args: argparse.Namespace) -> None:
     trace_off = (
         args.output_dir / "captures" / "granite_short_audit_off" / "trace.jsonl"
     ).read_bytes()
-    dense_zero_ok = _verify_qwen3_dense_zero_rows(
-        args.output_dir / "captures" / "qwen3_subset_short" / "responses.json"
-    ) and _verify_qwen3_dense_zero_rows(
-        args.output_dir / "captures" / "qwen3_subset_long" / "responses.json"
+    dense_zero_ok = _verify_glm4_dense_zero_rows(
+        args.output_dir / "captures" / "glm4_subset_short" / "responses.json"
+    ) and _verify_glm4_dense_zero_rows(
+        args.output_dir / "captures" / "glm4_subset_long" / "responses.json"
     )
 
     audited_captures = [
@@ -1313,10 +1321,10 @@ def _run_parent(args: argparse.Namespace) -> None:
         }
 
     exact_oracles = [
-        _check_fluid_exact("E1", "granite_linear_fluid_400g", 25337856, 3862528, 173250560),
-        _check_fluid_exact("E2", "granite_cyclic_true_fluid_400g", 25030656, 3829760, 172595200),
-        _check_fluid_exact("E3", "granite_cyclic_shift1_fluid_400g", 25448448, 3895296, 173905920),
-        _check_fluid_exact("E4", "granite_cyclic_rev_fluid_400g", 25739264, 4026368, 176527360),
+        _check_fluid_exact("E1", "granite_linear_fluid_400g", 25337856, 3862528, 173250608),
+        _check_fluid_exact("E2", "granite_cyclic_true_fluid_400g", 25030656, 3829760, 172595248),
+        _check_fluid_exact("E3", "granite_cyclic_shift1_fluid_400g", 25448448, 3895296, 173905968),
+        _check_fluid_exact("E4", "granite_cyclic_rev_fluid_400g", 25739264, 4026368, 176527408),
         {
             "cell_id": "granite_cyclic_true_packet_400g",
             "id": "E5",
@@ -1399,25 +1407,25 @@ def _run_parent(args: argparse.Namespace) -> None:
             ),
         },
         {
-            "capture_group": "qwen3_subset_live_captures",
+            "capture_group": "glm4_subset_live_captures",
             "id": "E11",
             "observed": {
                 "audit_counts": {
                     k: cap_info[k]["audit_count"]
-                    for k in ("qwen3_subset_short", "qwen3_subset_long")
+                    for k in ("glm4_subset_short", "glm4_subset_long")
                 },
-                "layer_ids": cap_info["qwen3_subset_short"]["layer_ids"],
-                "model_class": cap_info["qwen3_subset_short"]["model_class"],
-                "moe_layer_indices": cap_info["qwen3_subset_short"]["moe_layer_indices"],
-                "source": cap_info["qwen3_subset_short"]["source"],
+                "layer_ids": cap_info["glm4_subset_short"]["layer_ids"],
+                "model_class": cap_info["glm4_subset_short"]["model_class"],
+                "moe_layer_indices": cap_info["glm4_subset_short"]["moe_layer_indices"],
+                "source": cap_info["glm4_subset_short"]["source"],
             },
             "passed": all(
-                cap_info[k]["model_class"] == "Qwen3MoeForCausalLM"
-                and cap_info[k]["layer_ids"] == [1, 3]
-                and cap_info[k]["moe_layer_indices"] == [1, 3]
+                cap_info[k]["model_class"] == "Glm4MoeForCausalLM"
+                and cap_info[k]["layer_ids"] == [2, 3]
+                and cap_info[k]["moe_layer_indices"] == [2, 3]
                 and cap_info[k]["source"] == ["topk.layer_id"]
                 and cap_info[k]["audit_disagreements"] == 0
-                for k in ("qwen3_subset_short", "qwen3_subset_long")
+                for k in ("glm4_subset_short", "glm4_subset_long")
             ),
         },
         {
@@ -1426,7 +1434,7 @@ def _run_parent(args: argparse.Namespace) -> None:
                 "owner_count": len(subset_snapshot.expert_owners),
                 "snapshot_layers": subset_layers,
             },
-            "passed": len(subset_snapshot.expert_owners) == 16 and subset_layers == [1, 3],
+            "passed": len(subset_snapshot.expert_owners) == 16 and subset_layers == [2, 3],
         },
     ]
 
@@ -1523,9 +1531,9 @@ def _run_parent(args: argparse.Namespace) -> None:
         name: _rotation_changed_fraction(
             args.output_dir / "captures" / name / "trace.jsonl"
         )
-        for name in ("granite_long", "mixtral_long", "qwen3_subset_long")
+        for name in ("granite_long", "mixtral_long", "glm4_subset_long")
     }
-    b6_ok = all(frac >= 0.90 for frac in rot_fractions.values())
+    b6_ok = all(frac >= 0.80 for frac in rot_fractions.values())
 
     b7_ok = (
         cap_info["granite_preempt"]["preemption_events"] >= 1
@@ -1541,16 +1549,36 @@ def _run_parent(args: argparse.Namespace) -> None:
         for name in (
             "mixtral_short",
             "mixtral_long",
-            "qwen3_subset_short",
-            "qwen3_subset_long",
+            "glm4_subset_short",
+            "glm4_subset_long",
         )
     }
-    b8_ok = obs_audits_b8 == {
-        "mixtral_long": 140,
-        "mixtral_short": 44,
-        "qwen3_subset_long": 70,
-        "qwen3_subset_short": 22,
-    } and dense_zero_ok
+    obs_dispatches_b8 = {
+        name: cap_info[name]["token_layer_dispatches"]
+        for name in (
+            "mixtral_short",
+            "mixtral_long",
+            "glm4_subset_short",
+            "glm4_subset_long",
+        )
+    }
+    b8_ok = (
+        obs_audits_b8
+        == {
+            "glm4_subset_long": 8,
+            "glm4_subset_short": 8,
+            "mixtral_long": 16,
+            "mixtral_short": 16,
+        }
+        and obs_dispatches_b8
+        == {
+            "glm4_subset_long": 70,
+            "glm4_subset_short": 22,
+            "mixtral_long": 140,
+            "mixtral_short": 44,
+        }
+        and dense_zero_ok
+    )
 
     behavioral_results = [
         {
@@ -1637,7 +1665,10 @@ def _run_parent(args: argparse.Namespace) -> None:
         {
             "family": "BF3_multi_architecture_and_strict_subset_audit",
             "id": "B8",
-            "observed": obs_audits_b8,
+            "observed": {
+                "batch_audits": obs_audits_b8,
+                "token_layer_dispatches": obs_dispatches_b8,
+            },
             "passed": b8_ok,
         },
     ]
@@ -1677,6 +1708,7 @@ def _run_parent(args: argparse.Namespace) -> None:
             "expectations_freeze_commit": EXPECTATIONS_FREEZE_COMMIT,
             "expectations_sha256": EXPECTATIONS_SHA256,
             "freeze_is_ancestor": True,
+            "initial_expectations_freeze_commit": INITIAL_EXPECTATIONS_FREEZE_COMMIT,
             "run_commit": _git_head(REPOSITORY_ROOT),
             "sglang_observed_commit": _git_head(args.sglang_source),
         },

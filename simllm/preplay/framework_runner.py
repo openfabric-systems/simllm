@@ -176,6 +176,7 @@ def _read_observation_sidecar(
 
 _SUPPORTED_SGLANG_ORACLE_MODELS = frozenset(
     {
+        "Glm4MoeForCausalLM",
         "GraniteMoeForCausalLM",
         "MixtralForCausalLM",
         "OlmoeForCausalLM",
@@ -603,7 +604,8 @@ class SglangCpuRunner:
                 eos_token_id = int(eos_value)
             top_k = int(text_config["num_experts_per_tok"])
             raw_expert_count = text_config.get(
-                "num_local_experts", text_config.get("num_experts")
+                "num_local_experts",
+                text_config.get("num_experts", text_config.get("n_routed_experts")),
             )
             if raw_expert_count is None:
                 raise KeyError("num_local_experts")
