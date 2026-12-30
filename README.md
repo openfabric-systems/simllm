@@ -476,8 +476,9 @@ fidelity plan).
       the Qt-style signal-slot NoC subsystem bus (BACK-53), the GPU-owned
       completion-queue consumer and runner callback coupling (BACK-37), and the
       opt-in mlx5-class
-      golden C-model TX/RX/CC slices with complete C-facade control events and
-      shared multi-QP per-NIC pacer arbitration (BACK-55, BACK-56) have landed;
+      golden C-model TX/RX/CC slices with complete C-facade control events,
+      shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
+      stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
       structural RDMA work queues
       (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
       pipelines (BACK-12), and the model-runner seam

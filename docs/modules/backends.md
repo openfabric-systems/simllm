@@ -157,7 +157,18 @@ backend submodules.
   `PFC_PAUSED`/`PFC_RESUMED` pause holds under the same trace-determinism guard
   while keeping `ECN_MARKED` (`ANOM-07`) and disabled-profile pause stimuli
   failing closed ([control & NIC-pacer study](../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md),
-  closing BACK-55).
+  closing BACK-55). `rnic_cmodel_dpi.h` and `rnic_cmodel_dpi.svh`
+  (`package rnic_cmodel_dpi_pkg`) add the IEEE 1800-2017 SystemVerilog DPI-C
+  import declarations (`28` `extern "C"` functions over `chandle`, `string`,
+  fixed-width scalars, and `14` flat `8`-byte-aligned zero-padding structs with
+  zero unpacked arrays) plus the append-only stimulus trace reader and
+  transaction-by-transaction timestamp and `68`-counter comparator
+  (`rnic_dpi_replay_open`, `rnic_dpi_replay_step`, `rnic_dpi_replay_compare_dut`,
+  `rnic_dpi_replay_trace_file`, `rnic_dpi_counter_by_name`), localizing any
+  divergence to the exact `1`-based first differing line and running from a
+  strict ISO C11 driver in native `ctest` without a SystemVerilog simulator
+  ([DPI-C trace replay study](../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md),
+  closing BACK-59).
 - `RnicTxPipeline` + `RnicNicPacer` (BACK-56): the opt-in transmit slice, selected by
   `RnicNetworkConfig::abi_version = 2` with an enabled packetization block.
   The default stays ABI v1 with packetization off, which is the same code path
@@ -2020,15 +2031,6 @@ created" statement stands and refers to different, never-registered work.
   three of the measured 73 in the cell that matches the campaign's
   configuration, without changing the requester's recovery behaviour, which the
   slice-C rows pin byte for byte.
-- BACK-59 (Completeness; P2; M): make the golden model usable as an RTL
-  reference from a UVM testbench. The facade trace is the expected-result file
-  and the DPI-C import declarations plus a stimulus reader are the missing
-  half. Acceptance: a recorded trace replays through the DPI-C boundary and
-  compares timestamps and counters transaction by transaction, a divergence
-  localizes to the first differing line, and the comparison runs without a
-  SystemVerilog simulator in the native gate by driving the same reader from
-  C. The trace format stays append-only per stimulus and per observed
-  transition so a longer run is a prefix-compatible extension.
 - BACK-63 (Completeness; P2; S): expose in-flight packet occupancy and the
   in-flight scenario limits through the facade. The Ollanox scheduler plan
   compares its per-QP window against the model, and the facade reports

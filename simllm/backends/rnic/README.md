@@ -393,6 +393,14 @@ pause gate when the caller's profile enables `pfc_enabled`, and accepts wire
 `RNIC_CM_EVENT_ECN_MARKED` (`ANOM-07`) and disabled-block stimuli continue to
 fail closed with `RNIC_CM_ERROR_UNSUPPORTED`
 ([`examples/rnic_cmodel_nic_pacer_control_v1`](../../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md)).
+`rnic_cmodel_dpi.h` and `rnic_cmodel_dpi.svh` (`package rnic_cmodel_dpi_pkg`)
+wrap that facade in IEEE 1800-2017 SystemVerilog DPI-C import declarations with
+flat zero-padding structs and an append-only stimulus trace reader and
+transaction-by-transaction timestamp and `68`-counter comparator
+(`rnic_dpi_replay_trace_file`, `rnic_dpi_replay_step`,
+`rnic_dpi_replay_compare_dut`), driven directly from ISO C11 in native `ctest`
+without requiring a SystemVerilog simulator
+([`examples/rnic_cmodel_dpic_replay_v1`](../../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md)).
 
 ## Standalone build
 
