@@ -847,6 +847,7 @@ def run_study(output_dir: Path) -> dict[str, Any]:
     # Also verify legacy SmSchedulerModel path in G2
     arch = a100_sxm_80gb_seed_profile()
     sm_sched = SmSchedulerModel(arch)
+    alu_opcode = arch.pipeline(PipelineKind.ALU).opcodes[0]
     trace = CtaTrace(
         trace_class_id="cta-0",
         block_ids=(0, 1, 2, 3),
@@ -854,7 +855,7 @@ def run_study(output_dir: Path) -> dict[str, Any]:
             SassWarpTrace(
                 warp_id=0,
                 instructions=(
-                    SassInstruction(opcode="FFMA", pipeline=PipelineKind.ALU),
+                    SassInstruction(opcode=alu_opcode, pipeline=PipelineKind.ALU),
                 ),
             ),
         ),
