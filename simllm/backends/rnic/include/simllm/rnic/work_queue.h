@@ -281,6 +281,9 @@ public:
     // Fatal queues remain physically non-quiescent but have no schedulable
     // internal event. Event loops must check fatal() when this returns empty.
     std::optional<Picoseconds> nextEventTime() const;
+    bool peekNextAdmission(
+        Picoseconds* out_admitted_at_ps,
+        std::uint64_t* out_payload_bytes) const;
     bool hasPendingPhysicalWork() const noexcept;
     bool fatal() const noexcept;
     std::size_t occupiedSqEntries() const noexcept;

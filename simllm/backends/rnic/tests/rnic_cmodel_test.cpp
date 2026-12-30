@@ -463,6 +463,8 @@ void testProfile(TestRunner& test) {
             && kConnectX5_100G.evidence.cnp_min_interval_ps
                 == EvidenceClass::CalibratedOpaque
             && kConnectX5_100G.evidence.dcqcn_alpha_gain_ppm
+                == EvidenceClass::Declared
+            && kConnectX5_100G.evidence.rx_pps_per_nic
                 == EvidenceClass::Declared,
         "cx5 evidence classes match how each value was established");
 
@@ -1413,6 +1415,202 @@ void testReceiveFacade(TestRunner& test) {
         "a receive pipeline without packetization is refused");
 }
 
+void testControlFacadeAndNicPacer(TestRunner& test) {
+    // ABI v1 struct layouts stay pinned byte for byte.
+    test.check(
+        sizeof(rnic_cm_event_info) == 24,
+        "rnic_cm_event_info keeps its 24-byte ABI v1 layout");
+
+    rnic_cm_profile cx5;
+    if (rnic_cm_profile_preset("cx5_100g", &cx5) != RNIC_CM_OK) {
+        test.check(false, "cx5_100g preset loads");
+        return;
+    }
+
+    rnic_cm_config cc_cfg;
+    std::memset(&cc_cfg, 0, sizeof(cc_cfg));
+    cc_cfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    cc_cfg.qpn = 11;
+    cc_cfg.source = 1;
+    cc_cfg.policy_context_token = 11;
+    cc_cfg.sq_depth = 16;
+    cc_cfg.cq_depth = 32;
+    cc_cfg.packetization = 1;
+    cc_cfg.receive = 1;
+    cc_cfg.congestion_control = 1;
+    cc_cfg.max_inflight_wqes = 16;
+
+    rnic_cm_device* controlled = rnic_cm_create(&cx5, &cc_cfg);
+    test.check(controlled != nullptr, "congestion-controlled endpoint builds");
+    if (controlled != nullptr) {
+        rnic_cm_event_info rate_ev;
+        std::memset(&rate_ev, 0, sizeof(rate_ev));
+        rate_ev.kind = RNIC_CM_EVENT_RATE_UPDATED;
+        rate_ev.token = 0;
+        test.check(
+            rnic_cm_event(controlled, &rate_ev, 1000) == RNIC_CM_ERROR_ARGUMENT,
+            "rate update rejects zero target rate");
+        rate_ev.token = 20000000000ULL;
+        test.check(
+            rnic_cm_event(controlled, &rate_ev, 1000) == RNIC_CM_OK,
+            "rate update reaches the reaction gate");
+        rnic_cm_nic_counter_set nic;
+        test.check(
+            rnic_cm_nic_counters(controlled, &nic) == RNIC_CM_OK
+                && nic.rp_current_rate_bps == 20000000000ULL
+                && nic.rp_min_rate_bps == 20000000000ULL
+                && nic.rp_cnp_handled == 0,
+            "rate update sets standing rate without moving CNP counters");
+
+        // Default cx5_100g has pfc_enabled == 0, so pause events and packets fail closed.
+        rnic_cm_event_info pfc_ev;
+        std::memset(&pfc_ev, 0, sizeof(pfc_ev));
+        pfc_ev.kind = RNIC_CM_EVENT_PFC_PAUSED;
+        pfc_ev.token = 5000000ULL;
+        test.check(
+            rnic_cm_event(controlled, &pfc_ev, 2000)
+                == RNIC_CM_ERROR_UNSUPPORTED,
+            "PFC pause fails closed when profile pfc_enabled is 0");
+        test.check(
+            rnic_cm_nic_counters(controlled, &nic) == RNIC_CM_OK
+                && nic.rx_pause_ctrl_phy == 0,
+            "disabled PFC keeps rx_pause_ctrl_phy at zero");
+
+        rnic_cm_profile pfc_prof = cx5;
+        std::memset(pfc_prof.name, 0, sizeof(pfc_prof.name));
+        std::memcpy(pfc_prof.name, "cx5_100g_pfc_test", 17);
+        std::memset(pfc_prof.derived_from, 0, sizeof(pfc_prof.derived_from));
+        std::memcpy(pfc_prof.derived_from, "cx5_100g", 8);
+        pfc_prof.pfc_enabled = 1;
+        rnic_cm_device* pfc_dev = rnic_cm_create(&pfc_prof, &cc_cfg);
+        test.check(pfc_dev != nullptr, "pfc_enabled caller profile constructs");
+        if (pfc_dev != nullptr) {
+            rnic_cm_nic_counter_set pfc_nic{};
+            test.check(
+                rnic_cm_event(pfc_dev, &pfc_ev, 2000) == RNIC_CM_OK
+                    && rnic_cm_nic_counters(pfc_dev, &pfc_nic) == RNIC_CM_OK
+                    && pfc_nic.rx_pause_ctrl_phy == 1,
+                "PFC_PAUSED increments rx_pause_ctrl_phy through RnicDevice::nicCounters");
+            rnic_cm_event_info resume_ev{};
+            resume_ev.kind = RNIC_CM_EVENT_PFC_RESUMED;
+            test.check(
+                rnic_cm_event(pfc_dev, &resume_ev, 2500) == RNIC_CM_OK,
+                "PFC_RESUMED clears active pause on pfc_enabled profile");
+            rnic_cm_destroy(pfc_dev);
+        }
+
+        rnic_cm_packet cnp_pkt;
+        std::memset(&cnp_pkt, 0, sizeof(cnp_pkt));
+        cnp_pkt.qpn = 11;
+        cnp_pkt.kind = RNIC_CM_PACKET_CNP;
+        rnic_cm_rx_result rx_res;
+        test.check(
+            rnic_cm_rx_packet(controlled, &cnp_pkt, 3000, &rx_res) == RNIC_CM_OK
+                && rx_res.outcome == RNIC_CM_RX_DELIVERED,
+            "wire CNP packet reaches the reaction gate through rnic_cm_rx_packet");
+        test.check(
+            rnic_cm_nic_counters(controlled, &nic) == RNIC_CM_OK
+                && nic.rp_cnp_handled == 1
+                && nic.rp_current_rate_bps < 20000000000ULL,
+            "wire CNP packet cuts the reaction gate rate");
+        rnic_cm_destroy(controlled);
+    }
+
+    // Shared per-NIC transmit pacer arbitrates across multiple QPs and rejects
+    // static queue_pairs_per_port double-division.
+    rnic_cm_nic_pacer* pacer = rnic_cm_nic_pacer_create(&cx5);
+    test.check(pacer != nullptr, "shared NIC pacer constructs from cx5_100g");
+    if (pacer != nullptr) {
+        rnic_cm_config bad_share = cc_cfg;
+        bad_share.congestion_control = 0;
+        bad_share.receive = 0;
+        bad_share.queue_pairs_per_port = 4;
+        test.check(
+            rnic_cm_create_on_nic(&cx5, &bad_share, pacer) == nullptr,
+            "shared NIC pacer rejects static queue_pairs_per_port > 1");
+
+        rnic_cm_config qp0_cfg = cc_cfg;
+        qp0_cfg.qpn = 21;
+        qp0_cfg.policy_context_token = 21;
+        qp0_cfg.receive = 0;
+        qp0_cfg.congestion_control = 0;
+        rnic_cm_config qp1_cfg = qp0_cfg;
+        qp1_cfg.qpn = 22;
+        qp1_cfg.policy_context_token = 22;
+        rnic_cm_device* qp0 = rnic_cm_create_on_nic(&cx5, &qp0_cfg, pacer);
+        rnic_cm_device* qp1 = rnic_cm_create_on_nic(&cx5, &qp1_cfg, pacer);
+        test.check(
+            qp0 != nullptr && qp1 != nullptr,
+            "two QPs attach to one shared NIC pacer");
+        if (qp0 != nullptr && qp1 != nullptr) {
+            rnic_cm_wqe wqe;
+            std::memset(&wqe, 0, sizeof(wqe));
+            wqe.wr_id = 1;
+            wqe.destination = 2;
+            wqe.payload_bytes = 4096;
+            wqe.sge_count = 1;
+            wqe.signaled = 1;
+            std::uint64_t id0 = 0;
+            std::uint64_t id1 = 0;
+            rnic_cm_doorbell_batch db;
+            rnic_cm_post(qp0, &wqe, 0, &id0);
+            rnic_cm_post(qp1, &wqe, 0, &id1);
+            rnic_cm_doorbell(qp0, 0, &db);
+            rnic_cm_doorbell(qp1, 0, &db);
+
+            // Step in reverse order (qp1 before qp0) at t = 2,340,000 ps:
+            // round-robin cursor starts at qp0, so qp0 still wins 2,340,000 ps
+            // and qp1 gets the next NIC slot at 2,677,466 ps with 0 late releases.
+            std::uint64_t ch = 0;
+            rnic_cm_progress(qp1, 2340000ULL, &ch);
+            rnic_cm_progress(qp0, 2340000ULL, &ch);
+            rnic_cm_packet p0{};
+            rnic_cm_packet p1{};
+            std::size_t c0 = 0;
+            std::size_t c1 = 0;
+            rnic_cm_tx_next(qp0, &p0, 1, &c0);
+            rnic_cm_tx_next(qp1, &p1, 1, &c1);
+            test.check(
+                c0 == 1 && c1 == 0 && p0.issued_at_ps == 2340000ULL,
+                "round-robin NIC arbiter grants QP 0 first even when QP 1 is stepped first");
+            std::uint64_t next1 = 0;
+            test.check(
+                rnic_cm_next_event_ps(qp1, &next1) == RNIC_CM_OK
+                    && next1 == 2677466ULL,
+                "QP 1 announces the exact next NIC wire slot");
+            rnic_cm_progress(qp0, next1, &ch);
+            rnic_cm_progress(qp1, next1, &ch);
+            rnic_cm_tx_next(qp1, &p1, 1, &c1);
+            rnic_cm_counter_set cnt0{};
+            rnic_cm_counter_set cnt1{};
+            rnic_cm_counters(qp0, &cnt0);
+            rnic_cm_counters(qp1, &cnt1);
+            test.check(
+                c1 == 1 && p1.issued_at_ps == 2677466ULL
+                    && cnt0.tx_late_releases == 0
+                    && cnt1.tx_late_releases == 0,
+                "QP 1 issues on the second NIC slot with zero late releases");
+
+            rnic_cm_nic_pacer_counters pc{};
+            test.check(
+                rnic_cm_nic_pacer_read_counters(pacer, &pc) == RNIC_CM_OK
+                    && pc.attached_qps == 2
+                    && pc.packets_arbitrated == 2
+                    && pc.messages_arbitrated == 2
+                    && pc.arbiter_stalls >= 1,
+                "NIC pacer counters track attached QPs, grants, and arbiter stalls");
+        }
+        rnic_cm_destroy(qp1);
+        rnic_cm_destroy(qp0);
+        rnic_cm_nic_pacer_counters after_destroy{};
+        test.check(
+            rnic_cm_nic_pacer_read_counters(pacer, &after_destroy) == RNIC_CM_OK
+                && after_destroy.attached_qps == 0,
+            "destroying attached QPs detaches them cleanly from the NIC pacer");
+        rnic_cm_nic_pacer_destroy(pacer);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1449,6 +1647,7 @@ int main(int argc, char** argv) {
         testReceiveProcessor(test);
         testRequesterTransport(test);
         testReceiveFacade(test);
+        testControlFacadeAndNicPacer(test);
         if (test.failures() != 0) {
             std::cerr << test.failures() << " golden-model checks failed\n";
             return 1;
