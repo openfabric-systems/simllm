@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from examples.rnic_hw_tx_rx_pipeline_v1.run_study import build_and_probe
-
 
 @pytest.mark.skipif(
     shutil.which("cmake") is None or shutil.which("ctest") is None,
@@ -17,6 +15,8 @@ from examples.rnic_hw_tx_rx_pipeline_v1.run_study import build_and_probe
 def test_rnic_hw_tx_rx_pipeline_oracles_and_fault_boundaries(
     tmp_path: Path,
 ) -> None:
+    from examples.rnic_hw_tx_rx_pipeline_v1.run_study import build_and_probe
+
     result = build_and_probe(allow_dirty=True, output_dir=tmp_path / "back12")
     assert result["verdict"] == "PASS"
     assert result["calibration_claim"] is False
