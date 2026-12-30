@@ -190,8 +190,11 @@ same result, not another mutable ledger. It intentionally preserves send
 cardinality without fabricating the receive-queue parent required by the older
 `simllm-request-bookkeeping-v1` compatibility rule. `ComposedRnicSession`
 joins the native projection to request and execution scope, including
-`CompletionEvent` and step metrics. The HTSIM-9 composition supplies the
-concrete network port and live token reconciliation.
+`CompletionEvent` and step metrics, across both the default scalar cell family
+(`cell_family="scalar"`) and the fabric-attached DMA cell family
+(`cell_family="dma"`, `simllm-rnic-dma-observations-v1`, where PCIe ordering
+domains retire their claims and visibility cursors on teardown). The HTSIM-9
+composition supplies the concrete network port and live token reconciliation.
 
 The Python readers in `simllm.backends.rnic_records` strictly validate the
 schemas, recompute hashes, freeze nested configuration objects and reconcile
@@ -393,6 +396,14 @@ pause gate when the caller's profile enables `pfc_enabled`, and accepts wire
 `RNIC_CM_EVENT_ECN_MARKED` (`ANOM-07`) and disabled-block stimuli continue to
 fail closed with `RNIC_CM_ERROR_UNSUPPORTED`
 ([`examples/rnic_cmodel_nic_pacer_control_v1`](../../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md)).
+`rnic_cmodel_dpi.h` and `rnic_cmodel_dpi.svh` (`package rnic_cmodel_dpi_pkg`)
+wrap that facade in IEEE 1800-2017 SystemVerilog DPI-C import declarations with
+flat zero-padding structs and an append-only stimulus trace reader and
+transaction-by-transaction timestamp and `68`-counter comparator
+(`rnic_dpi_replay_trace_file`, `rnic_dpi_replay_step`,
+`rnic_dpi_replay_compare_dut`), driven directly from ISO C11 in native `ctest`
+without requiring a SystemVerilog simulator
+([`examples/rnic_cmodel_dpic_replay_v1`](../../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md)).
 
 ## Standalone build
 

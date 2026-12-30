@@ -464,7 +464,9 @@ fidelity plan).
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including
       GPU-initiated rings, shape-dependent second-device effective-hardware
-      snapshots (BACK-50), the flagged vLLM model-runner skeleton, the
+      snapshots, retired PCIe ordering-domain lifecycles, and DMA-mode two-arm
+      GPU-direct versus host-bounce projection to `TTFT` and `TPOT` (BACK-46,
+      BACK-49, BACK-50, BACK-52), the flagged vLLM model-runner skeleton, the
       zero-time vLLM and SGLang communicators wired to native operation-specific
       NCCL collective and point-to-point entries with opt-in single-authority
       metric-live runtime projection to `TTFT` and `TPOT` (VLLM-19, VLLM-20,
@@ -476,8 +478,9 @@ fidelity plan).
       the Qt-style signal-slot NoC subsystem bus (BACK-53), the GPU-owned
       completion-queue consumer and runner callback coupling (BACK-37), and the
       opt-in mlx5-class
-      golden C-model TX/RX/CC slices with complete C-facade control events and
-      shared multi-QP per-NIC pacer arbitration (BACK-55, BACK-56) have landed;
+      golden C-model TX/RX/CC slices with complete C-facade control events,
+      shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
+      stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
       structural RDMA work queues
       (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
       pipelines (BACK-12), and the model-runner seam
