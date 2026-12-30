@@ -763,7 +763,7 @@ def main(argv: list[str] | None = None) -> int:
     g3_failures = 0
     g4_failures = 0
     g5_failures = 0
-    for cell_name, cell in all_cells.items():
+    for cell in all_cells.values():
         if len(cell["steps"]) != 3 or cell["totals"]["ttft_ps"] <= 0:
             g4_failures += 1
         for part_key in ("ttft_attribution", "decode_attribution"):
@@ -810,7 +810,6 @@ def main(argv: list[str] | None = None) -> int:
             )
             if len(lengths) != 1 or nv_sum != loc["nvlink_service_ps"]:
                 g5_failures += 1
-            del cell_name
 
     far_remote = far_cells["all-remote-450"]
     g6_ok = (
