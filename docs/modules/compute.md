@@ -1919,8 +1919,14 @@ events are declared model choices. This gate keeps its own registered-buffer
 state, which carries no generation and which the live chain never consults, so
 the seam and the traffic-owned ledger are two states that agree by convention
 until TRAF-58 unifies them. A communicator that does not ask for the gate emits
-exactly the events it emitted before the gate existed. BACK-47 still owns the
-device-facing packet emission contract at this same seam.
+exactly the events it emitted before the gate existed. Opt-in `plugin_seam`
+(`NcclNetPluginSeam`, `simllm-nccl-net-plugin-seam-v1`, closing BACK-47 in
+[ncclnet_packet_emission_seam_v1](../../examples/ncclnet_packet_emission_seam_v1/RESULTS.md))
+names this same boundary as the `libnccl-net.so` / `librccl-net.so` ABI seam
+and records per-port `extent_token` and per-packet `attempt_token` emissions
+(`simllm-nccl-net-packet-emission-v1`, validated by `PacketPortLedger`) toward
+both RNIC (`INTER_NODE`) and intra-node GPU peer-store (`INTRA_NODE`) ports
+without mutating `VirtualClock` or altering the `plugin_seam=None` stream.
 
 The same [collective latency floor study](../../examples/collective_latency_floor_v1/RESULTS.md)
 closes COMP-11, with its undemonstrated mechanism clauses moved exactly to
@@ -2769,10 +2775,11 @@ semantic comparison remains DEPLOY-12's scope.
   Intra-node collectives must compose with the NVLink-class egress model and
   stay off the fabric. Inter-node transfer and receive completion must project
   through CORE-4 and CORE-5 to `CompletionEvent`, `StepResult`, TTFT and TPOT.
-  Boundary against BACK-47: this task owns the stack's own calibrated service,
-  its receive leg and its metric projection, while BACK-47 owns the
-  device-facing packet-emission contract at the plugin ABI seam. Neither may
-  claim the other's half.
+  Boundary against BACK-47 (now closed in
+  `examples/ncclnet_packet_emission_seam_v1`): this task owns the stack's own
+  calibrated service, its receive-leg timing and its metric projection, while
+  BACK-47 landed the zero-time device-facing packet-emission contract at the
+  plugin ABI seam. Neither claims the other's half.
   Add the BACK-20 GPU-initiated leg behind the same upper interface while
   preserving the CPU-host proxy path as the default identity baseline. The
   VLLM-14 and SGL-11 simulated communicators remain the adapter callers that

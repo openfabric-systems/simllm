@@ -471,7 +471,9 @@ fidelity plan).
       zero-time vLLM and SGLang communicators wired to native operation-specific
       NCCL collective and point-to-point entries with opt-in single-authority
       metric-live runtime projection to `TTFT` and `TPOT` (VLLM-19, VLLM-20,
-      SGL-13, SGL-14), optional
+      SGL-13, SGL-14), the `ncclNet` / `rccl-net` plugin ABI seam and
+      device-facing packet-emission contract across RNIC and intra-node GPU
+      peer-store ports (BACK-47), optional
       GPU service-model NCCL algorithm builders for double-binary-tree
       all-reduce, ring reduce-scatter, ring all-gather and pairwise all-to-all
       (COMP-14), the NCCL protocol and channel-FIFO send/receive slices
