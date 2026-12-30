@@ -29,9 +29,9 @@ recorded in `examples/sglang_layer_id_v1/RESULTS.md`:
    `SglangCpuRunner` to extract qualified `moe_layer_indices` and `model_class`
    while verifying untouched zero entries on non-MoE decoder layers in SGLang's
    `(num_tokens, num_hidden_layers, top_k)` host-cache buffer, and validate live
-   `SglangCpuRunner(..., layer_audit=True)` capture on `Qwen3MoeForCausalLM`
-   with `num_hidden_layers = 4` and `mlp_only_layers = [0, 2]` (strict
-   non-contiguous MoE layer subset `(1, 3)`).
+   `SglangCpuRunner(..., layer_audit=True)` capture on `Glm4MoeForCausalLM`
+   with `num_hidden_layers = 4` and `first_k_dense_replace = 2` (strict
+   subset MoE layers `(2, 3)`).
 
 No hardware timing calibration claim is made (`calibration_claim: false`).
 
@@ -46,9 +46,9 @@ Two axes are swept across the live capture and closed-loop metric suites:
    - `MixtralForCausalLM` (deterministic `seed = 173` snapshot, `4` MoE layers
      `0..3`, `8` experts, `top_k = 2`, `hidden_size = 64`,
      `source = ["sibling.layer_id"]`).
-   - `Qwen3MoeForCausalLM` (deterministic `seed = 173` snapshot, `4` decoder
-     layers with `mlp_only_layers = [0, 2]`, strict-subset MoE layers `(1, 3)`,
-     `8` experts, `top_k = 2`, `hidden_size = 64`,
+   - `Glm4MoeForCausalLM` (deterministic `seed = 173` snapshot, `4` decoder
+     layers with `first_k_dense_replace = 2`, strict-subset MoE layers `(2, 3)`,
+     `8` routed experts, `n_shared_experts = 0`, `top_k = 2`, `hidden_size = 64`,
      `source = ["topk.layer_id"]`).
 2. **Layer-indexed `PlacementManifest` mapping and fabric regime**:
    - `PlacementManifest` expert maps on `EP = 8` (`8` nodes, `1` GPU per node,
@@ -79,10 +79,36 @@ forwarded tokens) satisfy exact integer closed forms:
 
 | Cell ID | Placement & layer mapping | Total GOAL `send` bytes | Step-0 routed bytes | Step-0 `rnic-nn-fluid` fabric service (`ps`) | Step-0 `TTFT(p0)` shift vs `cyclic_true` (`ps`) |
 |---|---|---:|---:|---:|---:|
-| `granite_linear_fluid_400g` | `owner(l, e) = e // 4`, `l -> l` | `25,337,856` | `3,862,528` | `173,250,560` | `+655,360` |
-| `granite_cyclic_true_fluid_400g` | `owner(l, e) = ((e // 4) + l) % 8`, `l -> l` | `25,030,656` | `3,829,760` | `172,595,200` | `0` |
-| `granite_cyclic_shift1_fluid_400g` | `owner(l, e) = ((e // 4) + l) % 8`, `l -> (l + 1) % 24` | `25,448,448` | `3,895,296` | `173,905,920` | `+1,310,720` |
-| `granite_cyclic_rev_fluid_400g` | `owner(l, e) = ((e // 4) + l) % 8`, `l -> 23 - l` | `25,739,264` | `4,026,368` | `176,527,360` | `+3,932,160` |
+| `granite_linear_fluid_400g` | `owner(l, e) = e // 4`, `l -> l` | `25,337,856` | `3,862,528` | `173,250,608` | `+655,360` |
+| `granite_cyclic_true_fluid_400g` | `owner(l, e) = ((e // 4) + l) % 8`, `l -> l` | `25,030,656` | `3,829,760` | `172,595,248` | `0` |
+| `granite_cyclic_shift1_fluid_400g` | `owner(l, e) = ((e // 4) + l) % 8`, `l -> (l + 1) % 24` | `25,448,448` | `3,895,296` | `173,905,968` | `+1,310,720` |
+| `granite_cyclic_rev_fluid_400g` | `owner(l, e) = ((e // 4) + l) % 8`, `l -> 23 - l` | `25,739,264` | `4,026,368` | `176,527,408` | `+3,932,160` |
+
+## Post-`run5` Successor Refreeze (Committed Before `run6`)
+
+Initial freeze `25f409428e318a5dcf2b41e0e8982ea181f73db0` (`run5`, preserved
+untouched as `VOID`) uncovered two upstream framework and simulator mechanics
+that required refreezing before `run6`:
+
+1. **Pinned SGLang `bfeae4e` `Qwen3MoeDecoderLayer` hardcodes all-sparse
+   layers**: `python/sglang/srt/models/qwen3_moe.py:47` sets
+   `self.is_layer_sparse = True` unconditionally (`# Qwen3MoE all layers are
+   sparse and have no nextn now`), ignoring `Qwen3MoeConfig.mlp_only_layers`.
+   The refreeze switches the live strict-subset architecture (`E11`, `E12`,
+   `G4`, `B6`, `B8`, `R4`) to `Glm4MoeForCausalLM`
+   (`python/sglang/srt/models/glm4_moe.py`, `first_k_dense_replace = 2`,
+   `num_hidden_layers = 4`, `moe_layer_indices = (2, 3)`), and sets
+   `tie_word_embeddings = False` on the synthetic checkpoints so EOS token `0`
+   suppression persists across reload.
+2. **`htsim_rnic` `rnic-nn-fluid` `+1 ps` multi-flow discrete-event tick and
+   per-batch MoE audit cardinality**: multi-flow `rnic-nn-fluid` collectives
+   emit `2,000,001 ps` propagation (`+48 ps` across `48` Granite prefill
+   collectives, matching `docs/modules/traffic.md`'s documented
+   `96,000,006 to 96,000,048 ps` across `48` collectives, while preserving
+   `+1,310,720 ps` and `+3,932,160 ps` `TTFT(p0)` deltas at `0 ps`), and
+   `dispatch-layer-agreement` audits fire once per forward batch per MoE layer
+   (`8` vs `16`) while traced token-layer dispatches equal `22/70` vs `44/140`
+   (`B8`).
 
 ## Evidence Classes (Reported Separately, Never Summed)
 

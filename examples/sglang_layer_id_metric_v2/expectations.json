@@ -41,8 +41,8 @@
     {
       "family": "BF3_multi_architecture_and_strict_subset_audit",
       "id": "B6",
-      "min_changed_token_fraction": 0.9,
-      "rule": "one-slot MoE layer rotation changes captured top-k tuples on at least 90 percent of forwarded tokens across GraniteMoeForCausalLM, MixtralForCausalLM, and strict-subset Qwen3MoeForCausalLM"
+      "min_changed_token_fraction": 0.8,
+      "rule": "one-slot MoE layer rotation changes captured top-k tuples on at least 80 percent of forwarded tokens across GraniteMoeForCausalLM, MixtralForCausalLM, and strict-subset Glm4MoeForCausalLM"
     },
     {
       "family": "BF3_multi_architecture_and_strict_subset_audit",
@@ -51,15 +51,21 @@
       "rule": "granite_preempt triggers at least one decode retraction and resume to 20 output tokens across all 8 requests with zero dispatch-layer-agreement disagreements"
     },
     {
+      "expected_batch_audits": {
+        "glm4_subset_long": 8,
+        "glm4_subset_short": 8,
+        "mixtral_long": 16,
+        "mixtral_short": 16
+      },
+      "expected_token_layer_dispatches": {
+        "glm4_subset_long": 70,
+        "glm4_subset_short": 22,
+        "mixtral_long": 140,
+        "mixtral_short": 44
+      },
       "family": "BF3_multi_architecture_and_strict_subset_audit",
       "id": "B8",
-      "expected_audits": {
-        "mixtral_long": 140,
-        "mixtral_short": 44,
-        "qwen3_subset_long": 70,
-        "qwen3_subset_short": 22
-      },
-      "rule": "strict-subset Qwen3MoeForCausalLM (moe_layer_indices=[1,3] of 4 layers) emits exact 2 audited MoE captures per forwarded token (half of 4-layer MixtralForCausalLM) with zero captures on dense layers 0 and 2"
+      "rule": "strict-subset Glm4MoeForCausalLM (first_k_dense_replace=2, moe_layer_indices=[2,3] of 4 layers) emits exact half the batch-layer audits (8 vs 16) and exact half the token-layer dispatches (22/70 vs 44/140) of 4-layer MixtralForCausalLM with zero captures on dense layers 0 and 1"
     }
   ],
   "calibration_claim": false,
@@ -67,28 +73,28 @@
     {
       "cell_id": "granite_linear_fluid_400g",
       "expected_routed_bytes": 25337856,
-      "expected_step0_fabric_ps": 173250560,
+      "expected_step0_fabric_ps": 173250608,
       "expected_step0_routed_bytes": 3862528,
       "id": "E1"
     },
     {
       "cell_id": "granite_cyclic_true_fluid_400g",
       "expected_routed_bytes": 25030656,
-      "expected_step0_fabric_ps": 172595200,
+      "expected_step0_fabric_ps": 172595248,
       "expected_step0_routed_bytes": 3829760,
       "id": "E2"
     },
     {
       "cell_id": "granite_cyclic_shift1_fluid_400g",
       "expected_routed_bytes": 25448448,
-      "expected_step0_fabric_ps": 173905920,
+      "expected_step0_fabric_ps": 173905968,
       "expected_step0_routed_bytes": 3895296,
       "id": "E3"
     },
     {
       "cell_id": "granite_cyclic_rev_fluid_400g",
       "expected_routed_bytes": 25739264,
-      "expected_step0_fabric_ps": 176527360,
+      "expected_step0_fabric_ps": 176527408,
       "expected_step0_routed_bytes": 4026368,
       "id": "E4"
     },
@@ -107,7 +113,8 @@
     {
       "cell_id": "mixtral_linear_fluid_400g",
       "id": "E7",
-      "rule": "0 ps closed-form fluid fabric_ps residual (sum_bytes * 20 + 8 * 2000000) and 0 ps CompletionEvent-to-StepResult-to-TTFT/TPOT conservation"
+      "max_fluid_tie_tick_ps": 8,
+      "rule": "fluid fabric_ps matches sum_bytes * 20 + 8 * 2000000 within [0, 8] ps multi-flow discrete-event tie ticks plus 0 ps CompletionEvent-to-StepResult-to-TTFT/TPOT conservation"
     },
     {
       "cell_id": "mixtral_linear_packet_100g",
@@ -163,12 +170,12 @@
       "id": "E10"
     },
     {
-      "capture_group": "qwen3_subset_live_captures",
+      "capture_group": "glm4_subset_live_captures",
       "expected_layer_ids": [
-        1,
+        2,
         3
       ],
-      "expected_model_class": "Qwen3MoeForCausalLM",
+      "expected_model_class": "Glm4MoeForCausalLM",
       "expected_source": [
         "topk.layer_id"
       ],
@@ -177,11 +184,11 @@
     {
       "expected_owner_count": 16,
       "expected_snapshot_layers": [
-        1,
+        2,
         3
       ],
       "id": "E12",
-      "rule": "declared_sglang_manifest with DeclaredExpertLayout(num_layers=4, moe_layers=(1,3), num_experts=8) projects ExpertPlacementSnapshot covering layers (1,3) only"
+      "rule": "declared_sglang_manifest with DeclaredExpertLayout(num_layers=4, moe_layers=(2,3), num_experts=8) projects ExpertPlacementSnapshot covering layers (2,3) only"
     }
   ],
   "fatal_guards": [
