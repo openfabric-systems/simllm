@@ -1,0 +1,110 @@
+{
+  "schema": "simllm-deploy-frontier-promotion-expectations-v1",
+  "task_id": "DEPLOY-8",
+  "pre_registered": true,
+  "calibration_claim": false,
+  "preserved_sha256": {
+    "simllm/deploy/estimator.py": "e0cc9540b72090d490b3babcd71dbd4c5f946e16407aa1e52c233a93ac3678b2",
+    "simllm/deploy/frontier.py": "31e827288d8adcd4a48978b2f8d1295824e8497bc560c2e0a6a50680b853ef5e"
+  },
+  "swept_axes": {
+    "tp_widths": [2, 4, 8, 16],
+    "batches_per_gpu": [1, 8, 32],
+    "inter_node_link_bps": [100000000000, 200000000000, 400000000000],
+    "profiles": ["rnic-nn-fluid", "rnic-nn"]
+  },
+  "fixture_constants": {
+    "gpus_per_node": 8,
+    "intra_node_bytes_per_second": 450000000000,
+    "num_layers": 2,
+    "hidden_size": 4096,
+    "dtype_bytes": 2,
+    "kernel_floor_base_ps": 20000000,
+    "kernel_floor_per_batch_item_ps": 1000000,
+    "logical_collective_bytes_per_gpu_per_batch_item_w8_w16": 65536
+  },
+  "fatal_guards": [
+    "G1_expectation_chronology_and_digest",
+    "G2_promote_disabled_byte_identical_frontier_record_and_zero_runner_calls",
+    "G3_locked_deploy_estimator_and_frontier_sha256_preserved",
+    "G4_canonical_json_roundtrip_and_5way_contract_validation",
+    "G5_two_fresh_process_determinism",
+    "G6_real_txt2bin_and_htsim_rnic_quiescent_execution"
+  ],
+  "exact_oracles": {
+    "E1_intra_node_promoted_step_ps_b8": {
+      "tp2_step_ps": 28584000,
+      "tp4_step_ps": 28888000,
+      "tp8_step_ps": 29064000,
+      "tp8_estimate_step_ps": 28000000
+    },
+    "E2_cross_node_tp16_b8_fluid_step_ps": {
+      "100000000000": 307321600,
+      "200000000000": 287660800,
+      "400000000000": 277830400
+    },
+    "E3_cross_node_tp16_b8_packet_nn_step_ps": {
+      "100000000000": 347872000,
+      "200000000000": 307936000,
+      "400000000000": 287968000
+    },
+    "E4_packet_minus_fluid_tp16_b8_delta_ps": {
+      "100000000000": 40550400,
+      "200000000000": 20275200,
+      "400000000000": 10137600
+    },
+    "E5_disaggregated_p1tp4_d1tp8_pool_rank_isolation": {
+      "prefill_global_ranks": [0, 1, 2, 3],
+      "decode_global_ranks": [4, 5, 6, 7, 8, 9, 10, 11],
+      "total_nodes": 2,
+      "execution_count": 2,
+      "simulation_count": 2
+    },
+    "E6_exact_rational_coordinate_and_ratio_conservation": {
+      "tp8_b8_estimate_to_sim_step_ratio": [29064000, 28000000],
+      "tp16_b8_400g_nn_estimate_to_sim_step_ratio": [287968000, 28000000]
+    }
+  },
+  "behavioral_families": {
+    "F1_inter_node_vs_intra_node_fabric_rate_response": [
+      {
+        "id": "B1",
+        "description": "Across inter_node_link_bps in {100G, 200G, 400G} at batch_per_gpu = 8, promoted 2-host TP16 step_latency_ps decreases strictly monotonically on both rnic-nn-fluid and packet rnic-nn while 1-host TP8 remains invariant at 29064000 ps with 0 backend invocations"
+      },
+      {
+        "id": "B2",
+        "description": "Across TP in {2, 4, 8, 16} at batch_per_gpu = 8 on 8-GPU hosts (400G), promoted step_latency_ps increases strictly monotonically across intra-node widths (28584000 < 28888000 < 29064000 ps) and jumps across the 2-host Clos boundary at TP16 (287968000 ps on packet rnic-nn)"
+      }
+    ],
+    "F2_batch_pareto_and_packetization_scaling": [
+      {
+        "id": "B3",
+        "description": "Across batches_per_gpu in {1, 8, 32} on promoted TP8 and TP16 (400G packet rnic-nn), simulated y_tokens_per_second_per_gpu increases strictly monotonically with batch_per_gpu while simulated x_tokens_per_second_per_request decreases strictly monotonically"
+      },
+      {
+        "id": "B4",
+        "description": "Across {100G, 200G, 400G} on promoted 2-host TP16 (batch_per_gpu = 8), packet rnic-nn step_latency_ps exceeds fluid rnic-nn-fluid by strictly decreasing positive overheads (40550400 > 20275200 > 10137600 ps, exact 2:1 scaling)"
+      }
+    ],
+    "F3_selection_bijection_and_surrogate_loop_promotion": [
+      {
+        "id": "B5",
+        "description": "pareto_only=True promotes strictly the pareto_front subset in canonical Pareto order while pareto_only=False promotes all accepted candidate-batch points in declaration order, with identical promotion_record_sha256 digests on every shared point"
+      },
+      {
+        "id": "B6",
+        "description": "Promoting a multi-step SurrogateServingLoop (ESTIMATE-LOOP) run and a CoarseDeviceRuntime execution joins every emitted ExecutionGraph, ExecutionResult, and StepResult to the candidate's RenderedCandidateManifests and ESTIMATE_LOOP EstimateStamp under one candidate_key"
+      }
+    ]
+  },
+  "refusal_controls": [
+    "R1_rejects_candidate_key_mismatch_across_candidate_point_stamp_or_manifests",
+    "R2_rejects_promoting_infeasible_or_unaccepted_candidate",
+    "R3_rejects_execution_graph_ranks_outside_rendered_pool_placement",
+    "R4_rejects_simulation_record_execution_id_step_index_or_completion_mismatch",
+    "R5_rejects_batch_per_gpu_mismatch_between_point_and_promoted_execution",
+    "R6_rejects_empty_executions_or_unpaired_simulations",
+    "R7_rejects_tampered_content_sha256_on_promotion_wire_deserialization",
+    "R8_rejects_packet_fabric_promotion_when_physical_topology_rendering_disabled"
+  ]
+}

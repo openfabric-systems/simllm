@@ -380,7 +380,7 @@ status and numbered open tasks; the README stays a map.
 | Module | Purpose | Doc |
 |---|---|---|
 | `simllm/core` | Virtual clock, scheduler-step records, execution graphs, transactional later-arrival `IncrementalDeviceService` runtime scheduling, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
-| `simllm/deploy` | The planning rung: declared deployment candidates, structural host-packing feasibility and placement/fabric rendering, closed-form capacity estimates, Pareto frontier scans, and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time) in sub-millisecond runs, with every number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
+| `simllm/deploy` | The planning rung: declared deployment candidates, structural host-packing feasibility and placement/fabric rendering, closed-form capacity estimates, Pareto frontier scans, Wave P-4 five-way `candidate_key` frontier-to-simulation promotion (`simllm-deployment-promotion-record-v1`), and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time) in sub-millisecond runs, with every planning number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
 | `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe, NVLink, and declared xGMI (RCCL) and UALink device ports, concurrent SM/HBM/copy task service, declarative `ImplementationSelector` with complete-tuple `BatchKernelService` and transactional `IncrementalDeviceService` live step execution, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
@@ -466,10 +466,13 @@ fidelity plan).
       GPU-initiated rings, shape-dependent second-device effective-hardware
       snapshots (BACK-50), the flagged vLLM model-runner skeleton, the
       zero-time vLLM and SGLang communicators wired to native operation-specific
-      NCCL collective and point-to-point entries (VLLM-20, SGL-14), the NCCL
-      protocol and channel-FIFO send/receive slices including buffered Simple
-      peer-read placement (`buffered_read`, TRAF-93), the Qt-style signal-slot
-      NoC subsystem bus (BACK-53), and the opt-in mlx5-class
+      NCCL collective and point-to-point entries (VLLM-20, SGL-14), optional
+      GPU service-model NCCL algorithm builders for double-binary-tree
+      all-reduce, ring reduce-scatter, ring all-gather and pairwise all-to-all
+      (COMP-14), the NCCL protocol and channel-FIFO send/receive slices
+      including buffered Simple peer-read placement (`buffered_read`, TRAF-93),
+      the Qt-style signal-slot NoC subsystem bus (BACK-53), and the opt-in
+      mlx5-class
       golden C-model TX/RX/CC slices with complete C-facade control events and
       shared multi-QP per-NIC pacer arbitration (BACK-55, BACK-56) have landed;
       structural RDMA work queues
