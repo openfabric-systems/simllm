@@ -153,7 +153,14 @@ one, call the scheduler's idle handler when it does not, publish
 `@DynamicGradMode()`, and with `cur_batch_for_debug` assigned because the
 watchdog reads it. Ingress is the caller's own list through
 `process_input_requests`, so an arrival gate on the worker's `VirtualClock`
-decides when a request enters and the framework alone decides what to run.
+decides when a request enters and the framework alone decides what to run. For
+multi-rank tensor parallelism (`tp_size > 1`), `SglangTpCohortPump` launches
+`tp_size` real `gloo`-joined SGLang scheduler and worker processes driven in
+lockstep from rank 0 with synchronized pre-step virtual clocks, and
+`SimWorkerConfig.require_tp_shard_match` (also wired through `configure(...)`,
+`build_in_process_scheduler(...)` and `SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH`)
+fails closed whenever the executed `tp_size` or per-rank `ModelDims` disagrees
+with the sink's declared `tp_ranks`.
 
 The pump's only mutation of scheduler state is the egress socket. Generation
 results leave through `scheduler.output_streamer.send_to_detokenizer`, a
@@ -549,17 +556,34 @@ is undetermined: matched by arm name the intra-node deployment looks cheaper
 everywhere, but the two envelopes do not share arms, and matched on the
 per-collective constant the ratio brackets one and inverts at 30,128,029 ps
 because the corrected inventory makes the intra-node cell pay 72 surcharges
-per step against 48. Nothing was calibrated and nothing was closed. SGL-27
-registers the declared tensor-parallel shard against the width SGLang actually
-executed, and TRAF-42 registers the fixed-cost surface's fabric-shaped
-self-description. That composed matrix left SGL-26's second clause, the
-fallback path a collective-free step would take, unreachable; SGL-26 has since
-closed with
+per step against 48. Nothing was calibrated and nothing was closed. TRAF-42
+registers the fixed-cost surface's fabric-shaped self-description. That
+composed matrix left SGL-26's second clause, the fallback path a
+collective-free step would take, unreachable; SGL-26 has since closed with
 [the live host-step result](../../examples/sglang_live_host_step_v1/RESULTS.md),
 which settles the serial lowerer's whole-nanosecond enclosure
 `1000 * ceil(max(C, N * g) / 1000)` as the single calibrated authority across
 `HtsimStepSink.noncollective_step_latency_ps` and `SimTpModelWorker._settle`
 while keeping `ideal` runs un-enclosed and byte-identical.
+
+SGL-27 is closed. Frozen by expectations-only commit `be44aa0` and reported in
+[examples/sglang_tp_shard_alignment_v1/RESULTS.md](../../examples/sglang_tp_shard_alignment_v1/RESULTS.md),
+`SglangTpCohortPump` runs `tp_size` real `gloo`-joined SGLang `Scheduler`,
+`RadixCache`, and `SimTpModelWorker` processes in lockstep with `0` ps
+cross-rank virtual-clock skew while `require_tp_shard_match=True` fails closed
+if SGLang's executed `tp_size` or per-rank `ModelDims` disagrees with the
+sink's declared `tp_ranks`. Across `16` live cells (`TP8+EP8`, `TP4+EP4`,
+`TP2+EP2`, pure `TP8`, `cross400` `TP1+EP8`, and collective-free `TP1+EP1`) and
+`6` compatibility and diagnostic baselines, all `6/6` fatal guards held,
+`10/10` exact-oracle rows and `5/5` refusal controls passed, and `5/6`
+unwidened prospective behavioral instances passed (`1/1` post-specified `PS1`
+capturing the `10` ns `24`-layer GOAL nanosecond truncation delta vs whole-step
+truncation on `B2`, ledgered as Finding `F1`). Moving from unsharded `tp_size=1`
+(`554,047,488` step-0 bytes) to shard-aligned `tp_size=8` (`421,582,848` bytes)
+removes exactly `132,120,576` tensor-parallel attention weight bytes plus
+`344,064` KV bytes (`132,464,640` bytes total), while single-rank
+`step-records.jsonl` streams remain byte-identical when
+`tp_size == len(tp_ranks) == 1`.
 
 SGL-32 is complete. The 2026-08-25 qualification moved the pin to SGLang
 commit `bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3`, source tree
@@ -685,25 +709,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   source, model, workload, backends, profiler settings, ideal control and
   launch-count acceptance. The v1 runtime remains immutable evidence and must
   never be changed in place.
-- SGL-27 (Precision; P1; M): make a composed SGLang study's declared
-  tensor-parallel shard equal the width the framework actually executed. The
-  intra-node cell of
-  [examples/sglang_composed_deployment_v1](../../examples/sglang_composed_deployment_v1/RESULTS.md)
-  declares `tp_ranks=(0..7)` with the matching per-rank geometry, 2 attention
-  heads, 1 KV head and dense intermediate 64, while SGLang itself ran
-  `tp_size=1`, so every batching decision, every radix-cache outcome and the
-  whole captured routing come from a width-one engine and only the pricing is
-  width eight. This is the tensor-parallel analogue of the SGL-18
-  expert-residency gap, and it is why that study reports its two topologies as
-  two deployments rather than as one controlled locality experiment. The
-  identifying observables are SGLang's own `tp_size` and the per-rank resident
-  weight bytes the sink prices, 421,582,848 at the declared width against
-  554,047,488 at the executed one, a difference that is exactly the
-  132,120,576 bytes of tensor-parallel attention weight plus the 344,064 bytes
-  of KV the narrower head count removes. Acceptance requires one live run
-  whose declared shard equals the framework's own parallel configuration, with
-  the accepted single-rank artifacts byte-identical when the declaration
-  matches.
 
 ### Completeness
 
