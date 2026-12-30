@@ -17,10 +17,11 @@ inline constexpr std::uint32_t kRnicNicCountersVersion = 1;
 //
 //   * `np_ecn_marked_roce_packets` stays zero on both campaign firmwares while
 //     CNPs are generated (ANOM-07). It is wired to nothing on purpose.
-//   * `rx_pause_ctrl_phy` and `rx_global_pause` stay zero everywhere, over the
-//     full lifetime of every campaign node: the switch never pauses a host
+//   * `rx_pause_ctrl_phy` and `rx_global_pause` stay zero on every campaign
+//     profile (`pfc_enabled == false`): the switch never pauses a host
 //     (ANOM-08). A receiver's own pause frames are counted, and no peer ever
-//     sees them.
+//     sees them unless a caller explicitly constructs a `pfc_enabled` profile
+//     and delivers an incoming PFC pause frame or control event.
 //   * `rx_out_of_buffer` and the two `outbound_pci_stalled_*` counters were
 //     zero for the entire campaign, including under saturation. Receive
 //     overflow lands on `rx_discards_phy`, not on a buffer or PCIe stall, and

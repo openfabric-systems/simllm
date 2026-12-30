@@ -1,0 +1,82 @@
+{
+  "schema": "simllm-surrogate-loop-precision-expectations-v1",
+  "study_id": "surrogate_loop_precision_v1",
+  "task_ids": [
+    "DEPLOY-19",
+    "DEPLOY-21"
+  ],
+  "pre_registered": true,
+  "calibration_claim": false,
+  "oracle": {
+    "distribution": "vllm",
+    "version": "0.27.1",
+    "release_commit": "6e448d0ea9bf3d88d898b65449ca6dc2aec170ac",
+    "scheduler_sha256": "c67bda2886b52865ddafabaae7d797c359e930752f374421a33e537d94a5f45a",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b"
+  },
+  "published_baseline": {
+    "live_median_ns": 139552358,
+    "surrogate_median_ns": 58711515,
+    "surrogate_to_live_ratio": 0.4207131706079807,
+    "maximum_surrogate_to_live_ratio": 0.01,
+    "repetitions": 7
+  },
+  "preserved_chronology_sha256": {
+    "examples/surrogate_conformance_v1/expectations.md": "b9087511cf482201b7d6a0b619f9454101de06bb22ec7df7c0531f2a75a0d4cc",
+    "examples/surrogate_conformance_v1/freeze_amendment.md": "3df4f3319126381f4603b2ceef6d941da5f586764e604ba14543f44d30d7e813",
+    "examples/surrogate_conformance_v1/study_config.json": "6c8271d8ef0061665cea5d5eddf72097e24408fe451531d10572fb1fd64be3d4",
+    "examples/surrogate_conformance_v1/record.json": "42aa5c6cf723f11412a96f9d803f55ea4992072e86ce30611bcff013053ece22",
+    "examples/surrogate_conformance_v1/record.sha256": "38f6273aff322a124e1e99db9dba0e5b8c0a24e739ae7139d00088f548c9a3c2",
+    "examples/surrogate_conformance_v1/results.csv": "71cf92ddf36fe25754e93436e76829d0b56e7c4f6b6fccebc342a541e1451ccf",
+    "examples/surrogate_conformance_v1/RESULTS.md": "9e77941ec261886a277efecb544cbd515ebcb88c7b45a8b6f65ace9ad28d50ad"
+  },
+  "prefix_cached_wall_workload": {
+    "cell_id": "w-prefix-cached-128req",
+    "repetitions": 7,
+    "maximum_surrogate_to_live_ratio": 0.01,
+    "engine": {
+      "budget": 512,
+      "max_num_seqs": 16,
+      "chunked_prefill": true,
+      "long_prefill_threshold": 0,
+      "max_model_len": 128,
+      "num_kv_blocks": 2048,
+      "prefix_caching": true
+    },
+    "workload": {
+      "request_count": 128,
+      "prefix_group_count": 16,
+      "shared_prefix_tokens": 32,
+      "unique_suffix_tokens": 32,
+      "max_output_tokens": 32,
+      "arrived_at_ps": 0,
+      "priority": 0
+    }
+  },
+  "scored_finish_step_instances": [
+    "D19_f4_zero_finish_step_exact",
+    "D19_f4_one_finish_step_exact",
+    "D19_f4_several_finish_steps_exact",
+    "D19_f6_prefix_priced_step_index_exact"
+  ],
+  "scored_wall_time_bands": [
+    "W1_frozen_128req_ratio_at_most_0_01",
+    "W2_prefix_cached_128req_ratio_at_most_0_01"
+  ],
+  "scored_mutation_and_refusal_controls": [
+    "M1_finish_step_shift_detected",
+    "M2_record_token_count_mutation_detected",
+    "M3_f7_kv_action_mutation_detected",
+    "M4_priced_step_latency_mutation_detected"
+  ],
+  "fatal_guards": [
+    "G1_external_out_dir_and_frozen_expectations_sha",
+    "G2_surrogate_conformance_v1_chronology_digests",
+    "G3_vllm_0271_pin_and_scheduler_sha256",
+    "G4_same_machine_class_and_timed_region_exclusion",
+    "G5_token_conservation_all_cells",
+    "G6_native_accel_active_and_c_vs_py_all_23_cells_byte_identical"
+  ]
+}

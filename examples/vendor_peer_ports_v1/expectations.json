@@ -1,0 +1,123 @@
+{
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_declared_xgmi_and_ualink_unidirectional_payload_ceilings_exact",
+      "E2_sm_peer_store_replay_cycles_on_nvlink_free_base_architecture_exact",
+      "E3_host_pcie_dma_direction_isolation_under_vendor_p2p_override_exact",
+      "E4_accepted_nvidia_task_mix_and_service_model_artifacts_byte_identical",
+      "E5_rescoped_uncertainty_created_and_reference_propagation_exact"
+    ],
+    "fatal_guards": [
+      "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "G2_gpu_device_ports_v1_and_nvidia_baselines_reproduce_byte_for_byte",
+      "G3_default_nvidia_device_preserves_architecture_object_identity_and_nccl",
+      "G4_xgmi_rccl_and_ualink_devices_instantiate_on_nvlink_free_architecture",
+      "G5_disabled_vendor_peer_ports_stay_inert_and_reject_capability_requests",
+      "G6_clean_worktree_and_no_writes_outside_output_dir"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_amd_cdna_xgmi_tier_ladder_strictly_reduces_peer_store_cycles",
+      "B2_ualink_1_0_lane_width_ladder_strictly_reduces_peer_store_cycles",
+      "B3_vendor_p2p_copy_ceiling_ladder_reduces_dma_jct_with_zero_host_drift",
+      "B4_halved_xgmi_and_ualink_peer_ceilings_enter_frozen_ring_band",
+      "B5_vendor_peer_ports_never_borrow_underlying_nvlink_profile_rate",
+      "B6_collective_producer_binding_distinguishes_rccl_xgmi_nccl_nvlink_and_ualink"
+    ],
+    "refusal_controls": [
+      "R01_undeclared_xgmi_port_fails_closed_naming_port_and_comp35",
+      "R02_undeclared_ualink_port_fails_closed_naming_port_and_comp35",
+      "R03_xgmi_claiming_first_party_measured_provenance_rejected",
+      "R04_ualink_claiming_first_party_measured_provenance_rejected",
+      "R05_vendor_peer_port_without_validity_window_rejected",
+      "R06_xgmi_bidirectional_sum_directions_2_trap_rejected",
+      "R07_ualink_212_5_gtps_raw_signaling_rate_trap_rejected",
+      "R08_xgmi_device_without_rccl_collective_producer_rejected",
+      "R09_nvlink_device_claiming_rccl_collective_producer_rejected",
+      "R10_ualink_device_omitting_explicit_collective_producer_rejected",
+      "R11_xgmi_or_ualink_on_host_link_role_rejected",
+      "R12_unmeasured_vendor_ceiling_narrowing_measured_uncertainty_rejected"
+    ]
+  },
+  "frozen_nvidia_baselines": {
+    "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+    "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+    "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2",
+    "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611"
+  },
+  "frozen_peer_replay_oracles": {
+    "host_isolation_jct_ps": {
+      "16384": 276000,
+      "4096": 84000
+    },
+    "ring_baseline_cycles_16bpc": 4397,
+    "ring_halved_band_cycles_8bpc": [
+      8392,
+      8493
+    ],
+    "sm_egress_cycles": {
+      "128_16.0": 456,
+      "128_4.0": 1224,
+      "128_8.0": 712,
+      "64_16.0": 328,
+      "64_4.0": 712,
+      "64_8.0": 456
+    }
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "vendor_peer_ports_v1",
+  "tasks": [
+    "COMP-35"
+  ],
+  "vendor_unidirectional_ceilings_1ghz": {
+    "ualink": {
+      "ualink_8x4_pod": {
+        "bytes_per_cycle": 800.0,
+        "bytes_per_second": 800000000000.0,
+        "data_rate_gtps_per_lane": 200.0,
+        "lanes": 32
+      },
+      "ualink_x1": {
+        "bytes_per_cycle": 25.0,
+        "bytes_per_second": 25000000000.0,
+        "data_rate_gtps_per_lane": 200.0,
+        "lanes": 1
+      },
+      "ualink_x2": {
+        "bytes_per_cycle": 50.0,
+        "bytes_per_second": 50000000000.0,
+        "data_rate_gtps_per_lane": 200.0,
+        "lanes": 2
+      },
+      "ualink_x4": {
+        "bytes_per_cycle": 100.0,
+        "bytes_per_second": 100000000000.0,
+        "data_rate_gtps_per_lane": 200.0,
+        "lanes": 4
+      }
+    },
+    "xgmi": {
+      "mi250x_gcd": {
+        "bytes_per_cycle": 200.0,
+        "bytes_per_second": 200000000000.0,
+        "lanes_per_link": 16,
+        "peer_links": 4,
+        "signaling_gbps_per_lane": 25.0
+      },
+      "mi300x": {
+        "bytes_per_cycle": 448.0,
+        "bytes_per_second": 448000000000.0,
+        "lanes_per_link": 16,
+        "peer_links": 7,
+        "signaling_gbps_per_lane": 32.0
+      },
+      "mi355x": {
+        "bytes_per_cycle": 537.6,
+        "bytes_per_second": 537600000000.0,
+        "lanes_per_link": 16,
+        "peer_links": 7,
+        "signaling_gbps_per_lane": 38.4
+      }
+    }
+  }
+}

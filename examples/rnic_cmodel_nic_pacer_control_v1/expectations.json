@@ -1,0 +1,180 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "Across qps in {1, 2, 4, 5, 8} sharing one cx5_100g RnicNicPacer at 512 B payload (576 B wire, 1000 messages/QP, depth 64), aggregate packet rate scales linearly with tx_pps_per_qp (3.87 Mpps) for 1, 2, and 4 QPs, then saturates at tx_pps_per_nic (16.70 Mpps) for 5 and 8 QPs while every per-QP rate (3.34 Mpps and 2.0875 Mpps) stays strictly below 3.87 Mpps and wire utilization (76.95 Gb/s) stays below 98.617 Gb/s.",
+      "expected": {
+        "nic_bound_aggregate_pps_band": [
+          16650000.0,
+          16750000.0
+        ],
+        "nic_bound_qps": [
+          5,
+          8
+        ],
+        "per_qp_bound_qps": [
+          1,
+          2,
+          4
+        ],
+        "per_qp_relative_band": [
+          0.995,
+          1.005
+        ],
+        "tx_pps_per_nic": 16700000,
+        "tx_pps_per_qp": 3870000
+      },
+      "id": "B1_multi_qp_512b_tx_pps_per_nic_ceiling_binds_while_per_qp_does_not"
+    },
+    {
+      "description": "Across 4 QPs sharing one cx5_100g RnicNicPacer at 4096 B payload (4160 B wire, depth 64), equal-load goodput splits 25% +/- 0.5% across all 4 QPs at 97.10 Gb/s aggregate; when 3 QPs finish at 128 messages while QP 0 continues to 1024 messages, QP 0 borrows the idle capacity to reach [96.5, 97.4] Gb/s in the solo tail, whereas the static queue_pairs_per_port=4 stand-in stays capped at [24.0, 24.5] Gb/s.",
+      "expected": {
+        "equal_load_aggregate_goodput_bps_band": [
+          96800000000.0,
+          97400000000.0
+        ],
+        "equal_load_per_qp_goodput_bps_band": [
+          24100000000.0,
+          24500000000.0
+        ],
+        "shared_pacer_solo_tail_goodput_bps_band": [
+          96500000000.0,
+          97400000000.0
+        ],
+        "static_standin_solo_tail_goodput_bps_band": [
+          24000000000.0,
+          24500000000.0
+        ]
+      },
+      "id": "B2_multi_qp_4kib_wire_bps_per_nic_fair_split_and_idle_capacity_borrowing"
+    },
+    {
+      "description": "End-to-end C-facade cell with 3 sender QPs on one cx5_100g RnicNicPacer sending 768 B UD datagrams (832 B wire, 3000 messages/QP = 9000 packets, aggregate 11.61 Mpps < 16.70 Mpps TX NIC cap, 77.28 Gb/s < 96.60 Gb/s RX drain) into 3 UD QPs on one cx5_100g responder (3.87 Mpps/QP < 5.51 Mpps per-QP UD cap): rx_pps_per_nic (9.65 Mpps, restated declared) binds cleanly with zero meter discards.",
+      "expected": {
+        "min_rx_discards_rate": 1400,
+        "rx_delivered_pps_band": [
+          9550000.0,
+          9750000.0
+        ],
+        "rx_discards_meter": 0,
+        "rx_out_of_sequence": 0
+      },
+      "id": "B3_multi_qp_ud_rx_pps_per_nic_binds_end_to_end_while_per_qp_tx_and_rx_do_not"
+    },
+    {
+      "description": "Two QPs sharing one cx5_100g RnicNicPacer at 4096 B with congestion_control=1: 24 RNIC_CM_EVENT_CNP_RECEIVED events on QP 0 cut QP 0 below 25 Gb/s while uncongested QP 1 fills the remaining shared NIC wire budget so aggregate goodput stays in [96.5, 97.4] Gb/s and QP 1 achieves > 3.0x QP 0 goodput.",
+      "expected": {
+        "aggregate_goodput_bps_band": [
+          96500000000.0,
+          97400000000.0
+        ],
+        "congested_qp_max_rate_bps": 25000000000,
+        "min_uncongested_over_congested_ratio": 3.0
+      },
+      "id": "B4_per_qp_selective_congestion_control_under_shared_nic_pacer"
+    },
+    {
+      "description": "Delivering RNIC_CM_EVENT_RATE_UPDATED at {10, 25, 50, 80} Gb/s wire rate on a cx5_100g C-facade endpoint (congestion_control=1, 64 messages of 4096 B, depth 32) yields strictly increasing steady wire issue rates matching each target within [0.99, 1.02].",
+      "expected": {
+        "rate_ladder_bps": [
+          10000000000,
+          25000000000,
+          50000000000,
+          80000000000
+        ],
+        "relative_band": [
+          0.99,
+          1.02
+        ]
+      },
+      "id": "B5_rate_updated_ladder_monotonically_scales_goodput_on_c_facade"
+    },
+    {
+      "description": "Repeating the 5-QP 512 B and 4-QP 4096 B shared RnicNicPacer cells on cx7_400g scales both the multi-QP NIC message ceiling (66.80 Mpps) and the multi-QP NIC goodput ceiling (388.40 Gb/s) by 4.00x within [3.99, 4.01].",
+      "expected": {
+        "cx7_goodput_bps_band": [
+          387200000000.0,
+          389600000000.0
+        ],
+        "cx7_pps_band": [
+          66600000.0,
+          67000000.0
+        ],
+        "scale_ratio_band": [
+          3.99,
+          4.01
+        ]
+      },
+      "id": "B6_cx7_400g_multi_qp_nic_pacer_scales_4x"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "In renderRnicHwProfileJson(kConnectX5_100G), rx_pps_per_nic retains value 9,650,000 and is restated with evidence class declared (while rx_pps_per_qp_ud, tx_pps_per_qp, and tx_pps_per_nic remain calibrated-opaque), and C-facade rnic_cm_profile_sha256 matches native rnicHwProfileSha256 on both cx5_100g and cx7_400g.",
+      "expected": {
+        "cx5_rx_pps_per_nic_evidence": "declared",
+        "cx5_rx_pps_per_nic_value": 9650000,
+        "cx7_rx_pps_per_nic_evidence": "declared",
+        "cx7_rx_pps_per_nic_value": 38600000
+      },
+      "id": "E1_cx5_rx_pps_per_nic_restated_declared_and_cx7_unchanged"
+    },
+    {
+      "description": "Delivering RNIC_CM_EVENT_RATE_UPDATED (token = 20,000,000,000 bps) at t = 1,000 ps on a cx5_100g congestion-controlled C-facade endpoint sets rp_current_rate_bps = rp_min_rate_bps = 20,000,000,000 with rp_cnp_handled = 0, and spaces all 8 packets of a 32,768 B WQE posted at t = 1,000 ps by exactly 1,664,000 ps (2,341,000 + k * 1,664,000 ps for k = 0..7).",
+      "expected": {
+        "first_packet_ps": 2341000,
+        "inter_packet_ps": 1664000,
+        "packet_count": 8,
+        "rate_bps": 20000000000
+      },
+      "id": "E2_rate_updated_control_event_sets_exact_reaction_rate_and_packet_spacing"
+    },
+    {
+      "description": "On a pfc_enabled=1 caller profile derived from cx5_100g, a 32,768 B WQE posted at t = 0 issues packets 0 and 1 at 2,340,000 and 2,677,466 ps; RNIC_CM_EVENT_PFC_PAUSED (token = 5,000,000 ps) at t = 2,800,000 ps holds packet 2 until RNIC_CM_EVENT_PFC_RESUMED at t = 5,000,000 ps (exact issue at 5,000,000 ps, rx_pause_ctrl_phy = 1), or until 7,800,000 ps without an early resume, with 0 late releases.",
+      "expected": {
+        "expired_packet2_ps": 7800000,
+        "packet0_ps": 2340000,
+        "packet1_ps": 2677466,
+        "resumed_packet2_ps": 5000000
+      },
+      "id": "E3_pfc_paused_and_resumed_control_events_hold_and_release_exact_timestamps"
+    },
+    {
+      "description": "Delivering RNIC_CM_PACKET_CNP and RNIC_CM_PACKET_PFC through rnic_cm_rx_packet reproduces the exact reaction-point rate, counters, and 8-packet issue timestamps of RNIC_CM_EVENT_CNP_RECEIVED and RNIC_CM_EVENT_PFC_PAUSED/RESUMED delivered through rnic_cm_event.",
+      "id": "E4_rx_packet_cnp_and_pfc_control_frames_match_event_entry_point_timestamps"
+    },
+    {
+      "description": "Across 5 QPs sharing one cx5_100g RnicNicPacer (512 B messages, 1000 messages/QP = 5000 total messages, depth 64), strict round-robin arbitration grants each QP 1000 slots in 0,1,2,3,4 order from t_0 = 2,340,000 ps and issues packet 4999 at exact rational closed-form timestamp 2,340,000 + floor(4999 * 10^12 / 16,700,000) = 301,681,317 ps with 0 late releases.",
+      "expected": {
+        "first_packet_ps": 2340000,
+        "last_packet_ps": 301681317,
+        "per_qp_packets": 1000,
+        "total_packets": 5000
+      },
+      "id": "E5_exact_rational_multi_qp_nic_pacer_closed_form_timestamp_and_round_robin"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+    "G2_native_rnic_ctest_and_anomaly_table_projection_clean",
+    "G3_zero_late_releases_and_byte_conservation_across_all_study_cells",
+    "G4_trace_determinism_guard_on_control_events_and_multi_qp_pacer",
+    "G5_abi1_struct_sizes_and_single_qp_identity_preserved",
+    "G6_existing_slice_b_c_d_probe_modes_preserved"
+  ],
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_rate_updated_refused_without_congestion_control",
+    "R2_rate_updated_refuses_zero_or_out_of_bounds_rate",
+    "R3_pfc_events_and_packets_refused_when_profile_pfc_disabled",
+    "R4_ecn_marked_remains_refused_and_marking_counter_inert",
+    "R5_pfc_resumed_rejects_nonzero_duration_and_cnp_packet_refused_without_cc",
+    "R6_nic_pacer_rejects_mismatched_profile_or_non_packetized_endpoint"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_cmodel_nic_pacer_control_v1",
+  "task_ids": [
+    "BACK-55",
+    "BACK-56"
+  ]
+}

@@ -276,3 +276,72 @@ def test_vllm_cpu_select_captures_returned_ids_without_replacement(monkeypatch):
 
     assert result == (weights, selected)
     assert captured == [(7, selected)]
+
+
+def test_vllm_0271_bind_routed_experts_capturer_allows_cpu_monolithic_only(
+    monkeypatch,
+):
+    class FakeCPUFusedMOE:
+        pass
+
+    class FakeMoERunner:
+        def __init__(self, quant_method):
+            self._quant_method = quant_method
+
+    fake_cpu_mod = SimpleNamespace(CPUFusedMOE=FakeCPUFusedMOE)
+    fake_layer_mod = SimpleNamespace(MoERunner=FakeMoERunner)
+    monkeypatch.setitem(
+        sys.modules,
+        "vllm.model_executor.layers.fused_moe",
+        SimpleNamespace(cpu_fused_moe=fake_cpu_mod),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "vllm.model_executor.layers.fused_moe.cpu_fused_moe",
+        fake_cpu_mod,
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "vllm.model_executor.layers.fused_moe.layer",
+        fake_layer_mod,
+    )
+
+    cpu_runner = SimpleNamespace(
+        model=SimpleNamespace(
+            modules=lambda: (
+                FakeMoERunner(
+                    SimpleNamespace(
+                        is_monolithic=True, cpu_fused_moe=FakeCPUFusedMOE()
+                    )
+                ),
+            )
+        )
+    )
+    fallback_calls = []
+
+    def original_bind(runner, capturer):
+        fallback_calls.append((runner, capturer))
+        raise ValueError("stock monolithic refusal")
+
+    assert (
+        oracle._observe_bind_routed_experts_capturer(
+            original_bind, cpu_runner, "cap"
+        )
+        is None
+    )
+    assert fallback_calls == []
+
+    non_cpu_runner = SimpleNamespace(
+        model=SimpleNamespace(
+            modules=lambda: (
+                FakeMoERunner(
+                    SimpleNamespace(is_monolithic=True, cpu_fused_moe=None)
+                ),
+            )
+        )
+    )
+    with pytest.raises(ValueError, match="stock monolithic refusal"):
+        oracle._observe_bind_routed_experts_capturer(
+            original_bind, non_cpu_runner, "cap"
+        )
+    assert len(fallback_calls) == 1

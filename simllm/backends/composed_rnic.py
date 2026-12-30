@@ -26,9 +26,13 @@ from simllm.core.runtime import (
 )
 
 NATIVE_AUTHORITY = "SimllmNativeRnicSession"
+COMPOSED_CELL_FAMILIES = ("scalar", "dma")
+DMA_OBSERVATION_ARMS = ("host_bounce", "gpu_direct", "host_dma")
+DMA_PAYLOAD_COMPLETER_KINDS = ("host", "gpu")
 TIER_A_EXPECTATION_SCHEMA = "simllm-rnic-tier-a-expectations-v1"
 TIER_A_OBSERVATION_SCHEMA = "simllm-rnic-tier-a-observations-v1"
 TIER_A_OBSERVATION_SCHEMA_V2 = "simllm-rnic-tier-a-observations-v2"
+TIER_A_DMA_OBSERVATION_SCHEMA = "simllm-rnic-dma-observations-v1"
 
 
 class ComposedRnicObservationError(ValueError):
@@ -142,6 +146,93 @@ class ComposedWqeObservation:
 
 
 @dataclass(frozen=True)
+class ComposedDmaEvidence:
+    """Validated PCIe fabric and endpoint evidence attached to one DMA cell."""
+
+    arm: str
+    lane_count: int
+    host_endpoint_id: int
+    nic_endpoint_id: int
+    gpu_endpoint_id: int
+    payload_completer_endpoint_id: int
+    payload_completer_kind: str
+    staging_transfers: int
+    staging_completed_ps: int
+    staging_link_bytes: int
+    pcie_transactions: int
+    gpu_completer_useful_bytes: int
+    gpu_requester_useful_bytes: int
+    nic_requester_useful_bytes: int
+    host_completer_useful_bytes: int
+    attributed_requester_transactions: int
+    attributed_completer_transactions: int
+
+    def __post_init__(self) -> None:
+        _require(
+            self.arm in DMA_OBSERVATION_ARMS,
+            f"composed DMA arm {self.arm!r} is unsupported",
+        )
+        _require(self.lane_count > 0, "composed DMA lane_count must be positive")
+        _require(
+            self.payload_completer_kind in DMA_PAYLOAD_COMPLETER_KINDS,
+            f"composed DMA payload completer kind {self.payload_completer_kind!r} is invalid",
+        )
+        _require(
+            self.pcie_transactions > 0,
+            "composed DMA cell must record positive PCIe transactions",
+        )
+        _require(
+            self.staging_transfers >= 0
+            and self.staging_completed_ps >= 0
+            and self.staging_link_bytes >= 0,
+            "composed DMA staging counters must be nonnegative",
+        )
+        _require(
+            (self.staging_transfers == 0)
+            == (self.staging_completed_ps == 0)
+            == (self.staging_link_bytes == 0),
+            "composed DMA staging fields disagree on whether staging occurred",
+        )
+        _require(
+            self.gpu_completer_useful_bytes >= 0
+            and self.gpu_requester_useful_bytes >= 0
+            and self.nic_requester_useful_bytes >= 0
+            and self.host_completer_useful_bytes >= 0
+            and self.attributed_requester_transactions >= 0
+            and self.attributed_completer_transactions >= 0,
+            "composed DMA endpoint byte or transaction counts must be nonnegative",
+        )
+        _require(
+            self.attributed_requester_transactions
+            == self.attributed_completer_transactions,
+            "composed DMA endpoint attribution does not conserve transactions",
+        )
+        if self.host_endpoint_id != 0 or self.nic_endpoint_id != 0:
+            _require(
+                self.host_endpoint_id > 0
+                and self.nic_endpoint_id > 0
+                and self.host_endpoint_id != self.nic_endpoint_id,
+                "composed DMA host and NIC endpoints must be distinct and positive",
+            )
+        if self.arm == "gpu_direct":
+            _require(
+                self.gpu_endpoint_id > 0
+                and self.payload_completer_endpoint_id == self.gpu_endpoint_id
+                and self.payload_completer_kind == "gpu"
+                and self.staging_transfers == 0,
+                "composed DMA gpu_direct evidence disagrees with GPU completer ownership",
+            )
+        elif self.arm == "host_bounce":
+            _require(
+                self.gpu_endpoint_id > 0
+                and self.payload_completer_endpoint_id == self.host_endpoint_id
+                and self.payload_completer_kind == "host"
+                and self.staging_transfers > 0,
+                "composed DMA host_bounce evidence disagrees with staged host completion",
+            )
+
+
+@dataclass(frozen=True)
 class ComposedRnicCell:
     """One exact structural fixture cell emitted by the composed producer."""
 
@@ -151,6 +242,8 @@ class ComposedRnicCell:
     wqes: tuple[ComposedWqeObservation, ...]
     jct_ps: int
     network_abi_version: int = 1
+    cell_family: str = "scalar"
+    dma_evidence: ComposedDmaEvidence | None = None
 
     def __post_init__(self) -> None:
         _require(self.payload_bytes > 0, "composed payload must be positive")
@@ -165,16 +258,56 @@ class ComposedRnicCell:
             "composed cell uses an unsupported NetworkPort ABI",
         )
         _require(
+            self.cell_family in COMPOSED_CELL_FAMILIES,
+            f"composed cell uses an unsupported cell family {self.cell_family!r}",
+        )
+        _require(
             tuple(wqe.ordinal for wqe in self.wqes) == tuple(range(len(self.wqes))),
             "composed WQE ordinals must be contiguous",
         )
-        _require(
-            all(
-                wqe.eligible_at_ps == self.doorbell_service_ps
-                for wqe in self.wqes
-            ),
-            "composed WQE eligibility disagrees with doorbell service",
-        )
+        if self.cell_family == "scalar":
+            _require(
+                self.dma_evidence is None,
+                "scalar composed cell cannot carry DMA fabric evidence",
+            )
+            _require(
+                all(
+                    wqe.eligible_at_ps == self.doorbell_service_ps
+                    for wqe in self.wqes
+                ),
+                "composed WQE eligibility disagrees with doorbell service",
+            )
+        else:
+            _require(
+                self.doorbell_service_ps == 0,
+                "composed DMA cell must carry zero scalar doorbell service",
+            )
+            eligibilities = tuple(wqe.eligible_at_ps for wqe in self.wqes)
+            _require(
+                all(value > 0 for value in eligibilities),
+                "composed DMA WQE eligibility must be strictly positive from PCIe admission",
+            )
+            _require(
+                eligibilities == tuple(sorted(eligibilities)),
+                "composed DMA WQE eligibilities must be monotonic",
+            )
+            if self.dma_evidence is not None:
+                _require(
+                    isinstance(self.dma_evidence, ComposedDmaEvidence),
+                    "composed DMA evidence must be a ComposedDmaEvidence instance",
+                )
+                _require(
+                    self.wqes[0].eligible_at_ps
+                    > self.dma_evidence.staging_completed_ps,
+                    "composed DMA WQE admission must follow staging and PCIe descriptor reads",
+                )
+                _require(
+                    all(
+                        wqe.completed_at_ps > wqe.network_finished_at_ps
+                        for wqe in self.wqes
+                    ),
+                    "composed DMA CQE visibility must follow positive PCIe CQE write",
+                )
         _require(
             self.jct_ps == max(wqe.completed_at_ps for wqe in self.wqes),
             "composed JCT disagrees with WQE completion",
@@ -314,28 +447,147 @@ def _parse_wqe(
     )
 
 
+def _parse_dma_evidence(
+    value: Any,
+    name: str,
+    *,
+    payload_bytes: int,
+    wqe_count: int,
+) -> ComposedDmaEvidence:
+    row = _object(value, name)
+    _exact_keys(
+        row,
+        {
+            "arm",
+            "lane_count",
+            "host_endpoint_id",
+            "nic_endpoint_id",
+            "gpu_endpoint_id",
+            "payload_completer_endpoint_id",
+            "payload_completer_kind",
+            "staging_transfers",
+            "staging_completed_ps",
+            "staging_link_bytes",
+            "pcie_transactions",
+            "gpu_completer_useful_bytes",
+            "gpu_requester_useful_bytes",
+            "nic_requester_useful_bytes",
+            "host_completer_useful_bytes",
+            "attributed_requester_transactions",
+            "attributed_completer_transactions",
+        },
+        name,
+    )
+    arm = row["arm"]
+    completer_kind = row["payload_completer_kind"]
+    _require(isinstance(arm, str), f"{name}.arm must be a string")
+    _require(
+        isinstance(completer_kind, str),
+        f"{name}.payload_completer_kind must be a string",
+    )
+    evidence = ComposedDmaEvidence(
+        arm=arm,
+        lane_count=_integer(row["lane_count"], f"{name}.lane_count"),
+        host_endpoint_id=_integer(
+            row["host_endpoint_id"], f"{name}.host_endpoint_id"
+        ),
+        nic_endpoint_id=_integer(
+            row["nic_endpoint_id"], f"{name}.nic_endpoint_id"
+        ),
+        gpu_endpoint_id=_integer(
+            row["gpu_endpoint_id"], f"{name}.gpu_endpoint_id"
+        ),
+        payload_completer_endpoint_id=_integer(
+            row["payload_completer_endpoint_id"],
+            f"{name}.payload_completer_endpoint_id",
+        ),
+        payload_completer_kind=completer_kind,
+        staging_transfers=_integer(
+            row["staging_transfers"], f"{name}.staging_transfers"
+        ),
+        staging_completed_ps=_integer(
+            row["staging_completed_ps"], f"{name}.staging_completed_ps"
+        ),
+        staging_link_bytes=_integer(
+            row["staging_link_bytes"], f"{name}.staging_link_bytes"
+        ),
+        pcie_transactions=_integer(
+            row["pcie_transactions"], f"{name}.pcie_transactions"
+        ),
+        gpu_completer_useful_bytes=_integer(
+            row["gpu_completer_useful_bytes"],
+            f"{name}.gpu_completer_useful_bytes",
+        ),
+        gpu_requester_useful_bytes=_integer(
+            row["gpu_requester_useful_bytes"],
+            f"{name}.gpu_requester_useful_bytes",
+        ),
+        nic_requester_useful_bytes=_integer(
+            row["nic_requester_useful_bytes"],
+            f"{name}.nic_requester_useful_bytes",
+        ),
+        host_completer_useful_bytes=_integer(
+            row["host_completer_useful_bytes"],
+            f"{name}.host_completer_useful_bytes",
+        ),
+        attributed_requester_transactions=_integer(
+            row["attributed_requester_transactions"],
+            f"{name}.attributed_requester_transactions",
+        ),
+        attributed_completer_transactions=_integer(
+            row["attributed_completer_transactions"],
+            f"{name}.attributed_completer_transactions",
+        ),
+    )
+    total_payload = payload_bytes * wqe_count
+    if evidence.arm == "gpu_direct":
+        _require(
+            evidence.gpu_completer_useful_bytes == total_payload
+            and evidence.gpu_requester_useful_bytes == 0,
+            f"{name} gpu_direct useful byte attribution disagrees with payload",
+        )
+    elif evidence.arm == "host_bounce":
+        _require(
+            evidence.gpu_completer_useful_bytes == 0
+            and evidence.gpu_requester_useful_bytes == total_payload
+            and evidence.staging_transfers == wqe_count,
+            f"{name} host_bounce useful byte attribution disagrees with payload",
+        )
+    return evidence
+
+
 def _parse_cell(
     value: Any,
     name: str,
     expected_wqes: int,
     network_abi_version: int,
+    *,
+    cell_family: str = "scalar",
 ) -> ComposedRnicCell:
     cell = _object(value, name)
+    expected_keys = {
+        "payload_bytes",
+        "link_rate_gbps",
+        "doorbell_service_ps",
+        "authority",
+        "device",
+        "port",
+        "wqes",
+        "cqe_order",
+        "jct_ps",
+    }
+    if cell_family == "dma":
+        expected_keys |= {"cell_family", "dma_evidence"}
     _exact_keys(
         cell,
-        {
-            "payload_bytes",
-            "link_rate_gbps",
-            "doorbell_service_ps",
-            "authority",
-            "device",
-            "port",
-            "wqes",
-            "cqe_order",
-            "jct_ps",
-        },
+        expected_keys,
         name,
     )
+    if cell_family == "dma":
+        _require(
+            cell["cell_family"] == "dma",
+            f"{name}.cell_family must be 'dma'",
+        )
     payload = _integer(cell["payload_bytes"], f"{name}.payload_bytes")
     rate = _integer(cell["link_rate_gbps"], f"{name}.link_rate_gbps")
     doorbell = _integer(
@@ -430,10 +682,23 @@ def _parse_cell(
         tuple(_array(cell["cqe_order"], f"{name}.cqe_order")) == native_ids,
         f"{name} CQE order disagrees with native WQE order",
     )
-    _require(
-        all(wqe.eligible_at_ps == doorbell for wqe in wqes),
-        f"{name} doorbell completion disagrees with D",
-    )
+    dma_evidence = None
+    if cell_family == "scalar":
+        _require(
+            all(wqe.eligible_at_ps == doorbell for wqe in wqes),
+            f"{name} doorbell completion disagrees with D",
+        )
+    else:
+        _require(
+            doorbell == 0,
+            f"{name} DMA cell cannot advertise nonzero scalar doorbell service",
+        )
+        dma_evidence = _parse_dma_evidence(
+            cell["dma_evidence"],
+            f"{name}.dma_evidence",
+            payload_bytes=payload,
+            wqe_count=expected_wqes,
+        )
     _require(
         jct == max(wqe.completed_at_ps for wqe in wqes),
         f"{name} JCT disagrees with native CQ polling",
@@ -445,6 +710,8 @@ def _parse_cell(
         wqes,
         jct,
         network_abi_version,
+        cell_family=cell_family,
+        dma_evidence=dma_evidence,
     )
 
 
@@ -535,6 +802,95 @@ class ComposedRnicObservations:
         except (OSError, json.JSONDecodeError) as error:
             raise ComposedRnicObservationError(
                 f"cannot read composed observations {source}: {error}"
+            ) from error
+        return cls.from_json(value)
+
+
+@dataclass(frozen=True)
+class ComposedRnicDmaObservations:
+    """Validated lookup over native DMA-mode composed RNIC observations."""
+
+    single_wqe: dict[tuple[str, int, int, int], ComposedRnicCell]
+    fifo: dict[tuple[str, int, int, int], ComposedRnicCell]
+    network_abi_version: int = 1
+
+    @classmethod
+    def from_json(cls, value: Any) -> ComposedRnicDmaObservations:
+        root = _object(value, "composed DMA observations")
+        _exact_keys(
+            root,
+            {"schema", "factory", "network_abi_version", "single_wqe", "fifo"},
+            "composed DMA observations",
+        )
+        if root.get("schema") != TIER_A_DMA_OBSERVATION_SCHEMA:
+            raise ComposedRnicObservationError(
+                "composed DMA observations use the wrong schema"
+            )
+        _require(root.get("factory") == "htsim", "composed factory is not htsim")
+        network_abi_version = _integer(
+            root.get("network_abi_version"),
+            "network_abi_version",
+        )
+        _require(
+            network_abi_version in {1, 2},
+            "composed DMA observations advertise an unsupported NetworkPort ABI",
+        )
+        single_rows = _array(root.get("single_wqe"), "single_wqe")
+        fifo_rows = _array(root.get("fifo"), "fifo")
+        _require(
+            bool(single_rows) or bool(fifo_rows),
+            "composed DMA observations must contain at least one cell",
+        )
+        single: dict[tuple[str, int, int, int], ComposedRnicCell] = {}
+        for index, raw in enumerate(single_rows):
+            cell = _parse_cell(
+                raw,
+                f"single_wqe[{index}]",
+                1,
+                network_abi_version,
+                cell_family="dma",
+            )
+            assert cell.dma_evidence is not None
+            key = (
+                cell.dma_evidence.arm,
+                cell.payload_bytes,
+                cell.dma_evidence.lane_count,
+                cell.link_rate_gbps,
+            )
+            _require(key not in single, f"single_wqe repeats DMA cell {key}")
+            single[key] = cell
+        fifo: dict[tuple[str, int, int, int], ComposedRnicCell] = {}
+        for index, raw in enumerate(fifo_rows):
+            cell = _parse_cell(
+                raw,
+                f"fifo[{index}]",
+                2,
+                network_abi_version,
+                cell_family="dma",
+            )
+            assert cell.dma_evidence is not None
+            key = (
+                cell.dma_evidence.arm,
+                cell.payload_bytes,
+                cell.dma_evidence.lane_count,
+                cell.link_rate_gbps,
+            )
+            _require(key not in fifo, f"fifo repeats DMA cell {key}")
+            fifo[key] = cell
+        return cls(
+            single_wqe=single,
+            fifo=fifo,
+            network_abi_version=network_abi_version,
+        )
+
+    @classmethod
+    def read(cls, path: str | Path) -> ComposedRnicDmaObservations:
+        source = Path(path)
+        try:
+            value = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise ComposedRnicObservationError(
+                f"cannot read composed DMA observations {source}: {error}"
             ) from error
         return cls.from_json(value)
 
@@ -758,8 +1114,12 @@ class _ComposedRnicTransaction:
 
 
 __all__ = [
+    "COMPOSED_CELL_FAMILIES",
     "NATIVE_AUTHORITY",
+    "TIER_A_DMA_OBSERVATION_SCHEMA",
+    "ComposedDmaEvidence",
     "ComposedRnicCell",
+    "ComposedRnicDmaObservations",
     "ComposedRnicObservationError",
     "ComposedRnicObservations",
     "ComposedRnicSession",

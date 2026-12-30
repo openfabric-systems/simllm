@@ -1,0 +1,228 @@
+{
+  "schema": "simllm-sglang-native-pd-connector-expectations-v1",
+  "task_id": "SGL-35",
+  "as_of_commit": "f3d3a7342b60170dedfd5670bb8c658321a256ac",
+  "chronology": {
+    "native_seam_audit_preceded_freeze": true,
+    "implementation_existed_before_freeze": false,
+    "scored_run_existed_before_freeze": false
+  },
+  "frontend": {
+    "name": "sglang",
+    "version": "0.5.19.dev345+gbfeae4e79",
+    "commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "python_version": "3.10.18",
+    "device": "cpu",
+    "dtype": "float32",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "fixture_sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341"
+  },
+  "source_audit_sha256": {
+    "simllm/adapters/sglang/worker.py": "cc4fa4e51e307468288d798c7eb3edd02caeb17592f27490e0a000f3960da0d9",
+    "simllm/adapters/sglang/pump.py": "a3c6891c0ce81bd6da644042cdb33119efefa20058c637da18d32c4243541846",
+    "simllm/adapters/sglang/pd_session.py": "69f85bcaf252ca0be4ce1df1584ecea57ecbd7a5810036ee99522aa58e8dd16e",
+    "simllm/core/pd_session.py": "dcaf8550b1dfa1f6425245c3b4b3d9c186a6de142f1037609e141537ad078cc2",
+    "simllm/placement/disaggregated.py": "50f53e69a4c7b6201c01eb6228ddeddf2054cfa256a3d12841ca417f56ab71a3",
+    "simllm/traffic/kv_handoff.py": "c820598755f4d6125c40900f7161dd61f8fb90fcb10684a0e19a40e76cc7783d",
+    "sglang/srt/arg_groups/pd_disaggregation_hook.py": "87a2468af7d584a79d76683a9c821266189f49de7898e02ceea3d4270fdba005",
+    "sglang/srt/disaggregation/fake/conn.py": "b0d6a7889317b68308bc258a56bf2b72b8feae7b4ad37a272f9372904d204375",
+    "sglang/srt/disaggregation/prefill.py": "b7dfc5e984207cb9cc17806382580cd5b7678ad95296c963fadc021069c69877",
+    "sglang/srt/disaggregation/decode.py": "a3677012e2cb2e86be5f643e0557ef32c0f9f9581211774771c6c6901c468998",
+    "sglang/srt/disaggregation/utils.py": "95caaf585ab6f3a894663d90b776c45110417a49a38b30334f792b48a337beca",
+    "sglang/srt/managers/scheduler.py": "1f620da28d06edd7253b101ed1d96b6b35a25c1a579a0faa0c849d8d4b6198a8"
+  },
+  "baseline_sha256": {
+    "examples/sglang_pd_session_v1/expectations.json": "8bfebb77879b43b91cb27d4c1750ef978cb4a9b35d1399328b52884b051e44e2",
+    "examples/sglang_pd_session_v1/RESULTS.md": "36628ba04b54a5b3710307be0a14c1bf51bc20043434effa8b6fd8ca5d546dad",
+    "examples/m4/fixtures/sglang-m3-steps.jsonl": "656772148cd8fbda71a25af08215d806f38f3886abb068f72c9e0ddc8cb7c26f",
+    "tests/fixtures/sglang/communicator_flag_identity.jsonl": "2049b0f65d16df2b5c3b7314da067e10ca1297d79cfc328cab265b653ecaea31",
+    "tests/fixtures/sglang/communicator_flag_identity_sampled.jsonl": "ac9e54528795ec4a2279322e2984bf394bd83b8d0db06359d41c19c01b25a8a2",
+    "examples/sglang_worker_seam_v1/results.json": "c3216b02c06ec057fc7e2dc04eb959c739cb4248196ee90d6d5833d23b847408",
+    "examples/pd_session_v1/results.json": "9660a5bcd47706fe857694d68340aab9fdab2d7096632624e6f310118d4a435e",
+    "examples/pd_session_concurrent_v1/results.json": "ce6cbd1500ddfbd09baf899b7e22a3f692892aa3d0d92c2b55856f6968939bb2",
+    "examples/pd_session_fabric_handoff_v1/results.json": "969a1d9dde209921e15aeeb4cac573b493e53155583b054236e98aad00a03aa5"
+  },
+  "native_connector_contract": {
+    "prefill_disaggregation_mode": "prefill",
+    "decode_disaggregation_mode": "decode",
+    "transfer_backend": "fake",
+    "bootstrap_host": "2.2.2.2",
+    "join_mode": "native-bufferless-fake-v1",
+    "native_seam_status": "reachable-bufferless-worker-bfeae4e",
+    "timing_authority": "simllm-parent-virtual-clock-v1",
+    "worker_kv_buffer_bytes": 0,
+    "conserves_exact_session_request_id_in_both_schedulers": true,
+    "decode_runs_prebuilt_without_prefill_forward": true
+  },
+  "disabled_baseline_contract": {
+    "flag": "use_native_pd_connector",
+    "default": false,
+    "join_mode": "driver-level",
+    "native_seam_status": "unreachable-bufferless-worker-bfeae4e",
+    "preserves_records_timestamps_batches_and_random_draws_exactly": true
+  },
+  "deployment": {
+    "scheduler_tensor_parallel_size": 1,
+    "simulated_gpus_per_engine": 8,
+    "max_running_requests": 8,
+    "max_total_tokens": 512,
+    "decode_reserved_tokens": 16,
+    "pool_ratios": [
+      {
+        "prefill_engines": 1,
+        "decode_engines": 1
+      },
+      {
+        "prefill_engines": 1,
+        "decode_engines": 2
+      },
+      {
+        "prefill_engines": 2,
+        "decode_engines": 1
+      }
+    ]
+  },
+  "concurrent_sweep": {
+    "offered_load_requests_per_second": [
+      8000,
+      32000
+    ],
+    "interarrival_ps": [
+      125000000,
+      31250000
+    ],
+    "prompt_tokens": [
+      8,
+      16
+    ],
+    "requests_per_cell": 8,
+    "decode_output_tokens_per_request": 4,
+    "declared_handoff_ps": 100000000,
+    "cells": 12
+  },
+  "constant_sensitivity": {
+    "prompt_tokens": 8,
+    "handoff_ps": [
+      100000000,
+      200000000
+    ],
+    "expected_ttft_delta_ps": 100000000,
+    "expected_tpot_delta_ps": 0
+  },
+  "packet_arms": {
+    "prompt_tokens": [
+      8,
+      16
+    ],
+    "aggregate_kv_bytes": [
+      393216,
+      786432
+    ],
+    "rank_pairs": [
+      [
+        0,
+        8
+      ],
+      [
+        1,
+        9
+      ],
+      [
+        2,
+        10
+      ],
+      [
+        3,
+        11
+      ],
+      [
+        4,
+        12
+      ],
+      [
+        5,
+        13
+      ],
+      [
+        6,
+        14
+      ],
+      [
+        7,
+        15
+      ]
+    ],
+    "linkspeed_bps": 400000000000,
+    "pcie_submission_ps": 20000000,
+    "constant_comparator_ps": 100000000,
+    "expected_metric_relation": "packet TTFT minus constant TTFT equals packet handoff duration minus constant handoff duration",
+    "expected_tpot_delta_ps": 0,
+    "signed_delta": true
+  },
+  "driver_parity_controls": {
+    "cells": [
+      {
+        "mode": "single_request_constant_8tok"
+      },
+      {
+        "mode": "single_request_packet_8tok"
+      },
+      {
+        "mode": "concurrent_1p1d_32krps_8tok"
+      },
+      {
+        "mode": "concurrent_1p2d_32krps_16tok"
+      }
+    ],
+    "compared_configurations": [
+      "default_omitted",
+      "explicit_false"
+    ],
+    "invariants": [
+      "identical_join_records_modulo_os_pid",
+      "identical_step_records_and_timestamps",
+      "identical_prefill_and_decode_batches",
+      "identical_python_and_torch_random_draws"
+    ]
+  },
+  "refusal_controls": [
+    "non_boolean_use_native_pd_connector",
+    "native_connector_with_project_remote_kv_length",
+    "stock_sglang_prefill_fake_backend_outside_simllm_opt_in",
+    "unregistered_or_nonpositive_decode_bootstrap_room",
+    "invalid_in_process_disaggregation_mode",
+    "bufferless_kv_tensor_accessor_under_native_mode"
+  ],
+  "physical_bounds": {
+    "per_step_service_ps": {
+      "floor": 1000000,
+      "ceiling": 100000000000
+    },
+    "client_visible_decode_tokens_per_second": {
+      "floor": 10,
+      "ceiling": 100000
+    },
+    "packet_shard_serialization_floor_ps_8tok": 983040,
+    "packet_shard_serialization_floor_ps_16tok": 1966080,
+    "packet_service_ceiling_ps": 162914560
+  },
+  "prospective_relations": [
+    "R1_exact_session_request_id_conserved_through_both_native_schedulers",
+    "R2_native_decode_prebuilt_skips_prefill_forward_and_tracks_exact_context_lengths",
+    "R3_constant_handoff_100ms_increase_shifts_ttft_by_100000000_ps_and_tpot_by_0_ps",
+    "R4_packet_handoff_8tok_and_16tok_shift_ttft_by_exact_signed_handoff_delta_with_0_ps_tpot_delta",
+    "R5_concurrent_32krps_forms_multi_request_batches_in_both_native_roles_across_all_pool_ratios",
+    "R6_disabled_native_connector_preserves_driver_records_timestamps_batches_and_random_draws_exactly"
+  ],
+  "fatal_guards": [
+    "G1_pinned_source_model_fixture_and_binary_provenance",
+    "G2_accepted_baseline_sha256_preservation",
+    "G3_single_parent_clock_authority_and_process_isolation",
+    "G4_zero_kv_buffer_allocation_in_both_native_roles",
+    "G5_admission_handoff_terminal_and_token_conservation",
+    "G6_ttft_additive_decomposition_zero_picosecond_residual",
+    "G7_physical_step_decode_rate_and_packet_serialization_bounds"
+  ]
+}

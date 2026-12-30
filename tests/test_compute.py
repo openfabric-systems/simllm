@@ -241,9 +241,14 @@ def mixed_record() -> StepRecord:
 
 @pytest.mark.parametrize("dims", [DENSE_DIMS, MOE_DIMS], ids=["dense", "moe"])
 def test_step_kernels_sum_to_fused_exactly(dims):
+    from simllm.compute import verify_exact_family_work_sum
+
     record = mixed_record()
     fused = step_kernel(dims, record, num_sampled=2)
     families = step_kernels(dims, record, num_sampled=2)
+    audit = verify_exact_family_work_sum(dims, record, num_sampled=2)
+    assert audit.flops_residual == 0
+    assert audit.bytes_residual == 0
     assert sum(k.flops for k in families) == fused.flops
     assert sum(k.bytes_moved for k in families) == fused.bytes_moved
     assert fused.family_kernels == tuple(families)

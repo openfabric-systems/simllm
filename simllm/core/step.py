@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import enum
 import json
+import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
     from simllm.core.precision import PrecisionConfig
@@ -29,7 +30,11 @@ if TYPE_CHECKING:
 STEP_SCHEMA = "atlahs-closed-loop-step-v1"
 LEGACY_RESULT_SCHEMA = "atlahs-closed-loop-result-v1"
 RESULT_SCHEMA = "simllm-step-result-v2"
+RESULT_V3_SCHEMA = "simllm-step-result-v3"
+RUN_PROVENANCE_REF_SCHEMA = "simllm-run-provenance-v2"
 COLLECTIVE_SERVICE_SCHEMA = "simllm-collective-service-v1"
+
+_SHA256_HEX_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class RequestPhase(enum.Enum):
@@ -37,7 +42,7 @@ class RequestPhase(enum.Enum):
     DECODE = "decode"
 
 
-@dataclass
+@dataclass(slots=True)
 class ScheduledRequest:
     """One request's share of a scheduler step."""
 
@@ -158,7 +163,7 @@ class CollectiveServiceCapture:
             raise ValueError("collective invocation sequence must be contiguous from zero")
 
 
-@dataclass
+@dataclass(slots=True)
 class StepRecord:
     """What the frontend scheduler decided to run in one engine step."""
 
@@ -353,6 +358,27 @@ class RequestMetric:
             raise TypeError("additive_visit_totals must be AdditiveVisitTotals")
 
 
+@dataclass(frozen=True)
+class RunProvenanceRef:
+    """Content-addressed reference from a v3 step result to v2 run provenance."""
+
+    sha256: str
+    schema: str = RUN_PROVENANCE_REF_SCHEMA
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.schema, str) or self.schema != RUN_PROVENANCE_REF_SCHEMA:
+            raise ValueError(
+                f"run_provenance_ref.schema must equal {RUN_PROVENANCE_REF_SCHEMA!r}"
+            )
+        if (
+            not isinstance(self.sha256, str)
+            or _SHA256_HEX_RE.fullmatch(self.sha256) is None
+        ):
+            raise ValueError(
+                "run_provenance_ref.sha256 must be 64 lowercase hexadecimal digits"
+            )
+
+
 @dataclass
 class StepResult:
     """Simulated outcome of one step, produced by the core."""
@@ -366,24 +392,83 @@ class StepResult:
     request_metrics: tuple[RequestMetric, ...] = ()
     #: graph-wide visit work, kept separate from request critical paths
     additive_visit_totals: AdditiveVisitTotals | None = None
+    #: ClassVar default keeps v2 dataclass.fields/asdict/value_snapshot unchanged
+    run_provenance_ref: ClassVar[RunProvenanceRef | None] = None
 
     def __post_init__(self) -> None:
-        for name in ("step_index", "step_latency_ps", "completed_at_ps"):
-            _require_nonnegative_int(name, getattr(self, name))
-        if not isinstance(self.request_metrics, tuple):
+        si = self.step_index
+        sl = self.step_latency_ps
+        ca = self.completed_at_ps
+        if (
+            type(si) is not int
+            or type(sl) is not int
+            or type(ca) is not int
+            or si < 0
+            or sl < 0
+            or ca < 0
+        ):
+            _require_nonnegative_int("step_index", si)
+            _require_nonnegative_int("step_latency_ps", sl)
+            _require_nonnegative_int("completed_at_ps", ca)
+        rm = self.request_metrics
+        if rm:
+            if not isinstance(rm, tuple):
+                raise TypeError("request_metrics must be a tuple")
+            if any(not isinstance(metric, RequestMetric) for metric in rm):
+                raise TypeError("request_metrics must contain RequestMetric records")
+            request_ids = [metric.request_id for metric in rm]
+            if len(request_ids) != len(set(request_ids)):
+                raise ValueError("request_metrics must contain at most one row per request")
+            if any(metric.completed_at_ps > ca for metric in rm):
+                raise ValueError("request metric completes after its StepResult")
+        elif type(rm) is not tuple and not isinstance(rm, tuple):
             raise TypeError("request_metrics must be a tuple")
-        if any(not isinstance(metric, RequestMetric) for metric in self.request_metrics):
-            raise TypeError("request_metrics must contain RequestMetric records")
-        request_ids = [metric.request_id for metric in self.request_metrics]
-        if len(request_ids) != len(set(request_ids)):
-            raise ValueError("request_metrics must contain at most one row per request")
-        if any(metric.completed_at_ps > self.completed_at_ps for metric in self.request_metrics):
-            raise ValueError("request metric completes after its StepResult")
         if self.additive_visit_totals is not None and not isinstance(
             self.additive_visit_totals,
             AdditiveVisitTotals,
         ):
             raise TypeError("additive_visit_totals must be AdditiveVisitTotals or None")
+
+
+@dataclass
+class ProvenanceStepResult(StepResult):
+    """StepResult subtype carrying a verified v2 device-model provenance reference."""
+
+    run_provenance_ref: RunProvenanceRef | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.run_provenance_ref is None or not isinstance(
+            self.run_provenance_ref,
+            RunProvenanceRef,
+        ):
+            raise TypeError("ProvenanceStepResult requires a RunProvenanceRef")
+
+
+def with_run_provenance_ref(
+    result: StepResult,
+    run_provenance_ref: RunProvenanceRef | None,
+) -> StepResult:
+    """Attach or strip a v2 provenance ref while keeping plain v2 StepResult fields pure."""
+
+    if not isinstance(result, StepResult):
+        raise TypeError("result must be a StepResult")
+    if run_provenance_ref is None:
+        return StepResult(
+            step_index=result.step_index,
+            step_latency_ps=result.step_latency_ps,
+            completed_at_ps=result.completed_at_ps,
+            request_metrics=result.request_metrics,
+            additive_visit_totals=result.additive_visit_totals,
+        )
+    return ProvenanceStepResult(
+        step_index=result.step_index,
+        step_latency_ps=result.step_latency_ps,
+        completed_at_ps=result.completed_at_ps,
+        request_metrics=result.request_metrics,
+        additive_visit_totals=result.additive_visit_totals,
+        run_provenance_ref=run_provenance_ref,
+    )
 
 
 def step_record_to_json(record: StepRecord) -> dict[str, Any]:
