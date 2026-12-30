@@ -129,6 +129,7 @@ from simllm.core import (
     StepResult,
     VirtualClock,
 )
+from simllm.traffic import MoeActivationPrecision
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +145,7 @@ __all__ = [
     "configure",
     "latest_worker",
     "model_dims_from_sglang",
+    "moe_activation_precision_from_sglang",
     "observe_schedule_batch",
     "reset_configuration",
     "sglang_is_available",
@@ -404,12 +406,15 @@ class SimWorkerConfig:
     communicator_events_path: str | None = None
     model_dims_override: ModelDims | None = None
     require_tp_shard_match: bool = False
+    directional_moe_precision: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.sample_identity, bool):
             raise TypeError("sample_identity must be a bool")
         if not isinstance(self.require_tp_shard_match, bool):
             raise TypeError("require_tp_shard_match must be a bool")
+        if not isinstance(self.directional_moe_precision, bool):
+            raise TypeError("directional_moe_precision must be a bool")
         if self.model_dims_override is not None and not isinstance(
             self.model_dims_override,
             ModelDims,
@@ -455,6 +460,10 @@ class SimWorkerConfig:
             ),
             require_tp_shard_match=_env_flag(
                 env, "SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH", False
+            ),
+            directional_moe_precision=(
+                _env_flag(env, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
+                and _env_flag(env, "SIMLLM_SGLANG_MOE_DIRECTIONAL_PRECISION", True)
             ),
         )
 
@@ -1274,6 +1283,237 @@ def model_dims_from_sglang(
     return dims
 
 
+def _dtype_bytes_from_sglang_dtype(dtype: Any, *, default: int = 2) -> int:
+    itemsize = getattr(dtype, "itemsize", None)
+    if type(itemsize) is int and itemsize > 0:
+        return itemsize
+    text = str(dtype or "").strip().lower()
+    if text in {"", "auto", "none"}:
+        return default
+    if text in {"bfloat16", "torch.bfloat16", "bf16", "float16", "torch.float16", "fp16", "half"}:
+        return 2
+    if text in {"float32", "torch.float32", "fp32", "float"}:
+        return 4
+    if text in {"fp8", "float8_e4m3fn", "torch.float8_e4m3fn", "float8_e4m3fnuz", "fp8_e4m3"}:
+        return 1
+    raise ValueError(f"unrecognized SGLang activation dtype {dtype!r}")
+
+
+def _sglang_moe_quant_kind(model_config: Any, hf: Any, server_args: Any) -> str:
+    candidates: list[Any] = []
+    if server_args is not None:
+        candidates.append(getattr(server_args, "quantization", None))
+    candidates.extend(_config_field_values(model_config, hf, "quantization"))
+    for raw in _config_field_values(model_config, hf, "quantization_config"):
+        if isinstance(raw, Mapping):
+            if raw.get("input_global_scale") is not None:
+                return "nvfp4"
+            candidates.append(raw.get("quant_method"))
+            candidates.append(raw.get("weight_dtype"))
+        elif raw is not None:
+            if getattr(raw, "input_global_scale", None) is not None:
+                return "nvfp4"
+            candidates.append(getattr(raw, "quant_method", None))
+            candidates.append(getattr(raw, "weight_dtype", None))
+    for item in candidates:
+        if item is None:
+            continue
+        text = str(item).strip().lower()
+        if text in {"", "none", "false"}:
+            continue
+        if "nvfp4" in text or "fp4" in text or "float4" in text or "mxfp4" in text:
+            return "nvfp4"
+        if "mxfp8" in text:
+            return "mxfp8"
+        if "fp8" in text or "float8" in text:
+            return "fp8"
+        if "int8" in text or "w8a8" in text:
+            return "int8"
+        if any(k in text for k in ("awq", "gptq", "marlin", "gguf", "bitsandbytes")):
+            return "weight_only"
+        return text
+    return "none"
+
+
+def moe_activation_precision_from_sglang(
+    model_config: Any,
+    server_args: Any = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    directional_enabled: bool = True,
+) -> MoeActivationPrecision | None:
+    """Resolve directional MoE dispatch and combine element widths off SGLang config.
+
+    Returns ``None`` for dense models, single-rank ``ep_size < 2``,
+    ``moe_a2a_backend="none"``, or when directional precision is explicitly
+    bypassed. Under pinned SGLang ``bfeae4e``
+    (``srt/layers/moe/utils.py:227-290``, ``token_dispatcher/deepep.py:436-468,854-865``,
+    and ``token_dispatcher/moriep.py:296-303,443-525``):
+
+    - ``deepep``, ``mooncake``, and ``nixl`` combine in ``model_dtype_bytes``
+      (``2`` bytes for BF16) while dispatching in ``1`` byte under FP8
+      (default ``deepep_dispatcher_output_dtype="auto"`` on non-CUTLASS/CuTeDSL
+      runners, or explicit ``"fp8"``/``"int8"``/``"mxfp8"``) and ``2`` bytes
+      under ``deepep_dispatcher_output_dtype="bf16"`` or
+      ``SGLANG_DEEPEP_BF16_DISPATCH=1`` / ``SGLANG_NIXL_EP_BF16_DISPATCH=1``;
+    - ``mori`` defaults to ``(1, 2)`` on FP8 checkpoints and ``(2, 2)`` on
+      unquantized BF16 checkpoints, and switches to ``1``-byte combine when
+      low-precision combine is explicitly enabled via
+      ``SGLANG_MORI_COMBINE_DTYPE`` (``fp8`` or ``fp8_direct_cast``) or
+      ``SGLANG_MORI_FP8_COMB=1``.
+
+    Sub-byte ``nvfp4``/``fp4`` modes and unknown dtype spellings fail closed.
+    """
+
+    env_map = os.environ if env is None else env
+    if (
+        not directional_enabled
+        or not _env_flag(env_map, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
+        or not _env_flag(env_map, "SIMLLM_SGLANG_MOE_DIRECTIONAL_PRECISION", True)
+    ):
+        return None
+    hf = getattr(model_config, "hf_text_config", None) or getattr(
+        model_config, "hf_config", None
+    )
+    family = _matching_moe_family(model_config, hf)
+    if family == "dense" or (family is None and not _has_moe_sentinel(model_config, hf)):
+        return None
+    if server_args is None:
+        return None
+    raw_ep = (
+        getattr(server_args, "ep_size", None)
+        or getattr(server_args, "moe_ep_size", None)
+        or 1
+    )
+    if isinstance(raw_ep, bool) or not isinstance(raw_ep, Integral):
+        raise TypeError(f"SGLang ep_size must be an integer, got {raw_ep!r}")
+    if int(raw_ep) < 2:
+        return None
+    backend = str(getattr(server_args, "moe_a2a_backend", "none") or "none").strip().lower()
+    if backend in {"", "none"}:
+        return None
+
+    model_dtype_bytes = _dtype_bytes_from_sglang_dtype(
+        getattr(model_config, "dtype", None),
+        default=2,
+    )
+    quant_kind = _sglang_moe_quant_kind(model_config, hf, server_args)
+
+    if backend in {"deepep", "mooncake", "nixl"}:
+        if _env_flag(env_map, "SGLANG_MOE_NVFP4_DISPATCH", False):
+            raise NotImplementedError(
+                "SGLang SGLANG_MOE_NVFP4_DISPATCH selects sub-byte 4-bit dispatch "
+                "that MoeActivationPrecision cannot represent as whole element bytes"
+            )
+        output_dtype = str(
+            getattr(server_args, "deepep_dispatcher_output_dtype", "auto") or "auto"
+        ).strip().lower()
+        if output_dtype in {"nvfp4", "fp4"}:
+            raise NotImplementedError(
+                f"SGLang deepep_dispatcher_output_dtype={output_dtype!r} is sub-byte "
+                "and cannot be represented as whole element bytes"
+            )
+        if output_dtype not in {"auto", "bf16", "fp8", "int8", "mxfp8"}:
+            raise ValueError(
+                f"unrecognized SGLang deepep_dispatcher_output_dtype {output_dtype!r}"
+            )
+        if output_dtype == "bf16":
+            dispatch_bytes = model_dtype_bytes
+        elif output_dtype in {"fp8", "int8", "mxfp8"}:
+            dispatch_bytes = 1
+        elif (
+            (backend == "deepep" and _env_flag(env_map, "SGLANG_DEEPEP_BF16_DISPATCH", False))
+            or (backend == "nixl" and _env_flag(env_map, "SGLANG_NIXL_EP_BF16_DISPATCH", False))
+        ):
+            dispatch_bytes = model_dtype_bytes
+        else:
+            if quant_kind == "nvfp4":
+                raise NotImplementedError(
+                    "SGLang NVFP4 DeepEP dispatch is sub-byte and cannot be "
+                    "represented as whole element bytes"
+                )
+            if quant_kind not in {"none", "weight_only", "fp8", "int8", "mxfp8"}:
+                raise NotImplementedError(
+                    f"SGLang MoE quantization {quant_kind!r} has no classified "
+                    "DeepEP dispatch precision"
+                )
+            runner_backend = str(
+                getattr(server_args, "moe_runner_backend", "auto") or "auto"
+            ).strip().lower()
+            if runner_backend in {"flashinfer_cutedsl", "cutlass", "humming"}:
+                dispatch_bytes = model_dtype_bytes
+            else:
+                dispatch_bytes = 1
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=dispatch_bytes,
+            combine_bytes_per_element=model_dtype_bytes,
+        )
+
+    if backend == "mori":
+        if quant_kind in {"fp8", "mxfp8"}:
+            dispatch_kind = "fp8"
+            combine_kind = "bf16"
+        elif quant_kind == "nvfp4":
+            dispatch_kind = "fp4"
+            combine_kind = "fp8"
+        elif quant_kind in {"none", "weight_only"}:
+            dispatch_kind = "bf16"
+            combine_kind = "bf16"
+        else:
+            raise NotImplementedError(
+                f"SGLang MoRI quantization {quant_kind!r} has no classified "
+                "activation precision"
+            )
+
+        if "SGLANG_MORI_DISPATCH_DTYPE" in env_map:
+            override_disp = env_map["SGLANG_MORI_DISPATCH_DTYPE"].strip().lower()
+            if override_disp != "auto":
+                if override_disp not in {"bf16", "fp8", "fp4"}:
+                    raise ValueError(
+                        "unrecognized SGLANG_MORI_DISPATCH_DTYPE "
+                        f"{env_map['SGLANG_MORI_DISPATCH_DTYPE']!r}"
+                    )
+                dispatch_kind = override_disp
+        else:
+            if _env_flag(env_map, "SGLANG_MORI_FP8_DISP", False):
+                dispatch_kind = "fp8"
+            if _env_flag(env_map, "SGLANG_MORI_FP4_DISP", False):
+                dispatch_kind = "fp4"
+
+        if "SGLANG_MORI_COMBINE_DTYPE" in env_map:
+            override_comb = env_map["SGLANG_MORI_COMBINE_DTYPE"].strip().lower()
+            if override_comb != "auto":
+                if override_comb not in {"bf16", "fp8", "fp8_direct_cast", "fp4"}:
+                    raise ValueError(
+                        "unrecognized SGLANG_MORI_COMBINE_DTYPE "
+                        f"{env_map['SGLANG_MORI_COMBINE_DTYPE']!r}"
+                    )
+                combine_kind = override_comb
+        elif _env_flag(env_map, "SGLANG_MORI_FP8_COMB", False):
+            combine_kind = "fp8"
+
+        if dispatch_kind == "fp4" or combine_kind == "fp4":
+            raise NotImplementedError(
+                "SGLang MoRI fp4 dispatch or combine is sub-byte and cannot be "
+                "represented as whole element bytes"
+            )
+        dispatch_bytes = 1 if dispatch_kind == "fp8" else model_dtype_bytes
+        combine_bytes = (
+            1
+            if combine_kind in {"fp8", "fp8_direct_cast"}
+            else model_dtype_bytes
+        )
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=dispatch_bytes,
+            combine_bytes_per_element=combine_bytes,
+        )
+
+    raise NotImplementedError(
+        f"SGLang moe_a2a_backend {backend!r} has no classified directional "
+        "activation precision"
+    )
+
+
 def _worker_model_dims(
     sim_config: SimWorkerConfig,
     model_config: Any,
@@ -1642,6 +1882,15 @@ class SimTpModelWorker(_TpWorkerBase):
             ),
             dims_override=explicit_dims,
         )
+        self.moe_activation_precision = moe_activation_precision_from_sglang(
+            self.model_config,
+            self.server_args,
+            directional_enabled=self.sim_config.directional_moe_precision,
+        )
+        if self.moe_activation_precision is not None and self.step_sink is not None:
+            binder = getattr(self.step_sink, "bind_moe_activation_precision", None)
+            if callable(binder):
+                binder(self.moe_activation_precision)
         if self.require_tp_shard_match:
             validate_tp_shard_alignment(
                 self.model_config,
