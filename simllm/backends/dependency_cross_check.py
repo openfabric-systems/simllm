@@ -12,7 +12,7 @@ from collections import Counter, deque
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from simllm.core.execution import ExecutionGraph
+from simllm.core.execution import CollectiveWork, ExecutionGraph, ExecutionOperation
 from simllm.core.execution_io import (
     effective_dependency_edges,
     operation_participant_ranks,
@@ -312,10 +312,29 @@ def _entry_and_terminal_labels(
     return result
 
 
+def _silent_collective_ranks(operation: ExecutionOperation) -> set[int]:
+    """Return declared collective ranks that emit zero physical transfers."""
+
+    if not isinstance(operation.work, CollectiveWork):
+        return set()
+    if operation.work.pair_payload_bytes:
+        active = {
+            rank
+            for source, destination, size in operation.work.pair_payload_bytes
+            if size > 0
+            for rank in (source, destination)
+        }
+        return set(operation_participant_ranks(operation)) - active
+    if operation.work.payload_bytes == 0:
+        return set(operation_participant_ranks(operation))
+    return set()
+
+
 def _boundary_ordering_comparison(
     edge: GoalGraphEdge,
     *,
     graph_ranks: dict[str, tuple[int, ...]],
+    silent_ranks: dict[str, set[int]],
     labels: dict[str, dict[int, tuple[str, ...]]],
     requires: _RequiresGraph,
 ) -> DependencyOrderingComparison:
@@ -330,27 +349,33 @@ def _boundary_ordering_comparison(
         checked_predecessor_ranks = (edge.participant_rank,)
         checked_target_ranks = (edge.participant_rank,)
 
+    predecessor_labels = labels.get(edge.predecessor_id, {})
+    predecessor_silent = silent_ranks[edge.predecessor_id]
     predecessor_terminals: list[tuple[int, tuple[str, ...]]] = []
     for rank in checked_predecessor_ranks:
-        try:
-            rank_labels = labels[edge.predecessor_id][rank]
-        except KeyError as exc:
+        rank_labels = predecessor_labels.get(rank)
+        if rank_labels is None:
+            if rank in predecessor_silent:
+                continue
             raise ValueError(
                 "direct GOAL lacks a predecessor participant for boundary "
                 f"{edge.predecessor_id!r} to {edge.operation_id!r} on rank {rank}"
-            ) from exc
+            )
         _, terminals = _entry_and_terminal_labels(rank_labels, requires)
         predecessor_terminals.append((rank, terminals))
 
+    target_labels = labels.get(edge.operation_id, {})
+    target_silent = silent_ranks[edge.operation_id]
     target_entries: list[tuple[int, tuple[str, ...]]] = []
     for rank in checked_target_ranks:
-        try:
-            rank_labels = labels[edge.operation_id][rank]
-        except KeyError as exc:
+        rank_labels = target_labels.get(rank)
+        if rank_labels is None:
+            if rank in target_silent:
+                continue
             raise ValueError(
                 "direct GOAL lacks a target participant for boundary "
                 f"{edge.predecessor_id!r} to {edge.operation_id!r} on rank {rank}"
-            ) from exc
+            )
         entries, _ = _entry_and_terminal_labels(rank_labels, requires)
         target_entries.append((rank, entries))
 
@@ -358,7 +383,7 @@ def _boundary_ordering_comparison(
     checked_target_entries = target_entries
     if edge.scope == "participant-local":
         required_predecessor_ranks = (edge.participant_rank,)
-        if not checked_target_entries:
+        if not checked_target_entries and edge.participant_rank not in target_silent:
             raise ValueError("participant-local boundary rank is absent from target")
 
     terminals_by_rank = dict(predecessor_terminals)
@@ -367,7 +392,9 @@ def _boundary_ordering_comparison(
     for target_rank, entries in checked_target_entries:
         missing_ranks: list[int] = []
         for predecessor_rank in required_predecessor_ranks:
-            terminals = terminals_by_rank[predecessor_rank]
+            terminals = terminals_by_rank.get(predecessor_rank)
+            if terminals is None:
+                continue
             missing_terminals = tuple(
                 terminal
                 for terminal in terminals
@@ -408,9 +435,22 @@ def plan_dependency_cross_check(
     if len(graph_operation_ids) != len(set(graph_operation_ids)):
         raise ValueError("graph contains duplicate operation identities")
     labels = _owned_labels(direct_trace)
-    if set(labels) != set(graph_operation_ids):
-        missing = sorted(set(graph_operation_ids) - set(labels))
-        unexpected = sorted(set(labels) - set(graph_operation_ids))
+    graph_ranks = {
+        operation.operation_id: operation_participant_ranks(operation)
+        for operation in graph.operations
+    }
+    silent_ranks = {
+        operation.operation_id: _silent_collective_ranks(operation)
+        for operation in graph.operations
+    }
+    fully_silent_ids = {
+        operation_id
+        for operation_id, ranks in graph_ranks.items()
+        if silent_ranks[operation_id] == set(ranks)
+    }
+    missing = sorted((set(graph_operation_ids) - set(labels)) - fully_silent_ids)
+    unexpected = sorted(set(labels) - set(graph_operation_ids))
+    if missing or unexpected:
         raise ValueError(
             "direct GOAL semantic operation inventory differs from graph: "
             f"missing={missing}, unexpected={unexpected}"
@@ -419,17 +459,13 @@ def plan_dependency_cross_check(
     expected_inventory = Counter(_message_identity(row) for row in expected_messages)
     direct_inventory = Counter(_message_identity(row) for row in direct_trace.messages)
     if direct_inventory != expected_inventory:
-        missing = sum((expected_inventory - direct_inventory).values())
-        unexpected = sum((direct_inventory - expected_inventory).values())
+        missing_msg = sum((expected_inventory - direct_inventory).values())
+        unexpected_msg = sum((direct_inventory - expected_inventory).values())
         raise ValueError(
             "direct GOAL physical message inventory differs from graph projection: "
-            f"missing={missing}, unexpected={unexpected}"
+            f"missing={missing_msg}, unexpected={unexpected_msg}"
         )
 
-    graph_ranks = {
-        operation.operation_id: operation_participant_ranks(operation)
-        for operation in graph.operations
-    }
     requires = _requires_graph(direct_trace)
     ordering_edges = tuple(
         GoalGraphEdge(
@@ -458,6 +494,7 @@ def plan_dependency_cross_check(
         _boundary_ordering_comparison(
             edge,
             graph_ranks=graph_ranks,
+            silent_ranks=silent_ranks,
             labels=labels,
             requires=requires,
         )

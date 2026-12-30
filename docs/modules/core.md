@@ -552,6 +552,28 @@ resource scheduler is implemented alongside these baselines. Current adapters co
 
 Nothing in this package may import vLLM or SGLang.
 
+### Online stateful co-simulator session (`simllm-cosim-session-v1`)
+
+`simllm.core.cosim_session` defines the framework-neutral framed co-simulator
+protocol (`COSIM_SESSION_SCHEMA = "simllm-cosim-session-v1"`), stream server
+(`CosimSessionServer`), and client (`CosimSessionClient`). Every wire frame uses
+a 4-byte big-endian unsigned byte length (`1 <= N <= 1,048,576`) followed by
+canonical UTF-8 JSON (`sort_keys=True`, `separators=(",", ":")`, no NaN/Inf).
+`open` and `open_ack` bind the session identity, backend authority, effective
+hardware SHA-256, result mode (`compatibility-v2` or `compact-device-v3`), and
+initial ledger cursor. Each `execute_step` request carries a contiguous step
+sequence, starting `BookkeepingLedger` cursor, `StepRecord`, and
+`ExecutionGraph`. The server validates `check_completion_event_projection` and
+`check_bookkeeping_projection` on a staged `RequestBookkeeper` copy before
+emitting `step_events` (carrying canonical `CompletionEvent` entries and the
+incremental `BookkeepingEntry` tail), optional `step_provenance` (canonical
+`simllm-run-provenance-v2` plus SHA-256 ahead of terminal publication), and
+`step_terminal` (`ExecutionResult`, strict `simllm-step-result-v2` or verified
+`simllm-step-result-v3`, ending cursor, and physical quiescence kept separate
+from logical framework completion). Sequence gaps, duplicates, cursor
+disagreements, graph/record mismatches, timestamp regressions, and tampered
+provenance digests fail closed without advancing either side's cursor.
+
 ### Coarse receiver ingress
 
 **The coarse cross-node path models receiver contention through request
@@ -702,16 +724,27 @@ exactly the byte-service floor and eight times the source-only result. All
 204 candidate configurations satisfy their exact request-timing oracles,
 all 114 scaling instances hold, and all 102 disabled snapshots remain
 byte-identical. CORE-8 retains the broader cross-layer queue contract;
-TRAF-8 and BRIDGE-2 retain captured pipeline serving and cross-step integration.
+TRAF-8 retains captured pipeline serving.
 
-**BACK-38 supplies the checked physical step foundation.** One explicitly
+**BACK-38 and BRIDGE-2 supply the checked physical step and cross-step session
+stack.** One explicitly
 selected native session retains transport state across the step's ordered
 artifacts, and native completion projections reach the existing request
 reducer through `ExecutionResult` and `StepResult`. The
 [completion-boundary study](../../examples/completion_boundary_v1/RESULTS.md)
 separates logical completion from physical quiescence and qualifies all
-twenty-four live step results. HTSIM-28 supplies exact dependent release;
-BRIDGE-2 extends this foundation to cross-step frames and bookkeeping cursors.
+twenty-four live step results, while HTSIM-28 supplies exact dependent release.
+**BRIDGE-2 is complete:** `CosimSessionClient`, `CosimSessionServer`,
+`HtsimCosimBackend` and `HtsimCosimStepSink` extend that retained native
+`FlowSession` across multi-step `simllm-cosim-session-v1` frames with incremental
+bookkeeping cursors, `CompletionEvent` authority checks, compact-device
+`simllm-run-provenance-v2` before `simllm-step-result-v3` publication, and
+separate logical versus physical quiescence
+([cosim_session_v1](../../examples/cosim_session_v1/RESULTS.md): 12 of 12 ideal
+`rnic-nn` steps at 0 ps residual, 4 of 4 cross-step unquiesced `rnic-cn`
+background-contention cells with retained send-queue high-watermark 2 versus 1,
+458-entry incremental ledger reconstruction, and 8 of 8 fail-closed refusal
+controls).
 
 Step records and the virtual clock (`VirtualClock`: heap-ordered events,
 monotonic picosecond time and deterministic tie-breaking) are implemented and
@@ -735,8 +768,8 @@ decode and mixed results through real JSON bytes, including `Fraction(1, 3)`
 without float conversion. The strict reader rejects missing and unknown
 fields, invalid conservation and the payload-less legacy schema name. The
 paired persistent-session study records the exact wire digests and closure
-evidence. HTSIM-18 is also delivered in the paired backend commit. BRIDGE-2
-remains the graph-level client, lifecycle translation, ledger-cursor and
+evidence. HTSIM-18 is also delivered in the paired backend commit, and BRIDGE-2
+builds the graph-level client, lifecycle translation, ledger-cursor and
 transactional-publication layer above these two foundations.
 
 CORE-45 is complete. `simllm-run-provenance-v2` and `simllm-step-result-v3`
@@ -1646,40 +1679,6 @@ capture exists.
   framework scheduler. The disabled policy must preserve the arrival-gated
   baseline exactly, and policy queue time must remain distinct from arrival
   gating and scheduler queue time.
-- BRIDGE-2 (Completeness; P1; L): implement the online stateful co-simulator
-  client using the delivered strict full `StepResult` codec and an HTSIM
-  persistent flow session. HTSIM-28 supplies exact completion-to-dependent
-  release and BACK-38 supplies checked graph-to-request projection within one
-  step; the [successor study](../../examples/completion_boundary_v1/RESULTS.md)
-  removes that native prerequisite. The
-  backend foundation retains one event list, topology,
-  native RNIC authority and transport policy across flow injections; its
-  frozen study demonstrated byte-identical stateless-equivalent latencies,
-  discriminating retained queue state and lower wall time. The remaining
-  client must retain native state across incoming graph frames and steps,
-  reuse the checked `ExecutionGraph` dependency lowering and canonical
-  `CompletionEvent` projection, and append the
-  exact object, stage and completion facts at the supplied bookkeeping cursor,
-  construct `ExecutionResult`, reduce the full `StepResult`, and publish only
-  after all identities, cursors, timestamps and quiescence evidence validate.
-  A proposed
-  `simllm-cosim-session-v1` uses the same length-prefixed canonical JSON frame
-  rule as the backend flow session. Handshake frames select the exact backend
-  session and authority. Each input frame carries a contiguous sequence,
-  canonical `ExecutionGraph`, source `StepRecord` and starting bookkeeping
-  cursor.
-  Output event frames carry canonical `CompletionEvent` values and the exact
-  append batch of object, stage and completion facts. A compact-device session
-  emits the canonical `simllm-run-provenance-v2` record in a provenance frame
-  before the terminal frame. The terminal carries `ExecutionResult`, strict
-  `simllm-step-result-v2` on the compatibility path or
-  `simllm-step-result-v3` plus its verified provenance reference when a compact
-  device model is selected, ending ledger cursor and physical quiescence
-  separately from framework completion. Reject loss,
-  duplication, cursor disagreement, graph/event identity disagreement and
-  timestamp regression before publishing a result. The explicit diagnostic
-  and BRIDGE-1 prepared modes remain the identity off paths and must preserve
-  every accepted byte and timestamp when the online session is disabled.
 - CORE-44 (Completeness; P2; M): route the workload and framework seam
   spellings through `PrecisionConfig`. The other six seams resolve from a
   spelling some component can observe, but there is no combined workload
