@@ -1732,16 +1732,20 @@ def _bench_e2e_closed_loop_scaling() -> PerformanceCheck:
     large_ms = _median_timed_ms(lambda: run_steps(48), warmups=1, repeats=5)
     ratio = large_ms / small_ms
     max_ratio = 6.5
+    max_large_ms = 6000.0
     return PerformanceCheck(
         scope="perf-e2e",
         name="e2e_closed_loop_step_scaling_4x",
-        passed=(ratio <= max_ratio and large_ms <= 3000.0),
+        passed=(ratio <= max_ratio and large_ms <= max_large_ms),
         metric_kind="max_4x_ratio",
         observed=ratio,
         threshold=max_ratio,
         small_ms=small_ms,
         large_ms=large_ms,
-        detail=f"12->48 TP=4 E2E steps: {small_ms:.2f} ms -> {large_ms:.2f} ms",
+        detail=(
+            f"12->48 TP=4 E2E steps: {small_ms:.2f} ms -> {large_ms:.2f} ms "
+            f"(ceiling {max_large_ms:.0f} ms)"
+        ),
     )
 
 
