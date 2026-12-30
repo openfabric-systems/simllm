@@ -1,0 +1,165 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "libnccl-net.so (NVIDIA NCCL) and librccl-net.so (AMD RCCL) plugin seams over matched port geometries emit identical extent and attempt schedules, byte totals, and NcclStackEvent streams while preserving distinct plugin library and port protocol provenance.",
+      "expected": {
+        "libraries": [
+          "libnccl-net.so",
+          "librccl-net.so"
+        ],
+        "schedule_parity": true
+      },
+      "id": "B1_libnccl_and_librccl_abi_parity_across_collectives"
+    },
+    {
+      "description": "A GPU-peer-only seam (gpu_peer_port enabled, nic_port=None) executes INTRA_NODE collectives and zero-emission operations (payload_bytes=0, ncclRecv, broadcast leaf) cleanly while rejecting positive-byte INTER_NODE emissions; symmetrically, a NIC-only seam (nic_port enabled, gpu_peer_port=None) executes INTER_NODE collectives while rejecting positive-byte INTRA_NODE peer-store emissions.",
+      "expected": {
+        "gpu_only_intra_allowed": true,
+        "gpu_only_inter_rejected": true,
+        "nic_only_inter_allowed": true,
+        "nic_only_intra_rejected": true
+      },
+      "id": "B2_selective_single_side_port_topology_routing"
+    },
+    {
+      "description": "Executing a 4-operation sequence (ncclAllReduce -> ncclAllGather -> ncclBroadcast -> ncclSend) on one NcclStack assigns strictly increasing emission_sequence, extent_token, and attempt_token identities per target port with zero token collisions between extent and attempt namespaces.",
+      "expected": {
+        "operations_chained": 4,
+        "token_namespace_disjoint": true
+      },
+      "id": "B3_multi_operation_monotonic_port_token_continuity"
+    },
+    {
+      "description": "Enabling plugin_seam on the reference W=4, 4,096 B ncclAllReduce run (channel_count=1, chunk_bytes=1,024 B, fifo_slots_per_channel=2) produces nccl_stack_events_to_json(stack.events) byte-for-byte identical to the disabled plugin_seam=None run on both INTER_NODE (106 events) and INTRA_NODE (18 events) while recording 6 device packet emissions.",
+      "expected": {
+        "emissions_recorded": 6,
+        "inter_event_count": 106,
+        "intra_event_count": 18,
+        "stack_events_byte_identical": true
+      },
+      "id": "B4_enabled_seam_preserves_exact_underlying_nccl_stack_event_stream"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "For W=4 ring ncclAllReduce (payload_bytes=16,384 B, channel_count=2, chunk_bytes=2,048 B, mtu_bytes=1,024 B) on INTER_NODE over libnccl-net.so, the seam emits 12 NIC emission records targeting rnic-0:roce0, 24 packet attempts of 1,024 B, 24,576 B total payload_dma_bytes, 12 distinct descriptor_ids, and 12 exact simllmRnicRingDoorbell sequence links.",
+      "expected": {
+        "attempt_count": 24,
+        "emission_count": 12,
+        "payload_dma_bytes": 24576
+      },
+      "id": "E1_inter_node_allreduce_nic_emission_descriptor_doorbell_and_dma_conservation"
+    },
+    {
+      "description": "For W=4 ring ncclAllReduce (payload_bytes=16,384 B, channel_count=2, chunk_bytes=2,048 B, mtu_bytes=1,024 B) on INTRA_NODE across NVLINK (libnccl-net.so), XGMI (librccl-net.so), and UALINK (GpuPortConfig-derived NcclEmissionPortTarget.from_gpu_port), each run emits 12 GPU peer-store emissions, 24 attempts, and 24,576 B peer_store_bytes with zero NIC descriptors or doorbells.",
+      "expected": {
+        "attempt_count_per_protocol": 24,
+        "emission_count_per_protocol": 12,
+        "peer_store_bytes_per_protocol": 24576,
+        "protocols": [
+          "nvlink",
+          "xgmi",
+          "ualink"
+        ]
+      },
+      "id": "E2_intra_node_allreduce_gpu_peer_store_conservation_across_nvlink_xgmi_ualink"
+    },
+    {
+      "description": "Across W=4, payload_bytes=8,192 B (channel_count=1, chunk_bytes=4,096 B, mtu_bytes=2,048 B) on both INTER_NODE and INTRA_NODE, emitted extent counts, attempt counts, and byte totals match exact ring/P2P formulas: ncclAllReduce (3 extents, 6 attempts, 12,288 B), ncclAllGather (6, 12, 24,576 B), ncclBroadcast root and interior (2, 4, 8,192 B) and leaf (0, 0, 0 B), ncclSend (2, 4, 8,192 B), and ncclRecv (0, 0, 0 B outgoing).",
+      "expected": {
+        "allgather": [
+          6,
+          12,
+          24576
+        ],
+        "allreduce": [
+          3,
+          6,
+          12288
+        ],
+        "broadcast_interior": [
+          2,
+          4,
+          8192
+        ],
+        "broadcast_leaf": [
+          0,
+          0,
+          0
+        ],
+        "broadcast_root": [
+          2,
+          4,
+          8192
+        ],
+        "recv": [
+          0,
+          0,
+          0
+        ],
+        "send": [
+          2,
+          4,
+          8192
+        ]
+      },
+      "id": "E3_all_five_operations_exact_egress_byte_and_attempt_counts"
+    },
+    {
+      "description": "Across dev_comm_mode in {none, sendDevComm, recvDevComm, sendDevComm+recvDevComm} with require_buffer_registration=True and ncclNetRegMr(buffer_id='kv-staging'), sendDevComm and sendDevComm+recvDevComm stamp payload_dma_source=='gpu_fifo_device_offload' while none and recvDevComm stamp 'host_proxy_fifo', and every NIC emission carries registered_buffer_id=='kv-staging'.",
+      "expected": {
+        "modes_checked": 4,
+        "registered_buffer_id": "kv-staging"
+      },
+      "id": "E4_devcomm_offload_and_regmr_binding_projection"
+    },
+    {
+      "description": "Sweeping mtu_bytes in {256, 512, 1024, 1500, 4096} on a single-chunk 4,096 B ncclSend yields exact ceil(4096 / mtu_bytes) attempt counts {16, 8, 4, 3, 1} with contiguous non-overlapping payload offsets summing to 4,096 B (including non-power-of-two 1,500 B MTU segments 1500 + 1500 + 1096 B).",
+      "expected": {
+        "attempt_counts": [
+          16,
+          8,
+          4,
+          3,
+          1
+        ],
+        "mtus": [
+          256,
+          512,
+          1024,
+          1500,
+          4096
+        ],
+        "non_pow2_1500_segments": [
+          1500,
+          1500,
+          1096
+        ]
+      },
+      "id": "E5_mtu_segmentation_exact_ceiling_formula"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_output_root",
+    "G2_default_off_path_event_sequences_and_json_byte_identical",
+    "G3_zero_virtual_clock_mutation_across_all_seam_modes",
+    "G4_packet_port_ledger_extent_and_attempt_conservation",
+    "G5_strict_json_roundtrip_and_event_sequence_cross_reference",
+    "G6_transactional_port_rejection_leaves_events_and_emissions_unchanged"
+  ],
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_absent_nic_port_rejects_inter_node_emission_and_regmr",
+    "R2_disabled_nic_port_rejects_inter_node_emission_and_regmr",
+    "R3_absent_or_disabled_gpu_peer_port_rejects_intra_node_emission",
+    "R4_mismatched_port_device_kind_protocol_or_nonpositive_mtu_rejected",
+    "R5_malformed_plugin_exports_or_emission_json_rejected",
+    "R6_host_pcie_gpu_port_config_rejected_as_intra_node_peer_store_port"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "ncclnet_packet_emission_seam_v1",
+  "task_ids": [
+    "BACK-47"
+  ]
+}

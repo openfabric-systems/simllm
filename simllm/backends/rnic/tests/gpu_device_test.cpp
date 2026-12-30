@@ -21,6 +21,7 @@ using simllm::rnic::GpuDeviceAttachments;
 using simllm::rnic::GpuDeviceConfig;
 using simllm::rnic::GpuFabricTransfer;
 using simllm::rnic::GpuFabricTransferRecord;
+using simllm::rnic::GpuPeerFabricRoute;
 using simllm::rnic::HostMemoryAccessRecord;
 using simllm::rnic::HostMemoryAllocation;
 using simllm::rnic::HostMemoryObjectKind;
@@ -1349,6 +1350,138 @@ void testGpuTransferRejectsBadShapes(TestRunner& test) {
     gpu.validateInvariants();
 }
 
+void testGpuPeerFabricLegAndRoutes(TestRunner& test) {
+    auto fabric = std::make_shared<PcieFabric>(fabricConfig(16, kHostEndpoint));
+    auto registry = std::make_shared<VirtualHostMemory>(
+        VirtualHostMemoryConfig{});
+    GpuDeviceAttachments attachments;
+    attachments.shared_pcie_fabric = fabric;
+    attachments.shared_memory = registry;
+
+    GpuDeviceConfig target_cfg = gpuConfig(16, Arm::GpuDirect, false);
+    target_cfg.memory.peer_read_grants = {kPeerGpuOwner};
+    GpuDevice target_gpu(target_cfg, attachments);
+
+    GpuDeviceConfig scale_up_cfg = gpuConfig(16, Arm::GpuDirect, false);
+    scale_up_cfg.identity.gpu_id = 3;
+    scale_up_cfg.identity.requester_id = kGpuRequester + 2;
+    scale_up_cfg.fabric.endpoint_id = kPeerGpuEndpoint + 1;
+    scale_up_cfg.fabric.ordering_domain = kGpuOrderingDomain + 3;
+    scale_up_cfg.fabric.peer_route = GpuPeerFabricRoute::DedicatedScaleUpPort;
+    scale_up_cfg.memory.device_owner_id = kPeerGpuOwner + 1;
+    scale_up_cfg.memory.allocations = {
+        makeAllocation(
+            kPeerGpuAllocation + 1,
+            kPeerGpuOwner + 1,
+            HostMemoryObjectKind::DataRegion,
+            HostMemoryOwnerKind::MemoryRegion,
+            kPeerMkey,
+            PcieEndpointKind::GpuMemory,
+            kGpuPathId,
+            UINT64_C(0x900000000),
+            UINT64_C(0xa00000000),
+            1,
+            16,
+            kPeerRegionBytes,
+            kPeerMkey),
+    };
+    GpuDevice scale_up_gpu(scale_up_cfg, attachments);
+
+    GpuDeviceConfig p2p_cfg = gpuConfig(16, Arm::GpuDirect, false);
+    p2p_cfg.identity.gpu_id = 2;
+    p2p_cfg.identity.requester_id = kGpuRequester + 1;
+    p2p_cfg.fabric.endpoint_id = kPeerGpuEndpoint;
+    p2p_cfg.fabric.ordering_domain = kGpuOrderingDomain + 2;
+    p2p_cfg.fabric.peer_route = GpuPeerFabricRoute::PcieSwitchP2p;
+    p2p_cfg.memory.device_owner_id = kPeerGpuOwner;
+    p2p_cfg.memory.allocations = {
+        makeAllocation(
+            kPeerGpuAllocation,
+            kPeerGpuOwner,
+            HostMemoryObjectKind::DataRegion,
+            HostMemoryOwnerKind::MemoryRegion,
+            kPeerMkey,
+            PcieEndpointKind::GpuMemory,
+            kGpuPathId,
+            UINT64_C(0x700000000),
+            UINT64_C(0x800000000),
+            1,
+            16,
+            kPeerRegionBytes,
+            kPeerMkey),
+    };
+    GpuDevice p2p_gpu(p2p_cfg, attachments);
+
+    // DedicatedScaleUpPort refuses PCIe transfers even when granted.
+    test.expectThrowAs<std::invalid_argument>(
+        [&scale_up_gpu]() {
+            GpuFabricTransfer req = stagingTransfer(4096);
+            req.allocation_id = kPeerAllocation;
+            req.peer_device_owner_id = kGpuOwner;
+            (void)scale_up_gpu.transfer(req);
+        },
+        "dedicated scale-up route refuses PCIe peer transfer");
+
+    // PcieSwitchP2p still refuses self device-local transfers.
+    test.expectThrowAs<std::invalid_argument>(
+        [&p2p_gpu]() {
+            GpuFabricTransfer self_req = stagingTransfer(4096);
+            self_req.allocation_id = kPeerGpuAllocation;
+            (void)p2p_gpu.transfer(self_req);
+        },
+        "PcieSwitchP2p still rejects self device-local transfers");
+
+    // PcieSwitchP2p succeeds on granted peer GpuMemory with zero host charge.
+    GpuFabricTransfer pw = stagingTransfer(4096);
+    pw.allocation_id = kPeerAllocation;
+    pw.peer_device_owner_id = kGpuOwner;
+    const GpuFabricTransferRecord pw_rec = p2p_gpu.transfer(pw);
+    test.check(
+        pw_rec.request_direction == PcieDirection::DeviceToDevice
+            && pw_rec.requester_endpoint_id == kPeerGpuEndpoint
+            && pw_rec.completer_endpoint_id == kGpuEndpoint
+            && pw_rec.completer_kind == PcieDeviceKind::Gpu
+            && pw_rec.modeled_link_bytes == 8960
+            && pw_rec.completed_at_ps == 75539,
+        "PcieSwitchP2p GPU-to-GPU posted write charges peer GPU and pipelines");
+
+    GpuFabricTransfer rd = pw;
+    rd.service_class = PcieServiceClass::PayloadRead;
+    rd.operation = PcieOperation::NonPostedRead;
+    rd.submitted_at_ps = 100'000;
+    const GpuFabricTransferRecord rd_rec = p2p_gpu.transfer(rd);
+    test.check(
+        rd_rec.request_direction == PcieDirection::DeviceToDevice
+            && rd_rec.completer_endpoint_id == kGpuEndpoint
+            && rd_rec.completer_kind == PcieDeviceKind::Gpu
+            && rd_rec.modeled_link_bytes == 9216
+            && rd_rec.completion_ready_at_ps == std::optional<Picoseconds>(100'762)
+            && rd_rec.completed_at_ps == 177'506,
+        "PcieSwitchP2p GPU-to-GPU non-posted read completes at closed-form time");
+
+    const PcieEndpointAccounting host_acc =
+        fabric->endpointAccounting(kHostEndpoint);
+    const PcieEndpointAccounting req_acc =
+        fabric->endpointAccounting(kPeerGpuEndpoint);
+    const PcieEndpointAccounting cpl_acc =
+        fabric->endpointAccounting(kGpuEndpoint);
+    test.check(
+        host_acc.requester.transactions == 0
+            && host_acc.completer.transactions == 0
+            && req_acc.requester.transactions == 2
+            && req_acc.requester.useful_bytes == 8192
+            && cpl_acc.completer.transactions == 2
+            && cpl_acc.completer.useful_bytes == 8192
+            && fabric->accounting(PcieServiceClass::MttMpt).transactions == 0,
+        "peer-to-peer transfers emit zero host charges and zero MKey/MPT/MTT reads");
+
+    target_gpu.validateInvariants();
+    scale_up_gpu.validateInvariants();
+    p2p_gpu.validateInvariants();
+    fabric->validateInvariants();
+    registry->validateInvariants();
+}
+
 void writeStudyCsv(std::ostream& out) {
     out << "arm,payload_bytes,lane_count,data_endpoint,"
         << "payload_completer_endpoint,payload_completer_kind,"
@@ -1416,6 +1549,7 @@ int main(int argc, char** argv) {
         testEndpointIdentityLifecycle(test);
         testOrderingDomainRetirement(test);
         testGpuTransferRejectsBadShapes(test);
+        testGpuPeerFabricLegAndRoutes(test);
         testGpuAttachedLeg(test);
         testStagingSerialization(test);
         if (test.failures() != 0) {

@@ -21,6 +21,7 @@ __all__ = [
     "ORACLE_LOG_ENV",
     "ORACLE_OBSERVATION_SCHEMA",
     "ORACLE_OBSERVATION_SCHEMA_V2",
+    "ORACLE_OBSERVATION_SCHEMA_V3",
     "ORACLE_SCOPE_ENV",
     "mark_oracle_capture_start",
     "mark_oracle_request_mapping",
@@ -36,6 +37,7 @@ ORACLE_LOG_ENV = "SIMLLM_VLLM_ORACLE_LOG"
 ORACLE_SCOPE_ENV = "SIMLLM_VLLM_ORACLE_SCOPE"
 ORACLE_OBSERVATION_SCHEMA = "simllm-vllm-framework-observation-v1"
 ORACLE_OBSERVATION_SCHEMA_V2 = "simllm-vllm-framework-observation-v2"
+ORACLE_OBSERVATION_SCHEMA_V3 = "simllm-vllm-framework-observation-v3"
 
 _hooks_registered = False
 _registered_kv_detail: str | None = None
@@ -86,23 +88,32 @@ def oracle_enabled(env: Mapping[str, str] | None = None) -> bool:
 
 
 def oracle_kv_detail(env: Mapping[str, str] | None = None) -> str:
-    """Return the selected KV sidecar detail level ('v1' by default, or 'v2')."""
+    """Return the selected KV sidecar detail level ('v1' by default, 'v2' or 'v3')."""
 
     values = os.environ if env is None else env
     detail = values.get(ORACLE_KV_DETAIL_ENV, "v1") or "v1"
-    if detail not in {"v1", "v2"}:
+    if detail not in {"v1", "v2", "v3"}:
         raise ValueError(
-            f"{ORACLE_KV_DETAIL_ENV} must be v1 or v2, got {detail!r}"
+            f"{ORACLE_KV_DETAIL_ENV} must be v1, v2 or v3, got {detail!r}"
         )
     return detail
 
 
 def _is_v2_detail(env: Mapping[str, str] | None = None) -> bool:
-    return oracle_kv_detail(env) == "v2"
+    return oracle_kv_detail(env) in {"v2", "v3"}
+
+
+def _is_v3_detail(env: Mapping[str, str] | None = None) -> bool:
+    return oracle_kv_detail(env) == "v3"
 
 
 def _active_schema() -> str:
-    return ORACLE_OBSERVATION_SCHEMA_V2 if _is_v2_detail() else ORACLE_OBSERVATION_SCHEMA
+    detail = oracle_kv_detail()
+    if detail == "v3":
+        return ORACLE_OBSERVATION_SCHEMA_V3
+    if detail == "v2":
+        return ORACLE_OBSERVATION_SCHEMA_V2
+    return ORACLE_OBSERVATION_SCHEMA
 
 
 def _oracle_scope(env: Mapping[str, str] | None = None) -> str:
@@ -545,6 +556,7 @@ def _observe_allocate_slots(
     bound_args.apply_defaults()
     bound = bound_args.arguments
 
+    computed_before = int(getattr(request, "num_computed_tokens", 0))
     _v2_next_attempt_id += 1
     attempt_id = _v2_next_attempt_id
     allocation_epoch = _v2_sched_epoch
@@ -628,6 +640,40 @@ def _observe_allocate_slots(
         else demand["free_blocks_before"]
     )
     outcome = "admitted" if result is not None else "refused"
+    if outcome == "admitted" and _is_v3_detail():
+        num_new_tokens = int(bound["num_new_tokens"])
+        if num_new_tokens > 0:
+            try:
+                active_block_ids = _flatten_block_ids(manager.get_blocks(req_id))
+            except KeyError:
+                active_block_ids = list(allocated_ids)
+            pool_blocks = getattr(pool, "blocks", None)
+            active_refs = (
+                [int(pool_blocks[bid].ref_cnt) for bid in active_block_ids]
+                if isinstance(pool_blocks, list)
+                else [1] * len(active_block_ids)
+            )
+            active_hashes = (
+                [_block_is_cached(pool, pool_blocks[bid]) for bid in active_block_ids]
+                if isinstance(pool_blocks, list)
+                else [False] * len(active_block_ids)
+            )
+            write_start = computed_before + int(bound["num_new_computed_tokens"])
+            write_end = write_start + num_new_tokens
+            _emit(
+                "slot-write",
+                allocation_epoch=allocation_epoch,
+                attempt_id=attempt_id,
+                block_ids=active_block_ids,
+                correlation_id=correlation_id,
+                hashes_after=active_hashes,
+                num_new_tokens=num_new_tokens,
+                ref_counts_after=active_refs,
+                request_id=req_id,
+                token_count=num_new_tokens,
+                token_end=write_end,
+                token_start=write_start,
+            )
     if outcome == "refused":
         _v2_last_refused_by_req[(allocation_epoch, req_id)] = attempt_id
         if req_status == "RUNNING":
@@ -1258,6 +1304,51 @@ def _observe_cpu_select(
     return result
 
 
+def _observe_runner_model_forward(
+    original: Callable[..., Any],
+    runner: Any,
+    translated: Any,
+    *args: Any,
+    **kwargs: Any,
+) -> Any:
+    result = original(runner, translated, *args, **kwargs)
+    if not oracle_enabled() or not _is_v3_detail():
+        return result
+    record = getattr(translated, "record", None)
+    dims = getattr(runner, "dims", None)
+    if record is None or dims is None:
+        return result
+    num_layers = int(dims.num_layers)
+    per_layer_token_kv_bytes = (
+        2
+        * int(dims.num_kv_heads)
+        * int(dims.head_size)
+        * int(dims.kv_dtype_bytes)
+    )
+    aggregate_token_kv_bytes = num_layers * per_layer_token_kv_bytes
+    scheduled_rows = [
+        {
+            "context_length": int(row.context_length),
+            "num_cached_tokens": int(row.num_cached_tokens),
+            "num_new_tokens": int(row.num_new_tokens),
+            "phase": str(row.phase.value),
+            "request_id": str(row.request_id),
+            "write_bytes": int(row.num_new_tokens) * aggregate_token_kv_bytes,
+        }
+        for row in record.scheduled
+    ]
+    _emit(
+        "runner-kv-step",
+        aggregate_token_kv_bytes=aggregate_token_kv_bytes,
+        allocation_epoch=_v2_sched_epoch,
+        num_layers=num_layers,
+        per_layer_token_kv_bytes=per_layer_token_kv_bytes,
+        scheduled=scheduled_rows,
+        step_index=int(record.step_index),
+    )
+    return result
+
+
 def _install_around(owner: Any, name: str, observer: Callable[..., Any]) -> None:
     original = getattr(owner, name)
 
@@ -1290,6 +1381,8 @@ def register_oracle_hooks() -> None:
     from vllm.v1.core.kv_cache_manager import KVCacheManager
     from vllm.v1.core.sched.scheduler import Scheduler
 
+    from simllm.adapters.vllm.worker import SimModelRunner
+
     for owner, name, observer in (
         (KVCacheManager, "__init__", _observe_manager_init),
         (KVCacheManager, "get_computed_blocks", _observe_prefix_hit),
@@ -1304,6 +1397,7 @@ def register_oracle_hooks() -> None:
         (Scheduler, "schedule", _observe_scheduler_schedule),
         (Scheduler, "_preempt_request", _observe_preemption),
         (Scheduler, "_free_request", _observe_request_finish),
+        (SimModelRunner, "_model_forward", _observe_runner_model_forward),
     ):
         _install_around(owner, name, observer)
     if scope == "full":
