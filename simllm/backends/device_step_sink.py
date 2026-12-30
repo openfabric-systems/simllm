@@ -29,7 +29,11 @@ from simllm.calibration.graph_identity import unbound_execution_graph_record
 from simllm.calibration.manifests import ManifestError
 from simllm.calibration.resolver import OperationServiceResolver
 from simllm.calibration.store import ObjectStore, ObjectStoreError
-from simllm.compute import BatchKernelService, HostInitiationModel
+from simllm.compute import (
+    BatchKernelService,
+    HostInitiationModel,
+    IncrementalDeviceService,
+)
 from simllm.compute.device_model import (
     DEVICE_MODEL_SCHEMA,
     DeviceModel,
@@ -79,6 +83,7 @@ class CompactDeviceServiceConfig:
     selected_device_models: tuple[SelectedDeviceModel, ...]
     clock_domains_hz_by_device: Mapping[str, Mapping[str, int]] | None = None
     allow_candidate_models: bool = False
+    execution_mode: str = "batch"
     precision: PrecisionConfig | None = None
     provenance_output_dir: Path | None = None
 
@@ -87,6 +92,8 @@ class CompactDeviceServiceConfig:
             raise TypeError("store must be an ObjectStore")
         if type(self.allow_candidate_models) is not bool:
             raise TypeError("allow_candidate_models must be boolean")
+        if self.execution_mode not in {"batch", "incremental"}:
+            raise ValueError("execution_mode must be 'batch' or 'incremental'")
         if not isinstance(self.rank_device_assignments, tuple):
             raise TypeError("rank_device_assignments must be a tuple")
         if not isinstance(self.selected_device_models, tuple):
@@ -388,7 +395,8 @@ class DeviceRuntimeStepSink:
     ) -> None:
         store = cfg.store
         explicit_clocks = cfg.clock_domains_hz_by_device or {}
-        services_by_device: dict[str, BatchKernelService] = {}
+        batch_services_by_device: dict[str, BatchKernelService] = {}
+        inc_services_by_device: dict[str, IncrementalDeviceService] = {}
 
         for selection in cfg.selected_device_models:
             try:
@@ -462,27 +470,51 @@ class DeviceRuntimeStepSink:
                 clocks.update(explicit_clocks[selection.device_instance_id])
 
             reg_sha = canonical_sha256(model.resource_registry.to_obj())
-            services_by_device[selection.device_instance_id] = BatchKernelService(
-                model,
-                device_model_sha256=selection.device_model_sha256,
-                registry_sha256=reg_sha,
-                clock_domains_hz=clocks,
-            )
+            if cfg.execution_mode == "incremental":
+                inc_services_by_device[selection.device_instance_id] = (
+                    IncrementalDeviceService(
+                        model,
+                        device_model_sha256=selection.device_model_sha256,
+                        registry_sha256=reg_sha,
+                        clock_domains_hz=clocks,
+                    )
+                )
+            else:
+                batch_services_by_device[selection.device_instance_id] = (
+                    BatchKernelService(
+                        model,
+                        device_model_sha256=selection.device_model_sha256,
+                        registry_sha256=reg_sha,
+                        clock_domains_hz=clocks,
+                    )
+                )
             self._loaded_device_models[selection.device_instance_id] = model
             self._loaded_selectors[model.implementation_selector_sha256] = selector
 
-        rank_services = {
-            assignment.rank: services_by_device[assignment.device_instance_id]
-            for assignment in cfg.rank_device_assignments
-        }
         rank_instances = {
             assignment.rank: assignment.device_instance_id
             for assignment in cfg.rank_device_assignments
         }
-        self.runtime.bind_batch_kernel_services(
-            rank_services,
-            device_instance_ids=rank_instances,
-        )
+        if cfg.execution_mode == "incremental":
+            rank_inc_services = {
+                assignment.rank: inc_services_by_device[assignment.device_instance_id]
+                for assignment in cfg.rank_device_assignments
+            }
+            self.runtime.bind_incremental_device_services(
+                rank_inc_services,
+                device_instance_ids=rank_instances,
+            )
+        else:
+            rank_batch_services = {
+                assignment.rank: batch_services_by_device[
+                    assignment.device_instance_id
+                ]
+                for assignment in cfg.rank_device_assignments
+            }
+            self.runtime.bind_batch_kernel_services(
+                rank_batch_services,
+                device_instance_ids=rank_instances,
+            )
 
     @property
     def clock(self) -> VirtualClock | None:

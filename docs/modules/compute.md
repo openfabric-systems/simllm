@@ -527,7 +527,10 @@ vectors, profiler rows and simulator dependencies stay outside this artifact.
   separate CORE-12 capability rather than an implied property of this batch
   interface.
 - `IncrementalDeviceService.begin(snapshot) ->
-  IncrementalDeviceServiceTransaction`: the CORE-12 capability. A transaction
+  IncrementalDeviceServiceTransaction`: landed in CORE-12
+  ([incremental_device_service_v1](../../examples/incremental_device_service_v1/RESULTS.md))
+  and selectable on `DeviceRuntimeStepSink` via
+  `CompactDeviceServiceConfig(execution_mode="incremental")`. A transaction
   exposes pure `admissible(request, now_ps) -> Feasibility`, mutating
   `dispatch_granted(request, admission_sequence, now_ps)`,
   `peek_next_event_ps() -> int | None`, `advance(to_ps) ->
