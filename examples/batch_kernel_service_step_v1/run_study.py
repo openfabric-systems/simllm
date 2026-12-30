@@ -848,17 +848,27 @@ def run_study(output_dir: Path) -> dict[str, Any]:
     arch = a100_sxm_80gb_seed_profile()
     sm_sched = SmSchedulerModel(arch)
     trace = CtaTrace(
-        registers_per_thread=32,
-        shared_memory_bytes=0,
-        warps=(
+        trace_class_id="cta-0",
+        block_ids=(0, 1, 2, 3),
+        warp_traces=(
             SassWarpTrace(
+                warp_id=0,
                 instructions=(
                     SassInstruction(opcode="FFMA", pipeline=PipelineKind.ALU),
-                )
+                ),
             ),
         ),
     )
-    launch = KernelLaunch(kernel_id="legacy-k", cta_count=4, warps_per_cta=1, trace=trace)
+    launch = KernelLaunch(
+        implementation_id="legacy-k",
+        trace_id="trace-0",
+        grid_blocks=4,
+        threads_per_block=32,
+        registers_per_thread=32,
+        static_shared_memory_bytes=0,
+        dynamic_shared_memory_bytes=0,
+        cta_traces=(trace,),
+    )
     rt_legacy = CoarseDeviceRuntime(
         profile,
         kernel_services={0: sm_sched},
