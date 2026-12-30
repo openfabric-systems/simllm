@@ -172,6 +172,7 @@ from simllm.traffic import (
     CollectiveRegistrationLedger,
     CollectiveRegistrationModel,
     FabricGoalProjection,
+    MoeActivationPrecision,
     MoeLayerComputeSplit,
     RoutedMoeSupply,
     StepLocalityPlan,
@@ -185,6 +186,7 @@ from simllm.traffic import (
     resolve_collective_fixed_cost_envelope,
     resolve_collective_latency_profile,
     resolve_collective_registration,
+    resolve_h200_collective_authority,
     validate_execution_graph_locality_projection,
 )
 
@@ -296,6 +298,8 @@ class HtsimStepSinkConfig:
     num_goal_ranks: int | None = None
     #: optional captured routing and explicit placement-epoch supply
     routed_moe_supply: RoutedMoeSupply | None = None
+    #: optional directional dispatch and combine activation element widths
+    moe_activation_precision: MoeActivationPrecision | None = None
     #: regression-only negative control; production runs must retain False
     unsafe_disable_child_lifetime_binding: bool = False
     #: optional physical-placement authority; None is exact all-remote compatibility
@@ -328,6 +332,8 @@ class HtsimStepSinkConfig:
     collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
     ) = None
+    #: explicit named H200 collective authority ID or 'off'; None defers to collective_floor_calibration
+    collective_floor_authority: str | None = None
     #: source dtype named explicitly because a byte width cannot distinguish half
     collective_floor_dtype: str | None = None
     #: deliberate acceptance required before a transferred estimate reaches metrics
@@ -338,6 +344,15 @@ class HtsimStepSinkConfig:
         | Callable[[StepRecord, SerialStepTiming], MoeLayerComputeSplit]
         | None
     ) = None
+    #: immutable collective-floor authority resolved during validation, never set by a caller
+    resolved_collective_floor_calibration: (
+        CollectiveFloorCalibration | CollectiveCompletionCalibration | None
+    ) = field(
+        init=False,
+        repr=False,
+        compare=False,
+        default=None,
+    )
     #: immutable registration model resolved during validation, never set by a caller
     resolved_collective_registration: CollectiveRegistrationModel | None = field(
         init=False,
@@ -438,6 +453,7 @@ class HtsimStepSinkConfig:
             if self.flow_session is not None:
                 raise ValueError("retained physical wire and local composition remains BACK-72")
             if (self.collective_floor_calibration is not None
+                    or self.collective_floor_authority not in (None, "off")
                     or self.collective_latency_profile not in (None, "legacy")
                     or self.collective_fixed_cost_arm != "off"):
                 raise ValueError("peer packet service cannot also charge aggregate or calibrated transport timing")
@@ -452,6 +468,7 @@ class HtsimStepSinkConfig:
             if (self.placement_manifest is not None or self.topology is not None
                     or self.dependency_cross_check is not None
                     or self.collective_floor_calibration is not None
+                    or self.collective_floor_authority not in (None, "off")
                     or self.collective_registration is not None
                     or self.collective_latency_profile not in (None, "legacy")
                     or self.collective_fixed_cost_arm != "off"
@@ -482,6 +499,12 @@ class HtsimStepSinkConfig:
                 )
             if isinstance(self.moe_layer_split, MoeLayerComputeSplit):
                 self.moe_layer_split.resolve_for_step(self.dims, self.ep_ranks)
+        if self.moe_activation_precision is not None and not isinstance(
+            self.moe_activation_precision, MoeActivationPrecision
+        ):
+            raise TypeError(
+                "moe_activation_precision must be MoeActivationPrecision or None"
+            )
         if type(self.unsafe_disable_child_lifetime_binding) is not bool:
             raise TypeError("unsafe_disable_child_lifetime_binding must be a boolean")
         if self.placement_manifest is not None and not isinstance(
@@ -507,7 +530,38 @@ class HtsimStepSinkConfig:
                 "collective_floor_calibration must be a collective completion "
                 "authority or None"
             )
-        if self.collective_floor_calibration is None:
+        if self.collective_floor_authority is None:
+            self.resolved_collective_floor_calibration = (
+                self.collective_floor_calibration
+            )
+        else:
+            resolved_by_id = resolve_h200_collective_authority(
+                self.collective_floor_authority
+            )
+            if resolved_by_id is None:
+                if self.collective_floor_calibration is not None:
+                    raise ValueError(
+                        "collective_floor_authority='off' conflicts with an "
+                        "active collective_floor_calibration"
+                    )
+                self.resolved_collective_floor_calibration = None
+            elif self.collective_floor_calibration is not None:
+                if (
+                    self.collective_floor_calibration.calibration_id
+                    != self.collective_floor_authority
+                ):
+                    raise ValueError(
+                        "collective_floor_authority "
+                        f"{self.collective_floor_authority!r} disagrees with "
+                        "collective_floor_calibration.calibration_id "
+                        f"{self.collective_floor_calibration.calibration_id!r}"
+                    )
+                self.resolved_collective_floor_calibration = (
+                    self.collective_floor_calibration
+                )
+            else:
+                self.resolved_collective_floor_calibration = resolved_by_id
+        if self.resolved_collective_floor_calibration is None:
             if self.collective_floor_dtype is not None:
                 raise ValueError(
                     "collective_floor_dtype requires collective_floor_calibration"
@@ -582,7 +636,7 @@ class HtsimStepSinkConfig:
                 else self.resolved_collective_latency_profile.evidence_class
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_latency_profile is not None
         ):
             raise ValueError(
@@ -591,20 +645,23 @@ class HtsimStepSinkConfig:
                 "surcharge"
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_registration is not None
         ):
             raise ValueError(
                 "aggregate collective-floor calibration already contains timed "
                 "collective setup; disable the registration charge"
             )
-        if self.collective_floor_calibration is not None and not self.host_model.is_ideal:
+        if (
+            self.resolved_collective_floor_calibration is not None
+            and not self.host_model.is_ideal
+        ):
             raise ValueError(
                 "aggregate collective-floor calibration already contains launch "
                 "service; select the ideal host model"
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.nvlink_bandwidth_bytes_per_second
             != DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND
         ):
@@ -1762,6 +1819,47 @@ class HtsimStepSink:
 
         return self.config.host_model
 
+    def bind_expert_group(self, ep_ranks: Sequence[int]) -> None:
+        """Adopt the adapter-derived expert-parallel group before any step."""
+
+        ranks = tuple(ep_ranks)
+        if not ranks:
+            raise ValueError("ep_ranks must not be empty")
+        current = self.config.ep_ranks
+        if current is not None and tuple(current) != ranks:
+            raise RuntimeError(
+                "HtsimStepSink already declares expert-parallel group "
+                f"{tuple(current)}, which disagrees with the adapter-derived "
+                f"{ranks}"
+            )
+        if current is not None:
+            return
+        if self.outcomes:
+            raise RuntimeError("cannot bind an expert group after step execution")
+        self.config = replace(self.config, ep_ranks=ranks)
+
+    def bind_moe_activation_precision(
+        self,
+        precision: MoeActivationPrecision,
+    ) -> None:
+        """Adopt adapter-derived directional MoE widths before any step."""
+
+        if not isinstance(precision, MoeActivationPrecision):
+            raise TypeError("precision must be a MoeActivationPrecision")
+        current = self.config.moe_activation_precision
+        if current is not None and current != precision:
+            raise RuntimeError(
+                "HtsimStepSink already declares MoE activation precision "
+                f"{current}, which disagrees with the adapter-derived {precision}"
+            )
+        if current is not None:
+            return
+        if self.outcomes:
+            raise RuntimeError(
+                "cannot bind MoE activation precision after step execution"
+            )
+        self.config = replace(self.config, moe_activation_precision=precision)
+
     @property
     def collective_registration_ledger(self) -> CollectiveRegistrationLedger:
         """The one registration authority this sink charges against."""
@@ -1820,6 +1918,7 @@ class HtsimStepSink:
                 host_model=cfg.host_model,
                 routed_moe_supply=cfg.routed_moe_supply,
                 moe_layer_split=cfg.moe_layer_split,
+                moe_activation_precision=cfg.moe_activation_precision,
             )
         )
 
@@ -1836,7 +1935,7 @@ class HtsimStepSink:
         if not collectives:
             return None
         collective_profile = cfg.resolved_collective_latency_profile
-        collective_floor = cfg.collective_floor_calibration
+        collective_floor = cfg.resolved_collective_floor_calibration
         effective_nvlink_bandwidth = (
             collective_profile.bandwidth_bytes_per_second
             if collective_profile is not None
@@ -1964,6 +2063,7 @@ class HtsimStepSink:
                 ep_ranks=cfg.ep_ranks,
                 routed_supply=cfg.routed_moe_supply,
                 moe_layer_split=active_split,
+                activation_precision=cfg.moe_activation_precision,
                 num_goal_ranks=cfg.num_goal_ranks,
                 base_tag=cfg.base_tag,
             )

@@ -205,7 +205,17 @@ weight bytes. Any MoE sentinel on an unknown family, shared experts, a mixed
 dense/routed schedule, MLA, next-token-predict layers, or TP/EP/MoE-DP greater
 than one fails before a dense estimate can be produced. Quantized MoE weights
 also fail until their element width is sourced explicitly. Dense geometry and
-its loud fallback behavior are unchanged.
+its loud fallback behavior are unchanged. Separately,
+`moe_activation_precision_from_sglang` resolves directional MoE all-to-all
+activation widths from SGLang `model_config` and `server_args` (`deepep`,
+`mooncake` and `nixl` yielding `MoeActivationPrecision(1, 2)` under FP8 or
+`(2, 2)` under `deepep_dispatcher_output_dtype="bf16"` /
+`SGLANG_DEEPEP_BF16_DISPATCH=1`; `mori` yielding `(1, 2)` by default and
+`(1, 1)` when low-precision combine is explicitly enabled via
+`SGLANG_MORI_COMBINE_DTYPE=fp8|fp8_direct_cast` or `SGLANG_MORI_FP8_COMB=1`;
+sub-byte `fp4`/`nvfp4` and unknown dtypes rejected fail-closed; `none` or
+`directional_moe_precision=False` returning `None`) and `SimTpModelWorker`
+binds a non-null precision to `MoePrecisionStepSink` sinks.
 
 External workload driving (`simllm/adapters/sglang/client.py`) is a separate
 standard-library surface. `sglang_generate_payload` maps one immutable

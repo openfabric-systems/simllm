@@ -42,6 +42,7 @@ from simllm.traffic import (
     MOE_LAYER_ORDERING_SHARED_OVERLAP,
     MOE_LAYER_ORDERING_WHOLE_SERIAL,
     TP_ALLREDUCE_SITES,
+    MoeActivationPrecision,
     MoeLayerComputeSplit,
     RoutedMoeSupply,
     lower_step_observations,
@@ -73,6 +74,7 @@ class SerialStepLowererConfig:
     gpu: GpuSpec = GPU_ENVELOPES["b100"]
     host_model: HostInitiationModel = field(default_factory=HostInitiationModel.ideal)
     routed_moe_supply: RoutedMoeSupply | None = None
+    moe_activation_precision: MoeActivationPrecision | None = None
     attach_collective_plan: bool = True
     routed_compute: RoutedComputeConfig | None = None
     moe_layer_split: (
@@ -101,6 +103,12 @@ class SerialStepLowererConfig:
             self.routed_moe_supply, RoutedMoeSupply
         ):
             raise TypeError("routed_moe_supply must be RoutedMoeSupply or None")
+        if self.moe_activation_precision is not None and not isinstance(
+            self.moe_activation_precision, MoeActivationPrecision
+        ):
+            raise TypeError(
+                "moe_activation_precision must be MoeActivationPrecision or None"
+            )
         if not isinstance(self.attach_collective_plan, bool):
             raise TypeError("attach_collective_plan must be a bool")
         if not isinstance(self.host_model, HostInitiationModel):
@@ -416,12 +424,14 @@ class SerialStepLowerer(ExecutionLowerer):
                 if resolved_split is not None
                 else False
             ),
+            activation_precision=cfg.moe_activation_precision,
         )
         moe_ops = step_moe_alltoalls(
             record,
             cfg.dims,
             cfg.ep_ranks if cfg.ep_ranks is not None else (),
             routed_supply=cfg.routed_moe_supply,
+            activation_precision=cfg.moe_activation_precision,
         )
 
         participants = list(cfg.tp_ranks)
@@ -757,5 +767,6 @@ class ObservedStepLowerer(ExecutionLowerer):
             observations,
             ep_ranks=cfg.ep_ranks,
             routed_supply=cfg.routed_moe_supply,
+            activation_precision=cfg.moe_activation_precision,
             attach_collective_plan=cfg.attach_collective_plan,
         )

@@ -101,6 +101,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "configure": ("worker", "configure"),
     "latest_worker": ("worker", "latest_worker"),
     "model_dims_from_sglang": ("worker", "model_dims_from_sglang"),
+    "moe_activation_precision_from_sglang": (
+        "worker",
+        "moe_activation_precision_from_sglang",
+    ),
     "mark_oracle_capture_start": ("oracle", "mark_oracle_capture_start"),
     "mark_oracle_submission_group": ("oracle", "mark_oracle_submission_group"),
     "observe_schedule_batch": ("worker", "observe_schedule_batch"),
@@ -163,6 +167,7 @@ __all__ = [
     "mark_oracle_capture_start",
     "mark_oracle_submission_group",
     "model_dims_from_sglang",
+    "moe_activation_precision_from_sglang",
     "observe_schedule_batch",
     "read_output_batch",
     "read_output_token_ids",
