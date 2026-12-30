@@ -807,7 +807,9 @@ def _run_tp_follower_process(
                 pump.submit(reqs)
                 conn.send(("submit_ok", len(reqs)))
             elif cmd == "step":
-                _, ran_batch0, rec0, res0 = msg
+                _, pre_step_clock_ps, ran_batch0, rec0, res0 = msg
+                if pre_step_clock_ps > worker.clock.now_ps:
+                    worker.clock.advance_to(pre_step_clock_ps)
                 if ran_batch0 and follower_sink is not None:
                     follower_sink.arm(rec0, res0)
                 outcome = pump.step()
@@ -836,8 +838,14 @@ def _run_tp_follower_process(
                     )
                 )
             elif cmd == "snapshot":
+                _, target_clock_ps = msg
+                if target_clock_ps > worker.clock.now_ps:
+                    worker.clock.advance_to(target_clock_ps)
                 conn.send(("snapshot_ok", _snapshot_rank(scheduler, pump, worker)))
             elif cmd == "close":
+                _, target_clock_ps = msg
+                if target_clock_ps > worker.clock.now_ps:
+                    worker.clock.advance_to(target_clock_ps)
                 snap = _snapshot_rank(scheduler, pump, worker)
                 _cleanup_sglang_distributed()
                 conn.send(("closed", snap))
@@ -1140,6 +1148,7 @@ class SglangTpCohortPump:
         if self.tp_size == 1:
             return self._pump0.step()
 
+        pre_step_clock_ps = int(self.worker.clock.now_ps)
         outcome0 = self._pump0.step()
         rec0 = self.worker.step_records[-1] if outcome0.ran_batch else None
         res0 = self.worker.step_results[-1] if outcome0.ran_batch else None
@@ -1149,7 +1158,7 @@ class SglangTpCohortPump:
         clock0 = int(self.worker.clock.now_ps)
 
         for _rank, _proc, conn in self._followers:
-            conn.send(("step", outcome0.ran_batch, rec0, res0))
+            conn.send(("step", pre_step_clock_ps, outcome0.ran_batch, rec0, res0))
 
         agreed = True
         for rank, _proc, conn in self._followers:
@@ -1202,9 +1211,10 @@ class SglangTpCohortPump:
         snap0 = _snapshot_rank(self.scheduler, self._pump0, self.worker)
         if self.tp_size == 1:
             return (snap0,)
+        target_clock_ps = int(self.worker.clock.now_ps)
         snaps = [snap0]
-        for rank, _proc, conn in self._followers:
-            conn.send(("snapshot",))
+        for _rank, _proc, conn in self._followers:
+            conn.send(("snapshot", target_clock_ps))
         for rank, _proc, conn in self._followers:
             reply = self._recv_follower(rank, conn)
             if reply[0] != "snapshot_ok":
@@ -1219,9 +1229,10 @@ class SglangTpCohortPump:
         snap0 = _snapshot_rank(self.scheduler, self._pump0, self.worker)
         snaps = [snap0]
         if self.tp_size > 1:
+            target_clock_ps = int(self.worker.clock.now_ps)
             try:
                 for _rank, _proc, conn in self._followers:
-                    conn.send(("close",))
+                    conn.send(("close", target_clock_ps))
                 for rank, proc, conn in self._followers:
                     reply = self._recv_follower(rank, conn)
                     if reply[0] != "closed":
@@ -1241,4 +1252,8 @@ class SglangTpCohortPump:
         return self
 
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+        if exc_type is not None:
+            with contextlib.suppress(Exception):
+                self.close()
+            return
         self.close()

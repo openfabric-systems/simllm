@@ -189,3 +189,15 @@ def test_snapshot_and_consensus_dataclasses_are_immutable() -> None:
     )
     assert snap.executed_tp_size == 8
     assert cons.all_ranks_agreed is True
+
+
+def test_virtual_clock_idle_arrival_advance_matches_follower_sync() -> None:
+    from simllm.core.clock import VirtualClock
+
+    rank0_clock = VirtualClock(start_ps=928_658_000)
+    follower_clock = VirtualClock(start_ps=928_658_000)
+    rank0_clock.advance_to(1_000_000_000)
+    pre_step_clock_ps = int(rank0_clock.now_ps)
+    if pre_step_clock_ps > follower_clock.now_ps:
+        follower_clock.advance_to(pre_step_clock_ps)
+    assert follower_clock.now_ps == 1_000_000_000
