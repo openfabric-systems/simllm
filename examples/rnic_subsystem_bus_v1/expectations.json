@@ -1,0 +1,152 @@
+{
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_scalar_composed_device_qpc_and_cca_crossing_flit_and_link_counts_exact",
+      "E2_pcie_dma_batched_doorbell_wqe_qpc_cca_cqe_crossing_and_flit_counts_exact",
+      "E3_tracked_host_memory_qpc_icm_and_mtt_mpt_payload_crossing_and_flit_counts_exact",
+      "E4_packetized_abiv2_cca_packet_issue_rx_cnp_and_control_crossings_exact",
+      "E5_qt_signal_slot_fanout_and_fanin_xy_mesh_bijection_and_link_flits_exact",
+      "E6_flit_width_scaling_and_xy_link_flit_conservation_across_16_32_64_bytes_exact"
+    ],
+    "fatal_guards": [
+      "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "G2_native_rnic_ctest_and_werror_build_pass_completely",
+      "G3_zero_ps_timing_neutrality_and_effective_hardware_hash_invariance_across_bus_modes",
+      "G4_accepted_rnic_study_csvs_reproduce_byte_for_byte_with_active_default_bus",
+      "G5_signal_slot_event_bijection_monotonic_timestamps_and_zero_bus_cost_hold",
+      "G6_clean_worktree_and_no_writes_outside_output_dir"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_disabling_qpc_eliminates_qpc_management_crossings_and_leaves_other_vcs_unchanged",
+      "B2_enabling_pcie_dma_and_host_memory_progressively_activates_dma_and_mtt_crossings",
+      "B3_doubling_flit_width_16_to_32_to_64_monotonically_reduces_flits_at_invariant_bytes_and_jct",
+      "B4_cca_cnp_and_pfc_pause_cross_vc0_control_and_stretch_wire_jct_with_zero_bus_delay",
+      "B5_shared_multi_qp_subsystem_bus_interleaves_crossings_in_strict_global_timestamp_order",
+      "B6_quiet_counter_mode_retains_zero_events_with_identical_vc_and_xy_link_totals"
+    ],
+    "refusal_controls": [
+      "R01_unsupported_bus_config_version_rejected",
+      "R02_zero_mesh_dimension_or_zero_flit_bytes_rejected",
+      "R03_nonzero_arbitration_or_timing_surcharge_field_rejected",
+      "R04_duplicate_endpoint_signal_or_slot_declaration_rejected",
+      "R05_out_of_bounds_noc_tile_coordinate_rejected",
+      "R06_connect_with_undeclared_endpoint_signal_or_slot_rejected",
+      "R07_connect_with_mismatched_signal_and_slot_message_class_rejected",
+      "R08_duplicate_signal_to_slot_connection_rejected",
+      "R09_register_or_connect_after_seal_rejected",
+      "R10_emit_before_seal_or_on_disabled_bus_rejected"
+    ]
+  },
+  "frozen_rnic_bus_oracles": {
+    "accepted_rnic_csv_sha256": {
+      "examples/rnic_device_v1/results.csv": "7a0b8423d0a99de9538047f307bb7fd2f20c8d19bd408ef90fe02199da868934",
+      "examples/rnic_gpu_endpoint_v1/results.csv": "fdd37c933d079aa945b9b626d21545af4acb0852ca2c203b921cc0c780a8eb9e",
+      "examples/rnic_hostmem_v1/results.csv": "1bc7bcc8e72b7aef9fda1ed7e6ca2078d60c48a00377cbf8dfded75ff4d2fa53",
+      "examples/rnic_submission_v1/results.csv": "8f74c6fd92d012f2c70c1c2b09d6f49a4d99bcc35fd418a239f7b577777edbc7",
+      "examples/rnic_wq_v1/results.csv": "598f0e10ca4e5a83a9dfb8ed8289e25cdc4c80fc24f92f2f70db967724be5682"
+    },
+    "canonical_tile_coordinates": {
+      "cca": [
+        1,
+        1
+      ],
+      "pcie_dma": [
+        1,
+        0
+      ],
+      "qpc_management": [
+        0,
+        1
+      ],
+      "queue_core": [
+        0,
+        0
+      ]
+    },
+    "e1_scalar_1wqe_32b_flit": {
+      "active_connections": 4,
+      "crossings": 4,
+      "events": 8,
+      "injected_bytes": 320,
+      "injected_flits": 11,
+      "link_flits": 13
+    },
+    "e2_pcie_dma_2wqe_batch_32b_flit": {
+      "active_connections": 11,
+      "crossings": 17,
+      "events": 34,
+      "injected_bytes": 1164,
+      "injected_flits": 39,
+      "link_flits": 43
+    },
+    "e3_tracked_hostmem_1wqe_4096b_32b_flit": {
+      "active_connections": 19,
+      "crossings": 17,
+      "events": 34,
+      "injected_bytes": 9468,
+      "injected_flits": 300,
+      "link_flits": 324
+    },
+    "e4_packetized_cca_3pkt_and_controls_32b_flit": {
+      "crossings": 12,
+      "events": 24,
+      "injected_flits": 19,
+      "link_flits": 29,
+      "vc0_control_crossings": 9,
+      "vc0_control_flits": 9,
+      "vc0_control_link_flits": 18
+    },
+    "e5_fanout3_fanin2_mesh_3x2_32b_flit": {
+      "crossings": 5,
+      "distinct_emissions": 3,
+      "events": 10,
+      "fanin_slot_invocations": 2,
+      "fanout_slot_order": [
+        "sub_a",
+        "sub_b",
+        "sub_c"
+      ],
+      "injected_bytes": 256,
+      "injected_flits": 8,
+      "link_flits": 15
+    },
+    "e6_hostmem_flit_width_ladder": {
+      "16": {
+        "crossings": 17,
+        "injected_bytes": 9468,
+        "injected_flits": 593,
+        "link_flits": 638
+      },
+      "32": {
+        "crossings": 17,
+        "injected_bytes": 9468,
+        "injected_flits": 300,
+        "link_flits": 324
+      },
+      "64": {
+        "crossings": 17,
+        "injected_bytes": 9468,
+        "injected_flits": 154,
+        "link_flits": 168
+      }
+    }
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_subsystem_bus_v1",
+  "subsystems": [
+    "queue_core",
+    "pcie_dma",
+    "qpc_management",
+    "cca"
+  ],
+  "tasks": [
+    "BACK-53"
+  ],
+  "virtual_channels": [
+    "vc0_control",
+    "vc1_context",
+    "vc2_dma",
+    "vc3_completion"
+  ]
+}

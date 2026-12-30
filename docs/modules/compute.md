@@ -539,7 +539,10 @@ vectors, profiler rows and simulator dependencies stay outside this artifact.
   separate CORE-12 capability rather than an implied property of this batch
   interface.
 - `IncrementalDeviceService.begin(snapshot) ->
-  IncrementalDeviceServiceTransaction`: the CORE-12 capability. A transaction
+  IncrementalDeviceServiceTransaction`: landed in CORE-12
+  ([incremental_device_service_v1](../../examples/incremental_device_service_v1/RESULTS.md))
+  and selectable on `DeviceRuntimeStepSink` via
+  `CompactDeviceServiceConfig(execution_mode="incremental")`. A transaction
   exposes pure `admissible(request, now_ps) -> Feasibility`, mutating
   `dispatch_granted(request, admission_sequence, now_ps)`,
   `peek_next_event_ps() -> int | None`, `advance(to_ps) ->
@@ -820,13 +823,22 @@ landed `COMP-13` concurrent records (`simllm-gpu-concurrent-input-v1` and
 rather than reconstructing it from task kind or identity
 ([`examples/gpu_concurrent_records_v1`](../../examples/gpu_concurrent_records_v1/RESULTS.md)).
 
-NCCL collectives enter through `simllm.compute.nccl`, which builds the
-per-GPU egress kernel of a ring all-reduce: `2 * (W - 1) * P / W` bytes
-per GPU, chunked across channel CTAs and their warps, each chunk loaded
-from HBM and stored to NVLink. This makes a collective a schedulable
-kernel like any other, so it contends with compute and memory work
-instead of being priced in isolation. Proxy operations, ingress and
-multi-ring topologies are COMP-31.
+NCCL collectives enter through `simllm.compute.nccl`, which builds
+double-buffered per-GPU egress kernels chunked across channel CTAs and their
+warps (`LDG` from HBM followed by `STG` to NVLink). Alongside the exact-identity
+ring all-reduce baseline (`2 * (W - 1) * P / W` bytes per GPU), COMP-14 (closed
+2026-12-30,
+[pre-registered study](../../examples/nccl_algorithm_builders_v1/RESULTS.md))
+adds explicit `(collective, algorithm)` builders (`nccl_collective_launch`,
+`nccl_collective_task`, `nccl_collective_egress_bytes`) for NCCL's
+complementary double-binary-tree all-reduce (`ncclGetBtree` plus its mirror
+tree, conserving `sum_r B_tree_ar(P, W, r) = 2 * (W - 1) * P` across arbitrary
+widths `W >= 2` with constant `2 * P` bottleneck egress for `W >= 4`), ring
+reduce-scatter (`(W - 1) * P / W`), ring all-gather (`(W - 1) * P / W`), and
+uniform or skewed `peer_send_bytes` pairwise all-to-all. This makes every
+collective algorithm a schedulable kernel like any other, so it contends with
+compute and memory work instead of being priced in isolation. Proxy operations,
+ingress and multi-ring topologies are COMP-31.
 
 The [task-mix study](../../examples/gpu_task_mix/RESULTS.md) measures
 what limits each kind: compute scales with SMs and with the pipeline
@@ -1655,8 +1667,11 @@ G2. Those two findings now have registered forms: the
 them through the component scheduler and through the live CORE-4 metric chain,
 passing 11 genuine-risk instances across four families with all 124 fatal
 guards holding. Its residuals are COMP-24 (the forms cover one fixture and one
-residency-gated task), COMP-25 (no production step path selects the concurrent
-kernel service) and CORE-49, which closed with
+residency-gated task), COMP-25, which closed with
+[the live batch-service study](../../examples/batch_kernel_service_step_v1/RESULTS.md)
+(declarative `ImplementationSelector`, `OperationServiceResolver`, and
+complete-tuple `BatchKernelService` wired into `CoarseDeviceRuntime` and
+`DeviceRuntimeStepSink` alongside `CORE-45` provenance), and CORE-49, which closed with
 [the arbitrated-order study](../../examples/arbitrated_order_v1/RESULTS.md):
 the co-runnable group is now ordered by repeated arbitration grants rather than
 by graph order. The built-in
@@ -2051,7 +2066,13 @@ ratios to 1.109143, 0.435919 and 0.847299: EP 8 passes the unchanged lower
 bound, while EP 32 and EP 128 remain refuted. EP 256 is an unscored
 component-wise diagnostic at 1.218997, and the comparison does not isolate
 contention. The earlier floor-omitting values remain published as superseded
-evidence, and the former single crossover claim is withdrawn.
+evidence, and the former single crossover claim is withdrawn. That EP 8 PASS
+holds only under the pinned legacy `h200-nccl-2.26.2-aggregate-floor-v1`
+authority; the superseding TRAF-83 publication
+([minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md))
+explicitly binds `h200-nccl-2.26.2-aggregate-anchor-v4` with unchanged bands,
+reversing EP 8 to `0.946736591 < 1.0` (`REFUTED`) and scoring Family D `0 of 3`
+while preserving the legacy artifacts byte for byte.
 COMP-82 through COMP-86 retain their listed identity, surface and live-chain
 gaps.
 COMP-87 specifically owns the imported but undispatched WideEP MoE, MLA BMM,
@@ -2464,28 +2485,6 @@ semantic comparison remains DEPLOY-12's scope.
   fitting that form. On untouched silicon cells, both mixed completion and
   queue wait must remain within the larger of two GPU cycles or 10 percent;
   every synthetic fixture row remains exact.
-- COMP-25 (Precision; P1; M): connect the concurrent kernel service to a
-  production step path. The trace-driven SM scheduler is reachable through
-  `CoarseDeviceRuntime(kernel_services=...)` and COMP-12 demonstrated the
-  chain to `StepResult`, TTFT and TPOT, but no production study or step sink
-  selects it. Every reported production step therefore takes the scalar
-  `ComputeWork.nominal_duration_ps` path, whose concurrent makespan is the
-  independent-resource maximum and carries neither registered form. Implement
-  the device-model-owned synthetic `ImplementationSelector`, resolve and
-  validate one immutable total `ResolvedOperationServiceBindingSet` plus
-  digest per graph before scheduling, and select the complete-tuple
-  `BatchKernelService` on the live path while preserving the existing batch
-  order, cursor and cycle-ceiling mechanics. COMP-6 owns observed
-  physical bindings and shapes; CORE-12 owns incremental later-arrival
-  admission. Freeze the pure selector and resolved-set digest first, let
-  CORE-45 consume that digest, then close both tasks through shared live
-  integration. Before implementation, freeze one no-contention single-request
-  prefill and decode fixture. The selected critical-path device-service delta
-  must equal the `StepResult` latency delta and signed TTFT delta exactly, and
-  the fixed decode chain's TPOT delta must equal its per-step selected service
-  delta exactly. Report the before-and-after TTFT and TPOT values. The
-  explicit scalar off path must keep every accepted service call tuple,
-  cursor, visit, report, timestamp and result byte exactly.
 - COMP-28 (Precision; P2; L): After COMP-21 supplies device-bound structural
   captures for CPU-proxy and GPU-initiated network submission, fit and
   validate their scalar host-initiation projections for the analytical
@@ -2735,13 +2734,6 @@ semantic comparison remains DEPLOY-12's scope.
   unsupported opcodes and launch forms to reject, and preserve every accepted
   synchronous record and timestamp exactly. SimLLM replay remains distinct
   from the external Accel-Sim sidecar and never patches or substitutes for it.
-- COMP-14 (Completeness; P1; L): add optional NCCL algorithm builders for
-  tree all-reduce, all-to-all, reduce-scatter and all-gather behind an
-  explicit algorithm selection. The ring builder remains the identity
-  baseline: selecting or omitting the default ring path must preserve every
-  accepted ring timestamp, counter and task order exactly.
-  P1 since 2026-09-07: the collective width tail study waits on the
-  all-gather, reduce-scatter and all-to-all builders.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,

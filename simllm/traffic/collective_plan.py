@@ -104,14 +104,32 @@ def _finish_plan(
     return replace(plan, integrity_sha256=collective_plan_integrity_sha256(plan))
 
 
+def _empty_collective_plan(
+    operation_id: str,
+    work: CollectiveWork,
+    tags: tuple[int, ...],
+) -> CollectivePlan:
+    if len(tags) != 1:
+        raise ValueError("empty collective plan needs exactly one tag")
+    channel = work.channel_hint or "default"
+    rounds = (CollectivePlanRound(0, tags[0], f"{channel}:round-0"),)
+    return _finish_plan(
+        operation_id=operation_id,
+        work=work,
+        rounds=rounds,
+        actions=(),
+        extents=(),
+    )
+
+
 def _ring_plan(
     operation_id: str,
     work: CollectiveWork,
     tags: tuple[int, ...],
 ) -> CollectivePlan:
     world = len(work.ranks)
-    if world < 2:
-        raise ValueError("ring all-reduce needs at least two ranks")
+    if world < 2 or work.payload_bytes == 0:
+        return _empty_collective_plan(operation_id, work, tags)
     expected_rounds = 2 * (world - 1)
     if len(tags) != expected_rounds:
         raise ValueError("ring tag count disagrees with its round count")
@@ -192,6 +210,253 @@ def _ring_plan(
         rounds=rounds,
         actions=tuple(actions),
         extents=tuple(extents),
+    )
+
+
+def _ring_all_gather_plan(
+    operation_id: str,
+    work: CollectiveWork,
+    tags: tuple[int, ...],
+) -> CollectivePlan:
+    world = len(work.ranks)
+    if world < 2 or work.payload_bytes == 0:
+        return _empty_collective_plan(operation_id, work, tags)
+    expected_rounds = world - 1
+    if len(tags) != expected_rounds:
+        raise ValueError("ring all-gather tag count disagrees with its round count")
+    channel = work.channel_hint or "default"
+    slice_bytes = work.payload_bytes
+    rounds = tuple(
+        CollectivePlanRound(
+            round_index=round_index,
+            tag=tag,
+            channel_id=f"{channel}:round-{round_index}",
+        )
+        for round_index, tag in enumerate(tags)
+    )
+    actions = []
+    extents = []
+    for round_index in range(expected_rounds):
+        for source_index, source_rank in enumerate(work.ranks):
+            destination_rank = work.ranks[(source_index + 1) % world]
+            extent_id = _extent_id(operation_id, round_index, source_index)
+            extents.append(
+                CollectivePlanExtent(
+                    extent_id=extent_id,
+                    round_index=round_index,
+                    source_rank=source_rank,
+                    destination_rank=destination_rank,
+                    payload_bytes=slice_bytes,
+                    send_action_id=_action_id(
+                        operation_id,
+                        round_index,
+                        source_rank,
+                        "send",
+                    ),
+                    receive_action_id=_action_id(
+                        operation_id,
+                        round_index,
+                        destination_rank,
+                        "receive",
+                    ),
+                )
+            )
+        for rank_index, rank in enumerate(work.ranks):
+            successor_extent = extents[-world + rank_index]
+            predecessor_extent = extents[-world + ((rank_index - 1) % world)]
+            dependencies = (
+                ()
+                if round_index == 0
+                else (
+                    _action_id(
+                        operation_id,
+                        round_index - 1,
+                        rank,
+                        "receive",
+                    ),
+                )
+            )
+            actions.extend(
+                (
+                    CollectivePlanAction(
+                        action_id=successor_extent.send_action_id,
+                        rank=rank,
+                        kind=CollectivePlanActionKind.SEND,
+                        extent_id=successor_extent.extent_id,
+                        depends_on=dependencies,
+                    ),
+                    CollectivePlanAction(
+                        action_id=predecessor_extent.receive_action_id,
+                        rank=rank,
+                        kind=CollectivePlanActionKind.RECEIVE,
+                        extent_id=predecessor_extent.extent_id,
+                        depends_on=dependencies,
+                    ),
+                )
+            )
+    return _finish_plan(
+        operation_id=operation_id,
+        work=work,
+        rounds=rounds,
+        actions=tuple(actions),
+        extents=tuple(extents),
+    )
+
+
+def _broadcast_root_index(work: CollectiveWork) -> int:
+    hint = work.channel_hint
+    if hint is not None and hint.startswith("root:"):
+        raw = hint.removeprefix("root:")
+        try:
+            root_rank = int(raw)
+        except ValueError as exc:
+            raise ValueError(f"invalid broadcast root hint {hint!r}") from exc
+        if root_rank not in work.ranks:
+            raise ValueError(
+                f"broadcast root rank {root_rank} is outside {work.ranks}"
+            )
+        return work.ranks.index(root_rank)
+    return 0
+
+
+def _ring_broadcast_plan(
+    operation_id: str,
+    work: CollectiveWork,
+    tags: tuple[int, ...],
+) -> CollectivePlan:
+    world = len(work.ranks)
+    root_index = _broadcast_root_index(work)
+    if world < 2 or work.payload_bytes == 0:
+        return _empty_collective_plan(operation_id, work, tags)
+    expected_rounds = world - 1
+    if len(tags) != expected_rounds:
+        raise ValueError("ring broadcast tag count disagrees with its round count")
+    channel = work.channel_hint or "default"
+    rounds = tuple(
+        CollectivePlanRound(
+            round_index=round_index,
+            tag=tag,
+            channel_id=f"{channel}:round-{round_index}",
+        )
+        for round_index, tag in enumerate(tags)
+    )
+    actions = []
+    extents = []
+    for round_index in range(expected_rounds):
+        source_rank = work.ranks[(root_index + round_index) % world]
+        destination_rank = work.ranks[(root_index + round_index + 1) % world]
+        extent_id = _extent_id(operation_id, round_index, 0)
+        send_action_id = _action_id(
+            operation_id,
+            round_index,
+            source_rank,
+            "send",
+        )
+        receive_action_id = _action_id(
+            operation_id,
+            round_index,
+            destination_rank,
+            "receive",
+        )
+        extents.append(
+            CollectivePlanExtent(
+                extent_id=extent_id,
+                round_index=round_index,
+                source_rank=source_rank,
+                destination_rank=destination_rank,
+                payload_bytes=work.payload_bytes,
+                send_action_id=send_action_id,
+                receive_action_id=receive_action_id,
+            )
+        )
+        send_dependencies = (
+            ()
+            if round_index == 0
+            else (
+                _action_id(
+                    operation_id,
+                    round_index - 1,
+                    source_rank,
+                    "receive",
+                ),
+            )
+        )
+        actions.extend(
+            (
+                CollectivePlanAction(
+                    action_id=send_action_id,
+                    rank=source_rank,
+                    kind=CollectivePlanActionKind.SEND,
+                    extent_id=extent_id,
+                    depends_on=send_dependencies,
+                ),
+                CollectivePlanAction(
+                    action_id=receive_action_id,
+                    rank=destination_rank,
+                    kind=CollectivePlanActionKind.RECEIVE,
+                    extent_id=extent_id,
+                ),
+            )
+        )
+    return _finish_plan(
+        operation_id=operation_id,
+        work=work,
+        rounds=rounds,
+        actions=tuple(actions),
+        extents=tuple(extents),
+    )
+
+
+def _p2p_plan(
+    operation_id: str,
+    work: CollectiveWork,
+    tags: tuple[int, ...],
+) -> CollectivePlan:
+    if len(work.ranks) not in (1, 2):
+        raise ValueError(
+            f"p2p {work.collective} requires one or two participant ranks"
+        )
+    if len(tags) != 1:
+        raise ValueError(f"p2p {work.collective} needs one tag")
+    if len(work.ranks) == 1 or work.payload_bytes == 0:
+        return _empty_collective_plan(operation_id, work, tags)
+    source_rank, destination_rank = work.ranks
+    channel = work.channel_hint or "default"
+    rounds = (CollectivePlanRound(0, tags[0], f"{channel}:round-0"),)
+    extent_id = _extent_id(operation_id, 0, 0)
+    send_action_id = _action_id(operation_id, 0, source_rank, "send")
+    receive_action_id = _action_id(operation_id, 0, destination_rank, "receive")
+    extents = (
+        CollectivePlanExtent(
+            extent_id=extent_id,
+            round_index=0,
+            source_rank=source_rank,
+            destination_rank=destination_rank,
+            payload_bytes=work.payload_bytes,
+            send_action_id=send_action_id,
+            receive_action_id=receive_action_id,
+        ),
+    )
+    actions = (
+        CollectivePlanAction(
+            action_id=send_action_id,
+            rank=source_rank,
+            kind=CollectivePlanActionKind.SEND,
+            extent_id=extent_id,
+        ),
+        CollectivePlanAction(
+            action_id=receive_action_id,
+            rank=destination_rank,
+            kind=CollectivePlanActionKind.RECEIVE,
+            extent_id=extent_id,
+        ),
+    )
+    return _finish_plan(
+        operation_id=operation_id,
+        work=work,
+        rounds=rounds,
+        actions=actions,
+        extents=extents,
     )
 
 
@@ -303,6 +568,16 @@ def plan_execution_graph_collectives(
         operation_tags = tags[operation.operation_id]
         if work.collective == "all-reduce" and work.algorithm_hint == "ring":
             plan = _ring_plan(operation.operation_id, work, operation_tags)
+        elif work.collective == "all-gather" and work.algorithm_hint == "ring":
+            plan = _ring_all_gather_plan(
+                operation.operation_id, work, operation_tags
+            )
+        elif work.collective == "broadcast" and work.algorithm_hint == "ring":
+            plan = _ring_broadcast_plan(
+                operation.operation_id, work, operation_tags
+            )
+        elif work.collective in ("send", "recv") and work.algorithm_hint == "p2p":
+            plan = _p2p_plan(operation.operation_id, work, operation_tags)
         elif work.collective == "all-to-allv" and work.algorithm_hint == "pairwise":
             plan = _pairwise_plan(operation.operation_id, work, operation_tags)
         else:

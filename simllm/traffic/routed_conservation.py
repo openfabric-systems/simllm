@@ -135,6 +135,7 @@ class RoutedTokenOwnership:
     num_layers: int
     top_k: int
     vector_bytes: int
+    combine_vector_bytes: int | None = None
 
     def __post_init__(self) -> None:
         for name, value in (
@@ -145,6 +146,14 @@ class RoutedTokenOwnership:
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise ValueError(f"ownership.{name}: expected a nonnegative integer")
+        if self.combine_vector_bytes is not None and (
+            isinstance(self.combine_vector_bytes, bool)
+            or not isinstance(self.combine_vector_bytes, int)
+            or self.combine_vector_bytes < 0
+        ):
+            raise ValueError(
+                "ownership.combine_vector_bytes: expected a nonnegative integer"
+            )
         if not isinstance(self.request_token_counts, tuple):
             raise TypeError("ownership.request_token_counts: expected a tuple")
         seen: set[str] = set()
@@ -174,6 +183,31 @@ class RoutedTokenOwnership:
         return frozenset(request_id for request_id, _ in self.request_token_counts)
 
     @property
+    def dispatch_vector_bytes(self) -> int:
+        """One dispatched hidden vector's byte width."""
+
+        return self.vector_bytes
+
+    @property
+    def effective_combine_vector_bytes(self) -> int:
+        """One combined hidden vector's byte width."""
+
+        return (
+            self.vector_bytes
+            if self.combine_vector_bytes is None
+            else self.combine_vector_bytes
+        )
+
+    def phase_vector_bytes(self, phase: str) -> int:
+        """Return one hidden vector's byte width for ``dispatch`` or ``combine``."""
+
+        if phase == "dispatch":
+            return self.dispatch_vector_bytes
+        if phase == "combine":
+            return self.effective_combine_vector_bytes
+        raise ValueError("phase must be dispatch or combine")
+
+    @property
     def step_hop_bound(self) -> int:
         """``total_new_tokens * top_k * num_layers * 2`` hidden-vector hops."""
 
@@ -183,7 +217,12 @@ class RoutedTokenOwnership:
     def step_byte_bound(self) -> int:
         """The step hop bound expressed in directed bytes."""
 
-        return self.step_hop_bound * self.vector_bytes
+        return (
+            self.total_new_tokens
+            * self.top_k
+            * self.num_layers
+            * (self.dispatch_vector_bytes + self.effective_combine_vector_bytes)
+        )
 
     def tokens_for(self, request_id: str) -> int:
         """The owned token count of one request, zero when it owns none."""
@@ -270,6 +309,10 @@ def routed_moe_conservation_report(
         raise ValueError("ownership.engine_rank: outside the expert-parallel group")
     if ownership.vector_bytes <= 0:
         raise ValueError("ownership.vector_bytes: expected a positive integer")
+    if ownership.effective_combine_vector_bytes <= 0:
+        raise ValueError(
+            "ownership.combine_vector_bytes: expected a positive integer"
+        )
     table_rows = tuple(tables)
     for table in table_rows:
         if not isinstance(table, RoutedPhaseTable):
@@ -286,12 +329,16 @@ def routed_moe_conservation_report(
     world = len(ranks)
     legal_ranks = set(ranks)
     owner = ownership.engine_rank
+    dispatch_vec = ownership.dispatch_vector_bytes
+    combine_vec = ownership.effective_combine_vector_bytes
+    directional = dispatch_vec != combine_vec
     per_token_ceiling = min(ownership.top_k, max(world - 1, 0))
     per_layer_hop_bound = ownership.total_new_tokens * per_token_ceiling
-    per_layer_byte_bound = per_layer_hop_bound * ownership.vector_bytes
 
     sources: set[int] = set()
     total_bytes = 0
+    dispatch_total_bytes = 0
+    combine_total_bytes = 0
     owner_egress = 0
     owner_ingress = 0
     owner_endpoint_bytes = 0
@@ -302,10 +349,16 @@ def routed_moe_conservation_report(
         by_layer.setdefault(table.layer, {})[table.phase] = table
         phase_bytes = 0
         dispatching = table.phase == "dispatch"
+        phase_vec = ownership.phase_vector_bytes(table.phase)
+        per_layer_byte_bound = per_layer_hop_bound * phase_vec
         for source, destination, size in table.pair_payload_bytes:
             sources.add(source)
             total_bytes += size
             phase_bytes += size
+            if dispatching:
+                dispatch_total_bytes += size
+            else:
+                combine_total_bytes += size
             if source == owner:
                 owner_egress += size
             if destination == owner:
@@ -320,10 +373,10 @@ def routed_moe_conservation_report(
                 flag("destination-legality")
             if source not in legal_ranks:
                 flag("destination-legality")
-            if captured and (size <= 0 or size % ownership.vector_bytes):
+            if captured and (size <= 0 or size % phase_vec):
                 flag("vector-granularity")
         per_layer_hops.append(
-            (table.layer, table.phase, phase_bytes // ownership.vector_bytes)
+            (table.layer, table.phase, phase_bytes // phase_vec)
         )
         if captured and phase_bytes > per_layer_byte_bound:
             flag("per-layer-hop-bound")
@@ -338,13 +391,32 @@ def routed_moe_conservation_report(
                 ceiling = (
                     ownership.tokens_for(request_id)
                     * per_token_ceiling
-                    * ownership.vector_bytes
+                    * phase_vec
                 )
                 if size > ceiling:
                     flag("per-request-hop-bound")
 
-    if owner_endpoint_bytes != total_bytes or owner_egress != owner_ingress:
+    if owner_endpoint_bytes != total_bytes:
         flag("owner-egress")
+    elif captured or not directional:
+        if owner_egress * combine_vec != owner_ingress * dispatch_vec:
+            flag("owner-egress")
+    else:
+        pair_count = max(
+            sum(
+                len(table.pair_payload_bytes)
+                for table in table_rows
+                if table.phase == "dispatch"
+            ),
+            1,
+        )
+        scaled_diff = owner_egress * combine_vec - owner_ingress * dispatch_vec
+        if not (
+            -(combine_vec - 1) * pair_count
+            <= scaled_diff
+            <= (dispatch_vec - 1) * pair_count
+        ):
+            flag("owner-egress")
     if total_bytes > ownership.step_byte_bound:
         flag("step-hop-bound")
 
@@ -354,19 +426,88 @@ def routed_moe_conservation_report(
         if dispatch is None or combine is None:
             flag("transpose-symmetry")
             continue
-        if tuple(sorted(combine.pair_payload_bytes)) != _transpose(
-            dispatch.pair_payload_bytes
+        if not directional:
+            if tuple(sorted(combine.pair_payload_bytes)) != _transpose(
+                dispatch.pair_payload_bytes
+            ):
+                flag("transpose-symmetry")
+                continue
+            has_requests = bool(
+                dispatch.request_pair_payload_bytes
+                or combine.request_pair_payload_bytes
+            )
+            if has_requests and tuple(
+                sorted(combine.request_pair_payload_bytes)
+            ) != _transpose_requests(dispatch.request_pair_payload_bytes):
+                flag("transpose-symmetry")
+            continue
+
+        dispatch_by_reverse = {
+            (destination, source): size
+            for source, destination, size in dispatch.pair_payload_bytes
+        }
+        combine_by_pair = {
+            (source, destination): size
+            for source, destination, size in combine.pair_payload_bytes
+        }
+        if (
+            len(dispatch_by_reverse) != len(dispatch.pair_payload_bytes)
+            or len(combine_by_pair) != len(combine.pair_payload_bytes)
+            or set(dispatch_by_reverse) != set(combine_by_pair)
         ):
             flag("transpose-symmetry")
             continue
-        has_requests = bool(
-            dispatch.request_pair_payload_bytes or combine.request_pair_payload_bytes
-        )
-        if has_requests and tuple(
-            sorted(combine.request_pair_payload_bytes)
-        ) != _transpose_requests(dispatch.request_pair_payload_bytes):
+        pair_mismatch = False
+        for key, d_size in dispatch_by_reverse.items():
+            c_size = combine_by_pair[key]
+            scaled_diff = d_size * combine_vec - c_size * dispatch_vec
+            if captured:
+                if scaled_diff != 0:
+                    pair_mismatch = True
+                    break
+            elif not (-(combine_vec - 1) <= scaled_diff <= dispatch_vec - 1):
+                pair_mismatch = True
+                break
+        if pair_mismatch:
             flag("transpose-symmetry")
+            continue
+        has_requests = bool(
+            dispatch.request_pair_payload_bytes
+            or combine.request_pair_payload_bytes
+        )
+        if has_requests:
+            req_dispatch_reverse = {
+                (request_id, destination, source): size
+                for request_id, source, destination, size in (
+                    dispatch.request_pair_payload_bytes
+                )
+            }
+            req_combine = {
+                (request_id, source, destination): size
+                for request_id, source, destination, size in (
+                    combine.request_pair_payload_bytes
+                )
+            }
+            if (
+                len(req_dispatch_reverse)
+                != len(dispatch.request_pair_payload_bytes)
+                or len(req_combine) != len(combine.request_pair_payload_bytes)
+                or set(req_dispatch_reverse) != set(req_combine)
+                or any(
+                    d_size * combine_vec != req_combine[key] * dispatch_vec
+                    for key, d_size in req_dispatch_reverse.items()
+                )
+            ):
+                flag("transpose-symmetry")
 
+    emitted_hops = (
+        total_bytes // dispatch_vec
+        if not directional
+        else (
+            dispatch_total_bytes // dispatch_vec
+            + combine_total_bytes // combine_vec
+        )
+    )
     return RoutedConservationReport(
         ep_world=world,
         owner_rank=owner,
@@ -375,7 +516,7 @@ def routed_moe_conservation_report(
         total_directed_bytes=total_bytes,
         owner_egress_bytes=owner_egress,
         owner_ingress_bytes=owner_ingress,
-        emitted_hops=total_bytes // ownership.vector_bytes,
+        emitted_hops=emitted_hops,
         step_hop_bound=ownership.step_hop_bound,
         per_layer_hop_bound=per_layer_hop_bound,
         per_layer_hops=tuple(per_layer_hops),

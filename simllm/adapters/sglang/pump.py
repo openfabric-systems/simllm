@@ -57,6 +57,7 @@ from numbers import Integral
 from typing import Any
 
 __all__ = [
+    "DisaggHandoffMetadata",
     "PumpCompletion",
     "PumpStepOutcome",
     "SchedulerOutputCollector",
@@ -258,14 +259,62 @@ def _no_grad() -> Any:
     return torch.no_grad()
 
 
+@dataclass(frozen=True)
+class DisaggHandoffMetadata:
+    """Bufferless bootstrap metadata handed to a native decode scheduler."""
+
+    request_id: str
+    bootstrap_room: int
+    bootstrap_token_id: int
+    cached_tokens: int = 0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.request_id, str) or not self.request_id.strip():
+            raise ValueError("request_id must be a nonblank string")
+        if isinstance(self.bootstrap_room, bool) or not isinstance(
+            self.bootstrap_room, Integral
+        ):
+            raise TypeError("bootstrap_room must be a positive integer")
+        if int(self.bootstrap_room) <= 0:
+            raise ValueError("bootstrap_room must be positive")
+        if isinstance(self.bootstrap_token_id, bool) or not isinstance(
+            self.bootstrap_token_id, Integral
+        ):
+            raise TypeError("bootstrap_token_id must be a nonnegative integer")
+        if int(self.bootstrap_token_id) < 0:
+            raise ValueError("bootstrap_token_id must be nonnegative")
+        if isinstance(self.cached_tokens, bool) or not isinstance(
+            self.cached_tokens, Integral
+        ):
+            raise TypeError("cached_tokens must be a nonnegative integer")
+        if int(self.cached_tokens) < 0:
+            raise ValueError("cached_tokens must be nonnegative")
+        object.__setattr__(self, "bootstrap_room", int(self.bootstrap_room))
+        object.__setattr__(self, "bootstrap_token_id", int(self.bootstrap_token_id))
+        object.__setattr__(self, "cached_tokens", int(self.cached_tokens))
+
+
+def _scheduler_disaggregation_mode(scheduler: Any) -> str:
+    """Normalize a stock or stub scheduler's disaggregation mode string."""
+
+    raw = getattr(scheduler, "disaggregation_mode", None)
+    if raw is None:
+        return "null"
+    mode = str(getattr(raw, "value", raw)).strip().lower()
+    if mode not in {"null", "prefill", "decode"}:
+        raise ValueError(f"unsupported scheduler disaggregation_mode {raw!r}")
+    return mode
+
+
 class SglangSchedulerPump:
     """One SGLang scheduler, stepped by hand.
 
     The pump owns no timing authority and no batching policy. It calls the
-    scheduler's own methods in the order ``event_loop_normal`` calls them and
-    reports what happened. Request admission stays with the caller, so an
-    arrival gate on the worker's virtual clock decides when a request enters
-    the framework and the framework alone decides what to run.
+    scheduler's own methods in the order ``event_loop_normal`` (or its native
+    disaggregated prefill/decode counterpart) calls them and reports what
+    happened. Request admission stays with the caller, so an arrival gate on
+    the worker's virtual clock decides when a request enters the framework and
+    the framework alone decides what to run.
     """
 
     def __init__(self, scheduler: Any, *, attach_output_collector: bool = True) -> None:
@@ -275,6 +324,9 @@ class SglangSchedulerPump:
         self._submitted: set[str] = set()
         self._finished: set[str] = set()
         self._output_token_ids: dict[str, list[int]] = {}
+        self._disagg_handoff_by_rid: dict[str, DisaggHandoffMetadata] = {}
+        self._disagg_handoff_by_room: dict[int, DisaggHandoffMetadata] = {}
+        self._decode_metadata_seeder_attached = False
         self.collector = SchedulerOutputCollector()
         if attach_output_collector:
             self._attach_output_collector()
@@ -293,6 +345,85 @@ class SglangSchedulerPump:
         sender = getattr(channels, "send_to_tokenizer", None)
         if sender is not None and hasattr(sender, "socket"):
             sender.socket = None
+        if _scheduler_disaggregation_mode(self.scheduler) == "decode":
+            self._attach_decode_metadata_seeder()
+
+    def _attach_decode_metadata_seeder(self) -> None:
+        if self._decode_metadata_seeder_attached:
+            return
+        transfer_queue = getattr(self.scheduler, "disagg_decode_transfer_queue", None)
+        metadata_buffers = getattr(self.scheduler, "disagg_metadata_buffers", None)
+        if transfer_queue is None or metadata_buffers is None:
+            return
+        original_extend = transfer_queue.extend
+
+        def _seed_and_extend(req_conns: Sequence[Any]) -> Any:
+            rows = list(req_conns)
+            for decode_req in rows:
+                req = getattr(decode_req, "req", None)
+                rid = str(getattr(req, "rid", ""))
+                room = getattr(req, "bootstrap_room", None)
+                meta = self._disagg_handoff_by_rid.get(rid)
+                if meta is None:
+                    raise RuntimeError(
+                        f"decode request {rid!r} has no registered native handoff metadata"
+                    )
+                if room is None or int(room) != meta.bootstrap_room:
+                    raise RuntimeError(
+                        f"decode request {rid!r} bootstrap_room {room!r} disagrees "
+                        f"with registered room {meta.bootstrap_room}"
+                    )
+                idx = getattr(decode_req, "metadata_buffer_index", None)
+                if idx is None or int(idx) < 0:
+                    raise RuntimeError(
+                        f"decode request {rid!r} has no allocated metadata_buffer_index"
+                    )
+                slot = int(idx)
+                metadata_buffers.output_ids[slot, 0] = meta.bootstrap_token_id
+                metadata_buffers.cached_tokens[slot, 0] = meta.cached_tokens
+                metadata_buffers.bootstrap_room[slot, 0] = meta.bootstrap_room
+                self._disagg_handoff_by_rid.pop(rid, None)
+                self._disagg_handoff_by_room.pop(meta.bootstrap_room, None)
+            return original_extend(rows)
+
+        transfer_queue.extend = _seed_and_extend
+        self._decode_metadata_seeder_attached = True
+
+    def register_disagg_handoff_metadata(
+        self,
+        *,
+        request_id: str,
+        bootstrap_room: int,
+        bootstrap_token_id: int,
+        cached_tokens: int = 0,
+    ) -> DisaggHandoffMetadata:
+        """Register bufferless prefill-to-decode metadata for one bootstrap room."""
+
+        if _scheduler_disaggregation_mode(self.scheduler) != "decode":
+            raise RuntimeError(
+                "register_disagg_handoff_metadata requires a decode disaggregation scheduler"
+            )
+        meta = DisaggHandoffMetadata(
+            request_id=request_id,
+            bootstrap_room=bootstrap_room,
+            bootstrap_token_id=bootstrap_token_id,
+            cached_tokens=cached_tokens,
+        )
+        existing_rid = self._disagg_handoff_by_rid.get(meta.request_id)
+        if existing_rid is not None and existing_rid != meta:
+            raise ValueError(
+                f"request {meta.request_id!r} already has conflicting handoff metadata"
+            )
+        existing_room = self._disagg_handoff_by_room.get(meta.bootstrap_room)
+        if existing_room is not None and existing_room != meta:
+            raise ValueError(
+                f"bootstrap_room {meta.bootstrap_room} is already registered to "
+                f"{existing_room.request_id!r}"
+            )
+        self._attach_decode_metadata_seeder()
+        self._disagg_handoff_by_rid[meta.request_id] = meta
+        self._disagg_handoff_by_room[meta.bootstrap_room] = meta
+        return meta
 
     @property
     def submitted_request_ids(self) -> tuple[str, ...]:
@@ -345,42 +476,70 @@ class SglangSchedulerPump:
             self.scheduler.process_input_requests(rows)
 
     def step(self) -> PumpStepOutcome:
-        """Run one unrolled ``event_loop_normal`` body.
+        """Run one unrolled ``event_loop_normal`` (or native disagg) body.
 
-        Mirrors the pinned loop exactly: plan, run and settle a batch when the
-        plan carries one, otherwise call the scheduler's idle handler, then
-        publish ``last_batch``.
+        Mirrors the pinned loop for the scheduler's active ``DisaggregationMode``:
+        plan, run and settle a batch when the plan carries one, otherwise call
+        the scheduler's idle handler, then publish ``last_batch``.
         """
 
         scheduler = self.scheduler
+        mode = _scheduler_disaggregation_mode(scheduler)
         ordinal = self.step_ordinal
         self.step_ordinal += 1
         with _no_grad():
-            plan = scheduler.get_next_batch_to_run(
-                running_batch=scheduler.running_batch,
-                last_batch=scheduler.last_batch,
-            )
-            scheduler.running_batch = plan.running_batch
-            batch = plan.batch_to_run
-            scheduler.cur_batch_for_debug = batch
-            output_grew: tuple[str, ...] = ()
-            if batch:
-                reqs = list(getattr(batch, "reqs", ()) or ())
-                before_lengths = [
-                    len(getattr(req, "output_ids", ()) or ()) for req in reqs
-                ]
-                result = scheduler.run_batch(batch)
-                scheduler.process_batch_result(batch, result)
-                output_grew = tuple(
-                    str(getattr(req, "rid", index))
-                    for index, (req, before) in enumerate(
-                        zip(reqs, before_lengths, strict=True)
-                    )
-                    if len(getattr(req, "output_ids", ()) or ()) > before
+            if mode == "prefill":
+                scheduler.waiting_queue.extend(
+                    scheduler.disagg_prefill_bootstrap_queue.pop_bootstrapped()
                 )
+                plan = scheduler.get_next_disagg_prefill_batch_to_run(
+                    running_batch=scheduler.running_batch,
+                    last_batch=scheduler.last_batch,
+                )
+                scheduler.running_batch = plan.running_batch
+                batch = plan.batch_to_run
+                ngram = getattr(scheduler, "ngram_embedding_manager", None)
+                if ngram is not None:
+                    batch = ngram.prepare_for_forward(
+                        batch,
+                        chunked_req=getattr(scheduler, "chunked_req", None),
+                    )
+                scheduler.cur_batch_for_debug = batch
+                output_grew = self._execute_batch_or_idle(
+                    scheduler,
+                    batch,
+                    prefetch_staging=bool(getattr(scheduler, "enable_staging", False)),
+                )
+                scheduler.process_disagg_prefill_inflight_queue()
+                scheduler.last_batch = batch
+            elif mode == "decode":
+                if not getattr(scheduler, "_engine_paused", False):
+                    scheduler.disagg_decode_prealloc_queue.prefetch_prefill_dp_rank_queries()
+                scheduler.process_decode_queue()
+                plan = scheduler.get_next_disagg_decode_batch_to_run(
+                    running_batch=scheduler.running_batch,
+                )
+                scheduler.running_batch = plan.running_batch
+                batch = plan.batch_to_run
+                ngram = getattr(scheduler, "ngram_embedding_manager", None)
+                if ngram is not None:
+                    batch = ngram.prepare_for_forward(
+                        batch,
+                        chunked_req=getattr(scheduler, "chunked_req", None),
+                    )
+                scheduler.cur_batch_for_debug = batch
+                output_grew = self._execute_batch_or_idle(scheduler, batch)
+                scheduler.last_batch = batch
             else:
-                scheduler.on_idle()
-            scheduler.last_batch = batch
+                plan = scheduler.get_next_batch_to_run(
+                    running_batch=scheduler.running_batch,
+                    last_batch=scheduler.last_batch,
+                )
+                scheduler.running_batch = plan.running_batch
+                batch = plan.batch_to_run
+                scheduler.cur_batch_for_debug = batch
+                output_grew = self._execute_batch_or_idle(scheduler, batch)
+                scheduler.last_batch = batch
         completions = self._collect()
         return PumpStepOutcome(
             step_ordinal=ordinal,
@@ -389,6 +548,32 @@ class SglangSchedulerPump:
             forward_mode=None if not batch else str(getattr(batch, "forward_mode", None)),
             completions=completions,
             output_grew_request_ids=output_grew,
+        )
+
+    @staticmethod
+    def _execute_batch_or_idle(
+        scheduler: Any,
+        batch: Any,
+        *,
+        prefetch_staging: bool = False,
+    ) -> tuple[str, ...]:
+        if not batch:
+            scheduler.on_idle()
+            return ()
+        if prefetch_staging:
+            scheduler.maybe_prefetch_staging_for_batch(batch)
+        reqs = list(getattr(batch, "reqs", ()) or ())
+        before_lengths = [
+            len(getattr(req, "output_ids", ()) or ()) for req in reqs
+        ]
+        result = scheduler.run_batch(batch)
+        scheduler.process_batch_result(batch, result)
+        return tuple(
+            str(getattr(req, "rid", index))
+            for index, (req, before) in enumerate(
+                zip(reqs, before_lengths, strict=True)
+            )
+            if len(getattr(req, "output_ids", ()) or ()) > before
         )
 
     def _collect(self) -> tuple[PumpCompletion, ...]:
@@ -415,6 +600,9 @@ def tokenized_generate_request(
     tokenizer: Any = None,
     stop_token_ids: Sequence[int] | None = None,
     return_logprob: bool = False,
+    bootstrap_host: str | None = None,
+    bootstrap_port: int | None = None,
+    bootstrap_room: int | None = None,
 ) -> Any:
     """Build one ``TokenizedGenerateReqInput`` the scheduler will accept.
 
@@ -435,6 +623,31 @@ def tokenized_generate_request(
         raise ValueError("input_token_ids must not be empty")
     if int(max_new_tokens) <= 0:
         raise ValueError("max_new_tokens must be positive")
+    bootstrap_kwargs: dict[str, Any] = {}
+    if (
+        bootstrap_host is not None
+        or bootstrap_port is not None
+        or bootstrap_room is not None
+    ):
+        if not isinstance(bootstrap_host, str) or not bootstrap_host.strip():
+            raise ValueError("bootstrap_host must be a nonblank string")
+        if (
+            isinstance(bootstrap_port, bool)
+            or not isinstance(bootstrap_port, Integral)
+            or int(bootstrap_port) <= 0
+        ):
+            raise ValueError("bootstrap_port must be a positive integer")
+        if (
+            isinstance(bootstrap_room, bool)
+            or not isinstance(bootstrap_room, Integral)
+            or int(bootstrap_room) <= 0
+        ):
+            raise ValueError("bootstrap_room must be a positive integer")
+        bootstrap_kwargs = {
+            "bootstrap_host": bootstrap_host,
+            "bootstrap_port": int(bootstrap_port),
+            "bootstrap_room": int(bootstrap_room),
+        }
     sampling_kwargs: dict[str, Any] = {
         "temperature": 0.0,
         "max_new_tokens": int(max_new_tokens),
@@ -456,6 +669,7 @@ def tokenized_generate_request(
         top_logprobs_num=0,
         token_ids_logprob=None,
         stream=False,
+        **bootstrap_kwargs,
     )
 
 
@@ -478,6 +692,47 @@ def _offline_environment() -> Iterator[None]:
                 os.environ[name] = value
 
 
+@contextlib.contextmanager
+def _allow_prefill_fake_transfer_backend() -> Iterator[None]:
+    """Scope-limited opt-in allowing ``FakeKVManager`` on a prefill scheduler.
+
+    Stock ``handle_pd_disaggregation`` asserts that prefill does not select
+    ``disaggregation_transfer_backend="fake"``, even though
+    ``PrefillBootstrapQueue`` and ``FakeKVManager`` support ``DisaggregationMode.PREFILL``
+    directly. Wrapping that check only for the duration of opt-in
+    ``ServerArgs`` construction leaves global SGLang argument validation
+    untouched everywhere else.
+    """
+
+    import sglang.srt.arg_groups.pd_disaggregation_hook as pd_hook
+    import sglang.srt.server_args as sa
+
+    orig_pd_hook = pd_hook.handle_pd_disaggregation
+    orig_sa_hook = getattr(sa, "handle_pd_disaggregation", None)
+
+    def _wrapped(server_args: Any) -> Any:
+        if (
+            getattr(server_args, "disaggregation_mode", None) == "prefill"
+            and getattr(server_args, "disaggregation_transfer_backend", None) == "fake"
+        ):
+            server_args.disaggregation_transfer_backend = "mooncake"
+            try:
+                return orig_pd_hook(server_args)
+            finally:
+                server_args.disaggregation_transfer_backend = "fake"
+        return orig_pd_hook(server_args)
+
+    pd_hook.handle_pd_disaggregation = _wrapped
+    if orig_sa_hook is not None:
+        sa.handle_pd_disaggregation = _wrapped
+    try:
+        yield
+    finally:
+        pd_hook.handle_pd_disaggregation = orig_pd_hook
+        if orig_sa_hook is not None:
+            sa.handle_pd_disaggregation = orig_sa_hook
+
+
 def build_in_process_scheduler(
     *,
     model_path: str,
@@ -496,6 +751,11 @@ def build_in_process_scheduler(
     chunked_prefill_size: int = -1,
     enable_mixed_chunk: bool = False,
     random_seed: int = 0,
+    disaggregation_mode: str = "null",
+    disaggregation_transfer_backend: str | None = None,
+    disaggregation_bootstrap_port: int | None = None,
+    num_reserved_decode_tokens: int | None = None,
+    allow_prefill_fake_transfer_backend: bool = False,
 ) -> Any:
     """Construct an SGLang ``Scheduler`` in this process and return it.
 
@@ -518,6 +778,17 @@ def build_in_process_scheduler(
     boundary already carries input token IDs and the simulator never decodes
     text.
     """
+
+    if not isinstance(disaggregation_mode, str):
+        raise TypeError("disaggregation_mode must be a string")
+    mode = disaggregation_mode.strip().lower()
+    if mode not in {"null", "prefill", "decode"}:
+        raise ValueError(
+            f"unsupported disaggregation_mode {disaggregation_mode!r}; "
+            "expected 'null', 'prefill', or 'decode'"
+        )
+    if type(allow_prefill_fake_transfer_backend) is not bool:
+        raise TypeError("allow_prefill_fake_transfer_backend must be a boolean")
 
     from sglang.srt.managers.scheduler import Scheduler, publish
     from sglang.srt.server_args import PortArgs, ServerArgs
@@ -542,22 +813,46 @@ def build_in_process_scheduler(
         }
         if int(ep_size) != 1:
             server_kwargs["ep_size"] = int(ep_size)
-        server_args = ServerArgs(**server_kwargs)
-        resolved_port_args = (
-            PortArgs.init_new(server_args) if port_args is None else port_args
+        if mode != "null":
+            server_kwargs["disaggregation_mode"] = mode
+        if disaggregation_transfer_backend is not None:
+            server_kwargs["disaggregation_transfer_backend"] = str(
+                disaggregation_transfer_backend
+            )
+        if disaggregation_bootstrap_port is not None:
+            server_kwargs["disaggregation_bootstrap_port"] = int(
+                disaggregation_bootstrap_port
+            )
+        if num_reserved_decode_tokens is not None:
+            server_kwargs["num_reserved_decode_tokens"] = int(
+                num_reserved_decode_tokens
+            )
+        prefill_fake_ctx = (
+            _allow_prefill_fake_transfer_backend()
+            if (
+                allow_prefill_fake_transfer_backend
+                and mode == "prefill"
+                and disaggregation_transfer_backend == "fake"
+            )
+            else contextlib.nullcontext()
         )
-        publish(server_args, role="scheduler")
-        scheduler = Scheduler(
-            server_args=server_args,
-            port_args=resolved_port_args,
-            gpu_id=0,
-            tp_rank=int(tp_rank),
-            moe_ep_rank=int(moe_ep_rank),
-            pp_rank=0,
-            attn_cp_rank=0,
-            moe_dp_rank=0,
-            dp_rank=None,
-        )
+        with prefill_fake_ctx:
+            server_args = ServerArgs(**server_kwargs)
+            resolved_port_args = (
+                PortArgs.init_new(server_args) if port_args is None else port_args
+            )
+            publish(server_args, role="scheduler")
+            scheduler = Scheduler(
+                server_args=server_args,
+                port_args=resolved_port_args,
+                gpu_id=0,
+                tp_rank=int(tp_rank),
+                moe_ep_rank=int(moe_ep_rank),
+                pp_rank=0,
+                attn_cp_rank=0,
+                moe_dp_rank=0,
+                dp_rank=None,
+            )
     from simllm.adapters.sglang.worker import active_sample_identity
 
     refusal = chunked_prefill_refusal(

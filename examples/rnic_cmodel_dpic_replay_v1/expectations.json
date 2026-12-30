@@ -1,0 +1,129 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "Sweeping 8 prefix cut points K across [1, L_full] of a 64-message cx5_100g packetized trace (L_full >= 400 lines), every truncated K-line prefix replays cleanly through the DPI-C boundary with first_diff_line == 0, lines_replayed == K, and terminal 68-counter state identical to transaction K of the full L_full-line replay.",
+      "expected": {
+        "first_diff_line": 0,
+        "min_full_trace_lines": 400,
+        "prefix_cut_count": 8,
+        "total_counters_compared": 68
+      },
+      "id": "B1_prefix_truncation_sweep_preserves_exact_transaction_state"
+    },
+    {
+      "description": "Under an identical deterministic open-loop posting schedule (1 WQE posted and doorbelled every 500,000 ps with fixed-latency wire delivery), a 16-message run trace (L_16 lines) is an exact byte-for-byte prefix of a 64-message run trace, and replaying both traces through DPI-C yields identical per-transaction 68-counter trajectories over lines 1..L_16.",
+      "expected": {
+        "long_messages": 64,
+        "prefix_byte_exact": true,
+        "short_messages": 16,
+        "trajectory_counter_mismatches": 0
+      },
+      "id": "B2_short_run_trace_is_strict_prefix_of_longer_open_loop_arrival_stream"
+    },
+    {
+      "description": "Querying all 68 canonical counter names (25 device and TX counters plus 43 NIC, RX, and CC counters) via rnic_dpi_counter_by_name after replaying the full-feature E4 trace matches the struct values from rnic_dpi_counters and rnic_dpi_nic_counters for all 68 names.",
+      "expected": {
+        "device_counter_names": 25,
+        "matched_counter_names": 68,
+        "nic_counter_names": 43
+      },
+      "id": "B3_named_dpi_counter_lookup_covers_all_68_counters"
+    },
+    {
+      "description": "Driving rnic_dpi_replay_trace_file over {64, 256, 1024} packetized cx5_100g messages completes all three replay runs under 2.0 s wall time total with first_diff_line == 0 and per-line replay duration ratio (1024-msg vs 64-msg) bounded inside [0.25, 3.0], confirming O(L) streaming replay.",
+      "expected": {
+        "max_total_wall_seconds": 2.0,
+        "message_counts": [
+          64,
+          256,
+          1024
+        ],
+        "per_line_cost_ratio_band": [
+          0.25,
+          3.0
+        ]
+      },
+      "id": "B4_replay_throughput_and_linear_scaling_from_c_driver"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "Recorded cx5_100g ABI v1 flow-extent facade trace (packetization=0, sq_depth=4, cq_depth=8, 6 WQEs of 8,192 B, 1,050,000 ps wire latency) replays through DPI-C with first_diff_line == 0, matching every timestamp and all 68 counters transaction by transaction.",
+      "expected": {
+        "cqes_polled": 6,
+        "doorbelled_wqes": 6,
+        "first_diff_line": 0,
+        "network_delivered": 6,
+        "posted_wqes": 6,
+        "sq_reclaimed_wqes": 6
+      },
+      "id": "E1_abi1_flow_extent_trace_replays_exact_timestamps_and_68_counters"
+    },
+    {
+      "description": "Recorded cx5_100g and cx7_400g ABI v2 packetized transmit traces (packetization=1, sq_depth=16, cq_depth=32, 16 WQEs of 8,192 B = 32 packets of 4,160 B wire each) replay through DPI-C with first_diff_line == 0, tx_packets == 32, tx_payload_bytes == 131,072, tx_wire_bytes == 133,120, tx_late_releases == 0, and 0 ps timestamp residual.",
+      "expected": {
+        "cqes_polled": 16,
+        "first_diff_line": 0,
+        "tx_late_releases": 0,
+        "tx_packets": 32,
+        "tx_payload_bytes": 131072,
+        "tx_wire_bytes": 133120
+      },
+      "id": "E2_abi2_packetized_tx_trace_replays_exact_timestamps_and_scales_cx5_cx7"
+    },
+    {
+      "description": "Recorded cx5_100g rnic_cm_create_with_rx_service trace (mode=serialized_packet_beats, beat_bytes=64, period_ps=5000, phase_ps=2500, token_capacity_bytes=4224) replays through DPI-C from the in-trace rx_service header alone with first_diff_line == 0, reproducing exact service deadlines (12,500 ps and 17,500 ps) and rx_ingress_occupancy_bytes at every transaction.",
+      "expected": {
+        "final_occupancy_bytes": 0,
+        "first_deadline_ps": 12500,
+        "first_diff_line": 0,
+        "rx_packets_delivered": 2,
+        "second_deadline_ps": 17500
+      },
+      "id": "E3_serialized_rx_service_trace_replays_exact_beat_deadlines_and_occupancy"
+    },
+    {
+      "description": "Recorded pfc_enabled=1 caller-profile trace exercising RC delivery, out-of-sequence NAK and go-back-N retransmission, congestion-notification CNP, RATE_UPDATED (20 Gb/s), and PFC_PAUSED plus PFC_RESUMED replays through DPI-C with first_diff_line == 0 and zero per-transaction 68-counter mismatches against the live recording run.",
+      "expected": {
+        "first_diff_line": 0,
+        "min_out_of_sequence": 1,
+        "min_retransmissions": 1,
+        "min_rp_cnp_handled": 1,
+        "min_rx_pause_ctrl_phy": 1,
+        "per_transaction_counter_mismatches": 0
+      },
+      "id": "E4_full_duplex_rc_nak_recovery_cc_and_pfc_trace_replays_exact_counters"
+    },
+    {
+      "description": "Across 6 injected divergence classes at known 1-based target lines L_target (timestamp +1 ps perturbation, packet field perturbation, CQE visible_at_ps perturbation, missing packet transition line, inline counter assertion mismatch, and step-by-step DUT counter perturbation via rnic_dpi_replay_compare_dut, each also paired with secondary corruptions at L_target + 3), the DPI-C comparator always reports first_diff_line == L_target.",
+      "expected": {
+        "fault_cases_localized_exact": 12,
+        "max_line_offset_error": 0
+      },
+      "id": "E5_first_differing_line_localization_across_timestamp_field_and_counter_faults"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+    "G2_native_rnic_ctest_including_pure_c11_dpi_driver_clean",
+    "G3_svh_and_c_header_dpi_signature_and_struct_layout_bijection",
+    "G4_abi1_c_facade_struct_sizes_and_existing_trace_bytes_unchanged",
+    "G5_append_only_prefix_extension_identity",
+    "G6_zero_late_releases_and_counter_conservation_on_all_replayed_cells"
+  ],
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_profile_sha256_mismatch_fails_closed_at_line_1",
+    "R2_malformed_or_unknown_trace_record_fails_closed_at_exact_line",
+    "R3_non_monotonic_timestamp_in_stimulus_trace_fails_closed_at_exact_line",
+    "R4_trace_missing_create_header_fails_closed_at_line_1",
+    "R5_unknown_counter_name_or_null_dpi_handle_fails_closed",
+    "R6_unsupported_rx_or_control_stimulus_matches_recorded_refusal_or_rejects_mismatch"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_cmodel_dpic_replay_v1",
+  "task_ids": [
+    "BACK-59"
+  ]
+}

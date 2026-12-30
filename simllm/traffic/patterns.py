@@ -13,7 +13,7 @@ label of that rank's last operation in the phase.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from simllm.goal import (
     GoalDependencyKind,
@@ -29,13 +29,20 @@ def _chain(
     op_label: str,
     after: dict[int, str] | None,
     after_provenance: dict[int, GoalDependencyProvenance] | None = None,
+    after_multi: Mapping[int, Sequence[str]] | None = None,
 ) -> None:
+    if after and after_multi:
+        raise ValueError("after and after_multi are mutually exclusive")
     if after and rank in after:
         trace.rank(rank).requires(
             op_label,
             after[rank],
             provenance=None if after_provenance is None else after_provenance.get(rank),
         )
+    elif after_multi and rank in after_multi:
+        prov = None if after_provenance is None else after_provenance.get(rank)
+        for pred in after_multi[rank]:
+            trace.rank(rank).requires(op_label, pred, provenance=prov)
 
 
 def scatter(
@@ -91,6 +98,7 @@ def ring_allreduce(
     operation_id: str | None = None,
     after_provenance: dict[int, GoalDependencyProvenance] | None = None,
     exact_frontier: bool = False,
+    after_multi: Mapping[int, Sequence[str]] | None = None,
 ) -> dict[int, str]:
     """Ring allreduce: reduce-scatter then allgather, 2*(W-1) neighbor rounds.
 
@@ -98,6 +106,8 @@ def ring_allreduce(
     ring successor and receives one from its predecessor; a rank's round
     starts only when its previous round is complete (send and recv).
     """
+    if after is not None and after_multi is not None:
+        raise ValueError("after and after_multi are mutually exclusive")
     world = len(ranks)
     if world < 2:
         raise ValueError("ring allreduce needs at least 2 ranks")
@@ -137,7 +147,14 @@ def ring_allreduce(
                     receive_label=round_labels[succ][1],
                 )
             )
-            if r in prev_done:
+            if round_index == 0 and after_multi is not None and r in after_multi:
+                provenance = (
+                    None if after_provenance is None else after_provenance.get(r)
+                )
+                for pred_label in after_multi[r]:
+                    trace.rank(r).requires(tx, pred_label, provenance=provenance)
+                    trace.rank(r).requires(rx, pred_label, provenance=provenance)
+            elif r in prev_done:
                 if round_index == 0:
                     provenance = (
                         None if after_provenance is None else after_provenance.get(r)
@@ -270,6 +287,76 @@ def pairwise_all_to_allv(
                 trace.rank(rank).requires(join, label, provenance=internal)
             done[rank] = join
     return done
+
+
+def pairwise_all_to_allv_frontiers(
+    trace: GoalTrace,
+    ranks: list[int],
+    send_bytes: dict[tuple[int, int], int],
+    tag: int,
+    *,
+    after_multi: Mapping[int, Sequence[str]] | None = None,
+    operation_id: str | None = None,
+    request_send_bytes: dict[tuple[int, int], tuple[tuple[str, int], ...]] | None = None,
+) -> dict[int, tuple[str, ...]]:
+    """Direct pairwise exchange returning all incident labels per rank without calc 0."""
+
+    positive_pairs = {
+        (source, destination)
+        for (source, destination), size in send_bytes.items()
+        if size > 0 and source != destination
+    }
+    if request_send_bytes is not None and set(request_send_bytes) != positive_pairs:
+        missing = sorted(positive_pairs - set(request_send_bytes))
+        extra = sorted(set(request_send_bytes) - positive_pairs)
+        raise ValueError(
+            "request_send_bytes must cover exactly the positive physical pairs; "
+            f"missing={missing}, extra={extra}"
+        )
+
+    incident: dict[int, list[str]] = {rank: [] for rank in ranks}
+    for s in ranks:
+        for d in ranks:
+            size = send_bytes.get((s, d), 0)
+            if size <= 0 or s == d:
+                continue
+            tx = trace.rank(s).send(
+                size,
+                to=d,
+                tag=tag,
+                operation_id=operation_id,
+            )
+            _chain(trace, s, tx, None, None, after_multi=after_multi)
+            incident[s].append(tx)
+            rx = trace.rank(d).recv(
+                size,
+                source=s,
+                tag=tag,
+                operation_id=operation_id,
+            )
+            _chain(trace, d, rx, None, None, after_multi=after_multi)
+            incident[d].append(rx)
+            trace.record_message(
+                GoalMessage(
+                    operation_id=operation_id,
+                    source_rank=s,
+                    destination_rank=d,
+                    payload_bytes=size,
+                    tag=tag,
+                    send_label=tx,
+                    receive_label=rx,
+                    request_payload_bytes=(
+                        () if request_send_bytes is None else request_send_bytes[(s, d)]
+                    ),
+                )
+            )
+    frontiers: dict[int, tuple[str, ...]] = {}
+    for rank in ranks:
+        if incident[rank]:
+            frontiers[rank] = tuple(incident[rank])
+        elif after_multi is not None and rank in after_multi:
+            frontiers[rank] = tuple(after_multi[rank])
+    return frontiers
 
 
 def ordered_pairwise_messages(

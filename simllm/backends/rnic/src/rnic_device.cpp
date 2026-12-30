@@ -318,6 +318,32 @@ RnicDevice::RnicDevice(
             "unsupported RNIC WQ PCIe binding version");
     }
     validatePcieSubconfigVersions(config_.dma.fabric);
+    validateRnicSubsystemBusConfig(config_.bus);
+    if (!config_.bus.enabled && attachments.shared_subsystem_bus) {
+        throw std::invalid_argument(
+            "RNIC subsystem-bus-disabled device cannot attach a shared bus");
+    }
+    if (attachments.shared_subsystem_bus) {
+        const RnicSubsystemBusConfig& shared_cfg =
+            attachments.shared_subsystem_bus->config();
+        if (shared_cfg.version != config_.bus.version
+            || shared_cfg.enabled != config_.bus.enabled
+            || shared_cfg.record_events != config_.bus.record_events
+            || shared_cfg.mesh_cols != config_.bus.mesh_cols
+            || shared_cfg.mesh_rows != config_.bus.mesh_rows
+            || shared_cfg.flit_bytes != config_.bus.flit_bytes) {
+            throw std::invalid_argument(
+                "shared RNIC subsystem bus config must match the device config");
+        }
+        if (attachments.shared_subsystem_bus->isSealed()) {
+            throw std::logic_error(
+                "cannot attach RNIC device to an already-sealed subsystem bus");
+        }
+        subsystem_bus_ = std::move(attachments.shared_subsystem_bus);
+        uses_shared_subsystem_bus_ = true;
+    } else {
+        subsystem_bus_ = std::make_shared<RnicSubsystemBus>(config_.bus);
+    }
 
     if (config_.identity.qpn == 0
         || config_.identity.policy_context_token == 0) {
@@ -407,6 +433,12 @@ RnicDevice::RnicDevice(
         throw std::invalid_argument(
             "RNIC packetization requires an external network port");
     }
+    if (attachments.shared_nic_pacer
+        && (!config_.network.enabled
+            || !config_.network.packetization.enabled)) {
+        throw std::invalid_argument(
+            "RNIC shared per-NIC pacer requires an enabled packetized network");
+    }
     if (config_.dma.enabled && attachments.shared_pcie_fabric
         && !samePcieFabricConfig(
             config_.dma.fabric,
@@ -491,8 +523,11 @@ RnicDevice::RnicDevice(
             // The pipeline is the port the work queue binds to. The injected
             // port becomes its downstream packet face, so the queue keeps
             // submitting one extent per WQE and never learns about packets.
+            nic_pacer_ = std::move(attachments.shared_nic_pacer);
             tx_pipeline_ = std::make_unique<RnicTxPipeline>(
-                config_.network.packetization, *network_port_);
+                config_.network.packetization,
+                *network_port_,
+                nic_pacer_.get());
             network_port_ = tx_pipeline_.get();
         }
         if (config_.network.receive.enabled) {
@@ -592,6 +627,15 @@ RnicDevice::RnicDevice(
                 this, config_.host_memory.allocations, 0));
         }
 
+        if (config_.bus.enabled) {
+            const std::string suffix =
+                "qp" + std::to_string(config_.identity.qpn);
+            bus_endpoints_.queue_core = "queue_core:" + suffix;
+            bus_endpoints_.pcie_dma = "pcie_dma:" + suffix;
+            bus_endpoints_.qpc_management = "qpc_management:" + suffix;
+            bus_endpoints_.cca = "cca:" + suffix;
+        }
+
         work_queue_.reset(new WorkQueue(
             config_.work_queue,
             *network_port_,
@@ -607,10 +651,24 @@ RnicDevice::RnicDevice(
                 ? config_.host_memory.device_owner_id
                 : 0,
             config_.dma.fabric_endpoint_id,
-            std::move(submission_profile)));
+            std::move(submission_profile),
+            config_.bus.enabled ? subsystem_bus_.get() : nullptr,
+            config_.bus.enabled
+                ? std::optional<RnicDeviceBusEndpoints>(bus_endpoints_)
+                : std::nullopt));
         if (memory_plan.has_value()) {
             host_memory_->commit(std::move(*memory_plan));
             host_memory_registered_ = true;
+        }
+        if (config_.bus.enabled) {
+            wireSubsystemBus();
+        }
+        if (tx_pipeline_ != nullptr && nic_pacer_ != nullptr) {
+            const WorkQueue* wq = work_queue_.get();
+            tx_pipeline_->setUpstreamPeek(
+                [wq](Picoseconds* out_ps, std::uint64_t* out_bytes) {
+                    return wq->peekNextAdmission(out_ps, out_bytes);
+                });
         }
     } catch (...) {
         work_queue_.reset();
@@ -636,6 +694,9 @@ RnicDevice::RnicDevice(
 }
 
 RnicDevice::~RnicDevice() {
+    if (tx_pipeline_ != nullptr) {
+        tx_pipeline_->setUpstreamPeek(nullptr);
+    }
     work_queue_.reset();
     if (host_memory_registered_) {
         try {
@@ -670,7 +731,11 @@ PostResult RnicDevice::postSend(
     Picoseconds now_ps) {
     requireHostMemoryLive();
     validateCallerTime(now_ps);
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error("unsealed RNIC subsystem bus rejects postSend");
+    }
     PostResult result = work_queue_->postSend(request, now_ps);
+    flushBusThrough(now_ps);
     advanceCallerTime(now_ps);
     return result;
 }
@@ -680,7 +745,12 @@ PostBatchResult RnicDevice::postSendBatch(
     Picoseconds now_ps) {
     requireHostMemoryLive();
     validateCallerTime(now_ps);
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects postSendBatch");
+    }
     PostBatchResult result = work_queue_->postSendBatch(requests, now_ps);
+    flushBusThrough(now_ps);
     advanceCallerTime(now_ps);
     return result;
 }
@@ -711,6 +781,10 @@ void RnicDevice::onNetworkEvent(const NetworkEvent& event) {
             "external RNIC network event supplied to the inert port");
     }
     validateCallerTime(event.event_time_ps);
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects onNetworkEvent");
+    }
     if (tx_pipeline_ && event.kind == NetworkEventKind::CnpReceived) {
         // The native transmit pipeline owns its congestion reaction. An
         // external transport owns its own reaction and its CNP observations
@@ -720,6 +794,94 @@ void RnicDevice::onNetworkEvent(const NetworkEvent& event) {
                 "RNIC device has no congestion reaction point");
         }
         tx_pipeline_->onCongestionNotification(event.event_time_ps);
+        if (config_.bus.enabled) {
+            subsystem_bus_->emitSignal(
+                event.event_time_ps,
+                bus_endpoints_.cca,
+                "cc_control_applied",
+                RnicBusPayload{
+                    config_.identity.qpn,
+                    event.wqe_id,
+                    0,
+                    event.token,
+                    16ULL,
+                    "cnp"});
+        }
+        advanceCallerTime(event.event_time_ps);
+        return;
+    }
+    if (tx_pipeline_ && event.kind == NetworkEventKind::RateUpdated) {
+        if (!tx_pipeline_->hasReactionPoint()) {
+            throw std::logic_error(
+                "RNIC device has no congestion reaction point");
+        }
+        if (!event.has_effective_rate || event.effective_rate_bps == 0) {
+            throw std::invalid_argument(
+                "RNIC rate update event requires a positive effective rate");
+        }
+        tx_pipeline_->onRateUpdate(
+            event.effective_rate_bps, event.event_time_ps);
+        if (config_.bus.enabled) {
+            subsystem_bus_->emitSignal(
+                event.event_time_ps,
+                bus_endpoints_.cca,
+                "cc_control_applied",
+                RnicBusPayload{
+                    config_.identity.qpn,
+                    event.wqe_id,
+                    0,
+                    event.token,
+                    16ULL,
+                    "rate_update"});
+        }
+        advanceCallerTime(event.event_time_ps);
+        return;
+    }
+    if (tx_pipeline_ && event.kind == NetworkEventKind::PfcPaused) {
+        if (!tx_pipeline_->hasPfcControl()) {
+            throw std::logic_error("RNIC device has no PFC pause control");
+        }
+        const Picoseconds duration =
+            event.has_pause_duration ? event.pause_duration_ps : 0;
+        tx_pipeline_->onPfcPaused(duration, event.event_time_ps);
+        if (config_.bus.enabled) {
+            subsystem_bus_->emitSignal(
+                event.event_time_ps,
+                bus_endpoints_.cca,
+                "cc_control_applied",
+                RnicBusPayload{
+                    config_.identity.qpn,
+                    event.wqe_id,
+                    0,
+                    event.token,
+                    16ULL,
+                    "pfc_pause"});
+        }
+        advanceCallerTime(event.event_time_ps);
+        return;
+    }
+    if (tx_pipeline_ && event.kind == NetworkEventKind::PfcResumed) {
+        if (!tx_pipeline_->hasPfcControl()) {
+            throw std::logic_error("RNIC device has no PFC pause control");
+        }
+        if (event.has_pause_duration || event.pause_quanta != 0) {
+            throw std::invalid_argument(
+                "RNIC PFC resume event cannot carry a pause duration");
+        }
+        tx_pipeline_->onPfcResumed(event.event_time_ps);
+        if (config_.bus.enabled) {
+            subsystem_bus_->emitSignal(
+                event.event_time_ps,
+                bus_endpoints_.cca,
+                "cc_control_applied",
+                RnicBusPayload{
+                    config_.identity.qpn,
+                    event.wqe_id,
+                    0,
+                    event.token,
+                    16ULL,
+                    "pfc_resume"});
+        }
         advanceCallerTime(event.event_time_ps);
         return;
     }
@@ -734,6 +896,7 @@ void RnicDevice::onNetworkEvent(const NetworkEvent& event) {
     } else {
         work_queue_->onNetworkEvent(event);
     }
+    flushBusThrough(event.event_time_ps);
     advanceCallerTime(event.event_time_ps);
 }
 
@@ -745,7 +908,28 @@ RnicRxResult RnicDevice::onReceivedPacket(
         throw std::logic_error("RNIC device has no receive pipeline");
     }
     validateCallerTime(now_ps);
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects onReceivedPacket");
+    }
     RnicRxResult result = rx_pipeline_->onPacket(packet, now_ps);
+    if (config_.bus.enabled) {
+        if (result.has_cnp) {
+            subsystem_bus_->emitSignal(
+                now_ps,
+                bus_endpoints_.cca,
+                "rx_cnp_raised",
+                RnicBusPayload{
+                    result.cnp_qpn,
+                    0,
+                    0,
+                    packet.psn,
+                    16ULL,
+                    "rx_cnp"});
+        } else {
+            flushBusThrough(now_ps);
+        }
+    }
     advanceCallerTime(now_ps);
     return result;
 }
@@ -758,16 +942,37 @@ void RnicDevice::onTransportPacket(
         throw std::logic_error("RNIC device has no requester transport");
     }
     validateCallerTime(now_ps);
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects onTransportPacket");
+    }
     for (const NetworkEvent& upstream :
          tx_pipeline_->onTransportPacket(packet, now_ps)) {
         work_queue_->onNetworkEvent(upstream);
+    }
+    if (config_.bus.enabled) {
+        subsystem_bus_->emitSignal(
+            now_ps,
+            bus_endpoints_.cca,
+            "cc_control_applied",
+            RnicBusPayload{
+                packet.qpn,
+                0,
+                0,
+                packet.psn,
+                16ULL,
+                packet.kind == NetworkPacketKind::Nak ? "rx_nak" : "rx_ack"});
     }
     advanceCallerTime(now_ps);
 }
 
 std::size_t RnicDevice::progress(Picoseconds now_ps) {
     requireHostMemoryLive();
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error("unsealed RNIC subsystem bus rejects progress");
+    }
     observeCallerTime(now_ps);
+    flushBusThrough(now_ps);
     if (rx_pipeline_) {
         rx_pipeline_->progress(now_ps);
     }
@@ -823,6 +1028,18 @@ std::vector<CompletionEntry> RnicDevice::pollCompletionQueue(
     return result;
 }
 
+std::vector<CompletionEntry> RnicDevice::pollCompletionQueue(
+    std::size_t max_entries,
+    Picoseconds now_ps,
+    const std::vector<RnicCqConsumerTaskLink>& consumer_tasks) {
+    requireHostMemoryLive();
+    validateCallerTime(now_ps);
+    std::vector<CompletionEntry> result =
+        work_queue_->pollCompletionQueue(max_entries, now_ps, consumer_tasks);
+    advanceCallerTime(now_ps);
+    return result;
+}
+
 void RnicDevice::teardownHostMemory(Picoseconds now_ps) {
     if (!config_.host_memory.enabled || !host_memory_
         || !host_memory_registered_) {
@@ -843,6 +1060,7 @@ void RnicDevice::teardownHostMemory(Picoseconds now_ps) {
     host_memory_->releaseDeviceOwner(
         this, config_.host_memory.device_owner_id);
     claimed_host_memory_owner_ = false;
+    flushBusThrough(now_ps);
     advanceCallerTime(now_ps);
 }
 
@@ -871,7 +1089,36 @@ PcieTransactionResult RnicDevice::submitPcie(
         throw std::invalid_argument(
             "RNIC PCIe requester endpoint is not claimed by this device");
     }
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects submitPcie");
+    }
     PcieTransactionResult result = pcie_fabric_->submit(request, attribution);
+    if (config_.bus.enabled) {
+        subsystem_bus_->emitSignal(
+            request.submitted_at_ps,
+            bus_endpoints_.queue_core,
+            "direct_pcie_requested",
+            RnicBusPayload{
+                config_.identity.qpn,
+                0,
+                0,
+                result.transaction_id,
+                request.transfer_bytes,
+                "direct_pcie"});
+        subsystem_bus_->scheduleSignal(
+            result.completed_at_ps,
+            bus_endpoints_.pcie_dma,
+            "direct_pcie_completed",
+            RnicBusPayload{
+                config_.identity.qpn,
+                0,
+                0,
+                result.transaction_id,
+                request.transfer_bytes,
+                "direct_pcie"});
+        flushBusThrough(request.submitted_at_ps);
+    }
     advanceCallerTime(request.submitted_at_ps);
     return result;
 }
@@ -943,6 +1190,7 @@ RnicNicCounters RnicDevice::nicCounters() const noexcept {
         counters.local_ack_timeout_err = requester.local_ack_timeout_err;
         counters.rp_cnp_handled = requester.rp_cnp_handled;
         counters.rp_cnp_ignored = requester.rp_cnp_ignored;
+        counters.rx_pause_ctrl_phy = requester.rx_pause_ctrl_phy;
         const RnicTxPipelineCounters& tx = tx_pipeline_->counters();
         counters.tx_packets_phy = tx.packets_issued;
         counters.tx_bytes_phy = tx.wire_bytes;
@@ -1017,6 +1265,31 @@ RnicDevice::cqConsumptionRecords() const noexcept {
     return work_queue_->cqConsumptionRecords();
 }
 
+const RnicSubsystemBus& RnicDevice::subsystemBus() const noexcept {
+    return *subsystem_bus_;
+}
+
+bool RnicDevice::usesSharedSubsystemBus() const noexcept {
+    return uses_shared_subsystem_bus_;
+}
+
+const std::vector<RnicBusEvent>& RnicDevice::busEvents() const noexcept {
+    return subsystem_bus_->events();
+}
+
+std::size_t RnicDevice::flushSubsystemBus(Picoseconds now_ps) {
+    requireHostMemoryLive();
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects flushSubsystemBus");
+    }
+    observeCallerTime(now_ps);
+    if (!config_.bus.enabled) {
+        return 0U;
+    }
+    return subsystem_bus_->flushThrough(now_ps);
+}
+
 const WqeRecord& RnicDevice::wqe(WqeId wqe_id) const {
     return work_queue_->wqe(wqe_id);
 }
@@ -1031,6 +1304,15 @@ void RnicDevice::validateInvariants() const {
     }
     if (pcie_fabric_) {
         pcie_fabric_->validateInvariants();
+    }
+    if (subsystem_bus_) {
+        subsystem_bus_->validateInvariants();
+        if (!uses_shared_subsystem_bus_ && config_.bus.enabled
+            && bus_slot_invocations_ != subsystem_bus_->counters().crossings) {
+            throw std::logic_error(
+                "RNIC subsystem bus slot invocation count disagrees with "
+                "crossings");
+        }
     }
     if (config_.host_memory.enabled) {
         if (!host_memory_) {
@@ -1118,6 +1400,398 @@ void RnicDevice::advanceCallerTime(Picoseconds now_ps) {
 void RnicDevice::requireHostMemoryLive() const {
     if (config_.host_memory.enabled && !host_memory_registered_) {
         throw std::logic_error("RNIC host memory was torn down");
+    }
+}
+
+void RnicDevice::flushBusThrough(Picoseconds now_ps) {
+    if (config_.bus.enabled && subsystem_bus_) {
+        subsystem_bus_->flushThrough(now_ps);
+    }
+}
+
+void RnicDevice::wireSubsystemBus() {
+    const std::string suffix = "qp" + std::to_string(config_.identity.qpn);
+    const RnicNocTileCoord qc_tile =
+        canonicalRnicSubsystemTile(RnicSubsystemKind::QueueCore);
+    const RnicNocTileCoord dma_tile =
+        canonicalRnicSubsystemTile(RnicSubsystemKind::PcieDma);
+    const RnicNocTileCoord qpc_tile =
+        canonicalRnicSubsystemTile(RnicSubsystemKind::QpcManagement);
+    const RnicNocTileCoord cca_tile =
+        canonicalRnicSubsystemTile(RnicSubsystemKind::Cca);
+
+    subsystem_bus_->registerEndpoint(RnicSubsystemEndpoint{
+        RnicSubsystemKind::QueueCore, suffix, qc_tile.x, qc_tile.y});
+    subsystem_bus_->registerEndpoint(RnicSubsystemEndpoint{
+        RnicSubsystemKind::PcieDma, suffix, dma_tile.x, dma_tile.y});
+    subsystem_bus_->registerEndpoint(RnicSubsystemEndpoint{
+        RnicSubsystemKind::QpcManagement, suffix, qpc_tile.x, qpc_tile.y});
+    subsystem_bus_->registerEndpoint(RnicSubsystemEndpoint{
+        RnicSubsystemKind::Cca, suffix, cca_tile.x, cca_tile.y});
+
+    const auto note_slot = [this](const RnicBusPayload&) {
+        ++bus_slot_invocations_;
+    };
+
+    // queue_core boundary signals and slots.
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "wqe_fetch_requested", RnicBusMessageClass::DmaTransaction});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "payload_dma_requested", RnicBusMessageClass::DmaTransaction});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "cqe_dma_write_requested", RnicBusMessageClass::DmaTransaction});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "direct_pcie_requested", RnicBusMessageClass::DmaTransaction});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "qpc_lookup_requested", RnicBusMessageClass::QpcContext});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "mkey_translate_requested", RnicBusMessageClass::QpcContext});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.queue_core,
+        RnicSignalDecl{
+            "tx_extent_submitted", RnicBusMessageClass::CcaPacketize});
+
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_doorbell_arrived", RnicBusMessageClass::DoorbellControl},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_wqe_fetch_completed", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_payload_dma_completed", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_cqe_dma_write_completed", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_direct_pcie_completed", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{"on_qpc_context_ready", RnicBusMessageClass::QpcContext},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_mkey_translate_ready", RnicBusMessageClass::QpcContext},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_tx_extent_outcome", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_tx_packet_issued", RnicBusMessageClass::CcaPacketize},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{
+            "on_cc_control_applied", RnicBusMessageClass::CcaFeedback},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.queue_core,
+        RnicSlotDecl{"on_rx_cnp_raised", RnicBusMessageClass::CcaFeedback},
+        note_slot);
+
+    // pcie_dma boundary signals and slots.
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "doorbell_arrived", RnicBusMessageClass::DoorbellControl});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "wqe_fetch_completed", RnicBusMessageClass::CompletionEvent});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "payload_dma_completed", RnicBusMessageClass::CompletionEvent});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "cqe_dma_write_completed", RnicBusMessageClass::CompletionEvent});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "direct_pcie_completed", RnicBusMessageClass::CompletionEvent});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "qpc_icm_dma_completed", RnicBusMessageClass::CompletionEvent});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.pcie_dma,
+        RnicSignalDecl{
+            "mtt_dma_read_completed", RnicBusMessageClass::CompletionEvent});
+
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.pcie_dma,
+        RnicSlotDecl{
+            "on_wqe_fetch_requested", RnicBusMessageClass::DmaTransaction},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.pcie_dma,
+        RnicSlotDecl{
+            "on_payload_dma_requested", RnicBusMessageClass::DmaTransaction},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.pcie_dma,
+        RnicSlotDecl{
+            "on_cqe_dma_write_requested", RnicBusMessageClass::DmaTransaction},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.pcie_dma,
+        RnicSlotDecl{
+            "on_direct_pcie_requested", RnicBusMessageClass::DmaTransaction},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.pcie_dma,
+        RnicSlotDecl{
+            "on_qpc_icm_dma_requested", RnicBusMessageClass::DmaTransaction},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.pcie_dma,
+        RnicSlotDecl{
+            "on_mtt_dma_read_requested", RnicBusMessageClass::DmaTransaction},
+        note_slot);
+
+    // qpc_management boundary signals and slots.
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.qpc_management,
+        RnicSignalDecl{"qpc_context_ready", RnicBusMessageClass::QpcContext});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.qpc_management,
+        RnicSignalDecl{
+            "qpc_icm_dma_requested", RnicBusMessageClass::DmaTransaction});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.qpc_management,
+        RnicSignalDecl{
+            "mtt_dma_read_requested", RnicBusMessageClass::DmaTransaction});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.qpc_management,
+        RnicSignalDecl{
+            "mkey_translate_ready", RnicBusMessageClass::QpcContext});
+
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.qpc_management,
+        RnicSlotDecl{
+            "on_qpc_lookup_requested", RnicBusMessageClass::QpcContext},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.qpc_management,
+        RnicSlotDecl{
+            "on_mkey_translate_requested", RnicBusMessageClass::QpcContext},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.qpc_management,
+        RnicSlotDecl{
+            "on_qpc_icm_dma_completed", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.qpc_management,
+        RnicSlotDecl{
+            "on_mtt_dma_read_completed", RnicBusMessageClass::CompletionEvent},
+        note_slot);
+
+    // cca boundary signals and slots.
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.cca,
+        RnicSignalDecl{
+            "tx_extent_outcome", RnicBusMessageClass::CompletionEvent});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.cca,
+        RnicSignalDecl{
+            "tx_packet_issued", RnicBusMessageClass::CcaPacketize});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.cca,
+        RnicSignalDecl{
+            "cc_control_applied", RnicBusMessageClass::CcaFeedback});
+    subsystem_bus_->declareSignal(
+        bus_endpoints_.cca,
+        RnicSignalDecl{"rx_cnp_raised", RnicBusMessageClass::CcaFeedback});
+
+    subsystem_bus_->declareSlot(
+        bus_endpoints_.cca,
+        RnicSlotDecl{
+            "on_tx_extent_submitted", RnicBusMessageClass::CcaPacketize},
+        note_slot);
+
+    // Active composition-time connections.
+    if (config_.dma.enabled) {
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "doorbell_arrived",
+            bus_endpoints_.queue_core,
+            "on_doorbell_arrived",
+            RnicBusVirtualChannel::Vc0Control);
+        subsystem_bus_->connect(
+            bus_endpoints_.queue_core,
+            "wqe_fetch_requested",
+            bus_endpoints_.pcie_dma,
+            "on_wqe_fetch_requested",
+            RnicBusVirtualChannel::Vc2Dma);
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "wqe_fetch_completed",
+            bus_endpoints_.queue_core,
+            "on_wqe_fetch_completed",
+            RnicBusVirtualChannel::Vc3Completion);
+        subsystem_bus_->connect(
+            bus_endpoints_.queue_core,
+            "cqe_dma_write_requested",
+            bus_endpoints_.pcie_dma,
+            "on_cqe_dma_write_requested",
+            RnicBusVirtualChannel::Vc2Dma);
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "cqe_dma_write_completed",
+            bus_endpoints_.queue_core,
+            "on_cqe_dma_write_completed",
+            RnicBusVirtualChannel::Vc3Completion);
+        subsystem_bus_->connect(
+            bus_endpoints_.queue_core,
+            "direct_pcie_requested",
+            bus_endpoints_.pcie_dma,
+            "on_direct_pcie_requested",
+            RnicBusVirtualChannel::Vc2Dma);
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "direct_pcie_completed",
+            bus_endpoints_.queue_core,
+            "on_direct_pcie_completed",
+            RnicBusVirtualChannel::Vc3Completion);
+    }
+    if (config_.qpc.enabled) {
+        subsystem_bus_->connect(
+            bus_endpoints_.queue_core,
+            "qpc_lookup_requested",
+            bus_endpoints_.qpc_management,
+            "on_qpc_lookup_requested",
+            RnicBusVirtualChannel::Vc1Context);
+        subsystem_bus_->connect(
+            bus_endpoints_.qpc_management,
+            "qpc_context_ready",
+            bus_endpoints_.queue_core,
+            "on_qpc_context_ready",
+            RnicBusVirtualChannel::Vc1Context);
+    }
+    if (config_.dma.enabled && config_.host_memory.enabled) {
+        subsystem_bus_->connect(
+            bus_endpoints_.queue_core,
+            "payload_dma_requested",
+            bus_endpoints_.pcie_dma,
+            "on_payload_dma_requested",
+            RnicBusVirtualChannel::Vc2Dma);
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "payload_dma_completed",
+            bus_endpoints_.queue_core,
+            "on_payload_dma_completed",
+            RnicBusVirtualChannel::Vc3Completion);
+        subsystem_bus_->connect(
+            bus_endpoints_.qpc_management,
+            "qpc_icm_dma_requested",
+            bus_endpoints_.pcie_dma,
+            "on_qpc_icm_dma_requested",
+            RnicBusVirtualChannel::Vc2Dma);
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "qpc_icm_dma_completed",
+            bus_endpoints_.qpc_management,
+            "on_qpc_icm_dma_completed",
+            RnicBusVirtualChannel::Vc3Completion);
+        subsystem_bus_->connect(
+            bus_endpoints_.queue_core,
+            "mkey_translate_requested",
+            bus_endpoints_.qpc_management,
+            "on_mkey_translate_requested",
+            RnicBusVirtualChannel::Vc1Context);
+        subsystem_bus_->connect(
+            bus_endpoints_.qpc_management,
+            "mtt_dma_read_requested",
+            bus_endpoints_.pcie_dma,
+            "on_mtt_dma_read_requested",
+            RnicBusVirtualChannel::Vc2Dma);
+        subsystem_bus_->connect(
+            bus_endpoints_.pcie_dma,
+            "mtt_dma_read_completed",
+            bus_endpoints_.qpc_management,
+            "on_mtt_dma_read_completed",
+            RnicBusVirtualChannel::Vc3Completion);
+        subsystem_bus_->connect(
+            bus_endpoints_.qpc_management,
+            "mkey_translate_ready",
+            bus_endpoints_.queue_core,
+            "on_mkey_translate_ready",
+            RnicBusVirtualChannel::Vc1Context);
+    }
+    subsystem_bus_->connect(
+        bus_endpoints_.queue_core,
+        "tx_extent_submitted",
+        bus_endpoints_.cca,
+        "on_tx_extent_submitted",
+        RnicBusVirtualChannel::Vc0Control);
+    subsystem_bus_->connect(
+        bus_endpoints_.cca,
+        "tx_extent_outcome",
+        bus_endpoints_.queue_core,
+        "on_tx_extent_outcome",
+        RnicBusVirtualChannel::Vc3Completion);
+
+    const NetworkPortCapabilities caps = network_port_->capabilities();
+    if (config_.network.enabled
+        && (config_.network.packetization.enabled
+            || caps.packet_attempt_events)) {
+        subsystem_bus_->connect(
+            bus_endpoints_.cca,
+            "tx_packet_issued",
+            bus_endpoints_.queue_core,
+            "on_tx_packet_issued",
+            RnicBusVirtualChannel::Vc0Control);
+    }
+    if (config_.network.enabled
+        && (config_.network.packetization.enabled || caps.ecn_cnp_events
+            || caps.policy_update_events || caps.pfc_events)) {
+        subsystem_bus_->connect(
+            bus_endpoints_.cca,
+            "cc_control_applied",
+            bus_endpoints_.queue_core,
+            "on_cc_control_applied",
+            RnicBusVirtualChannel::Vc0Control);
+    }
+    if (config_.network.enabled && config_.network.receive.enabled) {
+        subsystem_bus_->connect(
+            bus_endpoints_.cca,
+            "rx_cnp_raised",
+            bus_endpoints_.queue_core,
+            "on_rx_cnp_raised",
+            RnicBusVirtualChannel::Vc0Control);
+    }
+    if (!uses_shared_subsystem_bus_) {
+        subsystem_bus_->seal();
     }
 }
 

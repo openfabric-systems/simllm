@@ -9,6 +9,7 @@
 
 #include "simllm/rnic/host_memory.h"
 #include "simllm/rnic/network_port.h"
+#include "simllm/rnic/rnic_subsystem_bus.h"
 #include "simllm/rnic/submission.h"
 
 namespace simllm::rnic {
@@ -277,10 +278,17 @@ public:
     std::vector<CompletionEntry> pollCompletionQueue(
         std::size_t max_entries,
         Picoseconds now_ps);
+    std::vector<CompletionEntry> pollCompletionQueue(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>& consumer_tasks);
 
     // Fatal queues remain physically non-quiescent but have no schedulable
     // internal event. Event loops must check fatal() when this returns empty.
     std::optional<Picoseconds> nextEventTime() const;
+    bool peekNextAdmission(
+        Picoseconds* out_admitted_at_ps,
+        std::uint64_t* out_payload_bytes) const;
     bool hasPendingPhysicalWork() const noexcept;
     bool fatal() const noexcept;
     std::size_t occupiedSqEntries() const noexcept;
@@ -314,7 +322,9 @@ private:
         std::optional<WorkQueueHostMemoryBinding> host_memory_binding,
         HostMemoryDeviceOwnerId host_memory_device_owner_id,
         PcieEndpointId fabric_endpoint_id,
-        std::optional<RnicSubmissionProfile> submission_profile);
+        std::optional<RnicSubmissionProfile> submission_profile,
+        RnicSubsystemBus* subsystem_bus = nullptr,
+        std::optional<RnicDeviceBusEndpoints> bus_endpoints = std::nullopt);
 
     class Impl;
     std::unique_ptr<Impl> impl_;

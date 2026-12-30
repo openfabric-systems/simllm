@@ -26,11 +26,28 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
 from itertools import combinations, pairwise
+from typing import TYPE_CHECKING
 
 from simllm.core.step import (
     CollectiveServiceEnvironment,
     CollectiveServiceInvocation,
+)
+
+if TYPE_CHECKING:
+    from simllm.calibration.external_nccl import ExternalNcclDatabase
+
+COLLECTIVE_AUTHORITY_OFF = "off"
+LEGACY_H200_COLLECTIVE_FLOOR_ID = "h200-nccl-2.26.2-aggregate-floor-v1"
+SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID = "h200-nccl-2.26.2-aggregate-anchor-v4"
+H200_COLLECTIVE_AUTHORITY_CHOICES = (
+    COLLECTIVE_AUTHORITY_OFF,
+    LEGACY_H200_COLLECTIVE_FLOOR_ID,
+    SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID,
+)
+_FORBIDDEN_IMPLICIT_AUTHORITY_ALIASES = frozenset(
+    {"default", "latest", "auto", "legacy", "successor"}
 )
 
 COLLECTIVE_FLOOR_CALIBRATED = "calibrated"
@@ -359,7 +376,7 @@ class CollectiveServiceFloorComparison:
 
     invocation: CollectiveServiceInvocation
     environment: CollectiveServiceEnvironment
-    estimate: CollectiveFloorEstimate
+    estimate: CollectiveFloorEstimate | CollectiveCompletionEstimate
     residual_ps: int
     observed_to_floor_ratio: Fraction
     cross_environment_acknowledged: bool
@@ -370,8 +387,14 @@ class CollectiveServiceFloorComparison:
             raise TypeError("invocation must be a CollectiveServiceInvocation")
         if not isinstance(self.environment, CollectiveServiceEnvironment):
             raise TypeError("environment must be a CollectiveServiceEnvironment")
-        if not isinstance(self.estimate, CollectiveFloorEstimate):
-            raise TypeError("estimate must be a CollectiveFloorEstimate")
+        if not isinstance(
+            self.estimate,
+            (CollectiveFloorEstimate, CollectiveCompletionEstimate),
+        ):
+            raise TypeError(
+                "estimate must be a CollectiveFloorEstimate or "
+                "CollectiveCompletionEstimate"
+            )
         if type(self.residual_ps) is not int:
             raise TypeError("residual_ps must be an integer")
         if not isinstance(self.observed_to_floor_ratio, Fraction):
@@ -953,7 +976,7 @@ def compare_collective_service_to_floor(
     *,
     invocation: CollectiveServiceInvocation,
     environment: CollectiveServiceEnvironment,
-    calibration: CollectiveFloorCalibration,
+    calibration: CollectiveFloorCalibration | CollectiveCompletionCalibration,
     floor_dtype: str,
     acknowledge_cross_environment: bool = False,
     acknowledge_floor_transfer: bool = False,
@@ -969,8 +992,14 @@ def compare_collective_service_to_floor(
         raise TypeError("invocation must be a CollectiveServiceInvocation")
     if not isinstance(environment, CollectiveServiceEnvironment):
         raise TypeError("environment must be a CollectiveServiceEnvironment")
-    if not isinstance(calibration, CollectiveFloorCalibration):
-        raise TypeError("calibration must be a CollectiveFloorCalibration")
+    if not isinstance(
+        calibration,
+        (CollectiveFloorCalibration, CollectiveCompletionCalibration),
+    ):
+        raise TypeError(
+            "calibration must be a CollectiveFloorCalibration or "
+            "CollectiveCompletionCalibration"
+        )
     _require_nonblank("floor_dtype", floor_dtype)
     if type(acknowledge_cross_environment) is not bool:
         raise TypeError("acknowledge_cross_environment must be a boolean")
@@ -1199,6 +1228,126 @@ def build_collective_completion_calibration(
     )
 
 
+_H200_PINNED_SOURCE = CollectiveFloorSourceIdentity(
+    artifact_sha256="e432db694195110aa39c1e1eccf1accda012e69ef68e95210d049809bb93f015",
+    tool="NVIDIA AIConfigurator",
+    aiconfigurator_version="0.11.0",
+    aiconfigurator_core_version="0.11.0",
+    system="h200_sxm",
+    backend="nccl",
+    database_version="2.26.2",
+    row_version="2.29.2",
+    duplicate_resolution="first source row at each coordinate wins",
+)
+_H200_PINNED_FITTED_BYTE_RANGE: tuple[int, int] = (512, 536_870_912)
+_H200_PINNED_CURVE_BOUNDARIES: tuple[CollectiveFloorCurveBoundaries, ...] = (
+    CollectiveFloorCurveBoundaries("half", "all_gather", 2, (32_768, 8_388_608)),
+    CollectiveFloorCurveBoundaries("half", "all_gather", 4, (131_072, 8_388_608)),
+    CollectiveFloorCurveBoundaries("half", "all_gather", 8, (131_072, 33_554_432)),
+    CollectiveFloorCurveBoundaries("half", "reduce_scatter", 2, (262_144, 4_194_304)),
+    CollectiveFloorCurveBoundaries("half", "reduce_scatter", 4, (4_194_304, 67_108_864)),
+    CollectiveFloorCurveBoundaries("half", "reduce_scatter", 8, (262_144, 16_777_216)),
+)
+
+
+def _build_h200_authorities_from_database(
+    database: ExternalNcclDatabase,
+) -> tuple[CollectiveFloorCalibration, CollectiveCompletionCalibration]:
+    cells: list[CollectiveFloorCell] = []
+    for operation, start_index in (("all_gather", 0), ("reduce_scatter", 1)):
+        for ranks in (2, 4, 8):
+            for size_index in range(start_index, 21, 2):
+                source_elements = 256 << size_index
+                true_bytes = 512 << size_index
+                observed = database.query(
+                    dtype="half",
+                    operation=operation,
+                    ranks=ranks,
+                    message_size=source_elements,
+                )
+                cells.append(
+                    CollectiveFloorCell(
+                        cell_id=f"half/{operation}/r{ranks}/i{size_index:02d}",
+                        dtype="half",
+                        operation=operation,
+                        ranks=ranks,
+                        source_elements=source_elements,
+                        message_bytes=true_bytes,
+                        latency_ps=round(observed.latency_ms * 1_000_000_000),
+                    )
+                )
+    training = tuple(cells)
+    legacy = fit_collective_floor_calibration(
+        calibration_id=LEGACY_H200_COLLECTIVE_FLOOR_ID,
+        source=_H200_PINNED_SOURCE,
+        cells=training,
+        boundaries=_H200_PINNED_CURVE_BOUNDARIES,
+        fitted_byte_range=_H200_PINNED_FITTED_BYTE_RANGE,
+    )
+    successor = build_collective_completion_calibration(
+        calibration_id=SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID,
+        source=_H200_PINNED_SOURCE,
+        cells=training,
+        fitted_byte_range=_H200_PINNED_FITTED_BYTE_RANGE,
+        compatibility_calibration=legacy,
+        model_form=COLLECTIVE_COMPLETION_GEOMETRIC_TRANSITION,
+    )
+    return legacy, successor
+
+
+@lru_cache(maxsize=1)
+def _cached_default_h200_authorities() -> tuple[
+    CollectiveFloorCalibration,
+    CollectiveCompletionCalibration,
+]:
+    from simllm.calibration.external_nccl import ExternalNcclDatabase
+
+    return _build_h200_authorities_from_database(ExternalNcclDatabase.load())
+
+
+def resolve_h200_collective_authority(
+    authority_id: str,
+    *,
+    database: ExternalNcclDatabase | None = None,
+) -> CollectiveFloorCalibration | CollectiveCompletionCalibration | None:
+    """Resolve an explicitly named H200 collective authority or ``'off'``.
+
+    Implicit aliases such as ``'default'``, ``'latest'``, ``'auto'``,
+    ``'legacy'``, and ``'successor'`` are refused so no consumer can silently
+    switch between the decomposable floor-plus-slope authority and the
+    completed opaque anchor authority.
+    """
+
+    if not isinstance(authority_id, str):
+        raise TypeError("authority_id must be an explicit authority string")
+    stripped = authority_id.strip()
+    if not stripped or stripped != authority_id:
+        raise ValueError(
+            f"authority_id must be one of {H200_COLLECTIVE_AUTHORITY_CHOICES}, "
+            f"got {authority_id!r}"
+        )
+    if authority_id.lower() in _FORBIDDEN_IMPLICIT_AUTHORITY_ALIASES:
+        raise ValueError(
+            f"implicit collective authority alias {authority_id!r} is refused; "
+            f"select an explicit ID from {H200_COLLECTIVE_AUTHORITY_CHOICES}"
+        )
+    if authority_id not in H200_COLLECTIVE_AUTHORITY_CHOICES:
+        raise ValueError(
+            f"unknown collective authority {authority_id!r}; expected one of "
+            f"{H200_COLLECTIVE_AUTHORITY_CHOICES}"
+        )
+    if authority_id == COLLECTIVE_AUTHORITY_OFF:
+        return None
+    legacy, successor = (
+        _cached_default_h200_authorities()
+        if database is None
+        else _build_h200_authorities_from_database(database)
+    )
+    if authority_id == LEGACY_H200_COLLECTIVE_FLOOR_ID:
+        return legacy
+    return successor
+
+
 def distribute_collective_serialization_ps(
     serialization_ps: int,
     phase_count: int,
@@ -1212,6 +1361,7 @@ def distribute_collective_serialization_ps(
 
 
 __all__ = [
+    "COLLECTIVE_AUTHORITY_OFF",
     "COLLECTIVE_COMPLETION_GEOMETRIC_TRANSITION",
     "COLLECTIVE_COMPLETION_MODEL_FORMS",
     "COLLECTIVE_COMPLETION_PAIRED_TREND",
@@ -1220,17 +1370,25 @@ __all__ = [
     "COLLECTIVE_FLOOR_DTYPE_WIDTH_BYTES",
     "COLLECTIVE_FLOOR_EVIDENCE_CLASSES",
     "COLLECTIVE_FLOOR_TRANSFERRED",
+    "H200_COLLECTIVE_AUTHORITY_CHOICES",
+    "LEGACY_H200_COLLECTIVE_FLOOR_ID",
+    "SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID",
     "CollectiveCompletionCalibration",
     "CollectiveCompletionEstimate",
     "CollectiveFloorCalibration",
     "CollectiveFloorCell",
     "CollectiveFloorCurveBoundaries",
+    "CollectiveFloorEnvironmentMismatchError",
     "CollectiveFloorEstimate",
     "CollectiveFloorRegime",
     "CollectiveFloorSourceIdentity",
+    "CollectiveServiceFloorComparison",
+    "CollectiveServiceFloorTransferError",
     "build_collective_completion_calibration",
     "choose_collective_floor_boundaries",
+    "compare_collective_service_to_floor",
     "distribute_collective_serialization_ps",
     "fit_collective_floor_calibration",
+    "resolve_h200_collective_authority",
     "source_elements_for_bytes",
 ]
