@@ -1,0 +1,256 @@
+{
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "batch_kernel_service_step_v1",
+  "task_ids": [
+    "COMP-25"
+  ],
+  "chronology": {
+    "class": "expectations-only",
+    "authored_before_implementation": true,
+    "parent_commit_anchor": "1f39cf165d587ca914c0a0b297ae0e347444afdb",
+    "contains_measured_values": false
+  },
+  "evidence_classes": {
+    "study_cells": "DECLARED_SYNTHETIC",
+    "mixing_forbidden": true
+  },
+  "frozen_digests": {
+    "dispatch_signature_sha256": "d562037770109bb4a8bcc4b120b447314fa5953c53b9e5a9bf3fc7fff6ba6a6f",
+    "implementation_selector_sha256": "128992d07e8b381f4224c0b08fc4c0b6d3f6e0ef9f29967c5493b59ed682dfc5",
+    "operating_envelope_sha256": "f7129a66dd5925350a81e292cfb6ee3e74c928a608c3fb30a06e7282cbb516e7",
+    "resource_registry_sha256": "428436e1b9071840e72149c9b1314fe5419cec28bf7289b2307a874b6b59f833",
+    "device_model_sha256": "2c08e0a7c2aa6161b0b6ccff08751eeaa6d58e89d9f85a010504396ad4574ff8",
+    "prefill_64_tp1_graph_sha256": "8cbc4087a0c43c753425364ea2cbe3b09f9ad20dad5a2583f816f54a2a3fe32c",
+    "prefill_64_tp1_dispatch_context_sha256": "ab96d7d8884fe38886cda7f880e4ca4bd3f471ec99b4ec26517af9f8c6b756ca",
+    "prefill_64_tp1_operation_binding_set_sha256": "7a04c504748baf9cae99644ab0052be1be6066a32616c6f0c1024a6c682b3fdd",
+    "prefill_64_tp1_binding_closure_sha256": "7a8ac68adeda3c4e5d7b5a52677e8cda90e46ab5fb06d061eea484ec1c85a09a",
+    "prefill_64_tp1_run_provenance_v2_sha256": "1bb5d1410c9d4026a6cd71311751c28130732008dd56aa4f4468dec01d245265"
+  },
+  "single_request_fixture": {
+    "dims": {
+      "num_layers": 2,
+      "hidden_size": 64,
+      "intermediate_size": 128,
+      "num_heads": 4,
+      "num_kv_heads": 4,
+      "head_size": 16,
+      "vocab_size": 256,
+      "dtype_bytes": 2
+    },
+    "nvlink_rate_bps": 4096000000000,
+    "sm_clock_hz": 1500000000,
+    "decode_steps": 3,
+    "cells": [
+      {
+        "cell_id": "tp1-p32",
+        "tp_ranks": [0],
+        "prefill_tokens": 32,
+        "scalar_ttft_ps": 5000000,
+        "batch_ttft_ps": 4000000,
+        "signed_ttft_delta_ps": -1000000,
+        "scalar_tpot_ps": 3000000,
+        "batch_tpot_ps": 3700000,
+        "signed_tpot_delta_ps": 700000
+      },
+      {
+        "cell_id": "tp1-p64",
+        "tp_ranks": [0],
+        "prefill_tokens": 64,
+        "scalar_ttft_ps": 8000000,
+        "batch_ttft_ps": 10400000,
+        "signed_ttft_delta_ps": 2400000,
+        "scalar_tpot_ps": 3000000,
+        "batch_tpot_ps": 3700000,
+        "signed_tpot_delta_ps": 700000
+      },
+      {
+        "cell_id": "tp1-p128",
+        "tp_ranks": [0],
+        "prefill_tokens": 128,
+        "scalar_ttft_ps": 14000000,
+        "batch_ttft_ps": 19000000,
+        "signed_ttft_delta_ps": 5000000,
+        "scalar_tpot_ps": 3000000,
+        "batch_tpot_ps": 3700000,
+        "signed_tpot_delta_ps": 700000
+      },
+      {
+        "cell_id": "tp2-p32",
+        "tp_ranks": [0, 1],
+        "prefill_tokens": 32,
+        "scalar_ttft_ps": 5032000,
+        "batch_ttft_ps": 4032000,
+        "signed_ttft_delta_ps": -1000000,
+        "scalar_tpot_ps": 3001000,
+        "batch_tpot_ps": 3701000,
+        "signed_tpot_delta_ps": 700000
+      },
+      {
+        "cell_id": "tp2-p64",
+        "tp_ranks": [0, 1],
+        "prefill_tokens": 64,
+        "scalar_ttft_ps": 8064000,
+        "batch_ttft_ps": 10464000,
+        "signed_ttft_delta_ps": 2400000,
+        "scalar_tpot_ps": 3001000,
+        "batch_tpot_ps": 3701000,
+        "signed_tpot_delta_ps": 700000
+      },
+      {
+        "cell_id": "tp2-p128",
+        "tp_ranks": [0, 1],
+        "prefill_tokens": 128,
+        "scalar_ttft_ps": 14128000,
+        "batch_ttft_ps": 19128000,
+        "signed_ttft_delta_ps": 5000000,
+        "scalar_tpot_ps": 3001000,
+        "batch_tpot_ps": 3701000,
+        "signed_tpot_delta_ps": 700000
+      }
+    ]
+  },
+  "fatal_guards": [
+    {
+      "id": "G1",
+      "name": "freeze-chronology-and-clean-worktree",
+      "claim": "The expectations-only freeze commit is an ancestor of HEAD, its LF-normalized expectations.json SHA-256 matches the working tree copy, and tracked files are clean at scored execution."
+    },
+    {
+      "id": "G2",
+      "name": "scalar-and-legacy-off-path-byte-identity",
+      "claim": "Running DeviceRuntimeStepSink and CoarseDeviceRuntime with batch service disabled (and on the legacy SmSchedulerModel path) preserves service call tuples, composition cursors, queue visits, RuntimeReport, timestamps, TTFT, TPOT, and canonical StepResult JSON bytes identically."
+    },
+    {
+      "id": "G3",
+      "name": "selector-and-provenance-closure-totality",
+      "claim": "ImplementationSelector resolves declarative data only, OperationServiceResolver produces one total immutable ResolvedOperationServiceBindingSet in exact graph tuple order before state mutation, and DeviceRuntimeStepSink publishes CORE-45 RunProvenanceV2 and StepResult v3 referencing that exact closure digest."
+    },
+    {
+      "id": "G4",
+      "name": "batch-service-purity-and-accounting-conservation",
+      "claim": "BatchKernelService.dispatch_batch mutates no input or live state, accepts only release_mode='work-finish' and empty v1 resident_states, returns empty next_snapshot.resident_states, and conserves served_throughput == admitted_throughput and released_reservations == acquired_reservations."
+    },
+    {
+      "id": "G5",
+      "name": "signed-128-single-ceiling-rational-arithmetic",
+      "claim": "All numerators, denominators, cross-products, and accumulations stay inside signed 128-bit bounds, throughput sharing progresses in exact rationals without intermediate picosecond rounding, and ceiling applies once per externally visible epoch boundary."
+    },
+    {
+      "id": "G6",
+      "name": "evidence-class-separation",
+      "claim": "Every synthetic mechanism cell is tagged DECLARED_SYNTHETIC without mixing or summing across distinct evidence classes."
+    }
+  ],
+  "exact_oracles": [
+    {
+      "id": "E1",
+      "name": "canonical-selector-binding-and-provenance-digests",
+      "tolerance_ps": 0,
+      "claim": "The ten frozen SHA-256 digests for DispatchSignature, ImplementationSelector, OperatingEnvelope, DeviceResourceRegistry, DeviceModel, unbound 64-token TP1 ExecutionGraph, DeviceDispatchContext, ResolvedOperationServiceBindingSet, ResolvedDeviceBindingClosure, and RunProvenanceV2 match byte-for-byte."
+    },
+    {
+      "id": "E2",
+      "name": "single-request-prefill-and-decode-delta-identity",
+      "tolerance_ps": 0,
+      "claim": "Across all six (TP in {1, 2}, prefill_tokens in {32, 64, 128}) cells and three decode steps, selected critical-path device-service delta equals StepResult latency delta and signed TTFT delta (-1,000,000 ps, +2,400,000 ps, +5,000,000 ps), and decode TPOT delta equals per-step selected service delta (+700,000 ps) to 0 ps."
+    },
+    {
+      "id": "E3",
+      "name": "same-axis-sharing-versus-orthogonal-axis-overlap",
+      "tolerance_ps": 0,
+      "claim": "At common_start_ps = 1,000 ps, two co-runnable 2,000,000 ps sm-cycles tasks share the single sm-cycles capacity and complete at 4,001,000 ps (makespan 4,000,000 ps), whereas pairing one 2,000,000 ps sm-cycles task with one 2,000,000 ps hbm-bytes task overlaps completely and completes at 2,001,000 ps (makespan 2,000,000 ps)."
+    },
+    {
+      "id": "E4",
+      "name": "residency-gating-tuple-order-backfill-and-held-reservation-ps",
+      "tolerance_ps": 0,
+      "claim": "Submitting (req_A: 64 CTAs 2,000,000 ps, req_B: 64 CTAs 3,000,000 ps, req_C: 32 CTAs 1,000,000 ps orthogonal HBM) against 100-CTA residency admits req_A and backfills req_C at 0 ps, gates req_B until 2,000,000 ps (finishing at 5,000,000 ps with queue_ps = 2,000,000 and kernel_ps = 3,000,000), and records held_reservation_ps = (6,000,000, 0, 352,000,000, 0)."
+    },
+    {
+      "id": "E5",
+      "name": "work-conserving-rational-acceleration-and-single-ceiling",
+      "tolerance_ps": 0,
+      "claim": "On a 3 unit/ps throughput axis at common_start_ps = 0, demands (1, 5) finish at work_finished_at = (1, 2) ps (exact rational 2/3 ps and 2 ps) and demands (1, 4) finish at work_finished_at = (1, 2) ps (exact rational 2/3 ps and 5/3 ps), with zero capacity lost to intermediate integer rounding."
+    },
+    {
+      "id": "E6",
+      "name": "same-time-zero-duration-fixed-point-drain",
+      "tolerance_ps": 0,
+      "claim": "At common_start_ps = 500 ps, a two-epoch zero-demand zero-floor entry reserving max(80, 100) = 100 CTAs drains both epochs and releases all 100 CTAs at 500 ps, allowing a trailing 50-CTA 1,500,000 ps request to admit at started_at = 500 ps and complete at 1,500,500 ps."
+    }
+  ],
+  "behavioral_laws": [
+    {
+      "id": "B1",
+      "name": "clock-capacity-scaling-monotonicity",
+      "claim": "On the 64-token TP1 prefill step, sweeping sm_clock_hz across {750 MHz, 1.5 GHz, 3.0 GHz} scales step completion monotonically (20,800,000 > 10,400,000 > 5,200,000 ps)."
+    },
+    {
+      "id": "B2",
+      "name": "concurrent-width-contention-scaling",
+      "claim": "Sweeping co-resident 2,000,000 ps sm-cycles task width w across {1, 2, 3, 4} (24 CTAs per copy, 4 * 24 <= 100) scales BatchKernelService makespan linearly as 2,000,000 * w ps while the scalar off-path makespan stays flat at 2,000,000 ps."
+    },
+    {
+      "id": "B3",
+      "name": "mixed-makespan-floor-and-serialized-sandwich",
+      "claim": "Across all co-runnable 2-task and 3-task compute/memory/mixed combinations, simultaneous BatchKernelService makespan lies between max(isolated_durations) and sum(isolated_durations) inclusive."
+    },
+    {
+      "id": "B4",
+      "name": "tuple-order-determinism-under-residency-contention",
+      "claim": "Permuting input request order between (A, B, C), (A, C, B), and (B, A, C) under 100-CTA residency contention deterministically shifts which 64-CTA task admits at t = 0 and never depends on subject names or dictionary order."
+    },
+    {
+      "id": "B5",
+      "name": "positive-floor-prevents-zero-demand-bypass",
+      "claim": "Setting fixed_floor_ps = 250,000 ps on a two-epoch zero-throughput-demand 100-CTA entry holds residency for 500,000 ps and delays a trailing 50-CTA request by exactly +500,000 ps relative to fixed_floor_ps = 0."
+    },
+    {
+      "id": "B6",
+      "name": "arbitration-policy-order-propagation-to-live-ttft",
+      "claim": "On a two-request co-runnable observed prefill step (req-lo priority 5 at 2,000,000 ps and req-hi priority 1 at 3,000,000 ps, 64 CTAs each), switching CoarseDeviceRuntime from IdentityArbitrationPolicy to StrictPriorityArbitrationPolicy flips (TTFT_lo, TTFT_hi) from (2,000,000, 5,000,000) ps to (5,000,000, 3,000,000) ps."
+    }
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1",
+      "name": "non-declarative-selector-rejected",
+      "claim": "An ImplementationSelector payload carrying extra executable fields or non-identifier expression strings is rejected during strict record decoding."
+    },
+    {
+      "id": "R2",
+      "name": "unmatched-or-ambiguous-selector-rule-rejected",
+      "claim": "OperationServiceResolver.resolve rejects any ComputeWork operation matching zero rules, matching multiple rules, or resolving to an absent (implementation_id, shape_vector) service entry."
+    },
+    {
+      "id": "R3",
+      "name": "external-frontier-release-mode-rejected-in-batch",
+      "claim": "BatchKernelService.dispatch_batch rejects any ResolvedDeviceServiceRequest with release_mode='external-frontier'."
+    },
+    {
+      "id": "R4",
+      "name": "nonempty-resident-states-snapshot-rejected-in-v1-batch",
+      "claim": "BatchKernelService.dispatch_batch rejects any input DeviceServiceSnapshot with nonempty resident_states."
+    },
+    {
+      "id": "R5",
+      "name": "over-capacity-lifetime-reservation-rejected-at-preflight",
+      "claim": "BatchKernelService.dispatch_batch and CoarseDeviceRuntime preflight reject any request whose per-axis maximum residency or exclusive demand across epochs exceeds device capacity."
+    },
+    {
+      "id": "R6",
+      "name": "missing-clock-domain-or-signed-128-overflow-rejected",
+      "claim": "Constructing or evaluating BatchKernelService with an unmapped DEVICE_CYCLE clock_domain_id or an arithmetic term exceeding signed 128-bit bounds fails closed."
+    },
+    {
+      "id": "R7",
+      "name": "corrupted-batch-result-rolls-back-atomically",
+      "claim": "Injecting a malformed BatchKernelServiceResult (non-conserving accounting, leaked resident_states, or missing epoch fact) raises ValueError before adoption and leaves CoarseDeviceRuntime state, cursors, snapshots, and last_report unchanged."
+    },
+    {
+      "id": "R8",
+      "name": "candidate-model-default-refusal-and-binding-splice-rejection",
+      "claim": "CompactDeviceServiceConfig rejects a candidate DeviceModel unless allow_candidate_models=True is explicitly enabled, and bind_live_device_model_provenance rejects a spliced operation_service_binding_set_sha256."
+    }
+  ]
+}
