@@ -8,8 +8,10 @@ frozen expectations in `examples/xpu_streaming_crossbar_v1/expectations.json`.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -274,23 +276,48 @@ def _run_nvidia_baselines_with_active_crossbar(
     tm_out.mkdir(parents=True, exist_ok=True)
     sm_out.mkdir(parents=True, exist_ok=True)
 
-    with PORTS_STUDY._rebound(
-        ((PORTS_STUDY.TASK_MIX, "SmSchedulerModel", ActiveCrossbarSmScheduler),)
-    ):
-        tm_rc = PORTS_STUDY.TASK_MIX.run_study(tm_out)
-
-    with PORTS_STUDY._rebound(
-        (
-            (PORTS_STUDY.SERVICE_MODEL, "SmSchedulerModel", ActiveCrossbarSmScheduler),
+    tm_argv = [
+        str(REPO_ROOT / "examples/gpu_task_mix/run_gpu_task_mix.py"),
+        "--out",
+        str(tm_out),
+    ]
+    tm_buf = io.StringIO()
+    with (
+        PORTS_STUDY._rebound(
             (
-                PORTS_STUDY.SERVICE_MODEL,
-                "CopyEngineServiceModel",
-                ActiveCrossbarCopyService,
-            ),
-        )
+                (PORTS_STUDY.TASK_MIX, "SmSchedulerModel", ActiveCrossbarSmScheduler),
+                (sys, "argv", tm_argv),
+            )
+        ),
+        contextlib.redirect_stdout(tm_buf),
     ):
-        rows = PORTS_STUDY.SERVICE_MODEL.evaluate_study()
-        PORTS_STUDY.SERVICE_MODEL.write_csv(sm_out / "results.csv", rows)
+        tm_rc = PORTS_STUDY.TASK_MIX.main()
+
+    sm_argv = [
+        str(REPO_ROOT / "examples/gpu_service_model/run_gpu_service_model.py"),
+        "--out",
+        str(sm_out / "results.csv"),
+    ]
+    sm_buf = io.StringIO()
+    with (
+        PORTS_STUDY._rebound(
+            (
+                (
+                    PORTS_STUDY.SERVICE_MODEL,
+                    "SmSchedulerModel",
+                    ActiveCrossbarSmScheduler,
+                ),
+                (
+                    PORTS_STUDY.SERVICE_MODEL,
+                    "CopyEngineServiceModel",
+                    ActiveCrossbarCopyService,
+                ),
+                (sys, "argv", sm_argv),
+            )
+        ),
+        contextlib.redirect_stdout(sm_buf),
+    ):
+        PORTS_STUDY.SERVICE_MODEL.main()
 
     digests = {
         "examples/gpu_service_model/results.csv": _sha256_lf_file(
