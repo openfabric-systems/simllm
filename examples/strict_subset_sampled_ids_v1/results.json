@@ -1,0 +1,2230 @@
+{
+  "cells": {
+    "C1_vllm_three_role_default": {
+      "cell_id": "C1_vllm_three_role_default",
+      "core_metrics": {
+        "d0": {
+          "first_token_at_ps": 2000000,
+          "last_token_at_ps": 7000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 2000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 2000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 4000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 5000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 5,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 6,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            }
+          ],
+          "token_count": 6,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 2000000
+        },
+        "p_chunk": {
+          "first_token_at_ps": 6000000,
+          "last_token_at_ps": 9000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 3500000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 3500000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 8000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 9000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            }
+          ],
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 3500000
+        },
+        "p_done": {
+          "first_token_at_ps": 4000000,
+          "last_token_at_ps": 7000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1500000,
+              "completed_at_ps": 4000000,
+              "latency_ps": 1500000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 5000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            }
+          ],
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1500000
+        }
+      },
+      "framework": "vllm",
+      "framework_version": "0.27.1",
+      "htsim_totals": {
+        "d0": {
+          "decode_total_ps": 5000000,
+          "first_token_at_ps": 2000000,
+          "last_token_at_ps": 7000000,
+          "token_count": 6,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 2000000,
+          "ttft_total_ps": 2000000
+        },
+        "p_chunk": {
+          "decode_total_ps": 3000000,
+          "first_token_at_ps": 6000000,
+          "last_token_at_ps": 9000000,
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 3500000,
+          "ttft_total_ps": 3500000
+        },
+        "p_done": {
+          "decode_total_ps": 3000000,
+          "first_token_at_ps": 4000000,
+          "last_token_at_ps": 7000000,
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1500000,
+          "ttft_total_ps": 1500000
+        }
+      },
+      "served_token_counts": {
+        "d0": 6,
+        "p_chunk": 4,
+        "p_done": 4
+      },
+      "steps": [
+        {
+          "completed_at_ps": 1000000,
+          "cumulative_tokens_after": {
+            "d0": 0,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [],
+          "forward_mode": null,
+          "framework_grew_ids": [],
+          "num_sampled": 0,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 12,
+              "num_new_tokens": 12,
+              "phase": "prefill",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 0,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 0
+        },
+        {
+          "completed_at_ps": 2000000,
+          "cumulative_tokens_after": {
+            "d0": 1,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [
+            "d0"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 16,
+              "num_new_tokens": 4,
+              "phase": "prefill",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 1,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 1000000
+        },
+        {
+          "completed_at_ps": 3000000,
+          "cumulative_tokens_after": {
+            "d0": 2,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [
+            "d0"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 17,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 2,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 2000000
+        },
+        {
+          "completed_at_ps": 4000000,
+          "cumulative_tokens_after": {
+            "d0": 3,
+            "p_chunk": 0,
+            "p_done": 1
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": [
+            "d0",
+            "p_done"
+          ],
+          "scheduled": [
+            {
+              "context_length": 18,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 6,
+              "num_new_tokens": 6,
+              "phase": "prefill",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 5,
+              "num_new_tokens": 5,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 3,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 3000000
+        },
+        {
+          "completed_at_ps": 5000000,
+          "cumulative_tokens_after": {
+            "d0": 4,
+            "p_chunk": 0,
+            "p_done": 2
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": [
+            "d0",
+            "p_done"
+          ],
+          "scheduled": [
+            {
+              "context_length": 19,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 7,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 15,
+              "num_new_tokens": 10,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 4,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 4000000
+        },
+        {
+          "completed_at_ps": 6000000,
+          "cumulative_tokens_after": {
+            "d0": 5,
+            "p_chunk": 1,
+            "p_done": 3
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_chunk",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done",
+            "p_chunk"
+          ],
+          "num_sampled": 3,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 20,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 8,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 20,
+              "num_new_tokens": 5,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 5,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 5000000
+        },
+        {
+          "completed_at_ps": 7000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 2,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_chunk",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done",
+            "p_chunk"
+          ],
+          "num_sampled": 3,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 21,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 21,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 6,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 6000000
+        },
+        {
+          "completed_at_ps": 8000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 3,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "p_chunk"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "p_chunk"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 22,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 7,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 7000000
+        },
+        {
+          "completed_at_ps": 9000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 4,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "p_chunk"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "p_chunk"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 23,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 8,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 8000000
+        }
+      ]
+    },
+    "C2_vllm_three_role_opt_in": {
+      "cell_id": "C2_vllm_three_role_opt_in",
+      "core_metrics": {
+        "d0": {
+          "first_token_at_ps": 2000000,
+          "last_token_at_ps": 7000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 2000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 2000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 4000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 5000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 5,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 6,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            }
+          ],
+          "token_count": 6,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 2000000
+        },
+        "p_chunk": {
+          "first_token_at_ps": 6000000,
+          "last_token_at_ps": 9000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 3500000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 3500000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 8000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 9000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            }
+          ],
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 3500000
+        },
+        "p_done": {
+          "first_token_at_ps": 4000000,
+          "last_token_at_ps": 7000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1500000,
+              "completed_at_ps": 4000000,
+              "latency_ps": 1500000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 5000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            }
+          ],
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1500000
+        }
+      },
+      "framework": "vllm",
+      "framework_version": "0.27.1",
+      "htsim_totals": {
+        "d0": {
+          "decode_total_ps": 5000000,
+          "first_token_at_ps": 2000000,
+          "last_token_at_ps": 7000000,
+          "token_count": 6,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 2000000,
+          "ttft_total_ps": 2000000
+        },
+        "p_chunk": {
+          "decode_total_ps": 3000000,
+          "first_token_at_ps": 6000000,
+          "last_token_at_ps": 9000000,
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 3500000,
+          "ttft_total_ps": 3500000
+        },
+        "p_done": {
+          "decode_total_ps": 3000000,
+          "first_token_at_ps": 4000000,
+          "last_token_at_ps": 7000000,
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1500000,
+          "ttft_total_ps": 1500000
+        }
+      },
+      "served_token_counts": {
+        "d0": 6,
+        "p_chunk": 4,
+        "p_done": 4
+      },
+      "steps": [
+        {
+          "completed_at_ps": 1000000,
+          "cumulative_tokens_after": {
+            "d0": 0,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [],
+          "forward_mode": null,
+          "framework_grew_ids": [],
+          "num_sampled": 0,
+          "sampled_request_ids": [],
+          "scheduled": [
+            {
+              "context_length": 12,
+              "num_new_tokens": 12,
+              "phase": "prefill",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 0,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 0
+        },
+        {
+          "completed_at_ps": 2000000,
+          "cumulative_tokens_after": {
+            "d0": 1,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [
+            "d0"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 16,
+              "num_new_tokens": 4,
+              "phase": "prefill",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 1,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 1000000
+        },
+        {
+          "completed_at_ps": 3000000,
+          "cumulative_tokens_after": {
+            "d0": 2,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [
+            "d0"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 17,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 2,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 2000000
+        },
+        {
+          "completed_at_ps": 4000000,
+          "cumulative_tokens_after": {
+            "d0": 3,
+            "p_chunk": 0,
+            "p_done": 1
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": [
+            "d0",
+            "p_done"
+          ],
+          "scheduled": [
+            {
+              "context_length": 18,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 6,
+              "num_new_tokens": 6,
+              "phase": "prefill",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 5,
+              "num_new_tokens": 5,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 3,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 3000000
+        },
+        {
+          "completed_at_ps": 5000000,
+          "cumulative_tokens_after": {
+            "d0": 4,
+            "p_chunk": 0,
+            "p_done": 2
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": [
+            "d0",
+            "p_done"
+          ],
+          "scheduled": [
+            {
+              "context_length": 19,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 7,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 15,
+              "num_new_tokens": 10,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 4,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 4000000
+        },
+        {
+          "completed_at_ps": 6000000,
+          "cumulative_tokens_after": {
+            "d0": 5,
+            "p_chunk": 1,
+            "p_done": 3
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_chunk",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done",
+            "p_chunk"
+          ],
+          "num_sampled": 3,
+          "sampled_request_ids": [
+            "d0",
+            "p_done",
+            "p_chunk"
+          ],
+          "scheduled": [
+            {
+              "context_length": 20,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 8,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 20,
+              "num_new_tokens": 5,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 5,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 5000000
+        },
+        {
+          "completed_at_ps": 7000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 2,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_chunk",
+            "p_done"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "d0",
+            "p_done",
+            "p_chunk"
+          ],
+          "num_sampled": 3,
+          "sampled_request_ids": [
+            "d0",
+            "p_done",
+            "p_chunk"
+          ],
+          "scheduled": [
+            {
+              "context_length": 21,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            },
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 21,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 6,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 6000000
+        },
+        {
+          "completed_at_ps": 8000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 3,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "p_chunk"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "p_chunk"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "p_chunk"
+          ],
+          "scheduled": [
+            {
+              "context_length": 22,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 7,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 7000000
+        },
+        {
+          "completed_at_ps": 9000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 4,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "p_chunk"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "p_chunk"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "p_chunk"
+          ],
+          "scheduled": [
+            {
+              "context_length": 23,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 8,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 8000000
+        }
+      ]
+    },
+    "C3_sglang_three_role_default": {
+      "cell_id": "C3_sglang_three_role_default",
+      "core_metrics": {
+        "d0": {
+          "first_token_at_ps": 2000000,
+          "last_token_at_ps": 7000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 2000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 2000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 4000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 5000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 5,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 6,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 2000000
+            }
+          ],
+          "token_count": 6,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 2000000
+        },
+        "p_chunk": {
+          "first_token_at_ps": 6000000,
+          "last_token_at_ps": 9000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 3500000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 3500000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 8000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 9000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 3500000
+            }
+          ],
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 3500000
+        },
+        "p_done": {
+          "first_token_at_ps": 4000000,
+          "last_token_at_ps": 7000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1500000,
+              "completed_at_ps": 4000000,
+              "latency_ps": 1500000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 5000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 6000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 7000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 4,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1500000
+            }
+          ],
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1500000
+        }
+      },
+      "framework": "sglang",
+      "framework_version": "0.5.19.dev345+gbfeae4e79",
+      "htsim_totals": {
+        "d0": {
+          "decode_total_ps": 5000000,
+          "first_token_at_ps": 2000000,
+          "last_token_at_ps": 7000000,
+          "token_count": 6,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 2000000,
+          "ttft_total_ps": 2000000
+        },
+        "p_chunk": {
+          "decode_total_ps": 3000000,
+          "first_token_at_ps": 6000000,
+          "last_token_at_ps": 9000000,
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 3500000,
+          "ttft_total_ps": 3500000
+        },
+        "p_done": {
+          "decode_total_ps": 3000000,
+          "first_token_at_ps": 4000000,
+          "last_token_at_ps": 7000000,
+          "token_count": 4,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1500000,
+          "ttft_total_ps": 1500000
+        }
+      },
+      "served_token_counts": {
+        "d0": 6,
+        "p_chunk": 4,
+        "p_done": 4
+      },
+      "steps": [
+        {
+          "completed_at_ps": 1000000,
+          "cumulative_tokens_after": {
+            "d0": 0,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [],
+          "forward_mode": "ForwardMode.EXTEND",
+          "framework_grew_ids": [],
+          "num_sampled": 0,
+          "sampled_request_ids": [],
+          "scheduled": [
+            {
+              "context_length": 12,
+              "num_new_tokens": 12,
+              "phase": "prefill",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 0,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 0
+        },
+        {
+          "completed_at_ps": 2000000,
+          "cumulative_tokens_after": {
+            "d0": 1,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [
+            "d0"
+          ],
+          "forward_mode": "ForwardMode.EXTEND",
+          "framework_grew_ids": [
+            "d0"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 16,
+              "num_new_tokens": 4,
+              "phase": "prefill",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 1,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 1000000
+        },
+        {
+          "completed_at_ps": 3000000,
+          "cumulative_tokens_after": {
+            "d0": 2,
+            "p_chunk": 0,
+            "p_done": 0
+          },
+          "effective_sampled_set": [
+            "d0"
+          ],
+          "forward_mode": "ForwardMode.DECODE",
+          "framework_grew_ids": [
+            "d0"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 17,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 2,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 2000000
+        },
+        {
+          "completed_at_ps": 4000000,
+          "cumulative_tokens_after": {
+            "d0": 3,
+            "p_chunk": 0,
+            "p_done": 1
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_done"
+          ],
+          "forward_mode": "ForwardMode.MIXED",
+          "framework_grew_ids": [
+            "p_done",
+            "d0"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": [
+            "p_done",
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 6,
+              "num_new_tokens": 6,
+              "phase": "prefill",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 5,
+              "num_new_tokens": 5,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            },
+            {
+              "context_length": 18,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 3,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 3000000
+        },
+        {
+          "completed_at_ps": 5000000,
+          "cumulative_tokens_after": {
+            "d0": 4,
+            "p_chunk": 0,
+            "p_done": 2
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_done"
+          ],
+          "forward_mode": "ForwardMode.MIXED",
+          "framework_grew_ids": [
+            "p_done",
+            "d0"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": [
+            "p_done",
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 15,
+              "num_new_tokens": 10,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            },
+            {
+              "context_length": 7,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 19,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 4,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 4000000
+        },
+        {
+          "completed_at_ps": 6000000,
+          "cumulative_tokens_after": {
+            "d0": 5,
+            "p_chunk": 1,
+            "p_done": 3
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_chunk",
+            "p_done"
+          ],
+          "forward_mode": "ForwardMode.MIXED",
+          "framework_grew_ids": [
+            "p_chunk",
+            "p_done",
+            "d0"
+          ],
+          "num_sampled": 3,
+          "sampled_request_ids": [
+            "p_chunk",
+            "p_done",
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 20,
+              "num_new_tokens": 5,
+              "phase": "prefill",
+              "request_id": "p_chunk"
+            },
+            {
+              "context_length": 8,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 20,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 5,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 5000000
+        },
+        {
+          "completed_at_ps": 7000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 2,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "d0",
+            "p_chunk",
+            "p_done"
+          ],
+          "forward_mode": "ForwardMode.DECODE",
+          "framework_grew_ids": [
+            "p_chunk",
+            "p_done",
+            "d0"
+          ],
+          "num_sampled": 3,
+          "sampled_request_ids": [
+            "p_chunk",
+            "p_done",
+            "d0"
+          ],
+          "scheduled": [
+            {
+              "context_length": 21,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            },
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_done"
+            },
+            {
+              "context_length": 21,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "d0"
+            }
+          ],
+          "step_index": 6,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 6000000
+        },
+        {
+          "completed_at_ps": 8000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 3,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "p_chunk"
+          ],
+          "forward_mode": "ForwardMode.DECODE",
+          "framework_grew_ids": [
+            "p_chunk"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "p_chunk"
+          ],
+          "scheduled": [
+            {
+              "context_length": 22,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 7,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 7000000
+        },
+        {
+          "completed_at_ps": 9000000,
+          "cumulative_tokens_after": {
+            "d0": 6,
+            "p_chunk": 4,
+            "p_done": 4
+          },
+          "effective_sampled_set": [
+            "p_chunk"
+          ],
+          "forward_mode": "ForwardMode.DECODE",
+          "framework_grew_ids": [
+            "p_chunk"
+          ],
+          "num_sampled": 1,
+          "sampled_request_ids": [
+            "p_chunk"
+          ],
+          "scheduled": [
+            {
+              "context_length": 23,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "p_chunk"
+            }
+          ],
+          "step_index": 8,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 8000000
+        }
+      ]
+    },
+    "C4a_vllm_unchunked_all_sample_wire": {
+      "cell_id": "C4a_vllm_unchunked_all_sample_wire",
+      "core_metrics": {
+        "u0": {
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 1000000,
+              "latency_ps": 1000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            }
+          ],
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000
+        },
+        "u1": {
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 1000000,
+              "latency_ps": 1000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            }
+          ],
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000
+        }
+      },
+      "framework": "vllm",
+      "framework_version": "0.27.1",
+      "htsim_totals": {
+        "u0": {
+          "decode_total_ps": 2000000,
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000,
+          "ttft_total_ps": 1000000
+        },
+        "u1": {
+          "decode_total_ps": 2000000,
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000,
+          "ttft_total_ps": 1000000
+        }
+      },
+      "served_token_counts": {
+        "u0": 3,
+        "u1": 3
+      },
+      "steps": [
+        {
+          "completed_at_ps": 1000000,
+          "cumulative_tokens_after": {
+            "u0": 1,
+            "u1": 1
+          },
+          "effective_sampled_set": [
+            "u0",
+            "u1"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "u0",
+            "u1"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 8,
+              "num_new_tokens": 8,
+              "phase": "prefill",
+              "request_id": "u0"
+            },
+            {
+              "context_length": 8,
+              "num_new_tokens": 8,
+              "phase": "prefill",
+              "request_id": "u1"
+            }
+          ],
+          "step_index": 0,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 0
+        },
+        {
+          "completed_at_ps": 2000000,
+          "cumulative_tokens_after": {
+            "u0": 2,
+            "u1": 2
+          },
+          "effective_sampled_set": [
+            "u0",
+            "u1"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "u0",
+            "u1"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u0"
+            },
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u1"
+            }
+          ],
+          "step_index": 1,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 1000000
+        },
+        {
+          "completed_at_ps": 3000000,
+          "cumulative_tokens_after": {
+            "u0": 3,
+            "u1": 3
+          },
+          "effective_sampled_set": [
+            "u0",
+            "u1"
+          ],
+          "forward_mode": null,
+          "framework_grew_ids": [
+            "u0",
+            "u1"
+          ],
+          "num_sampled": 2,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 10,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u0"
+            },
+            {
+              "context_length": 10,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u1"
+            }
+          ],
+          "step_index": 2,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 2000000
+        }
+      ]
+    },
+    "C4b_sglang_unchunked_legacy_wire": {
+      "cell_id": "C4b_sglang_unchunked_legacy_wire",
+      "core_metrics": {
+        "u0": {
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 1000000,
+              "latency_ps": 1000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            }
+          ],
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000
+        },
+        "u1": {
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "metrics_history": [
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 1000000,
+              "latency_ps": 1000000,
+              "phase": "prefill",
+              "token_index": 1,
+              "tpot_denominator": null,
+              "tpot_numerator": null,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 2000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 2,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            },
+            {
+              "attribution_total_ps": 1000000,
+              "completed_at_ps": 3000000,
+              "latency_ps": 1000000,
+              "phase": "decode",
+              "token_index": 3,
+              "tpot_denominator": 1,
+              "tpot_numerator": 1000000,
+              "ttft_ps": 1000000
+            }
+          ],
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000
+        }
+      },
+      "framework": "sglang",
+      "framework_version": "0.5.19.dev345+gbfeae4e79",
+      "htsim_totals": {
+        "u0": {
+          "decode_total_ps": 2000000,
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000,
+          "ttft_total_ps": 1000000
+        },
+        "u1": {
+          "decode_total_ps": 2000000,
+          "first_token_at_ps": 1000000,
+          "last_token_at_ps": 3000000,
+          "token_count": 3,
+          "tpot_denominator": 1,
+          "tpot_numerator": 1000000,
+          "ttft_ps": 1000000,
+          "ttft_total_ps": 1000000
+        }
+      },
+      "served_token_counts": {
+        "u0": 3,
+        "u1": 3
+      },
+      "steps": [
+        {
+          "completed_at_ps": 1000000,
+          "cumulative_tokens_after": {
+            "u0": 1,
+            "u1": 1
+          },
+          "effective_sampled_set": [
+            "u0",
+            "u1"
+          ],
+          "forward_mode": "ForwardMode.EXTEND",
+          "framework_grew_ids": [
+            "u0",
+            "u1"
+          ],
+          "num_sampled": null,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 8,
+              "num_new_tokens": 8,
+              "phase": "prefill",
+              "request_id": "u0"
+            },
+            {
+              "context_length": 8,
+              "num_new_tokens": 8,
+              "phase": "prefill",
+              "request_id": "u1"
+            }
+          ],
+          "step_index": 0,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 0
+        },
+        {
+          "completed_at_ps": 2000000,
+          "cumulative_tokens_after": {
+            "u0": 2,
+            "u1": 2
+          },
+          "effective_sampled_set": [
+            "u0",
+            "u1"
+          ],
+          "forward_mode": "ForwardMode.DECODE",
+          "framework_grew_ids": [
+            "u0",
+            "u1"
+          ],
+          "num_sampled": null,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u0"
+            },
+            {
+              "context_length": 9,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u1"
+            }
+          ],
+          "step_index": 1,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 1000000
+        },
+        {
+          "completed_at_ps": 3000000,
+          "cumulative_tokens_after": {
+            "u0": 3,
+            "u1": 3
+          },
+          "effective_sampled_set": [
+            "u0",
+            "u1"
+          ],
+          "forward_mode": "ForwardMode.DECODE",
+          "framework_grew_ids": [
+            "u0",
+            "u1"
+          ],
+          "num_sampled": null,
+          "sampled_request_ids": null,
+          "scheduled": [
+            {
+              "context_length": 10,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u0"
+            },
+            {
+              "context_length": 10,
+              "num_new_tokens": 1,
+              "phase": "decode",
+              "request_id": "u1"
+            }
+          ],
+          "step_index": 2,
+          "step_latency_ps": 1000000,
+          "virtual_time_ps": 2000000
+        }
+      ]
+    }
+  },
+  "evidence_classes": {
+    "behavioral": {
+      "families": 2,
+      "passed": 4,
+      "rows": {
+        "B1_c1_vllm_chunked_prefill_defers_ttft": {
+          "family": "B1_chunked_prefill_defers_ttft_beyond_completed_cohort_peer",
+          "passed": true,
+          "ttft_delta_ps": 2000000,
+          "ttft_p_chunk_ps": 3500000,
+          "ttft_p_done_ps": 1500000
+        },
+        "B1_c3_sglang_chunked_prefill_defers_ttft": {
+          "family": "B1_chunked_prefill_defers_ttft_beyond_completed_cohort_peer",
+          "passed": true,
+          "ttft_delta_ps": 2000000,
+          "ttft_p_chunk_ps": 3500000,
+          "ttft_p_done_ps": 1500000
+        },
+        "B2_c1_vllm_three_role_step_token_progression": {
+          "cumulative_tokens_after": {
+            "d0": 3,
+            "p_chunk": 0,
+            "p_done": 1
+          },
+          "family": "B2_strict_subset_step_advances_decode_without_spurious_token",
+          "passed": true,
+          "step_index": 3
+        },
+        "B2_c3_sglang_three_role_step_token_progression": {
+          "cumulative_tokens_after": {
+            "d0": 3,
+            "p_chunk": 0,
+            "p_done": 1
+          },
+          "family": "B2_strict_subset_step_advances_decode_without_spurious_token",
+          "passed": true,
+          "step_index": 3
+        }
+      },
+      "total": 4
+    },
+    "exact_oracle": {
+      "passed": 12,
+      "rows": {
+        "E10_reducer_zero_sample_wire_record_preserved": {
+          "passed": true
+        },
+        "E11_reducer_all_sample_and_legacy_wire_records_preserved": {
+          "passed": true
+        },
+        "E12_committed_no_replay_fixture_unchanged": {
+          "passed": true
+        },
+        "E1_c1_vllm_mask_matches_engine_outputs": {
+          "passed": true,
+          "steps_checked": 9
+        },
+        "E2_c1_vllm_zero_and_all_sample_omit_wire_field": {
+          "lines_checked": 9,
+          "passed": true
+        },
+        "E3_c2_vllm_opt_in_emits_all_and_matches_c1_metrics": {
+          "lines_checked": 9,
+          "passed": true
+        },
+        "E4_c3_sglang_mask_matches_scheduler_outputs": {
+          "passed": true,
+          "steps_checked": 9
+        },
+        "E5_cross_framework_exact_ttft_and_tpot_agreement": {
+          "passed": true
+        },
+        "E6_c4a_vllm_unchunked_wire_omits_sampled_ids": {
+          "nonempty_lines": 3,
+          "passed": true
+        },
+        "E7_c4b_sglang_legacy_wire_omits_both_fields": {
+          "lines_checked": 3,
+          "passed": true
+        },
+        "E8_json_wire_roundtrip_preserves_all_five_cells": {
+          "cells": {
+            "C1_vllm_three_role_default": true,
+            "C2_vllm_three_role_opt_in": true,
+            "C3_sglang_three_role_default": true,
+            "C4a_vllm_unchunked_all_sample_wire": true,
+            "C4b_sglang_unchunked_legacy_wire": true
+          },
+          "passed": true
+        },
+        "E9_reducer_decode_only_unique_inference_preserved": {
+          "passed": true
+        }
+      },
+      "total": 12
+    },
+    "fatal_guards": {
+      "held": 5,
+      "rows": {
+        "G1_pinned_frameworks_and_model": {
+          "held": true,
+          "sglang_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+          "sglang_version": "0.5.19.dev345+gbfeae4e79",
+          "vllm_version": "0.27.1"
+        },
+        "G2_vllm_three_role_step_realized": {
+          "held": true,
+          "three_role_step_indices": [
+            3
+          ]
+        },
+        "G3_sglang_three_role_step_realized": {
+          "held": true,
+          "three_role_step_indices": [
+            3
+          ]
+        },
+        "G4_zero_and_all_sample_steps_realized_in_c1": {
+          "all_sample_steps": 6,
+          "held": true,
+          "zero_sample_steps": 1
+        },
+        "G5_all_requests_completed_exact_lengths": {
+          "held": true
+        }
+      },
+      "total": 5,
+      "violated": []
+    },
+    "refusal_controls": {
+      "passed": 4,
+      "rows": {
+        "R1_ambiguous_partial_prefill_without_ids_refused": {
+          "error": "partial sampled-request identity is ambiguous; provide StepRecord.sampled_request_ids (CORE-17)",
+          "passed": true
+        },
+        "R2_unscheduled_sampled_request_id_refused": {
+          "error": "sampled_request_ids contains unscheduled requests: ['ghost']",
+          "passed": true
+        },
+        "R3_duplicate_sampled_request_id_refused": {
+          "error": "sampled_request_ids must be unique",
+          "passed": true
+        },
+        "R4_sampled_cardinality_disagreement_refused": {
+          "error": "sampled_request_ids cardinality must equal num_sampled",
+          "passed": true
+        }
+      },
+      "total": 4
+    }
+  },
+  "expectations_sha256": "662f83cdf6658236a68c489d85b8f0dcec8665e7c4854cd45bdeb766bafdff25",
+  "freeze_commit": "0a1b2b0f3315b63c151826855a519801000516d3",
+  "frontends_observed": {
+    "sglang_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "sglang_version": "0.5.19.dev345+gbfeae4e79",
+    "vllm_version": "0.27.1"
+  },
+  "schema": "simllm-strict-subset-sampled-ids-results-v1",
+  "task_id": "CORE-17",
+  "verdict": "PASS",
+  "void": false
+}

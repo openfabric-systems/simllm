@@ -1,0 +1,127 @@
+{
+  "as_of_commit": "085d32bebdcdfc1cd34abf8cc4d7e3581253cb05",
+  "cells": [
+    {
+      "cell_id": "C1_vllm_three_role_default",
+      "chunk_budget_tokens": 12,
+      "emit_flag": false,
+      "enable_chunked_prefill": true,
+      "framework": "vllm"
+    },
+    {
+      "cell_id": "C2_vllm_three_role_opt_in",
+      "chunk_budget_tokens": 12,
+      "emit_flag": true,
+      "enable_chunked_prefill": true,
+      "framework": "vllm"
+    },
+    {
+      "cell_id": "C3_sglang_three_role_default",
+      "chunk_budget_tokens": 12,
+      "emit_flag": true,
+      "enable_chunked_prefill": true,
+      "framework": "sglang"
+    },
+    {
+      "cell_id": "C4a_vllm_unchunked_all_sample_wire",
+      "chunk_budget_tokens": null,
+      "emit_flag": false,
+      "enable_chunked_prefill": false,
+      "framework": "vllm"
+    },
+    {
+      "cell_id": "C4b_sglang_unchunked_legacy_wire",
+      "chunk_budget_tokens": -1,
+      "emit_flag": false,
+      "enable_chunked_prefill": false,
+      "framework": "sglang"
+    }
+  ],
+  "denominators": {
+    "behavioral_families": 2,
+    "behavioral_instances": 4,
+    "cells": 5,
+    "exact_oracle_rows": 12,
+    "fatal_guards": 5,
+    "refusal_controls": 4
+  },
+  "expected_three_role_latencies_ps": {
+    "d0": {
+      "arrival_ps": 0,
+      "token_count": 6,
+      "tpot_ps": 1000000,
+      "ttft_ps": 2000000
+    },
+    "p_chunk": {
+      "arrival_ps": 2500000,
+      "token_count": 4,
+      "tpot_ps": 1000000,
+      "ttft_ps": 3500000
+    },
+    "p_done": {
+      "arrival_ps": 2500000,
+      "token_count": 4,
+      "tpot_ps": 1000000,
+      "ttft_ps": 1500000
+    }
+  },
+  "frontends": {
+    "sglang_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "sglang_version_prefix": "0.5.19",
+    "vllm_version": "0.27.1"
+  },
+  "model": {
+    "config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445"
+  },
+  "refusal_controls": [
+    "R1_ambiguous_partial_prefill_without_ids_refused",
+    "R2_unscheduled_sampled_request_id_refused",
+    "R3_duplicate_sampled_request_id_refused",
+    "R4_sampled_cardinality_disagreement_refused"
+  ],
+  "step_service_ps": 1000000,
+  "schema": "simllm-strict-subset-sampled-ids-expectations-v1",
+  "status": "EXPECTATIONS_ONLY",
+  "task_id": "CORE-17",
+  "three_role_requests": [
+    {
+      "arrival_ps": 0,
+      "max_new_tokens": 6,
+      "prompt_base": 1000,
+      "prompt_tokens": 16,
+      "request_id": "d0"
+    },
+    {
+      "arrival_ps": 2500000,
+      "max_new_tokens": 4,
+      "prompt_base": 2000,
+      "prompt_tokens": 6,
+      "request_id": "p_done"
+    },
+    {
+      "arrival_ps": 2500000,
+      "max_new_tokens": 4,
+      "prompt_base": 3000,
+      "prompt_tokens": 20,
+      "request_id": "p_chunk"
+    }
+  ],
+  "unchunked_requests": [
+    {
+      "arrival_ps": 0,
+      "max_new_tokens": 3,
+      "prompt_base": 4000,
+      "prompt_tokens": 8,
+      "request_id": "u0"
+    },
+    {
+      "arrival_ps": 0,
+      "max_new_tokens": 3,
+      "prompt_base": 4100,
+      "prompt_tokens": 8,
+      "request_id": "u1"
+    }
+  ]
+}
