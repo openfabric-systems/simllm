@@ -1,0 +1,214 @@
+{
+  "behavioral_expectations": [
+    {
+      "family": "BF1_layer_id_metric_sensitivity",
+      "id": "B1",
+      "metric": "granite_fluid_400g_layer_shift_ladder",
+      "rule": "routed_bytes, step0_completion_event_ps, step0_latency_ps, p0_ttft_ps, and summed_ttft_ps strictly increase across cyclic_true < cyclic_shift1 < cyclic_rev with exact +1310720 ps and +3932160 ps p0_ttft_ps shifts"
+    },
+    {
+      "family": "BF1_layer_id_metric_sensitivity",
+      "id": "B2",
+      "metric": "granite_packet_rnic_nn_400g_true_vs_reversed",
+      "rule": "on packet-level rnic-nn at 400G, cyclic_rev strictly exceeds cyclic_true in routed_bytes, step0_completion_event_ps, step0_latency_ps, p0_ttft_ps, and summed_ttft_ps"
+    },
+    {
+      "family": "BF2_packet_and_closed_loop_feedback",
+      "id": "B3",
+      "metric": "granite_cyclic_true_400g_packet_vs_fluid",
+      "ratio_band": [
+        1.005,
+        1.15
+      ],
+      "rule": "packet-level rnic-nn step0 fabric_ps strictly exceeds rnic-nn-fluid step0 fabric_ps within [1.005, 1.15]x and shifts step0_completion_event_ps, step0_latency_ps, and p0_ttft_ps positively"
+    },
+    {
+      "family": "BF2_packet_and_closed_loop_feedback",
+      "id": "B4",
+      "metric": "granite_cyclic_true_packet_400g_vs_100g",
+      "step0_serialization_ratio_band": [
+        3.85,
+        4.15
+      ],
+      "rule": "lowering packet rnic-nn link rate from 400G to 100G increases every request TTFT and TPOT and strictly reduces live SGLang scheduler step count (steps_400g > steps_100g) while conserving all 24 replay tokens"
+    },
+    {
+      "family": "BF2_packet_and_closed_loop_feedback",
+      "id": "B5",
+      "metric": "mixtral_sibling_layer_id_closed_loop_400g_fluid_vs_100g_packet",
+      "rule": "live-captured MixtralForCausalLM (sibling.layer_id) driven through declared_sglang_manifest, HtsimStepSink(emit_packet_breakdown=True), CompletionEvent, StepResult, and HtsimRequestMetricReducer exhibits strictly higher step0_completion_event_ps, step0_latency_ps, per-request TTFT, and mean TPOT at 100G packet rnic-nn than 400G rnic-nn-fluid while conserving all 24 replay tokens"
+    },
+    {
+      "family": "BF3_multi_architecture_and_strict_subset_audit",
+      "id": "B6",
+      "min_changed_token_fraction": 0.9,
+      "rule": "one-slot MoE layer rotation changes captured top-k tuples on at least 90 percent of forwarded tokens across GraniteMoeForCausalLM, MixtralForCausalLM, and strict-subset Qwen3MoeForCausalLM"
+    },
+    {
+      "family": "BF3_multi_architecture_and_strict_subset_audit",
+      "id": "B7",
+      "metric": "granite_preempt_retraction_resume_layer_audit",
+      "rule": "granite_preempt triggers at least one decode retraction and resume to 20 output tokens across all 8 requests with zero dispatch-layer-agreement disagreements"
+    },
+    {
+      "family": "BF3_multi_architecture_and_strict_subset_audit",
+      "id": "B8",
+      "expected_audits": {
+        "mixtral_long": 140,
+        "mixtral_short": 44,
+        "qwen3_subset_long": 70,
+        "qwen3_subset_short": 22
+      },
+      "rule": "strict-subset Qwen3MoeForCausalLM (moe_layer_indices=[1,3] of 4 layers) emits exact 2 audited MoE captures per forwarded token (half of 4-layer MixtralForCausalLM) with zero captures on dense layers 0 and 2"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "cell_id": "granite_linear_fluid_400g",
+      "expected_routed_bytes": 25337856,
+      "expected_step0_fabric_ps": 173250560,
+      "expected_step0_routed_bytes": 3862528,
+      "id": "E1"
+    },
+    {
+      "cell_id": "granite_cyclic_true_fluid_400g",
+      "expected_routed_bytes": 25030656,
+      "expected_step0_fabric_ps": 172595200,
+      "expected_step0_routed_bytes": 3829760,
+      "id": "E2"
+    },
+    {
+      "cell_id": "granite_cyclic_shift1_fluid_400g",
+      "expected_routed_bytes": 25448448,
+      "expected_step0_fabric_ps": 173905920,
+      "expected_step0_routed_bytes": 3895296,
+      "id": "E3"
+    },
+    {
+      "cell_id": "granite_cyclic_rev_fluid_400g",
+      "expected_routed_bytes": 25739264,
+      "expected_step0_fabric_ps": 176527360,
+      "expected_step0_routed_bytes": 4026368,
+      "id": "E4"
+    },
+    {
+      "cell_id": "granite_cyclic_true_packet_400g",
+      "expected_routed_bytes": 25030656,
+      "id": "E5",
+      "rule": "exact GOAL send byte parity and 0 ps CompletionEvent-to-StepResult-to-TTFT/TPOT conservation"
+    },
+    {
+      "cell_id": "granite_cyclic_true_packet_100g",
+      "expected_routed_bytes": 25030656,
+      "id": "E6",
+      "rule": "exact GOAL send byte parity across closed-loop re-batched steps and 0 ps CompletionEvent-to-StepResult-to-TTFT/TPOT conservation"
+    },
+    {
+      "cell_id": "mixtral_linear_fluid_400g",
+      "id": "E7",
+      "rule": "0 ps closed-form fluid fabric_ps residual (sum_bytes * 20 + 8 * 2000000) and 0 ps CompletionEvent-to-StepResult-to-TTFT/TPOT conservation"
+    },
+    {
+      "cell_id": "mixtral_linear_packet_100g",
+      "id": "E8",
+      "rule": "0 byte residual between raw Mixtral v2 trace, MoeAllToAll, and emitted .goal files plus 0 ps CompletionEvent-to-StepResult-to-TTFT/TPOT conservation"
+    },
+    {
+      "capture_group": "granite_live_captures",
+      "expected_layer_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "expected_model_class": "GraniteMoeForCausalLM",
+      "expected_source": [
+        "sibling.layer_id"
+      ],
+      "id": "E9"
+    },
+    {
+      "capture_group": "mixtral_live_captures",
+      "expected_layer_ids": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "expected_model_class": "MixtralForCausalLM",
+      "expected_source": [
+        "sibling.layer_id"
+      ],
+      "id": "E10"
+    },
+    {
+      "capture_group": "qwen3_subset_live_captures",
+      "expected_layer_ids": [
+        1,
+        3
+      ],
+      "expected_model_class": "Qwen3MoeForCausalLM",
+      "expected_source": [
+        "topk.layer_id"
+      ],
+      "id": "E11"
+    },
+    {
+      "expected_owner_count": 16,
+      "expected_snapshot_layers": [
+        1,
+        3
+      ],
+      "id": "E12",
+      "rule": "declared_sglang_manifest with DeclaredExpertLayout(num_layers=4, moe_layers=(1,3), num_experts=8) projects ExpertPlacementSnapshot covering layers (1,3) only"
+    }
+  ],
+  "fatal_guards": [
+    "G1_pinned_sglang_source_and_cpu_worker_qualified",
+    "G2_zero_layer_audit_disagreements_across_all_three_architectures",
+    "G3_real_decode_retraction_and_resume_in_granite_preempt",
+    "G4_dense_layers_untouched_zeros_and_audit_off_byte_identity",
+    "G5_live_sglang_closed_loop_completion_events_and_replay_tokens",
+    "G6_zero_ps_completion_event_step_result_ttft_tpot_conservation",
+    "G7_no_writes_outside_output_dir"
+  ],
+  "pinned_inputs": {
+    "granite_model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "granite_model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "granite_routing_fixture_sha256": "da0096b696564f365003d11565f4cbc5bed33ab47f7236c52b3ca7c989fd4982",
+    "sglang_pinned_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3"
+  },
+  "refusal_controls": [
+    "R1_missing_or_ambiguous_sibling_layer_id_rejected",
+    "R2_module_name_layer_index_mismatch_rejected",
+    "R3_unlabeled_or_out_of_order_routed_capture_rejected",
+    "R4_legacy_dense_counter_surrogate_fails_on_strict_subset_moe",
+    "R5_contaminated_non_moe_buffer_slot_rejected_fail_closed"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "sglang_layer_id_metric_v2",
+  "tasks": [
+    "SGL-16"
+  ]
+}
