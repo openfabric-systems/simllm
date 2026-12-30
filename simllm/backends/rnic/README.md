@@ -190,8 +190,11 @@ same result, not another mutable ledger. It intentionally preserves send
 cardinality without fabricating the receive-queue parent required by the older
 `simllm-request-bookkeeping-v1` compatibility rule. `ComposedRnicSession`
 joins the native projection to request and execution scope, including
-`CompletionEvent` and step metrics. The HTSIM-9 composition supplies the
-concrete network port and live token reconciliation.
+`CompletionEvent` and step metrics, across both the default scalar cell family
+(`cell_family="scalar"`) and the fabric-attached DMA cell family
+(`cell_family="dma"`, `simllm-rnic-dma-observations-v1`, where PCIe ordering
+domains retire their claims and visibility cursors on teardown). The HTSIM-9
+composition supplies the concrete network port and live token reconciliation.
 
 The Python readers in `simllm.backends.rnic_records` strictly validate the
 schemas, recompute hashes, freeze nested configuration objects and reconcile

@@ -241,7 +241,7 @@ GpuDevice::GpuDevice(
             claimed_fabric_endpoint_ = false;
         }
         if (claimed_ordering_domain_) {
-            pcie_fabric_->releaseOrderingDomain(
+            pcie_fabric_->rollbackOrderingDomain(
                 this, config_.fabric.ordering_domain);
             claimed_ordering_domain_ = false;
         }

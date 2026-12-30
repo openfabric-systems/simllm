@@ -1121,6 +1121,81 @@ void testEndpointIdentityLifecycle(TestRunner& test) {
     fabric->validateInvariants();
 }
 
+void testOrderingDomainRetirement(TestRunner& test) {
+    auto fabric = std::make_shared<PcieFabric>(fabricConfig(8, kHostEndpoint));
+    auto registry = std::make_shared<VirtualHostMemory>(
+        VirtualHostMemoryConfig{});
+    Picoseconds retired_horizon_ps = 0;
+    {
+        GpuDeviceAttachments gpu_attachments;
+        gpu_attachments.shared_pcie_fabric = fabric;
+        gpu_attachments.shared_memory = registry;
+        GpuDevice gpu(gpuConfig(8, Arm::HostBounce, true), gpu_attachments);
+        GpuFabricTransfer ordered = stagingTransfer(16384);
+        ordered.ordering = PcieOrdering::VisibilityDependency;
+        const GpuFabricTransferRecord record = gpu.transfer(ordered);
+        retired_horizon_ps = record.completed_at_ps;
+        test.check(
+            retired_horizon_ps == 568750,
+            "strict-ordering 16 KiB Gen5 x8 GPU write establishes 568,750 ps horizon");
+        gpu.validateInvariants();
+    }
+
+    const std::uint64_t generation_after_teardown = fabric->generation();
+    test.expectThrowAs<std::invalid_argument>(
+        [&fabric, &registry]() {
+            GpuDeviceAttachments attachments;
+            attachments.shared_pcie_fabric = fabric;
+            attachments.shared_memory = registry;
+            GpuDeviceConfig reclaimed = gpuConfig(8, Arm::HostBounce, true);
+            reclaimed.fabric.endpoint_id = kGpuEndpoint + 10;
+            reclaimed.fabric.ordering_domain = kGpuOrderingDomain;
+            reclaimed.memory.device_owner_id = kGpuOwner + 10;
+            reclaimed.memory.allocations.front().allocation_id =
+                kPeerAllocation + 10;
+            reclaimed.memory.allocations.front().device_owner_id =
+                kGpuOwner + 10;
+            GpuDevice second(reclaimed, attachments);
+            (void)second;
+        },
+        "a released GPU ordering domain cannot be reclaimed by a later GPU");
+    test.expectThrowAs<std::invalid_argument>(
+        [&fabric, &registry]() {
+            RnicDeviceAttachments attachments;
+            attachments.shared_pcie_fabric = fabric;
+            attachments.shared_host_memory = registry;
+            RnicDeviceConfig reclaimed = nicConfig(8, kHostEndpoint, kNicEndpoint);
+            reclaimed.dma.shared_ordering_domain_namespace = 0;
+            reclaimed.dma.work_queue.pcie_submission_ordering_domain =
+                kGpuOrderingDomain;
+            reclaimed.dma.work_queue.pcie_completion_ordering_domain =
+                kGpuOrderingDomain + 1;
+            RnicDevice nic(reclaimed, attachments);
+            (void)nic;
+        },
+        "a released ordering domain cannot be reclaimed across device kinds");
+    test.check(
+        fabric->generation() == generation_after_teardown,
+        "rejected released-domain claims mutate no fabric generation");
+
+    PcieTransactionRequest probe;
+    probe.client_id = kGpuRequester;
+    probe.client_token = 500;
+    probe.service_class = PcieServiceClass::DoorbellRecord;
+    probe.operation = PcieOperation::HostStore;
+    probe.ordering = PcieOrdering::VisibilityDependency;
+    probe.path_id = kHostPathId;
+    probe.ordering_domain = kGpuOrderingDomain;
+    probe.useful_bytes = 4;
+    probe.transfer_bytes = 4;
+    probe.submitted_at_ps = 10000;
+    const auto probed = fabric->submit(probe);
+    test.check(
+        probed.waits.ordering_ps == 0 && probed.completed_at_ps == 10000,
+        "teardown retires the released domain's visibility cursor");
+    fabric->validateInvariants();
+}
+
 void testGpuAttachedLeg(TestRunner& test) {
     for (const std::uint64_t payload : studyPayloads()) {
         for (const std::uint16_t lanes : studyLaneCounts()) {
@@ -1339,6 +1414,7 @@ int main(int argc, char** argv) {
         testCrossDeviceRejection(test);
         testDeviceLocalTransfersFailClosed(test);
         testEndpointIdentityLifecycle(test);
+        testOrderingDomainRetirement(test);
         testGpuTransferRejectsBadShapes(test);
         testGpuAttachedLeg(test);
         testStagingSerialization(test);

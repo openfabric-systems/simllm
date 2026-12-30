@@ -7,8 +7,12 @@ from simllm.backends.communicator_step_sink import (
     observations_from_coordinator_events,
 )
 from simllm.backends.composed_rnic import (
+    COMPOSED_CELL_FAMILIES,
     NATIVE_AUTHORITY,
+    TIER_A_DMA_OBSERVATION_SCHEMA,
+    ComposedDmaEvidence,
     ComposedRnicCell,
+    ComposedRnicDmaObservations,
     ComposedRnicObservationError,
     ComposedRnicObservations,
     ComposedRnicSession,
@@ -242,6 +246,7 @@ from simllm.backends.step_sink import (
 
 __all__ = [
     "A100_NVLINK3_PACKET_FORMAT_CANDIDATE",
+    "COMPOSED_CELL_FAMILIES",
     "CO_CRITICAL_OWNER",
     "CX5_100G",
     "CX7_400G",
@@ -280,6 +285,7 @@ __all__ = [
     "RECOVERY_MODES",
     "RNIC_PROFILES",
     "SCALED_FIELDS",
+    "TIER_A_DMA_OBSERVATION_SCHEMA",
     "UNSERVICED_OWNER",
     "BypassArtifactComparison",
     "BypassArtifactPaths",
@@ -291,7 +297,9 @@ __all__ = [
     "CommunicatorStepOutcome",
     "CompactDeviceServiceConfig",
     "CompactDeviceStepProvenanceInput",
+    "ComposedDmaEvidence",
     "ComposedRnicCell",
+    "ComposedRnicDmaObservations",
     "ComposedRnicObservationError",
     "ComposedRnicObservations",
     "ComposedRnicSession",
