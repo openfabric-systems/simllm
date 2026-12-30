@@ -277,27 +277,30 @@ empty-computation calls.
 
 Every successful boundary produces one immutable event with operation, group,
 rank membership, payload bytes, virtual timestamp, semantic `CollectiveWork`,
-and the nested COMP-15 events. A multi-rank call enters the landed
-`ncclAllReduce`-shaped stack skeleton. A singleton emits the upper observation
-but takes the exact identity path and emits no ring event. The V1 runner issues
-one shape-only TP call during `_model_forward`; when DP size exceeds one it
-first issues the pinned runner helper's `(4, dp_size)` int32 coordination
-all-reduce. Both groups share one observer and clock, so their zero-time call
-order stays deterministic.
+and the nested COMP-15 events. By default (`native_stack_entries=True`), a
+multi-rank call enters the operation-specific COMP stack entry
+(`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, or `ncclRecv`;
+[native_communicator_entries_v1](../../examples/native_communicator_entries_v1/RESULTS.md),
+closing VLLM-20). Zero-byte multi-rank calls on `all_gather`, `broadcast`,
+`send`, and `recv` enter their native stack entries explicitly with zero chunks,
+and arbitrary positive byte counts partition across active lanes without the
+all-reduce ring divisibility restriction; `all_reduce` retains its ring layout
+validator. Passing `native_stack_entries=False` selects the explicit
+compatibility off path (`ncclAllReduce`-shaped lowering and
+`stack_disposition="zero_payload_bypass"` for zero-byte payloads), reproducing
+the original slice byte for byte and timestamp for timestamp. A singleton emits
+the upper observation but takes the exact identity path and emits no stack
+event. The V1 runner issues one shape-only TP call during `_model_forward`;
+when DP size exceeds one it first issues the pinned runner helper's
+`(4, dp_size)` int32 coordination all-reduce. Both groups share one observer
+and clock, so their zero-time call order stays deterministic.
 
-The COMP-15 compatibility entry constrains the currently servable nonzero
-payloads. Payload bytes must divide evenly over world size, channels and warps,
-and each per-lane share must contain an integral, nonzero number of configured
-chunks. An unservable call raises before consuming its operation ID. A
-zero-byte call emits an upper event with
-`stack_disposition="zero_payload_bypass"` and no nested stack event. VLLM-20
-owns removal of this compatibility-domain restriction.
-
-This first slice is observability only. It does not create a runtime authority,
+This slice is observability only. It does not create a runtime authority,
 emit a `CompletionEvent`, change a `StepResult`, or model communication time.
-It therefore makes no TTFT or TPOT claim. VLLM-19, VLLM-20, and VLLM-48
-(VLLM-21 folded into it on 2026-09-07) own the explicit residuals. CORE-4 and CORE-5 have landed, so runtime projection
-is unblocked and is VLLM-19's remaining work.
+It therefore makes no TTFT or TPOT claim. VLLM-19 and VLLM-48
+(VLLM-21 folded into it on 2026-09-07) own the explicit residuals. CORE-4 and
+CORE-5 have landed, so runtime projection is unblocked and is VLLM-19's
+remaining work.
 
 Placement capture (`simllm/adapters/vllm/worker_ext.py`), used on *real* runs:
 
@@ -805,17 +808,6 @@ A100.
   the supported `StepResult` chain. The first-slice projection and the
   oracle-disabled path remain byte-identical. Optional swap and transfer stay
   outside this precision closure under VLLM-45.
-- VLLM-20 (Precision; P1; M): replace the current `ncclAllReduce`-shaped
-  compatibility lowering for `all_gather`, `broadcast`, `send`, and `recv`
-  with native COMP stack entries when those entries exist. The surrogate is an
-  all-reduce-shaped zero-time trace; the identifying observables are the
-  operation-specific stack names, peer roles, byte counts, and shape results.
-  Remove the current ring-layout servable-domain restriction: native entries
-  must represent zero payloads explicitly and accept operation-legal nonzero
-  byte counts without requiring even all-reduce lane or chunk division.
-  Acceptance requires exact semantic operation identity for every enabled call
-  while the compatibility off path remains byte-for-byte and timestamp-for-
-  timestamp identical to this slice.
 - VLLM-44 (Precision; P1; M): add framework-native correlation and capacity
   decision identity beyond the sidecar's row ordinal. The first slice gives
   each projected operation a deterministic source-row ID, leaves
