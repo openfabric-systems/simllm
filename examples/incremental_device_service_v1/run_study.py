@@ -1693,9 +1693,10 @@ def _evaluate_study(output_dir: Path) -> dict[str, Any]:
     )
     credits_after_step2 = rt_b6.arbitration_policy.remaining_credits  # type: ignore[union-attr]
     b6_pass = (
-        credits_after_step1 == {1: 1}
+        credits_after_step1 == {1: 1, 2: 0}
         and credits_after_abort == credits_after_step1
         and credits_after_step2 == {1: 0, 2: 0}
+        and credits_after_step2 != credits_after_step1
     )
 
     # ---- Refusal Controls R1..R8 ----
