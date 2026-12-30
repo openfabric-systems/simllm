@@ -166,7 +166,7 @@
       "id": "E7"
     },
     {
-      "accepted_results_summary_sha256": "6e75b52b4f2dc9b8a109fb0c82e7d823b5be43d8ccbe24cf37c5308d4ce53c20",
+      "accepted_results_summary_sha256": "870eef3a0b5d11486911971afc1f52f9e46bc2d6bff613addaa0d22c78206ff6",
       "id": "E8",
       "rule": "all-remote ep8-400g cells reproduce collective_fixed_cost_envelope_v1 step latencies at 0 ps residual with exact frozen 9-field StepCollectiveTimingOutcome asdict schema"
     },
