@@ -139,6 +139,18 @@ tensor-parallel width; it never picks a format itself.
   once at construction, then serves O(1) cached estimates behind the existing
   `ComputeProvider` interface. `gpu_model_artifact_to_profile_table` compiles
   validated replays into the smaller immutable online table artifact.
+- `GpuConcurrentInputRecord` + `GpuConcurrentOutputRecord` +
+  `GpuConcurrentTaskVisitRecord` (`simllm.compute.concurrent_records`,
+  `simllm-gpu-concurrent-input-v1` and `simllm-gpu-concurrent-output-v1`):
+  narrow, floating-point-free, content-addressed `COMP-50` input and output
+  records for ordered `GpuTask` tuples and `GpuConcurrentEstimate` replays,
+  preserving exact caller submission order, all five queue-visit cycles
+  (`submitted`, `eligible`, `started`, `finished`, `completed`), requested and
+  transacted HBM and NVLink bytes and request instruction counts, and
+  deterministic replay verification (`record_concurrent_replay`,
+  `validate_concurrent_replay`) while keeping `simllm-gpu-model-artifact-v2`
+  import-only ([concurrent records study](../../examples/gpu_concurrent_records_v1/RESULTS.md),
+  closing COMP-13).
 - `ModelDims`: per-rank transformer geometry, dense or MoE. MoE fields
   (`num_experts`, `top_k`, `moe_intermediate_size`, `local_num_experts`)
   default to the dense model; when declared, per-token MLP flops count
@@ -806,8 +818,10 @@ uses task index to break admission and issue ties. Producer-last order lets the
 frozen residency-saturated background claim the full SM before the producer,
 which creates the registered +20 and +23 cycle submission delays. Reversing
 that order admits the producer first and does not preserve those rows. The
-COMP-13 concurrent artifact must therefore serialize and validate the exact
-task order rather than reconstruct it from task kind or identity.
+landed `COMP-13` concurrent records (`simllm-gpu-concurrent-input-v1` and
+`simllm-gpu-concurrent-output-v1`) serialize and validate that exact task order
+rather than reconstructing it from task kind or identity
+([`examples/gpu_concurrent_records_v1`](../../examples/gpu_concurrent_records_v1/RESULTS.md)).
 
 NCCL collectives enter through `simllm.compute.nccl`, which builds
 double-buffered per-GPU egress kernels chunked across channel CTAs and their
@@ -1902,8 +1916,14 @@ events are declared model choices. This gate keeps its own registered-buffer
 state, which carries no generation and which the live chain never consults, so
 the seam and the traffic-owned ledger are two states that agree by convention
 until TRAF-58 unifies them. A communicator that does not ask for the gate emits
-exactly the events it emitted before the gate existed. BACK-47 still owns the
-device-facing packet emission contract at this same seam.
+exactly the events it emitted before the gate existed. Opt-in `plugin_seam`
+(`NcclNetPluginSeam`, `simllm-nccl-net-plugin-seam-v1`, closing BACK-47 in
+[ncclnet_packet_emission_seam_v1](../../examples/ncclnet_packet_emission_seam_v1/RESULTS.md))
+names this same boundary as the `libnccl-net.so` / `librccl-net.so` ABI seam
+and records per-port `extent_token` and per-packet `attempt_token` emissions
+(`simllm-nccl-net-packet-emission-v1`, validated by `PacketPortLedger`) toward
+both RNIC (`INTER_NODE`) and intra-node GPU peer-store (`INTRA_NODE`) ports
+without mutating `VirtualClock` or altering the `plugin_seam=None` stream.
 
 The same [collective latency floor study](../../examples/collective_latency_floor_v1/RESULTS.md)
 closes COMP-11, with its undemonstrated mechanism clauses moved exactly to
@@ -2720,15 +2740,6 @@ semantic comparison remains DEPLOY-12's scope.
   unsupported opcodes and launch forms to reject, and preserve every accepted
   synchronous record and timestamp exactly. SimLLM replay remains distinct
   from the external Accel-Sim sidecar and never patches or substitutes for it.
-- COMP-13 (Completeness; P1; M): add narrow content-addressed COMP-50
-  concurrent input and output records for `GpuTask` and
-  `GpuConcurrentEstimate`. Preserve exact task order and the five queue-visit
-  times (submitted, eligible, started, finished and completed), requested and
-  transacted HBM/NVLink bytes, request counts and deterministic replay
-  validation. `simllm-gpu-model-artifact-v2` remains import-only and every
-  accepted legacy artifact stays byte-identical. Until the new records land,
-  concurrent demo CSVs are reviewed evidence but are not calibration-bundle
-  records.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,
@@ -2752,10 +2763,11 @@ semantic comparison remains DEPLOY-12's scope.
   Intra-node collectives must compose with the NVLink-class egress model and
   stay off the fabric. Inter-node transfer and receive completion must project
   through CORE-4 and CORE-5 to `CompletionEvent`, `StepResult`, TTFT and TPOT.
-  Boundary against BACK-47: this task owns the stack's own calibrated service,
-  its receive leg and its metric projection, while BACK-47 owns the
-  device-facing packet-emission contract at the plugin ABI seam. Neither may
-  claim the other's half.
+  Boundary against BACK-47 (now closed in
+  `examples/ncclnet_packet_emission_seam_v1`): this task owns the stack's own
+  calibrated service, its receive-leg timing and its metric projection, while
+  BACK-47 landed the zero-time device-facing packet-emission contract at the
+  plugin ABI seam. Neither claims the other's half.
   Add the BACK-20 GPU-initiated leg behind the same upper interface while
   preserving the CPU-host proxy path as the default identity baseline. The
   VLLM-14 and SGL-11 simulated communicators remain the adapter callers that
