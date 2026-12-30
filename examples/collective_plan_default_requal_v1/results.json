@@ -1,0 +1,283 @@
+{
+  "behavioral_results": [
+    {
+      "id": "B1",
+      "name": "B1_granite_live_200g_to_400g_prefill_network_ratio_is_2x",
+      "observed": {
+        "expected_band": [
+          1.95,
+          2.05
+        ],
+        "network_term_200g_ps": 1035141120,
+        "network_term_400g_ps": 517570560,
+        "passed": true,
+        "ratio": 2.0,
+        "step": "prefill"
+      },
+      "passed": true
+    },
+    {
+      "id": "B2",
+      "name": "B2_granite_live_200g_to_400g_decode_network_ratio_is_2x",
+      "observed": {
+        "expected_band": [
+          1.95,
+          2.05
+        ],
+        "network_term_200g_ps": 57507840,
+        "network_term_400g_ps": 28753920,
+        "passed": true,
+        "ratio": 2.0,
+        "step": "decode"
+      },
+      "passed": true
+    },
+    {
+      "id": "B3",
+      "name": "B3_default_and_bypass_granite_live_metrics_match_at_both_rates",
+      "observed": [
+        {
+          "bypass_tpot_ps": 156387840,
+          "bypass_ttft_ps": 1134477120,
+          "passed": true,
+          "rate_bps": 200000000000,
+          "step_latencies_identical": true,
+          "tpot_ps": 156387840,
+          "ttft_ps": 1134477120
+        },
+        {
+          "bypass_tpot_ps": 127633920,
+          "bypass_ttft_ps": 616906560,
+          "passed": true,
+          "rate_bps": 400000000000,
+          "step_latencies_identical": true,
+          "tpot_ps": 127633920,
+          "ttft_ps": 616906560
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "B4",
+      "name": "B4_declaring_reducing_ep_group_halves_tp_allreduce_traffic_vs_naive_ep_and_dense",
+      "observed": {
+        "dense_decode_tp_bytes": 4128768,
+        "dense_prefill_tp_bytes": 74317824,
+        "naive_collectives": 48,
+        "naive_decode_tp_bytes": 4128768,
+        "naive_messages": 5376,
+        "naive_prefill_tp_bytes": 74317824,
+        "reducing_decode_tp_bytes": 2064384,
+        "reducing_prefill_tp_bytes": 37158912
+      },
+      "passed": true
+    },
+    {
+      "id": "B5",
+      "name": "B5_granite_live_cells_sit_strictly_inside_transport_floors_and_ceilings",
+      "observed": {
+        "strict_interior_rows": 12
+      },
+      "passed": true
+    },
+    {
+      "id": "B6",
+      "name": "B6_tp1_ep8_composed_budget_geometry_emits_zero_tp_allreduces_and_48_moe_alltoalls",
+      "observed": {
+        "moe_alltoalls": 48,
+        "tp_allreduces": 0
+      },
+      "passed": true
+    }
+  ],
+  "calibration_claim": false,
+  "chronology": {
+    "expectations_freeze_commit": "aec99611f64327d24fd8a81adc33cbbdebaa319a",
+    "expectations_sha256": "38f44b7690e3d31bff524fa05a2a42469bfab04fcbf10a95d63f17fcb57f56af",
+    "freeze_is_ancestor": true,
+    "run_commit": "db5e30ef68a61b64d7e965ebec70c035560bc7ae"
+  },
+  "evidence_classes": {
+    "exact_oracles": {
+      "passed": 5,
+      "total": 5
+    },
+    "fatal_guards": {
+      "passed": 5,
+      "total": 5
+    },
+    "prospective_behavioral_instances": {
+      "passed": 6,
+      "total": 6
+    },
+    "refusal_controls": {
+      "passed": 4,
+      "total": 4
+    }
+  },
+  "exact_oracles": [
+    {
+      "id": "E1",
+      "name": "E1_granite_live_requalified_ttft_tpot_and_transport_exact",
+      "observed": {
+        "bypass.200000000000": {
+          "decode_fabric_bytes": 4128768,
+          "message_count": 3024,
+          "prefill_fabric_bytes": 74317824,
+          "tpot_ps": 156387840,
+          "ttft_ps": 1134477120
+        },
+        "bypass.400000000000": {
+          "decode_fabric_bytes": 4128768,
+          "message_count": 3024,
+          "prefill_fabric_bytes": 74317824,
+          "tpot_ps": 127633920,
+          "ttft_ps": 616906560
+        },
+        "default.200000000000": {
+          "decode_fabric_bytes": 4128768,
+          "message_count": 3024,
+          "prefill_fabric_bytes": 74317824,
+          "tpot_ps": 156387840,
+          "ttft_ps": 1134477120
+        },
+        "default.400000000000": {
+          "decode_fabric_bytes": 4128768,
+          "message_count": 3024,
+          "prefill_fabric_bytes": 74317824,
+          "tpot_ps": 127633920,
+          "ttft_ps": 616906560
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E2",
+      "name": "E2_pre_vs_post_traf33_delta_equals_24_phantom_allreduces_exact",
+      "observed": {
+        "decode_bytes_delta": 2064384,
+        "message_delta": 2688,
+        "prefill_bytes_delta": 37158912,
+        "tpot_400g_delta_ps": 5160960,
+        "ttft_400g_delta_ps": 92897280
+      },
+      "passed": true
+    },
+    {
+      "id": "E3",
+      "name": "E3_collective_plan_default_dense_cells_and_wire_anchor_exact",
+      "observed": [
+        {
+          "absorbed_bytes": 196608,
+          "absorbed_completed_at_ps": 4730040,
+          "baseline_bytes": 196608,
+          "baseline_completed_at_ps": 4730040,
+          "family": "surrogate-absorbs-rank-order",
+          "lowering_path": "serial",
+          "passed": true
+        },
+        {
+          "absorbed_bytes": 196608,
+          "absorbed_completed_at_ps": 4730040,
+          "baseline_bytes": 196608,
+          "baseline_completed_at_ps": 4730040,
+          "family": "surrogate-absorbs-rank-order",
+          "lowering_path": "observed",
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "E4",
+      "name": "E4_moe_tp_sites_dense_cells_and_composed_step_budget_floor_exact",
+      "observed": {
+        "composed_step_budget_floor_ps": 1446145392,
+        "moe_tp_sites_dense_cells": 18
+      },
+      "passed": true
+    },
+    {
+      "id": "E5",
+      "name": "E5_composed_step_budget_reducing_ep_counterfactual_shares_exact",
+      "observed": {
+        "reducing_ep_addition_ps": 723072696,
+        "shares": {
+          "on-eager567-400g": 0.2492329381427159,
+          "on-graph440-200g": 0.37362917765592685,
+          "on-graph440-400g": 0.37723805986281933
+        }
+      },
+      "passed": true
+    }
+  ],
+  "fatal_guards": [
+    {
+      "id": "G1",
+      "name": "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "passed": true
+    },
+    {
+      "id": "G2",
+      "name": "G2_untouched_study_files_and_granite_steps_sha256_verified",
+      "passed": true
+    },
+    {
+      "id": "G3",
+      "name": "G3_collective_plan_default_v1_rerun_passes_all_guards_and_20_of_20_instances",
+      "passed": true
+    },
+    {
+      "id": "G4",
+      "name": "G4_composed_step_budget_check_only_and_1446145392_floor_unchanged",
+      "passed": true
+    },
+    {
+      "id": "G5",
+      "name": "G5_amended_results_prose_reflects_requalified_numbers_and_clean_worktree",
+      "observed": {
+        "cpd_has_requalified_200g_tpot_156387840": true,
+        "cpd_has_requalified_200g_ttft_1134477120": true,
+        "cpd_has_requalified_3024_messages": true,
+        "cpd_has_requalified_400g_tpot_127633920": true,
+        "cpd_has_requalified_400g_ttft_616906560": true,
+        "cpd_has_requalified_4128768_decode_bytes": true,
+        "cpd_has_requalified_74317824_prefill_bytes": true,
+        "cpd_preserves_dense_196608_and_4730040": true,
+        "csb_has_24_92_to_37_72_reducing_ep_shares": true,
+        "csb_has_24_allreduce_723072696_counterfactual": true,
+        "csb_preserves_measured_1446145392_floor_table": true
+      },
+      "passed": true
+    }
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1",
+      "name": "R1_perturbed_plan_tag_rejected_with_zero_wqes",
+      "passed": true
+    },
+    {
+      "id": "R2",
+      "name": "R2_perturbed_semantic_rank_order_rejected_with_zero_wqes",
+      "passed": true
+    },
+    {
+      "id": "R3",
+      "name": "R3_halved_composed_step_budget_floor_rejected_by_check_arithmetic",
+      "passed": true
+    },
+    {
+      "id": "R4",
+      "name": "R4_stale_48_allreduce_granite_live_ttft_or_prose_detected",
+      "passed": true
+    }
+  ],
+  "schema": "simllm-study-results-v1",
+  "study_id": "collective_plan_default_requal_v1",
+  "tasks": [
+    "TRAF-41"
+  ],
+  "verdict": "PASS",
+  "void": false
+}
