@@ -563,27 +563,32 @@ def run_study(out_dir: Path) -> dict[str, Any]:
         )
 
         # B8: 5-candidate mixed scan_with_placements filtering and candidate_key bijection.
-        unit_est = EstimatorInputs(
-            model_work=ModelWork(
-                kernel_name="decode_step",
-                flops_per_batch_item=8_000_000_000_000,
-                static_logical_hbm_bytes=10_000_000_000,
-                dynamic_hbm_bytes_per_batch_item=0,
-                logical_collective_bytes_per_gpu_per_batch_item=0,
-                inventory_sha256="b" * 64,
-                source="study-synthetic-work",
-            ),
-            envelopes={
-                dev: EnvelopeSpec(
-                    device=dev,
-                    peak_flops_per_second=8_000_000_000_000_000,
-                    hbm_bytes_per_second=8_000_000_000_000,
-                    efficiency=1.0,
-                    source="study-synthetic-envelope",
-                )
-                for dev in ("b100", "h100", "h200")
-            },
-        )
+        unit_envelopes = {
+            dev: EnvelopeSpec(
+                device=dev,
+                peak_flops_per_second=8_000_000_000_000_000,
+                hbm_bytes_per_second=8_000_000_000_000,
+                efficiency=1.0,
+                source="study-synthetic-envelope",
+            )
+            for dev in ("b100", "h100", "h200")
+        }
+
+        def _mixed_resolver(cand: DeploymentCandidate, _batch: int) -> EstimatorInputs:
+            decode_pool = next(p for p in cand.pools if p.role == "decode")
+            coll_bytes = 1_000_000_000 if decode_pool.gpus_per_engine > 8 else 0
+            return EstimatorInputs(
+                model_work=ModelWork(
+                    kernel_name="decode_step",
+                    flops_per_batch_item=8_000_000_000_000,
+                    static_logical_hbm_bytes=10_000_000_000,
+                    dynamic_hbm_bytes_per_batch_item=0,
+                    logical_collective_bytes_per_gpu_per_batch_item=coll_bytes,
+                    inventory_sha256="b" * 64,
+                    source="study-synthetic-work",
+                ),
+                envelopes=unit_envelopes,
+            )
         c_sub_scan = _make_candidate(
             "d8tp2-4host-decode",
             (PoolSpec("decode", 16, 2, 2, 1, 1, 1, "h200"),),
@@ -618,7 +623,7 @@ def run_study(out_dir: Path) -> dict[str, Any]:
             c_frag_scan,
         )
         mixed_inputs = ScanInputs(
-            estimator_inputs=unit_est,
+            estimator_inputs=_mixed_resolver,
             static_rank_bytes_per_pool={"prefill": 40_000_000_000, "decode": 40_000_000_000},
             device_hbm_capacity_bytes={
                 "b100": 192_000_000_000,
