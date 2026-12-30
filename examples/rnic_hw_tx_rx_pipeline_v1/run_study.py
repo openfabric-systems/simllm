@@ -21,6 +21,10 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _lf_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _probe_binary_path(build_dir: Path) -> Path:
     candidates = [
         build_dir / "simllm_rnic_hw_pipeline_probe",
@@ -92,13 +96,13 @@ def build_and_probe(
     # G2: untouched existing TX/RX/CC headers.
     expected_locks = expectations["fatal_guards"]["G2_existing_tx_rx_cc_header_byte_locks"]
     observed_locks = {
-        "rnic_cc_h_sha256": _sha256(
+        "rnic_cc_h_sha256": _lf_sha256(
             RNIC_DIR / "include" / "simllm" / "rnic" / "rnic_cc.h"
         ),
-        "rnic_rx_pipeline_h_sha256": _sha256(
+        "rnic_rx_pipeline_h_sha256": _lf_sha256(
             RNIC_DIR / "include" / "simllm" / "rnic" / "rnic_rx_pipeline.h"
         ),
-        "rnic_tx_pipeline_h_sha256": _sha256(
+        "rnic_tx_pipeline_h_sha256": _lf_sha256(
             RNIC_DIR / "include" / "simllm" / "rnic" / "rnic_tx_pipeline.h"
         ),
     }
