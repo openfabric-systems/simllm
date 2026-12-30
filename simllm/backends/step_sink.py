@@ -320,6 +320,8 @@ class HtsimStepSinkConfig:
     collective_fixed_cost_envelope: str | CollectiveFixedCostEnvelope | None = None
     #: which arm of that bracket to charge; ``off`` is the exact default path
     collective_fixed_cost_arm: str = "off"
+    #: subtract backend-priced propagation from complete source intercepts (TRAF-37)
+    deduplicate_backend_propagation: bool = False
     #: one-time channel-and-buffer registration model; None is the exact off path
     collective_registration: str | CollectiveRegistrationModel | None = None
     #: optional aggregate H200 completion authority; None is the exact off path
@@ -545,8 +547,16 @@ class HtsimStepSinkConfig:
                 "collective_fixed_cost_envelope and collective_latency_profile "
                 "are two spellings of the same selection; use exactly one"
             )
+        if type(self.deduplicate_backend_propagation) is not bool:
+            raise TypeError("deduplicate_backend_propagation must be a bool")
         if self.resolved_collective_fixed_cost_envelope is not None:
             envelope = self.resolved_collective_fixed_cost_envelope
+            if (
+                self.deduplicate_backend_propagation
+                and not envelope.lower_profile.deduplicate_backend_propagation
+            ):
+                envelope = envelope.with_propagation_deduplication(True)
+                self.resolved_collective_fixed_cost_envelope = envelope
             self.resolved_collective_latency_profile = envelope.arm_profile(
                 self.collective_fixed_cost_arm
             )
@@ -554,9 +564,18 @@ class HtsimStepSinkConfig:
                 self.collective_fixed_cost_arm
             )
         else:
-            self.resolved_collective_latency_profile = (
-                resolve_collective_latency_profile(self.collective_latency_profile)
+            resolved_profile = resolve_collective_latency_profile(
+                self.collective_latency_profile
             )
+            if (
+                resolved_profile is not None
+                and self.deduplicate_backend_propagation
+                and not resolved_profile.deduplicate_backend_propagation
+            ):
+                resolved_profile = resolved_profile.with_propagation_deduplication(
+                    True
+                )
+            self.resolved_collective_latency_profile = resolved_profile
             self.resolved_collective_evidence_class = (
                 None
                 if self.resolved_collective_latency_profile is None
@@ -943,10 +962,15 @@ class StepCollectiveTimingOutcome:
     executed_collective_ledger: InitVar[
         tuple[ExecutedCollectiveFixedCost, ...] | None
     ] = None
+    #: optional per-width source-transport table when propagation deduplication is active
+    deduplicated_transport_ps: InitVar[
+        tuple[tuple[int, int], ...] | None
+    ] = None
 
     def __post_init__(
         self,
         executed_collective_ledger: tuple[ExecutedCollectiveFixedCost, ...] | None,
+        deduplicated_transport_ps: tuple[tuple[int, int], ...] | None,
     ) -> None:
         object.__setattr__(
             self,
@@ -990,6 +1014,31 @@ class StepCollectiveTimingOutcome:
             latency_by_width[width] = latency_ps
         if tuple(latency_by_width) != tuple(sorted(latency_by_width)):
             raise ValueError("participant latency widths must be increasing")
+        transport_by_width: dict[int, int] | None = None
+        if deduplicated_transport_ps is not None:
+            transport_by_width = {}
+            for index, entry in enumerate(deduplicated_transport_ps):
+                if len(entry) != 2:
+                    raise ValueError(
+                        f"deduplicated_transport_ps[{index}] must be a two-item tuple"
+                    )
+                t_width, t_ps = entry
+                if type(t_width) is not int or t_width not in latency_by_width:
+                    raise ValueError(
+                        "deduplicated_transport_ps widths must match participant_latency_ps"
+                    )
+                _require_nonnegative_timing("source transport latency", t_ps)
+                if t_ps > latency_by_width[t_width]:
+                    raise ValueError(
+                        "source transport latency cannot exceed participant latency"
+                    )
+                if t_width in transport_by_width:
+                    raise ValueError("deduplicated_transport_ps widths must be unique")
+                transport_by_width[t_width] = t_ps
+            if set(transport_by_width) != set(latency_by_width):
+                raise ValueError(
+                    "deduplicated_transport_ps must cover every supported width"
+                )
         if any(
             not isinstance(artifact, CollectiveArtifactTiming)
             for artifact in self.artifacts
@@ -1017,6 +1066,13 @@ class StepCollectiveTimingOutcome:
                     f"collective {operation_id!r} has an unsupported participant count"
                 )
             expected_base = latency_by_width[width]
+            if transport_by_width is not None and any(
+                artifact.fabric_transport_ps > 0 for artifact in artifacts
+            ):
+                expected_base -= min(
+                    transport_by_width[width],
+                    self.propagation_reference_ps,
+                )
             observed_bases = [
                 artifact.collective_base_latency_ps for artifact in artifacts
             ]
@@ -2049,6 +2105,21 @@ class HtsimStepSink:
                 if collective_floor is not None
                 else {}
             )
+            op_crosses_fabric = any(
+                bool(phase.fabric_segments) for phase in classified_phases
+            )
+            op_base_latency_ps = (
+                collective_profile.effective_surcharge_ps(
+                    timing_parameters[0],
+                    crosses_fabric=op_crosses_fabric,
+                )
+                if (
+                    collective_profile is not None
+                    and timing_parameters is not None
+                    and timing_parameters[1] > 0
+                )
+                else 0
+            )
             if compatibility_fast_path:
                 stem = f"{name}.artifact-{artifact_index:04d}"
                 planned_artifacts.append(
@@ -2073,11 +2144,7 @@ class HtsimStepSink:
                             if timing_parameters is not None
                             else None
                         ),
-                        collective_base_latency_ps=(
-                            timing_parameters[2]
-                            if timing_parameters is not None
-                            else 0
-                        ),
+                        collective_base_latency_ps=op_base_latency_ps,
                         registration_cost_ps=registration_by_operation.get(
                             operation_id, 0
                         ),
@@ -2167,9 +2234,7 @@ class HtsimStepSink:
                             else None
                         ),
                         collective_base_latency_ps=(
-                            timing_parameters[2]
-                            if timing_parameters is not None and phase_index == 0
-                            else 0
+                            op_base_latency_ps if phase_index == 0 else 0
                         ),
                         aggregate_collective_floor_ps=(
                             0
@@ -2762,6 +2827,11 @@ class HtsimStepSink:
                 ),
                 artifacts=built_artifacts,
                 executed_collective_ledger=tuple(executed_ledger),
+                deduplicated_transport_ps=(
+                    profile.source_transport_ps
+                    if profile.deduplicate_backend_propagation
+                    else None
+                ),
             )
         collective_floor_timing_outcome = None
         if plan.collective_floor_calibration is not None:
