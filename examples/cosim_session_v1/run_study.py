@@ -953,7 +953,8 @@ def main(argv: list[str] | None = None) -> int:
             linkspeed_bps=400_000_000_000,
         )
         diag_sink = HtsimStepSink(diag_cfg)
-        prep_sink = HtsimPersistentStepSink(prep_cfg, [r0], max_workers=2)
+        prep_sink = HtsimPersistentStepSink(prep_cfg, max_workers=2)
+        prep_sink.prepare([r0])
         d_res = diag_sink(r0)
         p_res = prep_sink(r0)
         prep_sink.close()
