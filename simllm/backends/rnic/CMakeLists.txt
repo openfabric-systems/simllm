@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(simllm_rnic LANGUAGES CXX)
+project(simllm_rnic LANGUAGES C CXX)
 
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     set(SIMLLM_RNIC_DEV_DEFAULT ON)
@@ -25,6 +25,7 @@ add_library(simllm_rnic STATIC
     src/rnic_anomaly_table.cpp
     src/rnic_cc.cpp
     src/rnic_cmodel_c.cpp
+    src/rnic_cmodel_dpi.cpp
     src/rnic_device.cpp
     src/rnic_hw_profile.cpp
     src/rnic_rx_pipeline.cpp
@@ -268,6 +269,34 @@ if(SIMLLM_RNIC_BUILD_TESTS)
     endif()
     add_test(NAME simllm_rnic_subsystem_bus_test
              COMMAND simllm_rnic_subsystem_bus_test)
+
+    add_executable(simllm_rnic_dpi_c_test
+        tests/rnic_cmodel_dpi_c_test.c
+    )
+    target_link_libraries(simllm_rnic_dpi_c_test PRIVATE simllm::rnic)
+    set_target_properties(simllm_rnic_dpi_c_test PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        C_EXTENSIONS OFF
+        LINKER_LANGUAGE CXX
+    )
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_dpi_c_test PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(simllm_rnic_dpi_c_test PRIVATE -Werror)
+        endif()
+    elseif(MSVC)
+        target_compile_options(simllm_rnic_dpi_c_test PRIVATE /W4)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(simllm_rnic_dpi_c_test PRIVATE /WX)
+        endif()
+    endif()
+    add_test(NAME simllm_rnic_dpi_c_test
+             COMMAND simllm_rnic_dpi_c_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 if(SIMLLM_RNIC_BUILD_TOOLS)
@@ -422,5 +451,28 @@ if(SIMLLM_RNIC_BUILD_TOOLS)
     if(SIMLLM_RNIC_BUILD_TESTS)
         add_test(NAME simllm_rnic_ci_integrity_test
                  COMMAND simllm_rnic_ci_integrity_probe --mode integrity)
+    endif()
+
+    add_executable(simllm_rnic_cmodel_dpi_replay_probe
+        tools/cmodel_dpi_replay_probe.cpp
+    )
+    target_link_libraries(simllm_rnic_cmodel_dpi_replay_probe
+                          PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_cmodel_dpi_replay_probe PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_cmodel_dpi_replay_probe PRIVATE -Werror)
+        endif()
+    elseif(MSVC)
+        target_compile_options(simllm_rnic_cmodel_dpi_replay_probe PRIVATE /W4)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_cmodel_dpi_replay_probe PRIVATE /WX)
+        endif()
     endif()
 endif()
