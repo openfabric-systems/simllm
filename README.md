@@ -383,7 +383,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
 | `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe, NVLink, and declared xGMI (RCCL) and UALink device ports, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
-| `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, locality and switched NVLink packet domains, locality-aware collective fixed-cost brackets and per-collective evidence ledgers, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
+| `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, directional MoE dispatch/combine activation precision (`MoeActivationPrecision`), locality and switched NVLink packet domains, locality-aware collective fixed-cost brackets and per-collective evidence ledgers, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
 | `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`), composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
@@ -424,7 +424,9 @@ fidelity plan).
       paged-KV pressure vs scheduler-recompute classification (PLAY-9),
       live-qualified SGLang replay token source (PLAY-7, PLAY-16), and
       inter-token TPOT serialization-versus-coscheduling composition split
-      (PLAY-15) have landed alongside
+      (PLAY-15), and directional FP8/BF16 MoE dispatch and combine activation
+      precision from pinned vLLM and SGLang configs through execution graphs and
+      packet/fluid/coarse metric chains (TRAF-75) have landed alongside
       offline model extraction across the initial columns (COMP-54), the
       A100 and GH200 hardware envelopes, and candidate Hopper service
       rows; calibrated

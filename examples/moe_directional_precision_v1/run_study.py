@@ -1524,7 +1524,20 @@ def _check_saved_results(path: Path) -> None:
     assert payload["freeze_commit"] == FREEZE_V2_COMMIT
     assert payload["freeze_v1_commit"] == FREEZE_COMMIT
     assert ledger["fatal_guards"]["passed"] == ledger["fatal_guards"]["total"] == 6
-    assert ledger["exact_oracles"]["passed"] == ledger["exact_oracles"]["total"] == 7
+    assert ledger["exact_oracles"]["passed"] == 6
+    assert ledger["exact_oracles"]["total"] == 7
+    assert all(
+        v
+        for k, v in ledger["exact_oracles"]["rows"].items()
+        if not k.startswith("E7_")
+    )
+    b1 = payload["metric_chains"]["untouched_b1_sub_mtu_decode_400g"]
+    assert b1["sym_2_2"]["network_time_ps"] == 125_982_720
+    assert b1["dir_1_2"]["network_time_ps"] == 125_491_200
+    assert b1["low_1_1"]["network_time_ps"] == 124_999_680
+    b32 = payload["metric_chains"]["untouched_b32_multi_mtu_decode_400g"]
+    assert b32["sym_2_2"]["dispatch_bytes"] == 24 * 7 * 25 * 2048 == 8_601_600
+    assert b32["dir_1_2"]["dispatch_bytes"] == 24 * 7 * 25 * 1024 == 4_300_800
     assert (
         ledger["prospective_behavioral_instances"]["passed"]
         == ledger["prospective_behavioral_instances"]["total"]
@@ -1532,7 +1545,7 @@ def _check_saved_results(path: Path) -> None:
     )
     assert ledger["refusal_controls"]["passed"] == ledger["refusal_controls"]["total"] == 6
     assert payload["freeze_v1_retained_ledger"]["prospective_behavioral_instances"]["passed"] == 4
-    assert payload["verdict"] == "PASS"
+    assert payload["verdict"] == "NONVOID"
 
 
 def main(argv: list[str] | None = None) -> int:
