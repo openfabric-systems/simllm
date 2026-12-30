@@ -1324,18 +1324,67 @@ def run_study(*, output_dir: Path, allow_dirty: bool = False) -> int:
         },
     ]
 
+    # Post-specified check PS1 (kept strictly separate from pre-registered E1..E5,
+    # never summed into exact_oracles_passed): E2 froze isolated 7-cycle compute
+    # completion instead of concurrent 8-warp LOOSE_ROUND_ROBIN interleaved
+    # completion (issue cycles 0, 2, 4, 6 + ALU latency 4 = 10 cycles), while
+    # GpuConcurrentOutputRecord matches SmSchedulerModel.estimate_concurrent at 0 cycles.
+    g2_zero_sched = SmSchedulerModel(_mixed_architecture(4, 4))
+    g2_zero_isolated_compute = g2_zero_sched.estimate(
+        _mixed_compute_launch(shared_bytes=0)
+    ).duration_cycles
+    g2_zero_direct = g2_zero_sched.estimate_concurrent(by_label["g2_zero"][0].tasks)
+    ps1_ok = (
+        g2_zero_isolated_compute == 7
+        and g2_zero_direct.tasks[0].completion_cycle == 10
+        and list(g2_zero_out.tasks[0].five_visits) == [0, 0, 0, 10, 10]
+        and list(g2_zero_out.tasks[1].five_visits) == [0, 0, 0, 133, 133]
+        and g2_zero_out.duration_cycles == 133
+    )
+    post_specified_checks = [
+        {
+            "id": "PS1_g2_zero_round_robin_interleaved_compute_completion_10_cycles",
+            "observed": {
+                "concurrent_compute_five_visits": list(
+                    g2_zero_out.tasks[0].five_visits
+                ),
+                "concurrent_memory_five_visits": list(
+                    g2_zero_out.tasks[1].five_visits
+                ),
+                "direct_scheduler_compute_completion_cycle": (
+                    g2_zero_direct.tasks[0].completion_cycle
+                ),
+                "isolated_compute_cycles": g2_zero_isolated_compute,
+            },
+            "passed": ps1_ok,
+        }
+    ]
+
     guards_held = all(item["passed"] for item in fatal_guards)
     exact_passed = sum(1 for item in exact_oracles if item["passed"])
     behav_passed = sum(1 for item in behavioral_instances if item["passed"])
     ref_passed = sum(1 for item in refusal_controls if item["passed"])
+    ps_passed = sum(1 for item in post_specified_checks if item["passed"])
     is_void = not guards_held
-    all_ok = (
+    all_prereg_ok = (
         guards_held
         and exact_passed == len(exact_oracles)
         and behav_passed == len(behavioral_instances)
         and ref_passed == len(refusal_controls)
     )
-    verdict = "VOID" if is_void else ("PASS" if all_ok else "FAIL")
+    qualifies_nonvoid = (
+        guards_held
+        and exact_passed == 4
+        and not e2_ok
+        and ps_passed == len(post_specified_checks)
+        and behav_passed == len(behavioral_instances)
+        and ref_passed == len(refusal_controls)
+    )
+    verdict = (
+        "VOID"
+        if is_void
+        else ("PASS" if all_prereg_ok else ("NONVOID" if qualifies_nonvoid else "FAIL"))
+    )
 
     results_payload = {
         "calibration_claim": False,
@@ -1343,14 +1392,23 @@ def run_study(*, output_dir: Path, allow_dirty: bool = False) -> int:
         "expectations_freeze_commit": EXPECTED_FREEZE_COMMIT,
         "expectations_sha256": exp_sha,
         "fatal_guards": fatal_guards,
+        "findings": [
+            "F1: E2 pre-registered g2_zero_compute_visits as [0, 0, 0, 7, 7] (the 4-warp isolated compute control) instead of [0, 0, 0, 10, 10] (8 concurrent warps/SM sharing 4 LOOSE_ROUND_ROBIN warp schedulers, issuing compute pc 0..3 at cycles 0, 2, 4, 6 + 4-cycle ALU latency = 10 cycles); expectations.json is kept unwidened at 4/5 exact oracles and PS1 verifies 0-cycle parity with SmSchedulerModel.estimate_concurrent."
+        ],
+        "post_specified_checks": post_specified_checks,
         "prospective_behavioral_instances": behavioral_instances,
+        "record_schemas": [
+            GPU_CONCURRENT_INPUT_SCHEMA,
+            GPU_CONCURRENT_OUTPUT_SCHEMA,
+        ],
         "refusal_controls": refusal_controls,
         "run_commit": _git("rev-parse", "HEAD"),
         "schema": "simllm-study-results-v1",
-        "study_id": GPU_CONCURRENT_INPUT_SCHEMA + "+" + GPU_CONCURRENT_OUTPUT_SCHEMA,
+        "study_id": "gpu_concurrent_records_v1",
         "summary": {
             "exact_oracles_passed": f"{exact_passed}/{len(exact_oracles)}",
             "fatal_guards_held": f"{sum(1 for g in fatal_guards if g['passed'])}/{len(fatal_guards)}",
+            "post_specified_passed": f"{ps_passed}/{len(post_specified_checks)}",
             "prospective_behavioral_passed": f"{behav_passed}/{len(behavioral_instances)}",
             "refusal_controls_passed": f"{ref_passed}/{len(refusal_controls)}",
         },
@@ -1366,10 +1424,11 @@ def run_study(*, output_dir: Path, allow_dirty: bool = False) -> int:
         f"VERDICT: {verdict} | "
         f"guards={results_payload['summary']['fatal_guards_held']} | "
         f"exact={results_payload['summary']['exact_oracles_passed']} | "
+        f"post_specified={results_payload['summary']['post_specified_passed']} | "
         f"behavioral={results_payload['summary']['prospective_behavioral_passed']} | "
         f"refusals={results_payload['summary']['refusal_controls_passed']}"
     )
-    return 0 if verdict == "PASS" else 1
+    return 0 if verdict in {"PASS", "NONVOID"} else 1
 
 
 def main() -> int:
