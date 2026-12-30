@@ -753,10 +753,17 @@ composition rules mirror the RNIC's and its differences from one are deliberate.
 - **Charging.** An endpoint pair names the two ends of one link traversal. A
   `HostStore` moves no link bytes and carries no pair; the two identities must
   differ; and a transfer inside any device's own memory is rejected rather than
-  charged, including a granted GPU-to-GPU device-local transfer, which is the
-  unmodeled peer-to-peer leg BACK-51 registers. An endpoint-attributed RNIC
-  therefore cannot own device-local memory at all: that region belongs to a
-  modeled GPU.
+  charged. A granted GPU-to-GPU device-local transfer follows
+  `GpuFabricConfig::peer_route`: `Disabled` (the default) fails closed as
+  unmodeled; `DedicatedScaleUpPort` records scale-up ownership in the
+  effective-hardware snapshot while failing closed on `PcieFabric` (because
+  NVLink, xGMI, and UALink belong to `COMP-34` and `COMP-35`); and
+  `PcieSwitchP2p` schedules a two-leg `PcieDirection::DeviceToDevice`
+  traversal across the upstream and downstream links and peer device-local
+  switch path, charging both peer GPU endpoints while charging zero
+  transactions and zero bytes to the host endpoint. An endpoint-attributed
+  RNIC therefore cannot own device-local memory at all: that region belongs to
+  a modeled GPU.
 - **No MKey path for a copy engine.** A `GpuDevice` transfer deliberately
   bypasses `VirtualHostMemory::scheduleAccess`. A copy engine addresses the
   region directly, so the transfer emits no MKey, MPT or MTT read and never
@@ -985,10 +992,30 @@ version constant moved and `defaultPcieFabricConfig()` is unchanged. Six defect
 fixes to the enabled paths landed after the study's first publication, all
 disclosed in its record, and the frozen rows reproduce byte for byte through
 every one of them, which is the evidence that the study never exercised the
-paths they close. BACK-46 stays open for its last clause, the end-to-end metric,
-whose schema prerequisite is BACK-49; BACK-50 has closed on the shape-dependent
-second-device effective-hardware projection, leaving BACK-51 on the unmodeled
-peer-to-peer leg and BACK-52 on released ordering-domain reuse.
+paths they close. BACK-46, BACK-49, BACK-50, BACK-51, and BACK-52 have all
+since closed on composed DMA metric projection, second-device
+effective-hardware snapshots, the explicit GPU-to-GPU peer fabric leg, and
+released ordering-domain retirement.
+
+On 2026-12-30 BACK-51 closed. `GpuFabricConfig::peer_route` now declares
+`Disabled` (identity off-path), `PcieSwitchP2p`, or `DedicatedScaleUpPort`
+(recording `COMP-34` and `COMP-35` scale-up ownership while failing closed on
+`PcieFabric`), and `PcieDirection::DeviceToDevice` (`"device_to_device"`)
+schedules pipelined two-leg `PostedWrite` and chronological four-stage
+`NonPostedRead` (`MRd` + `CplD`) traversals across the shared `PcieFabric`
+without charging the host endpoint or emitting RNIC translation reads.
+`renderEffectiveHardwareConfigJson` projects `"peer_route"` strictly when
+non-default, validated identically in C++ and Python. Its
+[pre-registered study](../../examples/rnic_gpu_peer_fabric_v1/RESULTS.md)
+passed (`run3` under pre-run freeze `51934d35` over initial freeze `38aaaefb`,
+reproducing `VOID` `run2`'s `probe_output.json` byte for byte after fixing
+`G5`'s single-WQE `HostMemoryAccessRecord` count check and preserving
+pre-scoring `run1`) with `6/6` fatal guards (`14/14` `-Werror` Release
+`ctest` and `9/9` baseline RNIC digests), `5/5` exact-oracle rows at `0 ps`
+and `0 byte` residual, `4/4` prospective behavioral instances (including the
+`{1, 2, 64}` read-tag window ladder and `+4,445 ps` vs `-41,555 ps`
+`gpu_p2p_direct` vs Root Complex `host_bounce` crossover), and `8/8` refusal
+controls.
 
 On 2026-12-30 BACK-50 closed. Shared-fabric `PcieFabric` attachments now track
 live `GpuDevice` instances in ascending `endpoint_id` order, and
@@ -1812,19 +1839,6 @@ created" statement stands and refers to different, never-registered work.
   its operation, WQE, byte range and terminal delivery or drop. The disabled
   path keeps packet identities backend-private and must preserve every
   accepted routing-lifetime, GOAL, completion and metric byte exactly.
-- BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
-  A `GpuDevice` transfer whose completer is another device's device-local memory
-  is rejected today, because charging it on the host link would invent a
-  traversal that never reaches the host: the request direction, the two ports it
-  crosses and the switch path between them are all different from a host-pinned
-  staging write. A granted peer region in device-local memory therefore fails
-  closed with an explicit rejection rather than a wrong number. Land the leg with
-  its own direction and path handling, and decide explicitly whether it belongs
-  on the PCIe fabric at all or on the NVLink or xGMI peer port that COMP-34
-  registers. Acceptance: a peer device-local transfer is charged with both
-  endpoints named and a direction that matches the modeled route, the rejection
-  stays the off path for any route not modeled, and every accepted endpoint-ledger
-  row stays byte-identical.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N
