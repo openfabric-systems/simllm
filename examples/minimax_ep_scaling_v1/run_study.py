@@ -161,20 +161,44 @@ def _load_config() -> dict[str, Any]:
     return config
 
 
+MINIMAX_COLLECTIVE_AUTHORITY_IDS = (
+    "h200-nccl-2.26.2-aggregate-floor-v1",
+    "h200-nccl-2.26.2-aggregate-anchor-v4",
+)
+
+
+def _validate_minimax_authority_id(authority_id: object) -> str:
+    if not isinstance(authority_id, str):
+        raise TypeError("MiniMax collective authority must be an explicit ID string")
+    if authority_id not in MINIMAX_COLLECTIVE_AUTHORITY_IDS:
+        raise ValueError(
+            f"MiniMax requires an explicit collective authority ID in "
+            f"{MINIMAX_COLLECTIVE_AUTHORITY_IDS}, got {authority_id!r}"
+        )
+    return authority_id
+
+
 def _load_collective_floor_calibration(
     config: dict[str, Any],
     database: Any,
+    *,
+    authority_id: str | None = None,
 ) -> Any:
-    """Recreate the landed fitted authority from its immutable training inputs."""
+    """Recreate the explicitly selected fitted authority from its training inputs."""
 
     from simllm.traffic import (
+        COLLECTIVE_COMPLETION_GEOMETRIC_TRANSITION,
         CollectiveFloorCell,
         CollectiveFloorCurveBoundaries,
         CollectiveFloorSourceIdentity,
+        build_collective_completion_calibration,
         fit_collective_floor_calibration,
     )
 
     correction = config["collective_floor_correction"]
+    selected_id = _validate_minimax_authority_id(
+        correction["calibration_id"] if authority_id is None else authority_id
+    )
     calibration_config = json.loads(
         (ROOT / correction["source_config"]).read_text(encoding="utf-8")
     )
@@ -209,12 +233,24 @@ def _load_collective_floor_calibration(
         for row in calibration_config["fit"]["regime_boundaries_true_bytes"]
     )
     byte_range = calibration_config["fit"]["true_byte_range"]
-    return fit_collective_floor_calibration(
-        calibration_id=correction["calibration_id"],
-        source=CollectiveFloorSourceIdentity(**calibration_config["source"]),
+    source = CollectiveFloorSourceIdentity(**calibration_config["source"])
+    fitted_range = (byte_range["minimum"], byte_range["maximum"])
+    legacy = fit_collective_floor_calibration(
+        calibration_id="h200-nccl-2.26.2-aggregate-floor-v1",
+        source=source,
         cells=tuple(training),
         boundaries=boundaries,
-        fitted_byte_range=(byte_range["minimum"], byte_range["maximum"]),
+        fitted_byte_range=fitted_range,
+    )
+    if selected_id == "h200-nccl-2.26.2-aggregate-floor-v1":
+        return legacy
+    return build_collective_completion_calibration(
+        calibration_id=selected_id,
+        source=source,
+        cells=tuple(training),
+        fitted_byte_range=fitted_range,
+        compatibility_calibration=legacy,
+        model_form=COLLECTIVE_COMPLETION_GEOMETRIC_TRANSITION,
     )
 
 
@@ -227,19 +263,40 @@ def _collective_floor_estimate(
     message_bytes: int,
     donor: tuple[str, str, int] | None,
     acknowledge_transfer: bool,
+    use_compatibility_transfer: bool = False,
 ) -> Any:
     """Serve one estimate and apply the production transfer refusal contract."""
 
     from simllm.backends import CollectiveFloorTransferError
-    from simllm.traffic import COLLECTIVE_FLOOR_TRANSFERRED
-
-    estimate = calibration.estimate(
-        dtype=dtype,
-        operation=operation,
-        ranks=ranks,
-        message_bytes=message_bytes,
-        donor=donor,
+    from simllm.traffic import (
+        COLLECTIVE_FLOOR_TRANSFERRED,
+        CollectiveCompletionCalibration,
     )
+
+    if isinstance(calibration, CollectiveCompletionCalibration):
+        if use_compatibility_transfer:
+            estimate = calibration.estimate_transfer(
+                dtype=dtype,
+                operation=operation,
+                ranks=ranks,
+                message_bytes=message_bytes,
+                donor=donor,
+            )
+        else:
+            estimate = calibration.estimate(
+                dtype=dtype,
+                operation=operation,
+                ranks=ranks,
+                message_bytes=message_bytes,
+            )
+    else:
+        estimate = calibration.estimate(
+            dtype=dtype,
+            operation=operation,
+            ranks=ranks,
+            message_bytes=message_bytes,
+            donor=donor,
+        )
     if (
         estimate.evidence_class == COLLECTIVE_FLOOR_TRANSFERRED
         and not acknowledge_transfer
@@ -2262,6 +2319,7 @@ def _validate_record(path: Path) -> tuple[dict[str, Any], dict[str, Any] | None]
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bulk-root", type=Path)
+    parser.add_argument("--authority", type=str, default=None)
     parser.add_argument("--write-tracked", action="store_true")
     parser.add_argument("--validate-tracked", action="store_true")
     parser.add_argument("--live-sdk-worker", action="store_true", help=argparse.SUPPRESS)
@@ -2272,6 +2330,11 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.authority is not None:
+        try:
+            _validate_minimax_authority_id(args.authority)
+        except (TypeError, ValueError) as error:
+            raise SystemExit(str(error)) from error
     config = _load_config()
     if args.live_sdk_worker:
         print(json.dumps(_run_live_sdk(config), sort_keys=True, separators=(",", ":")))
