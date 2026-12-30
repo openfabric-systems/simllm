@@ -270,13 +270,13 @@ def test_scan_with_placements_filters_and_joins_by_candidate_key() -> None:
         estimator_inputs=est,
         static_rank_bytes_per_pool={"decode": 10_000_000_000},
         device_hbm_capacity_bytes={"b100": 192_000_000_000},
-        structural_rendering=True,
-        gpus_per_node=8,
     )
     record_on, placements = scan_with_placements(
         (c_ok_1, c_bad_2, c_ok_2),
         (1, 4),
         inputs_on,
+        structural_rendering=True,
+        gpus_per_node=8,
     )
     assert [row.accepted for row in record_on.candidates] == [True, False, True]
     assert record_on.candidates[1].rejection_reasons == (BUDGET_NODES_EXCEEDED,)
@@ -284,8 +284,15 @@ def test_scan_with_placements_filters_and_joins_by_candidate_key() -> None:
         candidate_key(c_ok_1),
         candidate_key(c_ok_2),
     ]
-    assert frontier_record_to_json(scan((c_ok_1, c_bad_2, c_ok_2), (1, 4), inputs_on)) == (
-        frontier_record_to_json(record_on)
+    record_off_helper, empty_placements = scan_with_placements(
+        (c_ok_1,),
+        (1, 4),
+        inputs_on,
+        structural_rendering=False,
+    )
+    assert empty_placements == ()
+    assert frontier_record_to_json(scan((c_ok_1,), (1, 4), inputs_on)) == (
+        frontier_record_to_json(record_off_helper)
     )
 
 

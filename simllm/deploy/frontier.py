@@ -33,7 +33,6 @@ from simllm.deploy.estimator import (
     estimate_stamp_from_json,
     estimate_stamp_to_json,
 )
-from simllm.deploy.structural import RenderedCandidateManifests
 
 FRONTIER_RECORD_SCHEMA = "simllm-deployment-frontier-record-v1"
 PLOT_CONTRACT_V3_SCHEMA = "simllm-deployment-frontier-plot-contract-v3"
@@ -321,9 +320,6 @@ class ScanInputs:
     device_hbm_capacity_bytes: Mapping[str, int]
     anchors: tuple[ExternalAnchor, ...] = ()
     configuration_labels: Mapping[str, str] | None = None
-    structural_rendering: bool = False
-    gpus_per_node: int = 8
-    render_physical_topology: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.estimator_inputs, EstimatorInputs) and not callable(
@@ -362,9 +358,6 @@ class ScanInputs:
             for key, label in self.configuration_labels.items():
                 _string(key, "inputs.configuration_labels key")
                 _string(label, f"inputs.configuration_labels[{key!r}]")
-        _boolean(self.structural_rendering, "inputs.structural_rendering")
-        _integer(self.gpus_per_node, "inputs.gpus_per_node", minimum=1)
-        _boolean(self.render_physical_topology, "inputs.render_physical_topology")
 
     def resolve_estimator(
         self,
@@ -619,12 +612,12 @@ def frontier_record_from_json(value: object) -> FrontierRecord:
     return FrontierRecord(candidates=tuple(candidates), anchors=anchors)
 
 
-def scan_with_placements(
+def scan(
     candidates: Iterable[DeploymentCandidate],
     batches: Iterable[int],
     inputs: ScanInputs,
-) -> tuple[FrontierRecord, tuple[RenderedCandidateManifests, ...]]:
-    """Price candidates and return rendered manifests for accepted points when enabled."""
+) -> FrontierRecord:
+    """Price candidates and batches in declaration order without a backend."""
 
     candidate_values = tuple(candidates)
     batch_values = tuple(batches)
@@ -647,23 +640,15 @@ def scan_with_placements(
         _integer(batch, f"batches[{index}]", minimum=1)
 
     candidate_frontiers: list[CandidateFrontier] = []
-    rendered_placements: list[RenderedCandidateManifests] = []
     for candidate in candidate_values:
         key = candidate_key(candidate)
         feasibility = check_feasibility(
             candidate,
             static_rank_bytes_per_pool=inputs.resolve_static_rank_bytes(candidate),
             device_hbm_capacity_bytes=inputs.device_hbm_capacity_bytes,
-            structural_rendering=inputs.structural_rendering,
-            gpus_per_node=inputs.gpus_per_node,
-            render_physical_topology=inputs.render_physical_topology,
         )
         points: list[FrontierPoint] = []
         if feasibility.accepted:
-            if inputs.structural_rendering:
-                if feasibility.rendered is None or feasibility.rendered.candidate_key != key:
-                    raise RuntimeError("structural rendering produced no matching manifests")
-                rendered_placements.append(feasibility.rendered)
             for batch in batch_values:
                 estimate = estimate_decode_step(
                     candidate,
@@ -700,21 +685,10 @@ def scan_with_placements(
                 points=tuple(points),
             )
         )
-    record = FrontierRecord(
+    return FrontierRecord(
         candidates=tuple(candidate_frontiers),
         anchors=inputs.anchors,
     )
-    return record, tuple(rendered_placements)
-
-
-def scan(
-    candidates: Iterable[DeploymentCandidate],
-    batches: Iterable[int],
-    inputs: ScanInputs,
-) -> FrontierRecord:
-    """Price candidates and batches in declaration order without a backend."""
-
-    return scan_with_placements(candidates, batches, inputs)[0]
 
 
 def _point_sort_key(point: FrontierPoint) -> tuple[object, ...]:
@@ -1098,6 +1072,5 @@ __all__ = [
     "pareto_front",
     "prepare_plot_v3",
     "scan",
-    "scan_with_placements",
     "weak_dominance_pareto",
 ]

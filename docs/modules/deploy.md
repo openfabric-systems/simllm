@@ -71,17 +71,17 @@ backend, allocating a GPU or importing a serving framework.
   applies the external first-token heuristic to its issued prefill service
   with handoff outside the operator. Aggregate pricing shares only its three
   operation factors. Omitting the record preserves the legacy parameter path.
-- `ScanInputs` supplies the feasibility bounds, optional structural rendering
-  settings (`structural_rendering`, `gpus_per_node`,
-  `render_physical_topology`), plus one `EstimatorInputs` record or a per-point
-  resolver. `scan` retains candidate and batch declaration order, emits no
-  points for rejected candidates, and records their stable reason codes;
-  `scan_with_placements` additionally returns the rendered
-  `RenderedCandidateManifests` tuple in 1-to-1 `candidate_key` order across
-  accepted candidates when `structural_rendering=True`. Accepted points carry
-  exact reduced fractions, the estimator stamp, and class `ESTIMATE` or
-  `SIMULATED` according to whether tracked `SIM-DERIVED` excess terms were
-  consumed.
+- `ScanInputs` supplies the feasibility bounds plus one `EstimatorInputs`
+  record or a per-point resolver. `scan` retains candidate and batch
+  declaration order, emits no points for rejected candidates, and records their
+  stable reason codes; `scan_with_placements` (in `simllm.deploy.structural`,
+  leaving `simllm/deploy/frontier.py` byte-locked) accepts `ScanInputs` plus
+  `structural_rendering`, `gpus_per_node`, and `render_physical_topology` and
+  returns the rendered `RenderedCandidateManifests` tuple in 1-to-1
+  `candidate_key` order across accepted candidates when
+  `structural_rendering=True`. Accepted points carry exact reduced fractions,
+  the estimator stamp, and class `ESTIMATE` or `SIMULATED` according to whether
+  tracked `SIM-DERIVED` excess terms were consumed.
 - `FrontierRecord` is the strict
   `simllm-deployment-frontier-record-v1` wire boundary. It nests every
   candidate decision and point and carries measured external context as

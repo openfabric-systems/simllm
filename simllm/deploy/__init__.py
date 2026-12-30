@@ -70,7 +70,6 @@ from simllm.deploy.frontier import (
     pareto_front,
     prepare_plot_v3,
     scan,
-    scan_with_placements,
     weak_dominance_pareto,
 )
 from simllm.deploy.frontier_publication import (
@@ -117,6 +116,7 @@ from simllm.deploy.structural import (
     StructuralPlacementError,
     render_candidate_manifests,
     render_host_packing,
+    scan_with_placements,
 )
 
 __all__ = [

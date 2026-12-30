@@ -221,16 +221,13 @@ def run_study(out_dir: Path) -> dict[str, Any]:
         hbm_caps = {"h100": 80_000_000_000, "b100": 192_000_000_000}
 
         scan_off = scan_mod._scan_inputs(frozen_frontier, {}, simulated=False)
-        scan_on = replace(
-            scan_off,
-            structural_rendering=True,
-            gpus_per_node=8,
-        )
         rec_off = scan(core62_candidates, batches, scan_off)
         rec_on, core62_placements = scan_with_placements(
             core62_candidates,
             batches,
-            scan_on,
+            scan_off,
+            structural_rendering=True,
+            gpus_per_node=8,
         )
         disabled_json_equal = frontier_record_to_json(rec_off) == frontier_record_to_json(
             rec_on
@@ -630,13 +627,13 @@ def run_study(out_dir: Path) -> dict[str, Any]:
                 "h100": 141_000_000_000,
                 "h200": 141_000_000_000,
             },
-            structural_rendering=True,
-            gpus_per_node=8,
         )
         mixed_rec, mixed_placements = scan_with_placements(
             mixed_grid,
             (1, 8),
             mixed_inputs,
+            structural_rendering=True,
+            gpus_per_node=8,
         )
         for cand, rend in zip(
             (c for c, cf in zip(mixed_grid, mixed_rec.candidates, strict=True) if cf.accepted),

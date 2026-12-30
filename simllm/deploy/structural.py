@@ -544,6 +544,131 @@ def render_candidate_manifests(
     )
 
 
+def scan_with_placements(
+    candidates: Any,
+    batches: Any,
+    inputs: Any,
+    *,
+    structural_rendering: bool = True,
+    gpus_per_node: int = DECLARED_CLOS_ENDPOINTS_PER_LEAF,
+    render_physical_topology: bool = True,
+) -> tuple[Any, tuple[RenderedCandidateManifests, ...]]:
+    """Price candidates without touching frozen ``simllm/deploy/frontier.py``."""
+
+    from collections.abc import Iterable
+    from fractions import Fraction
+
+    from simllm.deploy.candidate import (
+        DeploymentCandidate,
+        candidate_key,
+        check_feasibility,
+    )
+    from simllm.deploy.estimator import PICOSECONDS_PER_SECOND, estimate_decode_step
+    from simllm.deploy.frontier import (
+        CandidateFrontier,
+        FrontierPoint,
+        FrontierRecord,
+        PointClass,
+        ScanInputs,
+        _integer,
+    )
+
+    _require_bool(structural_rendering, "structural_rendering")
+    checked_gpn = _require_positive_int(gpus_per_node, "gpus_per_node")
+    _require_bool(render_physical_topology, "render_physical_topology")
+    if isinstance(candidates, (str, bytes)) or not isinstance(candidates, Iterable):
+        raise TypeError("candidates: expected an iterable of DeploymentCandidate")
+    if isinstance(batches, (str, bytes)) or not isinstance(batches, Iterable):
+        raise TypeError("batches: expected an iterable of positive integers")
+    if not isinstance(inputs, ScanInputs):
+        raise TypeError("inputs: expected ScanInputs")
+
+    candidate_values = tuple(candidates)
+    batch_values = tuple(batches)
+    if not candidate_values:
+        raise ValueError("candidates: expected at least one candidate")
+    if not batch_values:
+        raise ValueError("batches: expected at least one batch size")
+    inputs.__post_init__()
+    configuration_ids: list[str] = []
+    for index, candidate in enumerate(candidate_values):
+        if not isinstance(candidate, DeploymentCandidate):
+            raise TypeError(f"candidates[{index}]: expected DeploymentCandidate")
+        candidate.__post_init__()
+        configuration_ids.append(candidate.candidate_id)
+    if len(configuration_ids) != len(set(configuration_ids)):
+        raise ValueError("candidates: contains duplicate candidate ids")
+    for index, batch in enumerate(batch_values):
+        _integer(batch, f"batches[{index}]", minimum=1)
+
+    candidate_frontiers: list[CandidateFrontier] = []
+    rendered_placements: list[RenderedCandidateManifests] = []
+    for candidate in candidate_values:
+        key = candidate_key(candidate)
+        feasibility = check_feasibility(
+            candidate,
+            static_rank_bytes_per_pool=inputs.resolve_static_rank_bytes(candidate),
+            device_hbm_capacity_bytes=inputs.device_hbm_capacity_bytes,
+            structural_rendering=structural_rendering,
+            gpus_per_node=checked_gpn,
+            render_physical_topology=render_physical_topology,
+        )
+        points: list[FrontierPoint] = []
+        if feasibility.accepted:
+            if structural_rendering:
+                if (
+                    feasibility.rendered is None
+                    or feasibility.rendered.candidate_key != key
+                ):
+                    raise RuntimeError(
+                        "structural rendering produced no matching manifests"
+                    )
+                rendered_placements.append(feasibility.rendered)
+            for batch in batch_values:
+                estimate = estimate_decode_step(
+                    candidate,
+                    batch,
+                    inputs.resolve_estimator(candidate, batch),
+                )
+                if estimate.step_ps <= 0:
+                    raise ValueError(
+                        "estimate.step_ps: frontier coordinates require positivity"
+                    )
+                point_class = (
+                    PointClass.SIMULATED
+                    if estimate.stamp.consumes_sim_derived
+                    else PointClass.ESTIMATE
+                )
+                x_value = Fraction(PICOSECONDS_PER_SECOND, estimate.step_ps)
+                points.append(
+                    FrontierPoint(
+                        candidate_key=key,
+                        configuration_id=candidate.candidate_id,
+                        batch_per_gpu=batch,
+                        x_tokens_per_second_per_request=x_value,
+                        y_tokens_per_second_per_gpu=batch * x_value,
+                        point_class=point_class,
+                        step_ps=estimate.step_ps,
+                        stamp=estimate.stamp,
+                    )
+                )
+        candidate_frontiers.append(
+            CandidateFrontier(
+                candidate_key=key,
+                configuration_id=candidate.candidate_id,
+                configuration_label=inputs.configuration_label(candidate),
+                accepted=feasibility.accepted,
+                rejection_reasons=feasibility.reasons,
+                points=tuple(points),
+            )
+        )
+    record = FrontierRecord(
+        candidates=tuple(candidate_frontiers),
+        anchors=inputs.anchors,
+    )
+    return record, tuple(rendered_placements)
+
+
 __all__ = [
     "STRUCTURAL_PLACEMENT_INFEASIBLE",
     "PoolHostPacking",
@@ -552,4 +677,5 @@ __all__ = [
     "StructuralPlacementError",
     "render_candidate_manifests",
     "render_host_packing",
+    "scan_with_placements",
 ]
