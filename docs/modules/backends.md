@@ -220,11 +220,20 @@ backend submodules.
   marking and no pause, so incast loss emerges from a queue. Its sweeps, bands
   and fatal guards are frozen in
   [the slice-D expectations](../../examples/rnic_cmodel_cc_v1/expectations.md).
-- `ComposedRnicObservations` + `ComposedRnicSession`: strict validation and
-  transactional projection of the frozen composed native rows into the core
-  structural RNIC seam. The external native session owns WQE lifecycle and
-  timing. The adapter tracks only atomic observation consumption and cannot
-  advance a WQE or simulator resource.
+- `ComposedRnicObservations` + `ComposedRnicDmaObservations` +
+  `ComposedDmaEvidence` + `ComposedRnicSession` (BACK-49, BACK-46): strict
+  validation and transactional projection of the frozen composed native scalar
+  rows (`cell_family="scalar"`) and fabric-attached DMA rows
+  (`cell_family="dma"`, `simllm-rnic-dma-observations-v1`, where
+  `doorbell_service_ps == 0` and WQE `eligible_at_ps > 0` plus CQE visibility
+  derive from shared-fabric PCIe transactions) into the core structural RNIC
+  seam (`StepResult`, `TTFT`, and `TPOT`). Validated with retired PCIe
+  ordering-domain lifecycle enforcement (BACK-52) and the two-arm GPU-direct vs
+  host-bounce projection in
+  [rnic_dma_gpu_projection_v1](../../examples/rnic_dma_gpu_projection_v1/RESULTS.md).
+  The external native session owns WQE lifecycle and timing; the adapter tracks
+  only atomic observation consumption and cannot advance a WQE or simulator
+  resource.
 - `simllm.backends.fct.normalized_fct`: per-flow FCT normalized to the
   `rnic-nn` baseline of the identical GOAL, matched by
   (source, destination, tag). An aligned-start ratio is a lower bound only
@@ -1785,38 +1794,6 @@ created" statement stands and refers to different, never-registered work.
   its operation, WQE, byte range and terminal delivery or drop. The disabled
   path keeps packet identities backend-private and must preserve every
   accepted routing-lifetime, GOAL, completion and metric byte exactly.
-- BACK-46 (Completeness; P2; M): close the last acceptance clause of the
-  second-device composition, which is the end-to-end metric. The four clauses
-  this entry was registered with are quoted here so the numbering stays
-  recoverable without git: (1) a payload read whose completer is a region owned
-  by the modeled GPU is charged on the shared fabric under that device's
-  endpoint identity; (2) the default fabric configuration stays the selected
-  baseline and every accepted BACK-10, BACK-19 and BACK-20 artifact stays
-  byte-identical, including the rows whose data regions are already labeled GPU
-  memory; (3) a foreign-device region claim is rejected transactionally with
-  unchanged state; (4) the enabled two-device leg changes an end-to-end metric
-  in the registered direction.
-  Clauses 1 to 3 landed: `GpuDevice` attaches to a shared `PcieFabric` with its
-  own endpoint identity and ordering domain, owns its regions in a shared
-  registry, grants named peers read access, and issues its own fabric transfers;
-  the fabric keeps a per-endpoint ledger beside its per-service-class ledger; and
-  a WQE data descriptor may name a peer-owned region only when that peer granted
-  the reader. The
-  [frozen study](../../examples/rnic_gpu_endpoint_v1/RESULTS.md) scored 10 of 10
-  relation instances in its published form with no fatal guard violated: a
-  payload read whose completer is a GPU-owned region is charged under endpoint
-  identity 4002 while the host-bounce arm charges the host endpoint, the
-  host-bounce arm's WQE completes later by exactly the staged serialization in
-  all four cells, ten cross-device rejections leave the fabric and registry state
-  unchanged, and every accepted BACK-10, BACK-19 and BACK-20 artifact reproduces
-  byte for byte from a rebuilt library.
-  Clause 4 is unmet: the relations above are native WQE completion times, not a
-  projected TTFT or TPOT. This entry closes when that projection lands with the
-  registered direction met, which needs the schema prerequisite BACK-49 owns.
-  Timing, occurrence and calibration defects of the enabled leg are BACK-16
-  precision scope; the unmodeled peer-to-peer leg is BACK-51 and released
-  ordering-domain reuse is BACK-52. The design statement is
-  [the packet-device model](../design/packet-device-model.md).
 - BACK-47 (Completeness; P2; M): name the mirrored NCCL stack boundary as the
   ncclNet-shaped plugin ABI seam and register its packet-emission half.
   `simllm.compute.nccl_stack` already mirrors `ncclNet.isend` and `ncclNet.test`
@@ -1836,26 +1813,6 @@ created" statement stands and refers to different, never-registered work.
   event streams byte-identical. COMP-15 keeps the stack's own calibrated
   service, its receive leg and its metric projection; this task owns only the
   device-facing emission contract at the plugin boundary.
-- BACK-49 (Completeness; P2; L): teach the composed-observation contract a
-  DMA-mode cell family, which is the prerequisite that currently blocks any
-  fabric-attached device from reaching the reported metric chain. The contract
-  that feeds `CoarseDeviceRuntime` in structural mode requires
-  `eligible_at_ps == doorbell_service_ps` for every WQE, where `eligible_at_ps`
-  is the producer's projection of `admitted_at_ps`. That equality holds for the
-  scalar-service fixture and cannot hold for a DMA-mode device, which rejects a
-  nonzero scalar doorbell service and derives admission from PCIe transactions
-  instead: the accepted GPU-endpoint rows admit at 80,811 ps in their smallest
-  cell against a required zero. Land the second cell family, or an equivalent
-  producer, so a `ComposedRnicSession` can ingest a cell whose eligibility comes
-  from fabric transactions. Acceptance: a `ComposedRnicSession` ingests a
-  DMA-mode cell and drives `CoarseDeviceRuntime` in structural mode to a
-  `StepResult`, the scalar family stays selectable, and every accepted Tier A,
-  Tier B and Tier C `rnic_live_v1` artifact stays byte-identical with the new
-  family unselected. The difficulty is L rather than M because the span crosses
-  the native producer, the Python observation contract, the runtime authority
-  and the reducer, and it must hold four accepted artifact families still. This
-  task carries the prerequisite only; BACK-46 clause 4 owns the frozen
-  two-arm projection built on it and closes on the registered direction.
 - BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
   A `GpuDevice` transfer whose completer is another device's device-local memory
   is rejected today, because charging it on the host link would invent a
@@ -1869,17 +1826,6 @@ created" statement stands and refers to different, never-registered work.
   endpoints named and a direction that matches the modeled route, the rejection
   stays the off path for any route not modeled, and every accepted endpoint-ledger
   row stays byte-identical.
-- BACK-52 (Completeness; P2; S): retire released PCIe ordering domains the way
-  endpoint identities are retired. `OrderingDomainClaims::release` erases the
-  claim, but `PcieFabric` keeps that domain's posted-visibility and
-  non-posted-completion cursors keyed by domain value, so a later device that
-  claims the same value inherits a horizon it did not earn. The shared fabric
-  caller clock bounds the exposure, since a new operation cannot be stamped
-  before the last one, but a completion horizon can still sit ahead of the
-  current caller time, so an inherited wait of up to that gap is reachable.
-  Refuse reuse of a released domain, or retire its cursors with the claim.
-  Acceptance: a reclaimed domain cannot inherit a cursor, the rejection or
-  retirement is tested, and every accepted timestamp stays byte-identical.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N
