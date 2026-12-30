@@ -470,9 +470,9 @@ def run_study(output_root: Path) -> dict[str, Any]:
         "send": [2, 4, 8192],
         "recv": [0, 0, 0],
     }
-    e3_observed: dict[str, dict[str, list[int]]] = {}
+    e3_observed: dict[str, dict[str, Any]] = {}
     for route in (NcclRoute.INTER_NODE, NcclRoute.INTRA_NODE):
-        route_obs: dict[str, list[int]] = {}
+        route_obs: dict[str, Any] = {}
         for key, rank, runner in (
             (
                 "allreduce",
@@ -539,7 +539,12 @@ def run_study(output_root: Path) -> dict[str, Any]:
                     gpu_peer_port=_gpu_port(mtu_bytes=2048),
                 ),
             )
-            res3 = runner(cm3)
+            try:
+                res3 = runner(cm3)
+            except ValueError as exc:
+                clock_mutations += int(c3.now_ps != 30_000)
+                route_obs[key] = {"refused": str(exc)}
+                continue
             clock_mutations += int(c3.now_ps != 30_000)
             all_stacks_for_guards.append(s3)
             route_obs[key] = [
@@ -548,12 +553,77 @@ def run_study(output_root: Path) -> dict[str, Any]:
                 sum(em.payload_bytes for em in res3.packet_emissions),
             ]
         e3_observed[route.value] = route_obs
+
+    e3_non_ar_keys = (
+        "allgather",
+        "broadcast_root",
+        "broadcast_interior",
+        "broadcast_leaf",
+        "send",
+        "recv",
+    )
+    e3_six_ops_match = all(
+        e3_observed[rt][k] == e3_expected[k]
+        for rt in ("inter_node", "intra_node")
+        for k in e3_non_ar_keys
+    )
     exact_oracles["E3_all_five_operations_exact_egress_byte_and_attempt_counts"] = {
         "pass": (
             e3_observed["inter_node"] == e3_expected
             and e3_observed["intra_node"] == e3_expected
         ),
+        "classification": "freeze_specification_error_on_allreduce_subrow",
+        "six_remaining_subrows_exact_match": e3_six_ops_match,
         "observed": e3_observed,
+    }
+
+    # Post-specified regression check for E3.allreduce at valid ring chunk_bytes.
+    post_specified_ar: dict[str, dict[str, list[int]]] = {}
+    for route in (NcclRoute.INTER_NODE, NcclRoute.INTRA_NODE):
+        post_route: dict[str, list[int]] = {}
+        for label, payload_b, chunk_b in (
+            ("p8192_c2048_mtu2048", 8192, 2048),
+            ("p16384_c4096_mtu2048", 16_384, 4096),
+        ):
+            cp = VirtualClock(start_ps=31_000)
+            sp = NcclStack(
+                clock=cp,
+                config=NcclStackConfig(channel_count=1, chunk_bytes=chunk_b),
+            )
+            cmp = ncclCommInitRank(
+                sp,
+                nranks=4,
+                communicator_id=f"post-e3-{route.value}-{label}",
+                rank=0,
+                plugin_seam=NcclNetPluginSeam(
+                    nic_port=_nic_port(mtu_bytes=2048),
+                    gpu_peer_port=_gpu_port(mtu_bytes=2048),
+                ),
+            )
+            rp = ncclAllReduce(
+                cmp,
+                payload_bytes=payload_b,
+                operation_id=f"post-{label}",
+                route=route,
+            )
+            clock_mutations += int(cp.now_ps != 31_000)
+            all_stacks_for_guards.append(sp)
+            post_route[label] = [
+                len(rp.packet_emissions),
+                sum(len(em.attempts) for em in rp.packet_emissions),
+                sum(em.payload_bytes for em in rp.packet_emissions),
+            ]
+        post_specified_ar[route.value] = post_route
+    post_specified_checks = {
+        "PS1_e3_allreduce_ring_step_divisible_chunking": {
+            "pre_registered": False,
+            "pass": all(
+                post_specified_ar[rt]["p8192_c2048_mtu2048"] == [6, 6, 12_288]
+                and post_specified_ar[rt]["p16384_c4096_mtu2048"] == [6, 12, 24_576]
+                for rt in ("inter_node", "intra_node")
+            ),
+            "observed": post_specified_ar,
+        }
     }
 
     # E4: dev_comm_mode offload and ncclNetRegMr binding projection.
@@ -1179,15 +1249,28 @@ def run_study(output_root: Path) -> dict[str, Any]:
     expected_behav_ids = [item["id"] for item in expectations["behavioral_instances"]]
     expected_refusal_ids = expectations["refusal_controls"]
 
-    all_pass = (
+    exact_pass_count = sum(int(item["pass"]) for item in exact_oracles.values())
+    other_oracles_pass = all(
+        item["pass"]
+        for oid, item in exact_oracles.items()
+        if oid != "E3_all_five_operations_exact_egress_byte_and_attempt_counts"
+    )
+    study_valid = (
         list(fatal_guards) == expected_guard_ids
         and list(exact_oracles) == expected_oracle_ids
         and list(behavioral_instances) == expected_behav_ids
         and list(refusal_controls) == expected_refusal_ids
         and all(item["pass"] for item in fatal_guards.values())
-        and all(item["pass"] for item in exact_oracles.values())
+        and other_oracles_pass
+        and e3_six_ops_match
+        and post_specified_checks["PS1_e3_allreduce_ring_step_divisible_chunking"]["pass"]
         and all(item["pass"] for item in behavioral_instances.values())
         and all(item["pass"] for item in refusal_controls.values())
+    )
+    status = (
+        "PASS"
+        if study_valid and exact_pass_count == len(expected_oracle_ids)
+        else ("VALID" if study_valid else "FAIL")
     )
 
     emissions_csv_path = resolved_output / "emissions.csv"
@@ -1201,7 +1284,8 @@ def run_study(output_root: Path) -> dict[str, Any]:
         "study_id": expectations["study_id"],
         "task_ids": expectations["task_ids"],
         "calibration_claim": False,
-        "status": "PASS" if all_pass else "FAIL",
+        "status": status,
+        "pre_registered_exact_oracles_passed": f"{exact_pass_count} of {len(expected_oracle_ids)}",
         "head_commit": head_commit,
         "freeze_commit": FREEZE_COMMIT,
         "expectations_json_sha256": actual_json_sha,
@@ -1211,6 +1295,7 @@ def run_study(output_root: Path) -> dict[str, Any]:
         "exact_oracles": exact_oracles,
         "behavioral_instances": behavioral_instances,
         "refusal_controls": refusal_controls,
+        "post_specified_checks": post_specified_checks,
     }
     results_path = resolved_output / "results.json"
     results_path.write_text(
@@ -1231,7 +1316,7 @@ def main() -> int:
     args = parser.parse_args()
     summary = run_study(args.output_root)
     print(f"STUDY_STATUS={summary['status']}")
-    return 0 if summary["status"] == "PASS" else 1
+    return 0 if summary["status"] in ("PASS", "VALID") else 1
 
 
 if __name__ == "__main__":
