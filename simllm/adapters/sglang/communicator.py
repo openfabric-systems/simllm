@@ -30,6 +30,7 @@ from simllm.adapters.vllm.communicator import (
     GroupCoordinatorObserver,
     ShapeDType,
     ShapeTensor,
+    _payload_bytes,
     _shape,
 )
 from simllm.adapters.vllm.communicator import (
@@ -76,9 +77,10 @@ class SimGroupCoordinator(_SharedSimGroupCoordinator):
                     f"output_tensor_list[{index}] shape {output_shape} "
                     f"does not match input shape {input_shape}"
                 )
-        # The pinned output-list branch ignores ``dim``. Delegate with the
-        # base default so payload validation and observation have one owner.
-        super().all_gather(input_)
+        # The pinned output-list branch ignores ``dim``. Observe ``all_gather``
+        # directly on ``_payload_bytes(input_)`` so even 0-dimensional or
+        # caller-owned list gathers share the exact native/compatibility owner.
+        self._observe("all_gather", _payload_bytes(input_))
         return None
 
     def broadcast(self, input_: torch.Tensor, src: int = 0):

@@ -1834,10 +1834,20 @@ completion is observed. `ncclProxySaveOp` queues operations before kernel
 launch, independent proxy progression permits FIFO occupancy above one, and a
 doorbell separates verbs posting from the fake external completion source.
 
-The intra-node route stays inside `ncclKernelMain`, `runRing` and `genericOp`.
-The inter-node route traverses the GPU send FIFO, CPU proxy, `ncclNet.isend`,
+The intra-node route stays inside `ncclKernelMain`, `runRing` (or `runSend` and
+`runRecv` for point-to-point operations) and `genericOp`.
+The inter-node send route traverses the GPU send FIFO, CPU proxy, `ncclNet.isend`,
 verbs post, doorbell, external CQE, `ncclNet.test`, CQ poll and head-credit
-return. The receive leg is explicitly absent from this slice. Every call,
+return. Alongside `ncclAllReduce`, `simllm.compute.nccl_stack` now exports
+name-mirrored `ncclAllGather`, `ncclBroadcast`, `ncclSend` and `ncclRecv`
+entry points with explicit zero-payload representation, arbitrary-positive-byte
+tail-chunk conservation across active lanes, and the inter-node receive leg
+(`recvProxyProgress`, `ncclNet.irecv`, `wrap_ibv_post_recv`, RNIC doorbell and
+CQE, `ncclNet.test`, `wrap_ibv_poll_cq`, receive-FIFO `tail_counter` and GPU
+`waitPeer`/`postPeer` `head_counter`), validated in
+[native_communicator_entries_v1](../../examples/native_communicator_entries_v1/RESULTS.md)
+(closing VLLM-20 and SGL-14 while COMP-15 retains calibrated service timing,
+GPU-initiated rings and metric-live runtime projection). Every call,
 proactive signal store, and successful poll observation emits a strict
 `simllm-nccl-stack-event-v1` record from one caller-supplied `VirtualClock`.
 The [NCCL stack skeleton study](../../examples/nccl_stack_v1/RESULTS.md)
@@ -1888,23 +1898,34 @@ and an explicit reason:
 | `ncclBuildRings` | `src/graph/rings.cc`, `ncclBuildRings` |
 | `initChannel` | `src/channel.cc`, `initChannel` |
 | `ncclAllReduce` | `src/collectives.cc`, `ncclAllReduce` |
+| `ncclAllGather` | `src/collectives.cc`, `ncclAllGather` |
+| `ncclBroadcast` | `src/collectives.cc`, `ncclBroadcast` |
+| `ncclSend` | `src/collectives.cc`, `ncclSend` |
+| `ncclRecv` | `src/collectives.cc`, `ncclRecv` |
 | `ncclEnqueueCheck` | `src/enqueue.cc`, `ncclEnqueueCheck` |
 | `scheduleCollTasksToPlan` | `src/enqueue.cc`, `scheduleCollTasksToPlan` |
 | `calcCollChunking` | `src/enqueue.cc`, `calcCollChunking` |
+| `scheduleP2pTasksToPlan` | `src/enqueue.cc`, `scheduleP2pTasksToPlan` |
+| `calcP2pChunking` | `src/enqueue.cc`, `calcP2pChunking` |
 | `ncclProxySaveOp` | `src/proxy.cc`, `ncclProxySaveOp`; upload call in `src/enqueue.cc` |
 | `ncclLaunchKernel` | `src/enqueue.cc`, `ncclLaunchKernel` |
 | `ncclKernelMain` | `src/device/common.h`, `ncclKernelMain` |
-| `runRing` | `src/device/all_reduce.h`, `runRing` |
+| `runRing` | `src/device/all_reduce.h`, `src/device/all_gather.h`, `src/device/broadcast.h`, `runRing` |
+| `runSend` | `src/device/sendrecv.h`, `runSend` |
+| `runRecv` | `src/device/sendrecv.h`, `runRecv` |
 | `waitPeer` | `src/device/prims_simple.h`, `waitPeer` |
 | `genericOp` | `src/device/prims_simple.h`, `genericOp` |
 | `postPeer` | `src/device/prims_simple.h`, `postPeer` |
 | `ncclProxyProgress` | `src/proxy.cc`, `ncclProxyProgress` |
 | `sendProxyProgress` | `src/transport/net.cc`, `sendProxyProgress` |
+| `recvProxyProgress` | `src/transport/net.cc`, `recvProxyProgress` |
 | `ncclNet.isend` | `src/include/plugin/net/net_v12.h`, `isend` member; `ncclIbIsend` in `src/transport/net_ib/p2p.cc` is the audited IB implementation |
-| `ncclNet.test` | `src/include/plugin/net/net_v12.h`, `test` member; called by `sendProxyProgress` in `src/transport/net.cc` |
-| `ncclNet.regMr` | `src/include/plugin/net/net_v12.h`, `regMr` member, in the same audited NCCL `v2.30.7-1` release as the `isend` and `test` rows above; the entry NCCL calls so an RDMA NIC can prepare a buffer. The published `ncclNet_v6` form of the same member, and its RCCL equivalent, are quoted in [the AMD GPU fabric note](../papers/amd-gpu-fabric.md) |
+| `ncclNet.irecv` | `src/include/plugin/net/net_v12.h`, `irecv` member; `ncclIbIrecv` in `src/transport/net_ib/p2p.cc` is the audited IB implementation |
+| `ncclNet.test` | `src/include/plugin/net/net_v12.h`, `test` member; called by `sendProxyProgress` and `recvProxyProgress` in `src/transport/net.cc` |
+| `ncclNet.regMr` | `src/include/plugin/net/net_v12.h`, `regMr` member, in the same audited NCCL `v2.30.7-1` release as the `isend`, `irecv` and `test` rows above; the entry NCCL calls so an RDMA NIC can prepare a buffer. The published `ncclNet_v6` form of the same member, and its RCCL equivalent, are quoted in [the AMD GPU fabric note](../papers/amd-gpu-fabric.md) |
 | `simllmChannelBufferRegistered` | simllm-invented: the one-time (communicator, channel, buffer) registration boundary, where the mirrored seam declares a cost that the traffic-owned ledger spends |
 | `wrap_ibv_post_send` | `src/include/ibvwrap.h`, `wrap_ibv_post_send`; called by `ncclIbIsend` in `src/transport/net_ib/p2p.cc` |
+| `wrap_ibv_post_recv` | `src/include/ibvwrap.h`, `wrap_ibv_post_recv`; called by `ncclIbIrecv` in `src/transport/net_ib/p2p.cc` |
 | `wrap_ibv_poll_cq` | `src/include/ibvwrap.h`, `wrap_ibv_poll_cq`; called by `ncclIbTest` in `src/transport/net_ib/p2p.cc` |
 | `simllmRnicRingDoorbell` | simllm-invented: exposes the RNIC notification hidden inside the verbs provider's post operation |
 | `simllmNetworkComplete` | simllm-invented: deterministic external completion injection until a native RNIC session supplies CQEs |
@@ -2698,8 +2719,8 @@ semantic comparison remains DEPLOY-12's scope.
   explicit algorithm selection. The ring builder remains the identity
   baseline: selecting or omitting the default ring path must preserve every
   accepted ring timestamp, counter and task order exactly.
-  P1 since 2026-09-07: the collective width tail study, VLLM-20 and SGL-14
-  wait on the all-gather, reduce-scatter and all-to-all builders.
+  P1 since 2026-09-07: the collective width tail study waits on the
+  all-gather, reduce-scatter and all-to-all builders.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,

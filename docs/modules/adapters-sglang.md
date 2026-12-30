@@ -470,30 +470,28 @@ trace, so the live-reachability precondition SGL-16 recorded is met by that
 run. SGL-16 is not closed here: this study registered no SGL-16 acceptance
 clause and a demo cannot close a precision task by association.
 
-### Why SGL-14 is blocked rather than deferred
+### Native COMP communicator entries (SGL-14)
 
-SGL-14 asks for native COMP stack entries for all-gather, broadcast, send and
-receive "when those entries exist". They do not. `simllm.compute.nccl_stack`
-exports exactly one collective entry point, `ncclAllReduce`, alongside
-`ncclCommInitRank`; there is no `ncclAllGather`, `ncclBroadcast`, `ncclSend`
-or `ncclRecv` anywhere in `simllm/compute`. Creating them is COMP work: COMP-14
-owns the non-ring algorithm builders and COMP-15 owns the absent receive leg.
-The ring-layout servable-domain restriction SGL-14 also asks to remove lives
-in the same COMP module, in the layout validator every positive-payload call
-passes through, and the `ncclAllReduce`-shaped lowering itself lives in the
-shared VLLM-14 base that both adapters subclass, so removing it there would
-change the vLLM path too. No adapter-side change can satisfy the clause, and
-SGL-14 stays open with that precondition recorded rather than partially
-closed.
+`simllm.compute.nccl_stack` now exports native `ncclAllGather`, `ncclBroadcast`,
+`ncclSend` and `ncclRecv` entry points alongside `ncclAllReduce`, and both the
+shared base and the SGLang subclass route `all_gather` (including the
+SGLang-only `all_gather(input_, output_tensor_list=...)` overload), `broadcast`,
+`send` and `recv` to those entries by default (`native_stack_entries=True`),
+representing zero payloads explicitly and conserving arbitrary positive byte
+counts without the all-reduce ring-layout divisibility restriction
+([native_communicator_entries_v1](../../examples/native_communicator_entries_v1/RESULTS.md),
+closing SGL-14 and VLLM-20 while preserving the `native_stack_entries=False`
+compatibility off path byte for byte and timestamp for timestamp).
 
-While it stays open, the cost the SGLang communicator publishes for every
-mirrored collective is zero. That is a declared modeling choice, not a
-measurement and not a claim that the cost is negligible: the named alternative
-is the calibrated dispatch, custom-op routing, device-communicator selection
-and synchronization measurement that SGL-15 registers, with SGL-13 projecting
-the result onto `CompletionEvent`, `StepResult` and TTFT or TPOT. Until those
-land, any figure computed with the SGLang communicator enabled understates
-communication by exactly the whole of it.
+The cost the SGLang communicator publishes for every mirrored collective
+remains zero until runtime projection and dispatch calibration land. That is a
+declared modeling choice, not a measurement and not a claim that the cost is
+negligible: the named alternative is the calibrated dispatch, custom-op
+routing, device-communicator selection and synchronization measurement that
+SGL-15 registers, with SGL-13 projecting the result onto `CompletionEvent`,
+`StepResult` and TTFT or TPOT. Until those land, any figure computed with the
+SGLang communicator enabled understates communication by exactly the whole of
+it.
 
 The single-GPU MoE and workload-driver slice is frozen by expectations-only
 commit `c48e785` and reported in
@@ -640,13 +638,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   event cardinality, identity and cause agreement against those objects, a
   direct comparison with VLLM-11, and byte preservation of the current v2 and
   oracle-disabled paths.
-- SGL-14 (Precision; P1; M): replace the zero-time
-  `ncclAllReduce`-shaped compatibility call for SGLang all-gather, broadcast,
-  send, and receive with native COMP stack entries when those entries exist.
-  Identify the replacement with operation names, peer roles, payloads, shape
-  results, and the SGLang-only output-list form. Remove the ring-layout
-  servable-domain restriction while preserving the compatibility off path
-  byte for byte and timestamp for timestamp.
 - SGL-15 (Precision; P1; L): complete the SGLang half of the communicator
   bottleneck study after SGL-13 makes the call metric-live. The zero-time
   surrogate is the explicit baseline. Measure pinned-SGLang Python dispatch,
@@ -752,10 +743,10 @@ SGLang's own per-step launch count remains registered as SGL-24.
   signature, shape contract, enabled behavior, and exact disabled baseline
   before adding it. The landed slice mirrors `all_reduce`, `all_gather`,
   `broadcast`, `send`, and `recv`, including SGLang's added
-  `all_gather(..., output_tensor_list=None)` form, on the shared VLLM-14
-  zero-time event base. SGL-13 owns runtime projection, SGL-14 owns native
-  operation-specific lowerings, and SGL-15 preserves the real-call
-  bottleneck-study clause.
+  `all_gather(..., output_tensor_list=None)` form, routed to native
+  `ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, and `ncclRecv`
+  stack entries (SGL-14 closed). SGL-13 owns runtime projection and SGL-15
+  preserves the real-call bottleneck-study clause.
 - SGL-13 (Completeness; P1; L): now that CORE-4 and CORE-5 have landed,
   project each
   simulated SGLang communicator `CollectiveWork` through the single runtime

@@ -106,6 +106,7 @@ from simllm.deploy.loop import (
     SurrogateServingLoop,
     SurrogateStepEmission,
     SurrogateStopPolicy,
+    native_loop_accel_available,
     surrogate_loop_stamp,
 )
 
@@ -195,6 +196,7 @@ __all__ = [
     "frontier_record_to_json",
     "ladder_pareto_front",
     "match_pools",
+    "native_loop_accel_available",
     "pareto_front",
     "prepare_plot_v3",
     "queue_delay_ps",
