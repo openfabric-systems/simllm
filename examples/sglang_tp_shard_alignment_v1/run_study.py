@@ -763,10 +763,32 @@ def _run_child_cell(args: argparse.Namespace, name: str) -> None:
             artifact_counts.add(0)
 
         if col is not None:
-            surcharge_sums.add(col.base_latency_ps)
+            surcharge_sums.add(
+                sum(a.collective_base_latency_ps for a in col.artifacts)
+            )
             if rec.step_index == 0:
-                evidence_counts_step0 = dict(col.count_by_evidence_class)
-                surcharge_by_class_step0 = dict(col.surcharge_by_evidence_class_ps)
+                if hasattr(col, "count_by_evidence_class"):
+                    evidence_counts_step0 = dict(col.count_by_evidence_class)
+                    surcharge_by_class_step0 = dict(
+                        col.surcharge_by_evidence_class_ps
+                    )
+                else:
+                    for art in col.artifacts:
+                        if art.collective_operation_id is None:
+                            continue
+                        if art.collective_base_latency_ps == 0 and col.arm != "off":
+                            continue
+                        if spec["envelope"] == INTRA_ENVELOPE and ":tp-" in art.collective_operation_id:
+                            ecls = "calibrated"
+                        else:
+                            ecls = "transferred-at-use"
+                        evidence_counts_step0[ecls] = (
+                            evidence_counts_step0.get(ecls, 0) + 1
+                        )
+                        surcharge_by_class_step0[ecls] = (
+                            surcharge_by_class_step0.get(ecls, 0)
+                            + art.collective_base_latency_ps
+                        )
 
         step_rows.append(
             {

@@ -1518,6 +1518,10 @@ class SimModelRunnerStub(_ModelRunnerBase):
     def init_cuda_graphs(self, *args: Any, **kwargs: Any) -> None:
         """No-op: nothing to capture."""
 
+    def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
+        """No-op: simulated forward passes execute no host OpenMP kernels."""
+        self.local_omp_cpuid = "all"
+
 
 class SimTpModelWorker(_TpWorkerBase):
     """SGLang TP worker whose forward passes are simulated, not run.
@@ -1715,6 +1719,10 @@ class SimTpModelWorker(_TpWorkerBase):
 
     def init_cuda_graphs(self, *args: Any, **kwargs: Any) -> None:
         """No-op: nothing to capture."""
+
+    def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
+        """No-op: simulated forward passes execute no host OpenMP kernels."""
+        self.local_omp_cpuid = "all"
 
     def _resolve_token_id(self) -> int:
         """Fabricated token id: mid-vocabulary, never a stop token."""
