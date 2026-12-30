@@ -277,27 +277,30 @@ empty-computation calls.
 
 Every successful boundary produces one immutable event with operation, group,
 rank membership, payload bytes, virtual timestamp, semantic `CollectiveWork`,
-and the nested COMP-15 events. A multi-rank call enters the landed
-`ncclAllReduce`-shaped stack skeleton. A singleton emits the upper observation
-but takes the exact identity path and emits no ring event. The V1 runner issues
-one shape-only TP call during `_model_forward`; when DP size exceeds one it
-first issues the pinned runner helper's `(4, dp_size)` int32 coordination
-all-reduce. Both groups share one observer and clock, so their zero-time call
-order stays deterministic.
+and the nested COMP-15 events. By default (`native_stack_entries=True`), a
+multi-rank call enters the operation-specific COMP stack entry
+(`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, or `ncclRecv`;
+[native_communicator_entries_v1](../../examples/native_communicator_entries_v1/RESULTS.md),
+closing VLLM-20). Zero-byte multi-rank calls on `all_gather`, `broadcast`,
+`send`, and `recv` enter their native stack entries explicitly with zero chunks,
+and arbitrary positive byte counts partition across active lanes without the
+all-reduce ring divisibility restriction; `all_reduce` retains its ring layout
+validator. Passing `native_stack_entries=False` selects the explicit
+compatibility off path (`ncclAllReduce`-shaped lowering and
+`stack_disposition="zero_payload_bypass"` for zero-byte payloads), reproducing
+the original slice byte for byte and timestamp for timestamp. A singleton emits
+the upper observation but takes the exact identity path and emits no stack
+event. The V1 runner issues one shape-only TP call during `_model_forward`;
+when DP size exceeds one it first issues the pinned runner helper's
+`(4, dp_size)` int32 coordination all-reduce. Both groups share one observer
+and clock, so their zero-time call order stays deterministic.
 
-The COMP-15 compatibility entry constrains the currently servable nonzero
-payloads. Payload bytes must divide evenly over world size, channels and warps,
-and each per-lane share must contain an integral, nonzero number of configured
-chunks. An unservable call raises before consuming its operation ID. A
-zero-byte call emits an upper event with
-`stack_disposition="zero_payload_bypass"` and no nested stack event. VLLM-20
-owns removal of this compatibility-domain restriction.
-
-This first slice is observability only. It does not create a runtime authority,
+This slice is observability only. It does not create a runtime authority,
 emit a `CompletionEvent`, change a `StepResult`, or model communication time.
-It therefore makes no TTFT or TPOT claim. VLLM-19, VLLM-20, and VLLM-48
-(VLLM-21 folded into it on 2026-09-07) own the explicit residuals. CORE-4 and CORE-5 have landed, so runtime projection
-is unblocked and is VLLM-19's remaining work.
+It therefore makes no TTFT or TPOT claim. VLLM-19 and VLLM-48
+(VLLM-21 folded into it on 2026-09-07) own the explicit residuals. CORE-4 and
+CORE-5 have landed, so runtime projection is unblocked and is VLLM-19's
+remaining work.
 
 Placement capture (`simllm/adapters/vllm/worker_ext.py`), used on *real* runs:
 
@@ -762,12 +765,32 @@ unscored under the governing amendment and remains VLLM-44 work; VLLM-11 and
 VLLM-44 through VLLM-47 neither close nor widen from this result. Certification
 is scoped to this scheduler pin and must be re-earned after every pin bump.
 
+Setting `SIMLLM_VLLM_ORACLE_KV_DETAIL=v2` upgrades the oracle sidecar to
+`simllm-vllm-framework-observation-v2` and normalizes through
+`simllm-vllm-kv-projection-v2`, closing VLLM-44 and VLLM-47 while leaving the
+default `v1` sidecar, `v1` projection and oracle-disabled streams
+byte-identical. The `v2` observer instruments `Scheduler.schedule`,
+`KVCacheManager` and `BlockPool` around every `allocate_slots` decision,
+recording `VllmKvReserveDecision` attempts (`attempt_id`, `attempt_index`,
+`allocation_epoch`, `outcome`, `consequence`, and native `correlation_id` across
+admitted, `preempted-running`, retry and `deferred-waiting` paths), exact pre-
+and post-transition block reference counts and hash residency, `TOUCH` (`0 -> 1`
+on reclaimable cached blocks) versus `RETAIN` (`k -> k + 1` on live shared
+blocks), zero-byte metadata `WRITE` commits on `BlockPool.cache_full_blocks`,
+and `FREE` strictly on discarded unhashed blocks (`usable_blocks =
+num_gpu_blocks - 1` after `BlockPool.null_block`). Every `v2` stream replays
+cleanly through `KvLifecycleLedger` at zero live, reclaimable or free-unhashed
+block residual against live `BlockPool` state; see
+[the native KV ownership study](../../examples/vllm_kv_ownership_v1/RESULTS.md).
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): VLLM-21 into VLLM-48. The in-situ
 communicator wall-service seam measures the same Python dispatch, custom-op
 indirection and synchronization stalls VLLM-21 named, and VLLM-49 runs it on
-A100.
+A100. VLLM-43 stays permanently reserved and unassigned: the queue-onset freeze
+pre-registered it for differing onset segments and the run resolved it unused,
+so its frozen bytes keep the name and no new task may take it.
 
 ### Precision
 
@@ -791,42 +814,22 @@ A100.
   early stages; hold out later stages, and choose the next accuracy task from
   their attributed residuals rather than aggregate error alone.
 - VLLM-11 (Precision; P1; L) (remaining after the ordered normalization
-  slice): join the enriched lifecycle stream into the CORE-3 ledger and the
-  live metric chain after VLLM-46, VLLM-47 and VLLM-44 provide per-layer
-  service bytes, native ownership state and native capacity correlations. The
-  landed slice qualifies one uniform manager and projects aggregate pool
-  geometry, token intervals, exact block and request IDs, causes available in
-  the sidecar, prefix bind/touch, release/free, eviction and recompute in
-  source order. It is observation-only and is not sufficient evidence for
-  reference-sensitive lifecycle replay or KV latency. Closure requires exact
+  slice and the VLLM-44 / VLLM-47 native correlation and ownership slice): join
+  the enriched lifecycle stream into the CORE-3 ledger and the live metric chain
+  once VLLM-46 provides per-layer service bytes atop the landed VLLM-44 reserve
+  correlations and VLLM-47 native `BlockPool` ownership projection. The
+  landed `v1` and `v2` slices qualify one uniform manager and project aggregate pool
+  geometry, token intervals, exact block and request IDs, pre-decision reserve
+  correlations, exact reference counts, `TOUCH` versus `RETAIN`, unhashed-only
+  `FREE`, eviction and recompute in
+  source order. They carry zero memory-service bytes and do not yet drive
+  KV latency into `StepResult`. Closure requires exact
   event cardinality and identity against the owning manager and pool objects,
   successful transactional `KvLifecycleLedger` consumption, and a signed
   time to first token (TTFT) or time per output token (TPOT) effect through
   the supported `StepResult` chain. The first-slice projection and the
   oracle-disabled path remain byte-identical. Optional swap and transfer stay
   outside this precision closure under VLLM-45.
-- VLLM-20 (Precision; P1; M): replace the current `ncclAllReduce`-shaped
-  compatibility lowering for `all_gather`, `broadcast`, `send`, and `recv`
-  with native COMP stack entries when those entries exist. The surrogate is an
-  all-reduce-shaped zero-time trace; the identifying observables are the
-  operation-specific stack names, peer roles, byte counts, and shape results.
-  Remove the current ring-layout servable-domain restriction: native entries
-  must represent zero payloads explicitly and accept operation-legal nonzero
-  byte counts without requiring even all-reduce lane or chunk division.
-  Acceptance requires exact semantic operation identity for every enabled call
-  while the compatibility off path remains byte-for-byte and timestamp-for-
-  timestamp identical to this slice.
-- VLLM-44 (Precision; P1; M): add framework-native correlation and capacity
-  decision identity beyond the sidecar's row ordinal. The first slice gives
-  each projected operation a deterministic source-row ID, leaves
-  `correlation_id` unset, stamps one configured placement epoch, and sees only
-  successful allocations after the capacity decision. Instrument the owning
-  manager and pool objects before every reserve decision and carry the attempt,
-  allocation epoch, outcome and native correlation through allocation,
-  eviction, release and preemption. Acceptance requires a total one-to-one
-  join for successful and refused attempts, including the exact preemption
-  consequence, without changing the first-slice or oracle-disabled bytes.
-
 - VLLM-46 (Precision; P1; L): replace the aggregate metadata-only KV byte
   shape with native per-layer reads and writes on the metric-live path. The
   current bridge identifies the whole-pool block size as
@@ -843,21 +846,6 @@ A100.
   frozen bytes on main already reserve VLLM-42 for the batching-service
   residual. The surrogate-loop publication cites the new number in a
   disclosed registration correction.
-- VLLM-47 (Precision; P1; M): replace the bridge's forced prefix `TOUCH` and
-  release-then-`FREE` projection with native ownership and content state. The
-  current sidecar omits block reference counts and hash residency, so it
-  cannot distinguish `TOUCH` from `RETAIN`, or a reclaimable cached block from
-  content that is discarded. Observe the owning pool object's reference count
-  and hash state before and after each action. Acceptance requires exact
-  reference counts, exact `TOUCH` versus `RETAIN`, `FREE` only for discarded
-  content, and successful `KvLifecycleLedger` consumption for one exclusive
-  prefix, one shared live prefix and one released cached prefix, while the
-  current projection and oracle-disabled artifacts remain byte-identical.
- This task was numbered VLLM-43 on the surrogate-loop branch before
-  integration. VLLM-43 itself stays permanently reserved and unassigned: the
-  queue-onset freeze pre-registered it for differing onset segments and the
-  run resolved it unused, so its frozen bytes keep the name and no new task
-  may take it.
 - VLLM-48 (Precision; P1; M): observe the wall service of every stock vLLM
   communicator invocation executed inside a live model-runner step. Bracket
   GPU calls with CUDA events and CPU calls with a monotonic host clock, then

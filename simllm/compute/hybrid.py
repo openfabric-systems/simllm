@@ -277,13 +277,30 @@ def hybrid_step_kernels(
 
 
 def hybrid_step_kernel(hybrid: HybridModelDims, record: StepRecord, num_sampled: int) -> KernelSpec:
-    """One hybrid step as a single fused kernel; its families sum to it exactly."""
+    """One hybrid step as a single fused kernel; its families sum to it in exact integers."""
+    d = hybrid.dims
     families = hybrid_step_kernels(hybrid, record, num_sampled)
-    new_tokens, kv_read_tokens, _ = step_shape(record)
+    new_tokens, kv_read_tokens, attention_pairs = step_shape(record)
+    proj_flops = 2 * new_tokens * (
+        hybrid.attention_params
+        + hybrid.linear_attention_params
+        + hybrid.mlp_active_params
+    )
+    recurrence_flops = new_tokens * hybrid.linear_recurrence_flops_per_token
+    score_flops = (
+        4 * attention_pairs * hybrid.full_attention_layers * d.num_heads * d.head_size
+    )
+    head_flops = 2 * num_sampled * d.hidden_size * d.vocab_size
+    total_bytes = (
+        hybrid.weight_bytes
+        + hybrid.lm_head_bytes
+        + _linear_state_bytes(hybrid, record)
+        + _kv_read_bytes(hybrid, kv_read_tokens)
+    )
     return KernelSpec(
         name="llm_step",
-        flops=float(sum(k.flops for k in families)),
-        bytes_moved=float(sum(k.bytes_moved for k in families)),
+        flops=float(proj_flops + recurrence_flops + score_flops + head_flops),
+        bytes_moved=float(total_bytes),
         config=(
             ("new_tokens", new_tokens),
             ("sampled", num_sampled),
