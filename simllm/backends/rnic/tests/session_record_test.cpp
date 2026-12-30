@@ -14,16 +14,24 @@
 #include <vector>
 
 #include "fake_network.h"
+#include "simllm/rnic/gpu_device.h"
 #include "simllm/rnic/session_record.h"
 
 namespace {
 
 using simllm::rnic::CompletionEntry;
 using simllm::rnic::CompletionStatus;
+using simllm::rnic::GpuDevice;
+using simllm::rnic::GpuDeviceAttachments;
+using simllm::rnic::GpuDeviceConfig;
+using simllm::rnic::HostMemoryAllocation;
+using simllm::rnic::HostMemoryObjectKind;
+using simllm::rnic::HostMemoryOwnerKind;
 using simllm::rnic::PcieAnalyticalDelayKind;
 using simllm::rnic::PcieAnalyticalDelayProfile;
 using simllm::rnic::PcieEndpointKind;
 using simllm::rnic::PcieFabric;
+using simllm::rnic::PcieFabricConfig;
 using simllm::rnic::PcieGeneration;
 using simllm::rnic::PciePathConfig;
 using simllm::rnic::Picoseconds;
@@ -35,9 +43,12 @@ using simllm::rnic::RnicDevice;
 using simllm::rnic::RnicDeviceAttachments;
 using simllm::rnic::RnicDeviceConfig;
 using simllm::rnic::RnicHardwareMode;
+using simllm::rnic::RnicProducerShape;
 using simllm::rnic::RnicSessionConfigRecord;
 using simllm::rnic::RnicSessionResultRecord;
 using simllm::rnic::RnicWqeProjectionRecord;
+using simllm::rnic::VirtualHostMemory;
+using simllm::rnic::VirtualHostMemoryConfig;
 using simllm::rnic::WqeId;
 using simllm::rnic::WorkRequest;
 using simllm::rnic::defaultPcieFabricConfig;
@@ -46,11 +57,13 @@ using simllm::rnic::makeBypassSessionConfigRecord;
 using simllm::rnic::makeBypassSessionResultRecord;
 using simllm::rnic::makeStructuralSessionConfigRecord;
 using simllm::rnic::projectStructuralSessionResult;
+using simllm::rnic::renderEffectiveHardwareConfigJson;
 using simllm::rnic::renderRnicBookkeepingProjectionJson;
 using simllm::rnic::renderRnicCompletionCsv;
 using simllm::rnic::renderRnicSessionConfigJson;
 using simllm::rnic::renderRnicSessionResultJson;
 using simllm::rnic::rnicSha256Hex;
+using simllm::rnic::validateRnicSessionConfigRecord;
 using simllm::rnic::testing::FakeNetworkPort;
 using Mutation = std::function<void(RnicDeviceConfig&)>;
 
@@ -831,6 +844,308 @@ void testUnsignaledErrorProjection(TestRunner& test) {
     }
 }
 
+PcieFabricConfig secondDeviceFabricConfig(
+    std::uint16_t lane_count,
+    std::uint64_t host_endpoint_id) {
+    PcieFabricConfig fabric = defaultPcieFabricConfig();
+    fabric.lane_count = lane_count;
+    fabric.host_endpoint_id = host_endpoint_id;
+    PciePathConfig gpu_path;
+    gpu_path.path_id = 3;
+    gpu_path.endpoint = PcieEndpointKind::GpuMemory;
+    fabric.paths.push_back(gpu_path);
+    return fabric;
+}
+
+HostMemoryAllocation makeSecondDeviceAllocation(
+    std::uint64_t allocation_id,
+    std::uint64_t device_owner_id,
+    HostMemoryObjectKind object_kind,
+    HostMemoryOwnerKind owner_kind,
+    std::uint64_t owner_id,
+    PcieEndpointKind endpoint,
+    std::uint32_t path_id,
+    std::uint64_t virtual_base,
+    std::uint64_t physical_base,
+    std::uint64_t slot,
+    std::size_t page_count,
+    std::uint64_t length_bytes,
+    std::optional<std::uint32_t> mkey = std::nullopt) {
+    constexpr std::uint64_t page_size = 4096;
+    HostMemoryAllocation allocation;
+    allocation.allocation_id = allocation_id;
+    allocation.device_owner_id = device_owner_id;
+    allocation.object_kind = object_kind;
+    allocation.owner_kind = owner_kind;
+    allocation.owner_id = owner_id;
+    allocation.endpoint = endpoint;
+    allocation.path_id = path_id;
+    allocation.virtual_address = virtual_base + slot * 32 * page_size;
+    allocation.length_bytes = length_bytes;
+    allocation.pages.page_size_bytes = page_size;
+    for (std::size_t page = 0; page < page_count; ++page) {
+        allocation.pages.physical_page_addresses.push_back(
+            physical_base + (slot * 32 + page) * page_size);
+    }
+    allocation.mkey = mkey;
+    return allocation;
+}
+
+RnicDeviceConfig attributedSubmissionConfig(
+    RnicProducerShape shape,
+    std::uint16_t lane_count,
+    std::uint64_t host_endpoint_id,
+    std::uint64_t rnic_endpoint_id) {
+    const bool gpu_initiated = shape == RnicProducerShape::GpuInitiated;
+    const bool cpu_proxy = shape == RnicProducerShape::CpuProxy;
+    const PcieEndpointKind ring_endpoint = gpu_initiated
+        ? PcieEndpointKind::GpuMemory
+        : PcieEndpointKind::HostPinnedMemory;
+    const std::uint32_t ring_path = gpu_initiated ? 3 : 2;
+    const PcieEndpointKind data_endpoint =
+        (rnic_endpoint_id == 0 && shape != RnicProducerShape::HostCpuDriver)
+        ? PcieEndpointKind::GpuMemory
+        : PcieEndpointKind::HostPinnedMemory;
+    const std::uint32_t data_path =
+        data_endpoint == PcieEndpointKind::GpuMemory ? 3 : 2;
+
+    RnicDeviceConfig config;
+    config.identity.qpn = 19;
+    config.identity.policy_context_token = 2900;
+    config.work_queue.sq_id = 201;
+    config.work_queue.cq_id = 203;
+    config.work_queue.source = 7;
+    config.work_queue.qpn = 19;
+    config.work_queue.policy_context_token = 2900;
+    config.work_queue.sq_depth = 16;
+    config.work_queue.cq_depth = 16;
+    config.dma.enabled = true;
+    config.dma.fabric = secondDeviceFabricConfig(lane_count, host_endpoint_id);
+    config.dma.fabric_endpoint_id = rnic_endpoint_id;
+    config.dma.work_queue.pcie_doorbell_record_path_id = ring_path;
+    config.dma.work_queue.pcie_sq_memory_path_id = ring_path;
+    config.dma.work_queue.pcie_cq_memory_path_id = ring_path;
+    config.host_memory.enabled = true;
+    config.host_memory.device_owner_id = 920;
+    config.host_memory.work_queue.qpc_icm_allocation_id = 21;
+    config.host_memory.work_queue.sq_ring_allocation_id = 22;
+    config.host_memory.work_queue.rq_ring_allocation_id = 23;
+    config.host_memory.work_queue.cq_ring_allocation_id = 24;
+    config.host_memory.work_queue.doorbell_record_allocation_id = 25;
+    auto make_unattr_alloc = [](
+        std::uint64_t alloc_id,
+        HostMemoryObjectKind obj_kind,
+        HostMemoryOwnerKind own_kind,
+        std::uint64_t own_id,
+        PcieEndpointKind ep,
+        std::uint32_t pid,
+        std::uint64_t slot,
+        std::size_t pages,
+        std::uint64_t bytes,
+        std::optional<std::uint32_t> mkey = std::nullopt) {
+        constexpr std::uint64_t vbase = UINT64_C(0x300000000);
+        constexpr std::uint64_t pbase = UINT64_C(0x400000000);
+        constexpr std::uint64_t page_size = 4096;
+        HostMemoryAllocation alloc;
+        alloc.allocation_id = alloc_id;
+        alloc.device_owner_id = 920;
+        alloc.object_kind = obj_kind;
+        alloc.owner_kind = own_kind;
+        alloc.owner_id = own_id;
+        alloc.endpoint = ep;
+        alloc.path_id = pid;
+        alloc.virtual_address = vbase + slot * 4 * page_size;
+        alloc.length_bytes = bytes;
+        alloc.pages.page_size_bytes = page_size;
+        for (std::size_t p = 0; p < pages; ++p) {
+            alloc.pages.physical_page_addresses.push_back(
+                pbase + (slot * 4 + p) * page_size);
+        }
+        alloc.mkey = mkey;
+        return alloc;
+    };
+    config.host_memory.allocations = {
+        make_unattr_alloc(
+            21, HostMemoryObjectKind::QpcIcm, HostMemoryOwnerKind::QueuePair,
+            19, PcieEndpointKind::HostPinnedMemory, 2, 1, 1, 256),
+        make_unattr_alloc(
+            22, HostMemoryObjectKind::SqRing, HostMemoryOwnerKind::SendQueue,
+            201, ring_endpoint, ring_path, 2, 1, 16 * 64),
+        make_unattr_alloc(
+            23, HostMemoryObjectKind::RqRing,
+            HostMemoryOwnerKind::ReceiveQueue, 202,
+            PcieEndpointKind::HostPinnedMemory, 2, 3, 1, 16 * 64),
+        make_unattr_alloc(
+            24, HostMemoryObjectKind::CqRing,
+            HostMemoryOwnerKind::CompletionQueue, 203, ring_endpoint,
+            ring_path, 4, 1, 16 * 64),
+        make_unattr_alloc(
+            25, HostMemoryObjectKind::DoorbellRecord,
+            HostMemoryOwnerKind::SendQueue, 201, ring_endpoint, ring_path, 5,
+            1, 4),
+        make_unattr_alloc(
+            26, HostMemoryObjectKind::DataRegion,
+            HostMemoryOwnerKind::MemoryRegion, 177, data_endpoint, data_path,
+            6, 2, 8192, 177),
+    };
+    config.submission.producer_shape = shape;
+    config.submission.producer_id =
+        shape == RnicProducerShape::HostCpuDriver ? 7101
+        : (shape == RnicProducerShape::CpuProxy ? 7102 : 7103);
+    config.submission.cq_consumer_id =
+        shape == RnicProducerShape::HostCpuDriver ? 8101
+        : (shape == RnicProducerShape::CpuProxy ? 8102 : 8103);
+    config.submission.rnic_requester_id = 9100;
+    if (cpu_proxy) {
+        config.submission.descriptor_writer_id = 7202;
+        config.submission.descriptor_queue_allocation_id = 27;
+        config.host_memory.allocations.push_back(make_unattr_alloc(
+            27, HostMemoryObjectKind::DescriptorQueue,
+            HostMemoryOwnerKind::SubmissionProducer, 7202,
+            PcieEndpointKind::HostPinnedMemory, 2, 7, 1, 4096));
+    }
+    return config;
+}
+
+GpuDeviceConfig buildSecondDeviceGpuConfig(
+    std::uint16_t lane_count,
+    std::uint64_t host_endpoint_id,
+    std::uint64_t gpu_id,
+    std::uint32_t requester_id,
+    std::uint64_t endpoint_id,
+    std::uint64_t ordering_domain,
+    bool memory_enabled,
+    std::uint64_t owner_id,
+    std::uint64_t allocation_id,
+    std::uint32_t mkey,
+    bool gpu_direct,
+    std::vector<std::uint64_t> grants,
+    std::uint64_t slot = 1) {
+    GpuDeviceConfig gpu;
+    gpu.identity.gpu_id = gpu_id;
+    gpu.identity.requester_id = requester_id;
+    gpu.fabric.enabled = true;
+    gpu.fabric.fabric = secondDeviceFabricConfig(lane_count, host_endpoint_id);
+    gpu.fabric.endpoint_id = endpoint_id;
+    gpu.fabric.ordering_domain = ordering_domain;
+    gpu.memory.enabled = memory_enabled;
+    if (memory_enabled) {
+        gpu.memory.device_owner_id = owner_id;
+        gpu.memory.allocations = {
+            makeSecondDeviceAllocation(
+                allocation_id,
+                owner_id,
+                HostMemoryObjectKind::DataRegion,
+                HostMemoryOwnerKind::MemoryRegion,
+                mkey,
+                gpu_direct ? PcieEndpointKind::GpuMemory
+                           : PcieEndpointKind::HostPinnedMemory,
+                gpu_direct ? 3U : 2U,
+                UINT64_C(0x500000000),
+                UINT64_C(0x600000000),
+                slot,
+                16,
+                16 * 4096,
+                mkey),
+        };
+        gpu.memory.peer_read_grants = std::move(grants);
+    }
+    return gpu;
+}
+
+void testSecondDeviceProjection(TestRunner& test) {
+    auto render_composed = [](
+        std::uint64_t host_ep,
+        std::uint64_t nic_ep,
+        std::uint64_t gpu_ep,
+        bool gpu_direct,
+        std::vector<std::uint64_t> gpu_grants,
+        std::vector<std::uint64_t> nic_grants) {
+        auto fabric = std::make_shared<PcieFabric>(
+            secondDeviceFabricConfig(16, host_ep));
+        auto registry = std::make_shared<VirtualHostMemory>(
+            VirtualHostMemoryConfig{});
+        GpuDeviceAttachments gpu_att;
+        gpu_att.shared_pcie_fabric = fabric;
+        gpu_att.shared_memory = registry;
+        GpuDevice gpu(
+            buildSecondDeviceGpuConfig(
+                16, host_ep, 1, 9101, gpu_ep, 31, true, 930, 81, 277,
+                gpu_direct, std::move(gpu_grants)),
+            gpu_att);
+        RnicDeviceConfig nic_cfg = attributedSubmissionConfig(
+            RnicProducerShape::HostCpuDriver, 16, host_ep, nic_ep);
+        nic_cfg.dma.shared_ordering_domain_namespace = 7;
+        nic_cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+        nic_cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+        nic_cfg.host_memory.peer_read_grants = std::move(nic_grants);
+        RnicDeviceAttachments nic_att;
+        nic_att.shared_pcie_fabric = fabric;
+        nic_att.shared_host_memory = registry;
+        RnicDevice nic(nic_cfg, nic_att);
+        const RnicSessionConfigRecord rec =
+            makeStructuralSessionConfigRecord("back50-check", "rnic-nn", nic);
+        validateRnicSessionConfigRecord(rec);
+        return rec;
+    };
+
+    const auto base = render_composed(4000, 4001, 4002, true, {920}, {});
+    const auto host_ep_changed =
+        render_composed(4009, 4001, 4002, true, {920}, {});
+    const auto nic_ep_changed =
+        render_composed(4000, 4011, 4002, true, {920}, {});
+    const auto gpu_ep_changed =
+        render_composed(4000, 4001, 4012, true, {920}, {});
+    const auto ungranted =
+        render_composed(4000, 4001, 4002, true, {}, {});
+    const auto multi_grant_a =
+        render_composed(4000, 4001, 4002, true, {920, 940}, {930, 941});
+    const auto multi_grant_b =
+        render_composed(4000, 4001, 4002, true, {940, 920}, {941, 930});
+    test.check(
+        base.hardware_config_sha256 != host_ep_changed.hardware_config_sha256
+            && base.hardware_config_sha256
+                != nic_ep_changed.hardware_config_sha256
+            && base.hardware_config_sha256
+                != gpu_ep_changed.hardware_config_sha256,
+        "endpoint identities participate in effective-hardware hash");
+    test.check(
+        base.hardware_config_sha256 != ungranted.hardware_config_sha256
+            && base.hardware_config_sha256
+                != multi_grant_a.hardware_config_sha256
+            && multi_grant_a.hardware_config_sha256
+                == multi_grant_b.hardware_config_sha256,
+        "peer read grants participate in hash and canonicalize order");
+
+    // Teardown detachment: destroying the attached GPU removes gpu_devices.
+    auto fabric = std::make_shared<PcieFabric>(
+        secondDeviceFabricConfig(16, 4000));
+    RnicDeviceConfig nic_cfg = dmaConfig();
+    nic_cfg.dma.fabric = secondDeviceFabricConfig(16, 4000);
+    nic_cfg.dma.fabric_endpoint_id = 4001;
+    nic_cfg.dma.shared_ordering_domain_namespace = 7;
+    nic_cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+    nic_cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+    RnicDeviceAttachments nic_att;
+    nic_att.shared_pcie_fabric = fabric;
+    RnicDevice nic(nic_cfg, nic_att);
+    const std::string before_gpu = effectiveHardwareConfigSha256(nic);
+    std::string during_gpu;
+    {
+        GpuDeviceAttachments gpu_att;
+        gpu_att.shared_pcie_fabric = fabric;
+        GpuDevice gpu(
+            buildSecondDeviceGpuConfig(
+                16, 4000, 1, 9101, 4002, 31, false, 0, 0, 0, false, {}),
+            gpu_att);
+        during_gpu = effectiveHardwareConfigSha256(nic);
+    }
+    const std::string after_gpu = effectiveHardwareConfigSha256(nic);
+    test.check(
+        before_gpu != during_gpu && before_gpu == after_gpu,
+        "shared-fabric GPU attachment and destruction move and restore hash");
+}
+
 #ifndef SIMLLM_RNIC_SESSION_RECORD_EMBEDDED
 std::string boolObject(
     const std::vector<std::pair<std::string, bool>>& values) {
@@ -1023,6 +1338,293 @@ std::string studyJson() {
     output << '}';
     return output.str();
 }
+
+std::string secondDeviceStudyJson() {
+    auto emit_record = [](const RnicDevice& device, const char* session_id) {
+        const RnicSessionConfigRecord rec =
+            makeStructuralSessionConfigRecord(session_id, "rnic-nn", device);
+        validateRnicSessionConfigRecord(rec);
+        return renderRnicSessionConfigJson(rec);
+    };
+
+    // Unattributed baselines (v1, bypass, v2, v3_host, v3_proxy, v3_gpu).
+    RnicDeviceConfig v1_cfg;
+    v1_cfg.work_queue.sq_depth = 64;
+    v1_cfg.work_queue.cq_depth = 64;
+    v1_cfg.work_queue.doorbell_service_ps = 37;
+    v1_cfg.work_queue.wqe_fetch_service_ps = 11;
+    v1_cfg.work_queue.qpc_lookup_service_ps = 5;
+    v1_cfg.work_queue.scheduler_service_ps = 7;
+    v1_cfg.work_queue.cqe_write_service_ps = 13;
+    v1_cfg.network.enabled = true;
+    FakeNetworkPort v1_net(1, 0);
+    RnicDeviceAttachments v1_att;
+    v1_att.network_port = &v1_net;
+    RnicDevice v1_dev(v1_cfg, v1_att);
+    const RnicSessionConfigRecord v1_structural_rec =
+        makeStructuralSessionConfigRecord("session-native", "rnic-nn", v1_dev);
+    validateRnicSessionConfigRecord(v1_structural_rec);
+    const RnicSessionConfigRecord v1_bypass_rec =
+        makeBypassSessionConfigRecord("session-bypass", "rnic-nn-fluid");
+    validateRnicSessionConfigRecord(v1_bypass_rec);
+    RnicDevice unattr_host(attributedSubmissionConfig(
+        RnicProducerShape::HostCpuDriver, 16, 0, 0));
+    RnicDevice unattr_proxy(attributedSubmissionConfig(
+        RnicProducerShape::CpuProxy, 16, 0, 0));
+    RnicDevice unattr_gpu(attributedSubmissionConfig(
+        RnicProducerShape::GpuInitiated, 16, 0, 0));
+    RnicSessionConfigRecord v2_compat = makeStructuralSessionConfigRecord(
+        "submission-v2", "rnic-nn", unattr_host);
+    {
+        const std::string v3_s = "simllm-rnic-effective-hardware-v3";
+        const std::string v2_s = "simllm-rnic-effective-hardware-v2";
+        const std::size_t sp = v2_compat.effective_hardware_json->find(v3_s);
+        const std::string sub_f = ",\"submission\":{";
+        const std::size_t subp = v2_compat.effective_hardware_json->find(sub_f);
+        const std::size_t sube =
+            v2_compat.effective_hardware_json->find('}', subp + sub_f.size());
+        v2_compat.effective_hardware_json->replace(sp, v3_s.size(), v2_s);
+        v2_compat.effective_hardware_json->erase(subp, sube - subp + 1U);
+        v2_compat.hardware_config_sha256 =
+            rnicSha256Hex(*v2_compat.effective_hardware_json);
+        validateRnicSessionConfigRecord(v2_compat);
+    }
+
+    // Valid fixture 1: v1 attributed RNIC only (owned fabric).
+    RnicDeviceConfig f1_cfg = dmaConfig();
+    f1_cfg.dma.fabric = secondDeviceFabricConfig(16, 4000);
+    f1_cfg.dma.fabric_endpoint_id = 4001;
+    RnicDevice f1_dev(f1_cfg);
+    const std::string f1_json = emit_record(f1_dev, "f1-v1-attributed-rnic");
+
+    // Valid fixture 2 & lifecycle: v1 shared fabric + memory-disabled GPU.
+    std::string f2_before_gpu_sha;
+    std::string f2_json;
+    std::string f2_during_gpu_sha;
+    std::string f2_after_gpu_sha;
+    {
+        auto fab = std::make_shared<PcieFabric>(
+            secondDeviceFabricConfig(16, 4000));
+        RnicDeviceConfig cfg = dmaConfig();
+        cfg.dma.fabric = secondDeviceFabricConfig(16, 4000);
+        cfg.dma.fabric_endpoint_id = 4001;
+        cfg.dma.shared_ordering_domain_namespace = 7;
+        cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+        cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+        RnicDeviceAttachments att;
+        att.shared_pcie_fabric = fab;
+        RnicDevice nic(cfg, att);
+        f2_before_gpu_sha = effectiveHardwareConfigSha256(nic);
+        {
+            GpuDeviceAttachments gatt;
+            gatt.shared_pcie_fabric = fab;
+            GpuDevice gpu(
+                buildSecondDeviceGpuConfig(
+                    16, 4000, 1, 9101, 4002, 31, false, 0, 0, 0, false, {}),
+                gatt);
+            f2_during_gpu_sha = effectiveHardwareConfigSha256(nic);
+            f2_json = emit_record(nic, "f2-v1-shared-gpu-nomem");
+        }
+        f2_after_gpu_sha = effectiveHardwareConfigSha256(nic);
+    }
+
+    // Valid fixture 3: v1 shared fabric + GPU with owned memory registry.
+    std::string f3_json;
+    {
+        auto fab = std::make_shared<PcieFabric>(
+            secondDeviceFabricConfig(16, 4000));
+        GpuDeviceAttachments gatt;
+        gatt.shared_pcie_fabric = fab;
+        GpuDevice gpu(
+            buildSecondDeviceGpuConfig(
+                16, 4000, 1, 9101, 4002, 31, true, 930, 81, 277, true, {920}),
+            gatt);
+        RnicDeviceConfig cfg = dmaConfig();
+        cfg.dma.fabric = secondDeviceFabricConfig(16, 4000);
+        cfg.dma.fabric_endpoint_id = 4001;
+        cfg.dma.shared_ordering_domain_namespace = 7;
+        cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+        cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+        RnicDeviceAttachments att;
+        att.shared_pcie_fabric = fab;
+        RnicDevice nic(cfg, att);
+        f3_json = emit_record(nic, "f3-v1-shared-gpu-owned-mem");
+    }
+
+    // Valid fixtures 4..7: BACK-46 host_bounce and gpu_direct (ungranted vs granted).
+    auto build_back46 = [&](bool gpu_direct,
+                            std::vector<std::uint64_t> gpu_grants,
+                            std::vector<std::uint64_t> nic_grants,
+                            std::uint64_t host_ep,
+                            std::uint64_t nic_ep,
+                            std::uint64_t gpu_ep,
+                            std::uint64_t gpu_id,
+                            std::uint32_t gpu_req,
+                            std::uint64_t gpu_dom,
+                            std::uint64_t gpu_owner,
+                            std::uint32_t gpu_mkey,
+                            bool share_registry,
+                            const char* sid) {
+        auto fab = std::make_shared<PcieFabric>(
+            secondDeviceFabricConfig(16, host_ep));
+        auto reg = std::make_shared<VirtualHostMemory>(
+            VirtualHostMemoryConfig{});
+        GpuDeviceAttachments gatt;
+        gatt.shared_pcie_fabric = fab;
+        if (share_registry) {
+            gatt.shared_memory = reg;
+        }
+        GpuDevice gpu(
+            buildSecondDeviceGpuConfig(
+                16, host_ep, gpu_id, gpu_req, gpu_ep, gpu_dom, true,
+                gpu_owner, 81, gpu_mkey, gpu_direct, std::move(gpu_grants)),
+            gatt);
+        RnicDeviceConfig cfg = attributedSubmissionConfig(
+            RnicProducerShape::HostCpuDriver, 16, host_ep, nic_ep);
+        cfg.dma.shared_ordering_domain_namespace = 7;
+        cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+        cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+        cfg.host_memory.peer_read_grants = std::move(nic_grants);
+        RnicDeviceAttachments att;
+        att.shared_pcie_fabric = fab;
+        att.shared_host_memory = reg;
+        RnicDevice nic(cfg, att);
+        return emit_record(nic, sid);
+    };
+
+    const std::string f4_json = build_back46(
+        false, {}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true,
+        "f4-back46-host-bounce-ungranted");
+    const std::string f5_json = build_back46(
+        false, {920}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true,
+        "f5-back46-host-bounce-granted");
+    const std::string f6_json = build_back46(
+        true, {}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true,
+        "f6-back46-gpu-direct-ungranted");
+    const std::string f7_json = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true,
+        "f7-back46-gpu-direct-granted");
+
+    // Valid fixture 8: v3 cpu_proxy with RNIC peer_read_grants and two GPUs,
+    // built in both (4002, 4003) and (4003, 4002) attachment orders.
+    auto build_two_gpus = [&](bool reverse_order, const char* sid) {
+        auto fab = std::make_shared<PcieFabric>(
+            secondDeviceFabricConfig(16, 4000));
+        auto reg = std::make_shared<VirtualHostMemory>(
+            VirtualHostMemoryConfig{});
+        GpuDeviceAttachments gatt;
+        gatt.shared_pcie_fabric = fab;
+        gatt.shared_memory = reg;
+        const GpuDeviceConfig g_low = buildSecondDeviceGpuConfig(
+            16, 4000, 1, 9101, 4002, 31, true, 930, 81, 277, true, {920, 931},
+            1);
+        const GpuDeviceConfig g_high = buildSecondDeviceGpuConfig(
+            16, 4000, 2, 9102, 4003, 32, true, 931, 82, 278, false, {920}, 2);
+        std::unique_ptr<GpuDevice> first;
+        std::unique_ptr<GpuDevice> second;
+        if (!reverse_order) {
+            first = std::make_unique<GpuDevice>(g_low, gatt);
+            second = std::make_unique<GpuDevice>(g_high, gatt);
+        } else {
+            first = std::make_unique<GpuDevice>(g_high, gatt);
+            second = std::make_unique<GpuDevice>(g_low, gatt);
+        }
+        RnicDeviceConfig cfg = attributedSubmissionConfig(
+            RnicProducerShape::CpuProxy, 16, 4000, 4001);
+        cfg.dma.shared_ordering_domain_namespace = 7;
+        cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+        cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+        cfg.host_memory.peer_read_grants = reverse_order
+            ? std::vector<std::uint64_t>{931, 930}
+            : std::vector<std::uint64_t>{930, 931};
+        RnicDeviceAttachments att;
+        att.shared_pcie_fabric = fab;
+        att.shared_host_memory = reg;
+        RnicDevice nic(cfg, att);
+        return emit_record(nic, sid);
+    };
+    const std::string f8_json =
+        build_two_gpus(false, "f8-v3-proxy-two-gpus-forward");
+    const std::string f8_reverse_json =
+        build_two_gpus(true, "f8-v3-proxy-two-gpus-reverse");
+
+    // Sensitivity variants against f7 (BACK-46 gpu_direct granted).
+    const std::string s_host_ep = build_back46(
+        true, {920}, {}, 4009, 4001, 4002, 1, 9101, 31, 930, 277, true, "s-host-ep");
+    const std::string s_nic_ep = build_back46(
+        true, {920}, {}, 4000, 4011, 4002, 1, 9101, 31, 930, 277, true, "s-nic-ep");
+    const std::string s_nic_unattr = build_back46(
+        true, {920}, {}, 4000, 0, 4002, 1, 9101, 31, 930, 277, true, "s-nic-unattr");
+    const std::string s_gpu_ep = build_back46(
+        true, {920}, {}, 4000, 4001, 4012, 1, 9101, 31, 930, 277, true, "s-gpu-ep");
+    const std::string s_gpu_id = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 2, 9101, 31, 930, 277, true, "s-gpu-id");
+    const std::string s_gpu_req = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 1, 9199, 31, 930, 277, true, "s-gpu-req");
+    const std::string s_gpu_dom = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 1, 9101, 39, 930, 277, true, "s-gpu-dom");
+    const std::string s_gpu_owner = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 1, 9101, 31, 939, 277, true, "s-gpu-owner");
+    const std::string s_gpu_mkey = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 299, true, "s-gpu-mkey");
+    const std::string s_gpu_owned_scope = build_back46(
+        true, {920}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, false, "s-gpu-owned-scope");
+    const std::string s_gpu_grant_extra = build_back46(
+        true, {920, 940}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true, "s-gpu-grant-extra");
+    const std::string s_gpu_grant_perm = build_back46(
+        true, {940, 920}, {}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true, "s-gpu-grant-perm");
+    const std::string s_nic_grant = build_back46(
+        true, {920}, {930}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true, "s-nic-grant");
+    const std::string s_nic_grant_extra = build_back46(
+        true, {920}, {930, 941}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true, "s-nic-grant-extra");
+    const std::string s_nic_grant_perm = build_back46(
+        true, {920}, {941, 930}, 4000, 4001, 4002, 1, 9101, 31, 930, 277, true, "s-nic-grant-perm");
+
+    std::ostringstream out;
+    out << '{';
+    out << "\"unattributed\":{";
+    out << "\"v1_structural\":" << renderRnicSessionConfigJson(v1_structural_rec) << ',';
+    out << "\"bypass\":" << renderRnicSessionConfigJson(v1_bypass_rec) << ',';
+    out << "\"v2\":" << renderRnicSessionConfigJson(v2_compat) << ',';
+    out << "\"v3_host\":" << emit_record(unattr_host, "submission-v3-host") << ',';
+    out << "\"v3_proxy\":" << emit_record(unattr_proxy, "submission-v3-proxy") << ',';
+    out << "\"v3_gpu\":" << emit_record(unattr_gpu, "submission-v3-gpu");
+    out << "},";
+    out << "\"valid_fixtures\":{";
+    out << "\"v1_attributed_rnic_only\":" << f1_json << ',';
+    out << "\"v1_attributed_shared_gpu_nomem\":" << f2_json << ',';
+    out << "\"v1_attributed_shared_gpu_owned_mem\":" << f3_json << ',';
+    out << "\"v3_host_bounce_ungranted\":" << f4_json << ',';
+    out << "\"v3_host_bounce_granted\":" << f5_json << ',';
+    out << "\"v3_gpu_direct_ungranted\":" << f6_json << ',';
+    out << "\"v3_gpu_direct_granted\":" << f7_json << ',';
+    out << "\"v3_bidirectional_grants_two_gpus\":" << f8_json;
+    out << "},";
+    out << "\"two_gpus_reverse_attach\":" << f8_reverse_json << ',';
+    out << "\"lifecycle\":{";
+    out << "\"before_gpu_sha256\":" << jsonString(f2_before_gpu_sha) << ',';
+    out << "\"during_gpu_sha256\":" << jsonString(f2_during_gpu_sha) << ',';
+    out << "\"after_gpu_sha256\":" << jsonString(f2_after_gpu_sha);
+    out << "},";
+    out << "\"sensitivity\":{";
+    out << "\"host_endpoint_id\":" << s_host_ep << ',';
+    out << "\"rnic_fabric_endpoint_id\":" << s_nic_ep << ',';
+    out << "\"rnic_fabric_endpoint_omitted\":" << s_nic_unattr << ',';
+    out << "\"gpu_endpoint_id\":" << s_gpu_ep << ',';
+    out << "\"gpu_id\":" << s_gpu_id << ',';
+    out << "\"gpu_requester_id\":" << s_gpu_req << ',';
+    out << "\"gpu_ordering_domain\":" << s_gpu_dom << ',';
+    out << "\"gpu_device_owner_id\":" << s_gpu_owner << ',';
+    out << "\"gpu_mkey\":" << s_gpu_mkey << ',';
+    out << "\"gpu_memory_scope_owned\":" << s_gpu_owned_scope << ',';
+    out << "\"gpu_grant_extra\":" << s_gpu_grant_extra << ',';
+    out << "\"gpu_grant_permuted\":" << s_gpu_grant_perm << ',';
+    out << "\"rnic_grant_added\":" << s_nic_grant << ',';
+    out << "\"rnic_grant_extra\":" << s_nic_grant_extra << ',';
+    out << "\"rnic_grant_permuted\":" << s_nic_grant_perm;
+    out << "}}";
+    return out.str();
+}
 #endif
 
 }  // namespace
@@ -1034,6 +1636,7 @@ int runRnicSessionRecordChecks() {
     testAuthorityExclusivity(test);
     testProjection(test);
     testUnsignaledErrorProjection(test);
+    testSecondDeviceProjection(test);
     return test.failures();
 }
 
@@ -1079,6 +1682,16 @@ int main(int argc, char** argv) {
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "session record study failed: "
+                      << error.what() << '\n';
+            return 1;
+        }
+    }
+    if (argc == 2 && std::string(argv[1]) == "--second-device-study-json") {
+        try {
+            std::cout << secondDeviceStudyJson() << '\n';
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "second-device session record study failed: "
                       << error.what() << '\n';
             return 1;
         }

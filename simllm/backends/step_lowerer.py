@@ -10,7 +10,7 @@ from token counts.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from simllm.compute import (
@@ -39,7 +39,11 @@ from simllm.core.execution_io import (
 from simllm.core.step import StepRecord
 from simllm.traffic import (
     MOE_A2A_PHASES,
+    MOE_LAYER_ORDERING_SHARED_OVERLAP,
+    MOE_LAYER_ORDERING_WHOLE_SERIAL,
     TP_ALLREDUCE_SITES,
+    MoeActivationPrecision,
+    MoeLayerComputeSplit,
     RoutedMoeSupply,
     lower_step_observations,
     plan_execution_graph_collectives,
@@ -70,8 +74,14 @@ class SerialStepLowererConfig:
     gpu: GpuSpec = GPU_ENVELOPES["b100"]
     host_model: HostInitiationModel = field(default_factory=HostInitiationModel.ideal)
     routed_moe_supply: RoutedMoeSupply | None = None
+    moe_activation_precision: MoeActivationPrecision | None = None
     attach_collective_plan: bool = True
     routed_compute: RoutedComputeConfig | None = None
+    moe_layer_split: (
+        MoeLayerComputeSplit
+        | Callable[[StepRecord, SerialStepTiming], MoeLayerComputeSplit]
+        | None
+    ) = None
 
     def __post_init__(self) -> None:
         tp_ranks = tuple(self.tp_ranks)
@@ -93,11 +103,31 @@ class SerialStepLowererConfig:
             self.routed_moe_supply, RoutedMoeSupply
         ):
             raise TypeError("routed_moe_supply must be RoutedMoeSupply or None")
+        if self.moe_activation_precision is not None and not isinstance(
+            self.moe_activation_precision, MoeActivationPrecision
+        ):
+            raise TypeError(
+                "moe_activation_precision must be MoeActivationPrecision or None"
+            )
         if not isinstance(self.attach_collective_plan, bool):
             raise TypeError("attach_collective_plan must be a bool")
         if not isinstance(self.host_model, HostInitiationModel):
             raise TypeError("host_model must be a HostInitiationModel")
         self.host_model.validate_device(self.gpu)
+        if self.routed_compute is not None and self.moe_layer_split is not None:
+            raise ValueError(
+                "routed_compute and moe_layer_split are mutually exclusive MoE "
+                "compute lowerings"
+            )
+        if self.moe_layer_split is not None:
+            if not isinstance(self.moe_layer_split, MoeLayerComputeSplit) and not callable(
+                self.moe_layer_split
+            ):
+                raise TypeError(
+                    "moe_layer_split must be a MoeLayerComputeSplit, callable, or None"
+                )
+            if isinstance(self.moe_layer_split, MoeLayerComputeSplit):
+                self.moe_layer_split.resolve_for_step(self.dims, ep_ranks)
         if self.routed_compute is not None:
             if not isinstance(self.routed_compute, RoutedComputeConfig):
                 raise TypeError("routed_compute must be RoutedComputeConfig or None")
@@ -367,18 +397,41 @@ class SerialStepLowerer(ExecutionLowerer):
         timing: SerialStepTiming,
     ) -> ExecutionGraph:
         cfg = self.config
+        active_split_spec = (
+            cfg.moe_layer_split(record, timing)
+            if callable(cfg.moe_layer_split)
+            else cfg.moe_layer_split
+        )
+        if active_split_spec is not None and not isinstance(
+            active_split_spec, MoeLayerComputeSplit
+        ):
+            raise TypeError(
+                "moe_layer_split callable must return a MoeLayerComputeSplit"
+            )
+        resolved_split = (
+            active_split_spec.resolve_for_step(cfg.dims, cfg.ep_ranks)
+            if active_split_spec is not None
+            else None
+        )
         tp_ops = step_tp_allreduces(
             record,
             cfg.dims,
             cfg.tp_ranks,
             ep_ranks=cfg.ep_ranks,
             routed_supply=cfg.routed_moe_supply,
+            retain_mlp_site=(
+                resolved_split.retain_mlp_tp_allreduce
+                if resolved_split is not None
+                else False
+            ),
+            activation_precision=cfg.moe_activation_precision,
         )
         moe_ops = step_moe_alltoalls(
             record,
             cfg.dims,
             cfg.ep_ranks if cfg.ep_ranks is not None else (),
             routed_supply=cfg.routed_moe_supply,
+            activation_precision=cfg.moe_activation_precision,
         )
 
         participants = list(cfg.tp_ranks)
@@ -397,44 +450,33 @@ class SerialStepLowerer(ExecutionLowerer):
 
         total_flops = int(kernel.flops)
         total_hbm_bytes = int(kernel.bytes_moved)
-        for layer in range(cfg.dims.num_layers):
-            per_layer_duration_ps = timing.layer_calc_ns[layer] * 1000
-            correlation = OperationCorrelation(
-                request_ids=request_ids,
-                batch_id=execution_id,
-                layer=layer,
-            )
-            for rank in participants:
-                operation_id = f"{execution_id}:layer-{layer}:rank-{rank}:compute"
-                local_depends_on = (tails[rank],) if rank in tails else ()
-                operations.append(
-                    ExecutionOperation(
-                        operation_id=operation_id,
-                        rank=rank,
-                        logical_queue=f"cuda:{rank}:compute",
-                        work=ComputeWork(
-                            kernel=kernel.name,
-                            config=kernel.config + (("layer", layer),),
-                            flops=_split_integer(total_flops, cfg.dims.num_layers, layer),
-                            hbm_bytes=_split_integer(total_hbm_bytes, cfg.dims.num_layers, layer),
-                            nominal_duration_ps=per_layer_duration_ps,
-                            uncertainty_fraction=timing.uncertainty_fraction,
-                        ),
-                        correlation=correlation,
-                        participant_local_depends_on=local_depends_on,
-                    )
-                )
-                tails[rank] = operation_id
 
-            for site in TP_ALLREDUCE_SITES:
-                tp_op = tp_by_key.get((layer, site))
+        if (
+            resolved_split is not None
+            and resolved_split.ordering != MOE_LAYER_ORDERING_WHOLE_SERIAL
+        ):
+            if resolved_split.ordering == MOE_LAYER_ORDERING_SHARED_OVERLAP:
+                raise ValueError(
+                    "quiescent SerialStepLowerer artifacts cannot overlap "
+                    "shared_expert_ns across multi-artifact dispatch/combine; "
+                    "use render_step_goal for continuous-time GOAL overlap"
+                )
+            if not moe_ops:
+                raise ValueError(
+                    "split MoE layer ordering requires active MoE all-to-all operations"
+                )
+            ep_participants = tuple(moe_ops[0].ranks)
+            ep_set = set(ep_participants)
+
+            def _emit_tp_site(layer_idx: int, site_name: str, corr: OperationCorrelation) -> None:
+                tp_op = tp_by_key.get((layer_idx, site_name))
                 if tp_op is None:
-                    continue
-                operation_id = f"{execution_id}:layer-{layer}:tp-{site}"
-                dependencies = _unique(tuple(tails[rank] for rank in tp_op.ranks))
+                    return
+                op_id = f"{execution_id}:layer-{layer_idx}:tp-{site_name}"
+                deps = _unique(tuple(tails[rank] for rank in tp_op.ranks if rank in tails))
                 operations.append(
                     ExecutionOperation(
-                        operation_id=operation_id,
+                        operation_id=op_id,
                         rank=tp_op.ranks[0],
                         logical_queue=f"cuda:{tp_op.ranks[0]}:nccl:tp",
                         work=CollectiveWork(
@@ -442,24 +484,24 @@ class SerialStepLowerer(ExecutionLowerer):
                             ranks=tp_op.ranks,
                             payload_bytes=tp_op.payload_bytes,
                             algorithm_hint="ring",
-                            channel_hint=site,
+                            channel_hint=site_name,
                         ),
-                        correlation=correlation,
-                        participant_local_depends_on=dependencies,
+                        correlation=corr,
+                        participant_local_depends_on=deps,
                     )
                 )
                 for rank in tp_op.ranks:
-                    tails[rank] = operation_id
+                    tails[rank] = op_id
 
-            for phase in MOE_A2A_PHASES:
-                moe_op = moe_by_key.get((layer, phase))
+            def _emit_ep_phase(layer_idx: int, phase_name: str, corr: OperationCorrelation) -> None:
+                moe_op = moe_by_key.get((layer_idx, phase_name))
                 if moe_op is None:
-                    continue
-                operation_id = f"{execution_id}:layer-{layer}:ep-{phase}"
-                dependencies = _unique(tuple(tails[rank] for rank in moe_op.ranks))
+                    return
+                op_id = f"{execution_id}:layer-{layer_idx}:ep-{phase_name}"
+                deps = _unique(tuple(tails[rank] for rank in moe_op.ranks if rank in tails))
                 operations.append(
                     ExecutionOperation(
-                        operation_id=operation_id,
+                        operation_id=op_id,
                         rank=moe_op.ranks[0],
                         logical_queue=f"cuda:{moe_op.ranks[0]}:nccl:ep",
                         work=CollectiveWork(
@@ -467,17 +509,218 @@ class SerialStepLowerer(ExecutionLowerer):
                             ranks=moe_op.ranks,
                             payload_bytes=moe_op.per_pair_bytes,
                             algorithm_hint="pairwise",
-                            channel_hint=phase,
+                            channel_hint=phase_name,
                             pair_payload_bytes=moe_op.pair_payload_bytes,
-                            request_pair_payload_bytes=(moe_op.request_pair_payload_bytes),
+                            request_pair_payload_bytes=moe_op.request_pair_payload_bytes,
                         ),
-                        correlation=correlation,
+                        correlation=corr,
                         placement_epoch=moe_op.placement_epoch,
-                        participant_local_depends_on=dependencies,
+                        participant_local_depends_on=deps,
                     )
                 )
                 for rank in moe_op.ranks:
+                    tails[rank] = op_id
+
+            for layer in range(cfg.dims.num_layers):
+                correlation = OperationCorrelation(
+                    request_ids=request_ids,
+                    batch_id=execution_id,
+                    layer=layer,
+                )
+                layer_flops = _split_integer(total_flops, cfg.dims.num_layers, layer)
+                layer_bytes = _split_integer(total_hbm_bytes, cfg.dims.num_layers, layer)
+                pre_ns = resolved_split.pre_dispatch_ns[layer]
+                routed_by_rank = resolved_split.routed_expert_by_rank_ns[layer]
+                shared_ns = resolved_split.shared_expert_ns[layer]
+                post_ns = resolved_split.post_combine_ns[layer]
+                has_pre = pre_ns > 0
+                has_expert = any(
+                    routed_by_rank[r] + shared_ns > 0 for r in ep_participants
+                )
+                has_post = post_ns > 0
+
+                def _stage_count_for_rank(
+                    rank: int,
+                    _has_pre: bool = has_pre,
+                    _has_expert: bool = has_expert,
+                    _has_post: bool = has_post,
+                ) -> int:
+                    cnt = int(_has_pre) + int(_has_post)
+                    if rank in ep_set and _has_expert:
+                        cnt += 1
+                    return max(cnt, 1)
+
+                rank_stage_idx = {rank: 0 for rank in participants}
+
+                if has_pre:
+                    for rank in participants:
+                        cnt = _stage_count_for_rank(rank)
+                        idx = rank_stage_idx[rank]
+                        rank_stage_idx[rank] = idx + 1
+                        op_id = f"{execution_id}:layer-{layer}:rank-{rank}:pre-dispatch"
+                        local_deps = (tails[rank],) if rank in tails else ()
+                        operations.append(
+                            ExecutionOperation(
+                                operation_id=op_id,
+                                rank=rank,
+                                logical_queue=f"cuda:{rank}:compute",
+                                work=ComputeWork(
+                                    kernel=kernel.name,
+                                    config=kernel.config
+                                    + (("layer", layer), ("stage", "pre-dispatch")),
+                                    flops=_split_integer(layer_flops, cnt, idx),
+                                    hbm_bytes=_split_integer(layer_bytes, cnt, idx),
+                                    nominal_duration_ps=pre_ns * 1000,
+                                    uncertainty_fraction=timing.uncertainty_fraction,
+                                ),
+                                correlation=correlation,
+                                participant_local_depends_on=local_deps,
+                            )
+                        )
+                        tails[rank] = op_id
+
+                _emit_tp_site(layer, "attention", correlation)
+                _emit_ep_phase(layer, "dispatch", correlation)
+
+                if has_expert:
+                    for rank in ep_participants:
+                        cnt = _stage_count_for_rank(rank)
+                        idx = rank_stage_idx[rank]
+                        rank_stage_idx[rank] = idx + 1
+                        between_ns = routed_by_rank[rank] + shared_ns
+                        op_id = f"{execution_id}:layer-{layer}:rank-{rank}:expert-mlp"
+                        local_deps = (tails[rank],) if rank in tails else ()
+                        operations.append(
+                            ExecutionOperation(
+                                operation_id=op_id,
+                                rank=rank,
+                                logical_queue=f"cuda:{rank}:compute",
+                                work=ComputeWork(
+                                    kernel=kernel.name,
+                                    config=kernel.config
+                                    + (("layer", layer), ("stage", "expert-mlp")),
+                                    flops=_split_integer(layer_flops, cnt, idx),
+                                    hbm_bytes=_split_integer(layer_bytes, cnt, idx),
+                                    nominal_duration_ps=between_ns * 1000,
+                                    uncertainty_fraction=timing.uncertainty_fraction,
+                                ),
+                                correlation=correlation,
+                                participant_local_depends_on=local_deps,
+                            )
+                        )
+                        tails[rank] = op_id
+
+                _emit_ep_phase(layer, "combine", correlation)
+                _emit_tp_site(layer, "mlp", correlation)
+
+                if has_post:
+                    for rank in participants:
+                        cnt = _stage_count_for_rank(rank)
+                        idx = rank_stage_idx[rank]
+                        rank_stage_idx[rank] = idx + 1
+                        op_id = f"{execution_id}:layer-{layer}:rank-{rank}:post-combine"
+                        local_deps = (tails[rank],) if rank in tails else ()
+                        operations.append(
+                            ExecutionOperation(
+                                operation_id=op_id,
+                                rank=rank,
+                                logical_queue=f"cuda:{rank}:compute",
+                                work=ComputeWork(
+                                    kernel=kernel.name,
+                                    config=kernel.config
+                                    + (("layer", layer), ("stage", "post-combine")),
+                                    flops=_split_integer(layer_flops, cnt, idx),
+                                    hbm_bytes=_split_integer(layer_bytes, cnt, idx),
+                                    nominal_duration_ps=post_ns * 1000,
+                                    uncertainty_fraction=timing.uncertainty_fraction,
+                                ),
+                                correlation=correlation,
+                                participant_local_depends_on=local_deps,
+                            )
+                        )
+                        tails[rank] = op_id
+        else:
+            for layer in range(cfg.dims.num_layers):
+                per_layer_duration_ps = timing.layer_calc_ns[layer] * 1000
+                correlation = OperationCorrelation(
+                    request_ids=request_ids,
+                    batch_id=execution_id,
+                    layer=layer,
+                )
+                for rank in participants:
+                    operation_id = f"{execution_id}:layer-{layer}:rank-{rank}:compute"
+                    local_depends_on = (tails[rank],) if rank in tails else ()
+                    operations.append(
+                        ExecutionOperation(
+                            operation_id=operation_id,
+                            rank=rank,
+                            logical_queue=f"cuda:{rank}:compute",
+                            work=ComputeWork(
+                                kernel=kernel.name,
+                                config=kernel.config + (("layer", layer),),
+                                flops=_split_integer(total_flops, cfg.dims.num_layers, layer),
+                                hbm_bytes=_split_integer(total_hbm_bytes, cfg.dims.num_layers, layer),
+                                nominal_duration_ps=per_layer_duration_ps,
+                                uncertainty_fraction=timing.uncertainty_fraction,
+                            ),
+                            correlation=correlation,
+                            participant_local_depends_on=local_depends_on,
+                        )
+                    )
                     tails[rank] = operation_id
+
+                for site in TP_ALLREDUCE_SITES:
+                    tp_op = tp_by_key.get((layer, site))
+                    if tp_op is None:
+                        continue
+                    operation_id = f"{execution_id}:layer-{layer}:tp-{site}"
+                    dependencies = _unique(tuple(tails[rank] for rank in tp_op.ranks))
+                    operations.append(
+                        ExecutionOperation(
+                            operation_id=operation_id,
+                            rank=tp_op.ranks[0],
+                            logical_queue=f"cuda:{tp_op.ranks[0]}:nccl:tp",
+                            work=CollectiveWork(
+                                collective="all-reduce",
+                                ranks=tp_op.ranks,
+                                payload_bytes=tp_op.payload_bytes,
+                                algorithm_hint="ring",
+                                channel_hint=site,
+                            ),
+                            correlation=correlation,
+                            participant_local_depends_on=dependencies,
+                        )
+                    )
+                    for rank in tp_op.ranks:
+                        tails[rank] = operation_id
+
+                for phase in MOE_A2A_PHASES:
+                    moe_op = moe_by_key.get((layer, phase))
+                    if moe_op is None:
+                        continue
+                    operation_id = f"{execution_id}:layer-{layer}:ep-{phase}"
+                    dependencies = _unique(tuple(tails[rank] for rank in moe_op.ranks))
+                    operations.append(
+                        ExecutionOperation(
+                            operation_id=operation_id,
+                            rank=moe_op.ranks[0],
+                            logical_queue=f"cuda:{moe_op.ranks[0]}:nccl:ep",
+                            work=CollectiveWork(
+                                collective="all-to-allv",
+                                ranks=moe_op.ranks,
+                                payload_bytes=moe_op.per_pair_bytes,
+                                algorithm_hint="pairwise",
+                                channel_hint=phase,
+                                pair_payload_bytes=moe_op.pair_payload_bytes,
+                                request_pair_payload_bytes=(moe_op.request_pair_payload_bytes),
+                            ),
+                            correlation=correlation,
+                            placement_epoch=moe_op.placement_epoch,
+                            participant_local_depends_on=dependencies,
+                        )
+                    )
+                    for rank in moe_op.ranks:
+                        tails[rank] = operation_id
 
         completion_ids = _unique(tuple(tails[rank] for rank in participants))
         graph = ExecutionGraph(
@@ -524,5 +767,6 @@ class ObservedStepLowerer(ExecutionLowerer):
             observations,
             ep_ranks=cfg.ep_ranks,
             routed_supply=cfg.routed_moe_supply,
+            activation_precision=cfg.moe_activation_precision,
             attach_collective_plan=cfg.attach_collective_plan,
         )

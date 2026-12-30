@@ -396,6 +396,8 @@ public:
     // Attached identities in ascending order, starting with the configured
     // host endpoint when it is nonzero.
     std::vector<PcieEndpointId> attachedEndpoints() const;
+    // Attached GPU devices in ascending endpoint_id order.
+    std::vector<const GpuDevice*> attachedGpuDevices() const;
     // Every identity this fabric has ever handed out, attached or released, in
     // ascending order. Summing endpointAccounting over this list reproduces the
     // attributed counters below, which is what keeps the conservation identity
@@ -424,10 +426,17 @@ private:
         PcieEndpointOwnerToken owner,
         std::uint64_t submission_domain,
         std::uint64_t completion_domain) noexcept;
+    void rollbackOrderingDomains(
+        PcieEndpointOwnerToken owner,
+        std::uint64_t submission_domain,
+        std::uint64_t completion_domain) noexcept;
     void claimOrderingDomain(
         PcieEndpointOwnerToken owner,
         std::uint64_t ordering_domain);
     void releaseOrderingDomain(
+        PcieEndpointOwnerToken owner,
+        std::uint64_t ordering_domain) noexcept;
+    void rollbackOrderingDomain(
         PcieEndpointOwnerToken owner,
         std::uint64_t ordering_domain) noexcept;
     bool orderingDomainClaimedByOther(
@@ -451,13 +460,21 @@ private:
     // validates against this clock and advances it only after it succeeds.
     void validateSharedCallerTime(Picoseconds now_ps) const;
     void observeSharedCallerTime(Picoseconds now_ps);
+    void registerAttachedGpu(
+        PcieEndpointId endpoint_id,
+        const GpuDevice* device);
+    void unregisterAttachedGpu(
+        PcieEndpointId endpoint_id,
+        const GpuDevice* device) noexcept;
 
     class Impl;
     class OrderingDomainClaims;
     class EndpointClaims;
+    class AttachedGpuRegistry;
     std::unique_ptr<Impl> impl_;
     std::unique_ptr<OrderingDomainClaims> ordering_domain_claims_;
     std::unique_ptr<EndpointClaims> endpoint_claims_;
+    std::unique_ptr<AttachedGpuRegistry> attached_gpus_;
     Picoseconds shared_caller_time_ps_{0};
     friend class GpuDevice;
     friend class RnicDevice;

@@ -1,0 +1,179 @@
+{
+  "exact_oracle_compatibility_locks": {
+    "evaluated": 4,
+    "held": 4,
+    "rows": [
+      {
+        "held": true,
+        "id": "C1-v1-provenance-515-byte-stamp"
+      },
+      {
+        "held": true,
+        "id": "C2-absent-provenance-sink-emits-v2"
+      },
+      {
+        "held": true,
+        "id": "C3-bypass-artifacts-byte-identical"
+      },
+      {
+        "held": true,
+        "id": "C4-strict-v2-step-result-roundtrip"
+      }
+    ],
+    "v1_reference_stamp_sha256": "9eea24bf89de06325ee492cba345a22c0245c3a806bdd14da0fdbbd77871978d"
+  },
+  "exact_oracle_live_publication": {
+    "evaluated": 5,
+    "held": 5,
+    "heterogeneous_device_models": [
+      {
+        "acceptance_status": "validated",
+        "device_instance_id": "gpu-node0-0",
+        "device_model_id": "a100-silicon-v1",
+        "device_model_sha256": "a238e487282801beb52f15daeb765d3ea2b44f0c70a6190733bd1118453c89fa",
+        "operating_envelope_sha256": "498b12bb12be97b6a6d0d3ba914b01eb926f476db5cbf02399fa12b5cd0be719",
+        "target_basis": "target-silicon"
+      },
+      {
+        "acceptance_status": "candidate",
+        "device_instance_id": "gpu-node0-1",
+        "device_model_id": "a100-arch-candidate-v1",
+        "device_model_sha256": "70085515879cfe5c68f845236c1c8db54bedadec5a16fcc3df05e3c7bfa0d7ae",
+        "operating_envelope_sha256": "e70ecec66a6743443cba619cfcc1e5e986295e0b0686d3150430344e81521453",
+        "target_basis": "architecture-derived"
+      }
+    ],
+    "heterogeneous_provenance_sha256": "5c01390fd42e320280a14d5685134c4454fe76f721d3b7bf0ce1c4df718cd451",
+    "homogeneous_provenance_sha256s": [
+      "5398eb598812809f4e256a0540d2b5703a445c4afbf2195806c058b2c7e7a053",
+      "f346ccbeb4081ddaec4a4d80e92e20e143dde7e91d877218d9e04bc337462b57"
+    ],
+    "rows": [
+      {
+        "held": true,
+        "id": "E1-homogeneous-prefill-decode-live-publication"
+      },
+      {
+        "held": true,
+        "id": "E2-heterogeneous-device-tuple-preservation"
+      },
+      {
+        "held": true,
+        "id": "E3-compatible-provenance-grouping"
+      },
+      {
+        "held": true,
+        "id": "E4-out-of-process-framed-transaction-roundtrip"
+      },
+      {
+        "held": true,
+        "id": "E5-v3-payload-preserves-v2-metrics-field-for-field"
+      }
+    ]
+  },
+  "fatal_guards": {
+    "evaluated": 8,
+    "findings": [],
+    "held": 8,
+    "status": "HELD"
+  },
+  "prospective_refusal_matrix": {
+    "evaluated": 12,
+    "held": 12,
+    "rows": [
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R01",
+        "message": "run_provenance_v2.source_schema: expected 'simllm-execution-graph-v1', got 'atlahs-closed-loop-step-v1'",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R02",
+        "message": "run_provenance_v2: source_sha256 must equal instance_graph_sha256",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R03",
+        "message": "device_model_provenance: architecture-derived device models must remain candidate",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R04",
+        "message": "run_provenance_v2.device_models: must be sorted by device_instance_id",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R05",
+        "message": "DeviceDispatchContext.rank_device_assignments: expected total graph rank coverage (0, 1), got (0,)",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R06",
+        "message": "missing or corrupted resolved binding record in store: missing object 0000000000000000000000000000000000000000000000000000000000000000",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R07",
+        "message": "missing or corrupted resolved binding record in store: object 2c8c72fc54b744d93c6293358ed8465f9347f2b900740160e37585f866bf3178 is invalid: record.schema: expected 'simllm-resolved-operation-service-binding-set-v1'; found 'simllm-resolved-device-binding-closure-v1'",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R08",
+        "message": "selected DeviceModel is unreachable or corrupted in store: missing object a238e487282801beb52f15daeb765d3ea2b44f0c70a6190733bd1118453c89fa",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R09",
+        "message": "run_provenance_ref.sha256: provenance digest disagreement (5c01390fd42e320280a14d5685134c4454fe76f721d3b7bf0ce1c4df718cd451 != 7798d66ce708ecf3ab68d0a7dd5192be696c0f61d2c6708d385509a0f0cfa018)",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R10",
+        "message": "run_provenance_v2_bytes: invalid UTF-8 JSON",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R11",
+        "message": "records[1] disagrees with anchor provenance envelope or device-model selection tuple; group compatible runs explicitly",
+        "raised": true
+      },
+      {
+        "exception_type": "ValueError",
+        "held": true,
+        "id": "R12",
+        "message": "run_provenance: unknown fields ['device_models', 'instance_graph_sha256', 'resolved_device_binding_closure_sha256']",
+        "raised": true
+      }
+    ],
+    "status": "HELD"
+  },
+  "provenance": {
+    "as_of_commit": "3ace7def91c017908e579e90ab4aa48a535535ab",
+    "expectations_commit": "8a50a9d96249290d006951685168e0339bfa097d",
+    "expectations_sha256": "6b30a0cd479e48f04dd37e50f55bbb0a7212529129b6f9270b6d81b14853c86f",
+    "run_head": "bf41c8181813dbba7d5d29a5b997b76185912a1d"
+  },
+  "schema": "simllm-device-model-provenance-result-v1",
+  "status": "PASS"
+}

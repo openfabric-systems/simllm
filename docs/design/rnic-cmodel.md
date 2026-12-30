@@ -72,6 +72,7 @@ plain structs with fixed-width integers and picosecond timestamps:
 | entry | role |
 |---|---|
 | `rnic_cm_create(const rnic_cm_profile*, const rnic_cm_config*)` | construct one endpoint from a profile and queue configuration |
+| `rnic_cm_create_with_rx_service(profile, config, service)` | construct with an explicit immutable receive service option |
 | `rnic_cm_post(handle, const rnic_cm_wqe*, now_ps)` | post one work request (opcode, bytes, SGE count, destination, signaled) |
 | `rnic_cm_doorbell(handle, now_ps)` | publish the accepted prefix as one doorbell batch |
 | `rnic_cm_rx_packet(handle, const rnic_cm_packet*, now_ps)` | deliver one wire packet (data, ack, nak, cnp, pause) to the receive side |
@@ -90,6 +91,49 @@ produce byte-identical traces, so a trace recorded from SimLLM is the
 expected-result file for the RTL testbench, and a divergence localizes to
 the first differing timestamp or counter.
 
+### Declared receive service geometry
+
+The original fluid ingress meter remains the measured CX5 default.
+`RnicRxServiceConfig` version 1 adds an immutable, explicit
+`SerializedPacketBeats` mode for a declared implementation geometry. Width,
+period, phase and token capacity are public inputs. The model consumes accepted
+wire packet lengths and those inputs; it never reads RTL occupancy, credits or
+output events. The additive C facade constructor selects the same authority
+without changing the original ABI1 layouts.
+
+One packet-aligned beat is eligible per clock. Rate credit uses an exact
+8e12-unit denominator per byte and is clamped to token capacity. A beat consumes
+its entire useful length only when affordable. Tail bytes do not pack with the
+next packet; service precedes arrivals at the same timestamp. New packets wait
+for the next clock. Final debit and successful admission at the exact same
+timestamp form one boundary: the successor retains earned remainder. Any
+positive-duration empty interval, including one picosecond, clears it. An empty
+FIFO has zero live credit; its private same-time candidate is neither pending
+physical work nor a scheduler event. Only successful admission activates it,
+and read-only queries or repeated progress never debit twice. Off-grid monotone
+arrivals retain their timestamps. The selected occupancy owns
+admission, loss, high-water and congestion notification. Existing sequence and
+packet-rate checks retain their arrival-time meaning.
+
+For constant packet length L, width W and period T picoseconds, the raw useful
+service ceiling is `8L*1e12/(T*ceil(L/W))` bits per second. At 5 ns an 85-byte
+stream has a 68 Gb/s ceiling with 64-byte beats and 136 Gb/s with 128-byte beats.
+Token rate and finite token capacity can reduce that service; they do not imply
+that a fluid rate is realizable by this geometry. Finite initial-credit and tail
+rounding remain in reported completion times.
+
+Only continuously ready service is supported. Unsupported configuration and
+arithmetic fail closed. Pending receive work remains scheduled without SQ work
+and protects live host memory from teardown. An impossible future service clock
+returns an explicit error; already applied debits remain projected into public
+occupancy. The [36-row native study](../../examples/rnic_rx_serialized_service_v1/RESULTS.md)
+records exact independent deadlines, geometry/rate monotonicity, lifecycle and
+negative controls, and unchanged default-fluid results across three revisions.
+The [atomic-successor study](../../examples/rnic_rx_atomic_successor_v1/RESULTS.md)
+checks this boundary through native and C facade controls, exact width/rate
+relations, compiled negative copies and default-fluid ABI/trace identity.
+Framework hardware records and request metric propagation remain BACK-76.
+
 ### Profile
 
 `RnicHwProfile` carries every hardware parameter with its evidence class.
@@ -99,7 +143,7 @@ the first differing timestamp or counter.
 | link | `link_bps`, `goodput_bps`, `mtu_bytes`, `wire_header_bytes` | 100e9, 97.1e9, 4096, 64 | 400e9, 388.4e9, 4096, 64 |
 | initiation | five work-queue service stages summing to `t_eff_ps` | 4.48 us lumped (`calibrated-opaque`; the split across stages is an assumption until the WQE publication campaign lands) | same |
 | outstanding work | `sq_depth`, `max_inflight_bytes`, `max_inflight_packets` | 1024 default queue, inflight bounded by the queue | same |
-| packet rate | `tx_pps_per_qp`, `tx_pps_per_nic`, `rx_pps_per_qp_rc`, `rx_pps_per_qp_ud`, `rx_pps_per_nic` | per-QP UD receive 5.51e6 (`calibrated-opaque`, P6 wire; a post-specified correction of the 3.07e6 the measurement engine produced), per-NIC 9.65e6 retained but unconfirmed, host-bound TX 3.87e6 single QP | scaled by 4 |
+| packet rate | `tx_pps_per_qp`, `tx_pps_per_nic`, `rx_pps_per_qp_rc`, `rx_pps_per_qp_ud`, `rx_pps_per_nic` | per-QP UD receive 5.51e6 (`calibrated-opaque`, P6 wire; a post-specified correction of the 3.07e6 the measurement engine produced), per-NIC 9.65e6 retained and restated as `declared` (shared instrument with the re-attributed per-QP row and unreachable on a 100 GbE wire probe), host-bound TX 3.87e6 single QP and 16.7e6 per NIC | scaled by 4 |
 | ingress | `rx_ingress_bytes`, `rx_drain_bps`, `internal_budget_bps`, `loopback_priority` | meter sized so a saturated deep pipeline settles at the measured 78 to 92 Gb/s equilibrium and clears within the measured drain window; internal budget 197e9; wire wins | scaled by 4 |
 | transport | `recovery` (go-back-N), `selective_repeat_window`, `rto_ps`, `ack_coalescing` | go-back-N, 0, 67 ms (`qp_timeout` 14) | same |
 | congestion control | `dcqcn_enabled`, `ecn_stamp` (ECT(0) forced), `cnp_min_interval_ps`, DCQCN alpha, timer, byte counter, rate step, `np_cnp_threshold_bytes`, alpha start and gain, additive step and interval, rate floor | enabled at firmware default, ECT(0); the notification threshold, the limiter interval and the alpha and increase parameters are fitted by the slice-D study over declared candidate grids, because the vendor register block is not readable on the campaign hosts and the measured reaction is two to twenty times slower than its defaults | thresholds scaled by 4 |

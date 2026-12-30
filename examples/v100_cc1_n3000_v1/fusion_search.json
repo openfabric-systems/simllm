@@ -1,0 +1,309 @@
+{
+  "gpu_screen": {
+    "choice": [
+      "rsplit4",
+      "packedTile",
+      "gateDual",
+      "downDual",
+      "digit2x4"
+    ],
+    "period_ns": 3916320,
+    "candidates": 48
+  },
+  "joined": {
+    "by_lane_cap": {
+      "512": {
+        "choice": [
+          "plain",
+          "dual",
+          512,
+          704,
+          8,
+          true
+        ],
+        "period_ns": 3895184,
+        "candidates": 112
+      },
+      "640": {
+        "choice": [
+          "plain",
+          "dual",
+          640,
+          640,
+          8,
+          true
+        ],
+        "period_ns": 3824848,
+        "candidates": 224
+      },
+      "768": {
+        "choice": [
+          "plain",
+          "dual",
+          768,
+          608,
+          8,
+          true
+        ],
+        "period_ns": 3775440,
+        "candidates": 336
+      },
+      "832": {
+        "choice": [
+          "plain",
+          "dual",
+          832,
+          608,
+          8,
+          true
+        ],
+        "period_ns": 3754864,
+        "candidates": 448
+      }
+    },
+    "original_fpga": {
+      "choice": [
+        "plain",
+        "dual",
+        512,
+        768,
+        1,
+        false
+      ],
+      "period_ns": 3959520,
+      "candidates": 4
+    }
+  },
+  "fusion_screen": {
+    "choice": [
+      "finiteQ",
+      "voteCombined"
+    ],
+    "period_ns": 3733968,
+    "candidates": 4
+  },
+  "fusion_nominal": {
+    "by_lane_cap": {
+      "512": {
+        "choice": [
+          "challenge",
+          "challenge",
+          512,
+          704,
+          8,
+          true
+        ],
+        "period_ns": 3667120,
+        "candidates": 32
+      },
+      "640": {
+        "choice": [
+          "challenge",
+          "challenge",
+          640,
+          640,
+          8,
+          true
+        ],
+        "period_ns": 3596496,
+        "candidates": 60
+      },
+      "768": {
+        "choice": [
+          "challenge",
+          "challenge",
+          768,
+          608,
+          8,
+          true
+        ],
+        "period_ns": 3547216,
+        "candidates": 88
+      },
+      "832": {
+        "choice": [
+          "challenge",
+          "challenge",
+          832,
+          608,
+          8,
+          true
+        ],
+        "period_ns": 3526640,
+        "candidates": 116
+      }
+    },
+    "original_fpga": {
+      "choice": [
+        "challenge",
+        "challenge",
+        512,
+        768,
+        1,
+        false
+      ],
+      "period_ns": 3731456,
+      "candidates": 4
+    }
+  },
+  "fusion_guard": {
+    "by_lane_cap": {
+      "512": {
+        "choice": [
+          "challenge",
+          "challenge",
+          512,
+          704,
+          8,
+          true
+        ],
+        "period_ns": 3908768,
+        "candidates": 32
+      },
+      "640": {
+        "choice": [
+          "challenge",
+          "challenge",
+          640,
+          640,
+          8,
+          true
+        ],
+        "period_ns": 3838352,
+        "candidates": 60
+      },
+      "768": {
+        "choice": [
+          "challenge",
+          "challenge",
+          768,
+          608,
+          8,
+          true
+        ],
+        "period_ns": 3789072,
+        "candidates": 88
+      },
+      "832": {
+        "choice": [
+          "challenge",
+          "challenge",
+          832,
+          608,
+          8,
+          true
+        ],
+        "period_ns": 3768496,
+        "candidates": 116
+      }
+    },
+    "original_fpga": {
+      "choice": [
+        "challenge",
+        "challenge",
+        512,
+        768,
+        1,
+        false
+      ],
+      "period_ns": 3973264,
+      "candidates": 4
+    }
+  },
+  "histogram": {
+    "choice": [
+      "adaptive"
+    ],
+    "period_ns": 3547216,
+    "candidates": 3,
+    "worst_case_ns": {
+      "adaptive": 3547216,
+      "plain": 3697888,
+      "vote": 3601840
+    }
+  },
+  "adaptive_model": {
+    "512": {
+      "choice": [
+        512,
+        704,
+        8,
+        true
+      ],
+      "period_ns": 3688032,
+      "candidates": 28
+    },
+    "640": {
+      "choice": [
+        640,
+        640,
+        8,
+        true
+      ],
+      "period_ns": 3617776,
+      "candidates": 56
+    },
+    "768": {
+      "choice": [
+        768,
+        608,
+        8,
+        true
+      ],
+      "period_ns": 3568528,
+      "candidates": 84
+    },
+    "832": {
+      "choice": [
+        832,
+        608,
+        8,
+        true
+      ],
+      "period_ns": 3547952,
+      "candidates": 112
+    }
+  },
+  "adaptive_guard": {
+    "512": {
+      "choice": [
+        512,
+        704,
+        8,
+        true
+      ],
+      "period_ns": 3900336,
+      "candidates": 28
+    },
+    "640": {
+      "choice": [
+        640,
+        640,
+        8,
+        true
+      ],
+      "period_ns": 3830016,
+      "candidates": 56
+    },
+    "768": {
+      "choice": [
+        768,
+        608,
+        8,
+        true
+      ],
+      "period_ns": 3780752,
+      "candidates": 84
+    },
+    "832": {
+      "choice": [
+        832,
+        608,
+        8,
+        true
+      ],
+      "period_ns": 3760176,
+      "candidates": 112
+    }
+  }
+}

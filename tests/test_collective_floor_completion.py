@@ -64,8 +64,10 @@ def test_review_correction_discloses_classification_and_minimax_reversal() -> No
     assert "No default binding changes in this correction" in " ".join(results.split())
 
     traffic_doc = TRAFFIC_DOC_PATH.read_text(encoding="utf-8")
+    ledger = json.loads((ROOT / "docs/task-ledger.json").read_text(encoding="utf-8"))
     assert "- TRAF-82 (Precision; P1; L):" in traffic_doc
-    assert "- TRAF-83 (Precision; P1; M):" in traffic_doc
+    assert "TRAF-83" in ledger["closed"]
+    assert "minimax_successor_authority_v1/RESULTS.md" in traffic_doc
     assert "- TRAF-84 (Precision; P1; L):" in traffic_doc
     assert "This entry's packet scope is unchanged" in " ".join(traffic_doc.split())
 

@@ -1,0 +1,8 @@
+{
+  "lookup": 2704, "expand": 1840, "ple": 7424, "normalize": 2864,
+  "initial_down": 4592, "down": 6384, "post_down": 6224, "last_down": 6256, "up": 3328,
+  "gdn_input": 5488, "double_gdn": 6544, "project": 4880,
+  "qkv": 19184, "rotary": 4144, "index": 15776, "score": 10128, "merge": 5440, "gate": 2112,
+  "inject": 2896, "convolution": 11168, "ea64": 15584, "plus288c8": 3696,
+  "vocab": 32720, "pick": 3056, "commit": 1600
+}

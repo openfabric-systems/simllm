@@ -1,0 +1,64 @@
+{
+  "schema": "simllm-profile-table-v1",
+  "provenance": {
+    "source": "capture",
+    "version": "v100_dispatch_v1",
+    "gpu": "v100-stream-hmma-fp16",
+    "created": "2026-12-27",
+    "references": [
+      "primary.csv",
+      "spans.csv",
+      "RESULTS.md"
+    ]
+  },
+  "entries": [
+    {
+      "kernel": "fpga_dependent_empty_512_after_store_16kib",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 1746750,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "fpga_ten_dependent_entries_a",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 16479000,
+      "uncertainty": 0.05
+    },
+    {
+      "kernel": "fpga_ten_dependent_entries_b",
+      "config": [
+        [
+          "sm_mhz",
+          1005
+        ],
+        [
+          "memory_mhz",
+          877
+        ]
+      ],
+      "gpu": "v100-stream-hmma-fp16",
+      "duration_ps": 16899000,
+      "uncertainty": 0.05
+    }
+  ]
+}

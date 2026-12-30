@@ -1,0 +1,185 @@
+{
+  "as_of_commit": "3ace7def91c017908e579e90ab4aa48a535535ab",
+  "chronology": {
+    "implementation_existed_before_freeze": false,
+    "scored_run_existed_before_freeze": false,
+    "tracked_worktree_before_freeze": "clean"
+  },
+  "evidence_classes": {
+    "exact_oracle_compatibility_locks": 4,
+    "exact_oracle_live_publication_rows": 5,
+    "fatal_guards": 8,
+    "prospective_refusal_instances": 12
+  },
+  "fatal_guards": [
+    "as_of_and_expectations_ancestor_disagreement",
+    "clean_tracked_worktree_required",
+    "preserved_precision_surface_v1_bytes_modified",
+    "v1_provenance_515_byte_stamp_drift",
+    "absent_provenance_v2_step_result_or_bypass_artifact_drift",
+    "unverified_callback_fired_before_provenance_check",
+    "candidate_or_architecture_derived_promoted_to_validated",
+    "metric_conservation_or_tpot_rational_drift_between_v2_and_v3"
+  ],
+  "live_scenarios": [
+    {
+      "device_instances": [
+        "gpu-node0-0",
+        "gpu-node0-1"
+      ],
+      "expected_callback_order": "provenance_stored_and_verified_before_callback_and_return",
+      "expected_step_result_schema": "simllm-step-result-v3",
+      "heterogeneous": false,
+      "id": "L1-homogeneous-validated-live-sink",
+      "ranks": [
+        0,
+        1
+      ]
+    },
+    {
+      "device_instances": [
+        "gpu-node0-0",
+        "gpu-node0-1"
+      ],
+      "expected_bases": [
+        "target-silicon",
+        "architecture-derived"
+      ],
+      "expected_statuses": [
+        "validated",
+        "candidate"
+      ],
+      "expected_step_result_schema": "simllm-step-result-v3",
+      "heterogeneous": true,
+      "id": "L2-heterogeneous-candidate-and-validated-live-sink",
+      "ranks": [
+        0,
+        1
+      ]
+    },
+    {
+      "frame_order": [
+        "simllm-run-provenance-v2",
+        "simllm-step-result-v3"
+      ],
+      "id": "L3-out-of-process-framed-transaction",
+      "receiver_verifies_digest_before_publish": true
+    },
+    {
+      "expected_step_result_schema": "simllm-step-result-v2",
+      "id": "L4-absent-provenance-v2-compatibility-sink",
+      "ranks": [
+        0
+      ],
+      "run_provenance_ref_present": false
+    }
+  ],
+  "preserved_files_sha256": {
+    "examples/precision_surface_v1/RESULTS.md": "bb62873ef4ee64aecc8e9c27497beff908ff7f61aa00fe122e81112461d8e304",
+    "examples/precision_surface_v1/expectations.md": "af4c111d86e0543799d25dec72167cc0f3107c68cb84f0aeef08350e1515e118",
+    "examples/precision_surface_v1/run_study.py": "14788efaf2720a936759f669b384824fdfbbaacd459540dd8e779035bb552223"
+  },
+  "refusal_matrix": [
+    {
+      "case": "v2_non_graph_source_schema",
+      "expected_exception": "ValueError",
+      "id": "R01"
+    },
+    {
+      "case": "v2_source_and_instance_graph_sha256_disagreement",
+      "expected_exception": "ValueError",
+      "id": "R02"
+    },
+    {
+      "case": "architecture_derived_marked_validated",
+      "expected_exception": "ValueError",
+      "id": "R03"
+    },
+    {
+      "case": "duplicate_or_unsorted_device_instance_model_selection",
+      "expected_exception": "ValueError",
+      "id": "R04"
+    },
+    {
+      "case": "incomplete_device_model_selection_for_graph_rank",
+      "expected_exception": "ValueError",
+      "id": "R05"
+    },
+    {
+      "case": "missing_resolved_device_binding_closure_in_store",
+      "expected_exception": "ValueError",
+      "id": "R06"
+    },
+    {
+      "case": "cross_graph_or_cross_model_binding_closure_splice",
+      "expected_exception": "ValueError",
+      "id": "R07"
+    },
+    {
+      "case": "unreachable_or_corrupted_operating_envelope_or_model_artifact",
+      "expected_exception": "ValueError",
+      "id": "R08"
+    },
+    {
+      "case": "dangling_or_no_newline_hashed_v3_provenance_ref",
+      "expected_exception": "ValueError",
+      "id": "R09"
+    },
+    {
+      "case": "out_of_process_missing_or_tampered_provenance_frame",
+      "expected_exception": "ValueError",
+      "id": "R10"
+    },
+    {
+      "case": "cross_envelope_aggregation_without_grouping",
+      "expected_exception": "ValueError",
+      "id": "R11"
+    },
+    {
+      "case": "strict_v1_and_v2_readers_given_v2_provenance_or_v3_result",
+      "expected_exception": "ValueError",
+      "id": "R12"
+    }
+  ],
+  "schema": "simllm-device-model-provenance-expectations-v1",
+  "source_audit_sha256": {
+    "simllm/backends/device_step_sink.py": "391e3227ac9d81d1a1e0ea3ba9ace2ad8a9e5f9513b448e2ac2ede7eaa4ecfc8",
+    "simllm/calibration/bindings.py": "02f0266abbde3b453726fe7e3a7d289f20683cbee0423a53aee1927605ce6ca4",
+    "simllm/calibration/canonical.py": "0da0cce54c75933db26be63ffcbc0b588cb06911041156d05304dd1138dd2b59",
+    "simllm/calibration/graph_identity.py": "0615bfce3b8e5fde7983b23026783d9d12c850c6e744600cf4058dddf86dc864",
+    "simllm/calibration/manifests.py": "028454e12e1c5e6367f3d6e8e4fc1ed575f736d6bec5ff4c1f3d1b65577ced10",
+    "simllm/calibration/record_types.py": "6c48e37bd79d2172cbec25d8d4efd13839a7ce8a779a0a266798291037306b9a",
+    "simllm/calibration/store.py": "0373666891c6eb8d30ffa4f627139e495a429edad37fc0b7ac5e41e6dbd83613",
+    "simllm/compute/device_model.py": "af263f60f6030f38fc5a25b82c77a16114c2090a1fe17bacba38204e3ff11a60",
+    "simllm/compute/device_model_io.py": "4ea6781c808e56093c11fd3e275584827ff1b07c283b2c7b4f433d673c06807a",
+    "simllm/core/precision.py": "580a6b4dd2c929bd4096e2575a6c1cff9e1d35dbbeb6fe20a7c29b2003315b90",
+    "simllm/core/step.py": "163359c65bfd0a6809f0a1efcc131ca16f0c0d85a1c390efed36a31a79f9cbc7",
+    "simllm/core/step_io.py": "3aaaa471b4b40498d1e2f321ed1d7b1bfeea68618c7fb0277b7f8f5aa1b139ca"
+  },
+  "wire_contracts": {
+    "acceptance_status_values": [
+      "candidate",
+      "validated"
+    ],
+    "device_model_entry_fields": [
+      "acceptance_status",
+      "device_instance_id",
+      "device_model_id",
+      "device_model_sha256",
+      "operating_envelope_sha256",
+      "target_basis"
+    ],
+    "required_v2_source_schema": "simllm-execution-graph-v1",
+    "run_provenance_v1_schema": "simllm-run-provenance-v1",
+    "run_provenance_v2_schema": "simllm-run-provenance-v2",
+    "step_result_v2_schema": "simllm-step-result-v2",
+    "step_result_v3_schema": "simllm-step-result-v3",
+    "target_basis_values": [
+      "architecture-derived",
+      "target-silicon"
+    ],
+    "v1_reference_stamp_bytes": 515,
+    "v1_reference_stamp_sha256": "9eea24bf89de06325ee492cba345a22c0245c3a806bdd14da0fdbbd77871978d",
+    "v2_provenance_byte_convention": "compact sorted UTF-8 JSON followed by exact single LF; run_provenance_ref.sha256 hashes complete bytes including terminal LF"
+  }
+}

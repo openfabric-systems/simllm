@@ -157,6 +157,11 @@ BASELINE_FILES_THIS_SLICE_CHANGES = {
     # Repointed at its merged commit hashes so its own --check runs on main.
     "examples/sglang_declared_layout_v1/run_study.py",
 }
+#: Consumer files outside simllm/placement that were untouched by this slice
+#: at 841dfb38 but legitimately evolved on main (TRAF-33, TRAF-75, VLLM-19).
+BASELINE_FILES_EVOLVED_ON_MAIN = {
+    "simllm/adapters/vllm/schedule.py",
+}
 
 
 def _tracked_digest(path: Path) -> str:
@@ -173,21 +178,20 @@ def _tracked_digest(path: Path) -> str:
 
 
 def test_baseline_amendment_records_this_tree() -> None:
-    """Every baseline file the slice does not touch still matches its digest."""
+    """Every placement baseline file the slice does not touch matches its digest."""
 
     amendment = _baseline_amendment()
+    exempt = BASELINE_FILES_THIS_SLICE_CHANGES | BASELINE_FILES_EVOLVED_ON_MAIN
     checked = 0
     for name, sha in amendment["baseline"]["files"].items():
-        if name in BASELINE_FILES_THIS_SLICE_CHANGES:
+        if name in exempt:
             continue
         assert _tracked_digest(ROOT / name) == sha, name
         checked += 1
-    assert checked == len(amendment["baseline"]["files"]) - len(
-        BASELINE_FILES_THIS_SLICE_CHANGES
-    )
+    assert checked == len(amendment["baseline"]["files"]) - len(exempt)
     # Every name declared as changed must really be in the baseline, so a
     # stale entry here cannot silently excuse a file the record never named.
-    assert BASELINE_FILES_THIS_SLICE_CHANGES <= set(amendment["baseline"]["files"])
+    assert exempt <= set(amendment["baseline"]["files"])
 
 
 # --- PLACE-7 ---------------------------------------------------------------

@@ -54,7 +54,12 @@ The surface other code uses, all exported from `simllm.preplay`:
   read-only `FrameworkKvReconciliation` of `KvRequestReconciliation` rows,
   `KvAgreement` classes and `KvDefect` codes that
   `reconcile_framework_kv_events` produces from a v2 capture beside a joined
-  run.
+  run. `PRESSURE_RECONCILIATION_SCHEMA` tags `PressureRegimeReconciliation`,
+  `RequestPressureReconciliation`, `PressureCapacityComparison`,
+  `PressureMechanism` and `PressureDefectCode` produced by
+  `reconcile_pressure_capture` and `compare_pressure_capacity_pair` to separate
+  admission deferral from true scheduler recompute across paged-block
+  capacities.
 
 ## Design
 
@@ -102,8 +107,9 @@ The surface other code uses, all exported from `simllm.preplay`:
   that routed authority under the selected placement. A v2 capture joins into
   the same replay run through `join_framework_arrivals`, and its KV event
   stream is reconciled beside that run rather than consulted by it. The
-  SGLang adapter serves joined replay tokens; its live in-process smoke is
-  PLAY-16.
+  SGLang adapter serves joined `v1` and `v2` replay tokens through a live
+  in-process `Scheduler` with a byte-identical absent-replay record stream
+  ([the PLAY-16 results](../../examples/sglang_live_replay_v1/RESULTS.md)).
 - **Honesty rule.** A CPU run is one realization, not the deployment's
   exact token stream: CPU and GPU numerics differ, so sampled ids can
   diverge between the oracle and silicon. Greedy or fixed-seed sampling is
@@ -236,9 +242,18 @@ output, speculative batches and logprob batches. A mid-prompt chunked-prefill
 row, whose token SGLang discards, keeps the fabricated token and does not move
 the oracle index. With no replay run selected the fabricated-token path is
 unchanged, which a pytest enforces alongside the adapter's
-`reset_configuration()`. No live in-process SGLang scheduler has driven it and
-it has not reached a reported metric, so the live smoke and the
-live-reachability claim are PLAY-16.
+`reset_configuration()`. `PLAY-16` is now complete as well: `SglReplayTokenSource`
+loads both `simllm-preplay-trace-v1` and `simllm-preplay-trace-v2` oracle
+records through `read_replay_oracle_requests`, `SglangSchedulerPump` collects
+emitted detokenizer `output_ids` slices alongside completion metadata and
+exposes `enable_mixed_chunk` on `build_in_process_scheduler`, and a four-cell
+live in-process `Scheduler` study passed `18/18` fatal guards, `18/18`
+exact-oracle rows (`241` served and scheduler-emitted tokens across single,
+batched, staggered `MIXED` chunked-prefill, and capacity-queued regimes plus
+three byte-identical `replay_run_path=None` step-record streams), `7/7`
+prospective behavioral relations (`0.839938` Wave-2 TTFT shift ratio, `0.833272`
+makespan ratio, `0.999926` TPOT ratio), and `4/4` live refusal controls; see
+[the PLAY-16 results](../../examples/sglang_live_replay_v1/RESULTS.md).
 
 The v2 routing projection has a direct strict reader for traffic replay.
 `project_framework_routing` copies request, phase-local token, layer and
@@ -322,34 +337,51 @@ timestamp-identical in pytest against baselines captured before the
 implementation existed. See
 [the framework join results](../../examples/preplay_framework_join_v1/RESULTS.md).
 
+PLAY-15 is complete. `HtsimRequestMetricReducer.decode_intervals` records each
+inter-token decode interval together with its ordered scheduled-step
+compositions (`ScheduledStepMember`, `IntervalStepComposition`,
+`DecodeIntervalRecord`), and `compare_request_tpot_composition` splits any
+cross-run TPOT shift into `composition_stable` serialization and
+`composition_changed` co-scheduling terms as exact `Fraction` values while
+leaving `RequestLatencyTotals` and its decode-span conservation identity
+unchanged. Across nine live vLLM `0.27.1` + `HtsimStepSink` cells (`3` arrival
+families across `400`, `200` and `100 Gbit/s`), `6/6` fatal guards, `12/12`
+exact-oracle relations, `8/8` prospective behavioral instances and `4/4`
+refusal controls passed on `run1`: all `315` composition-stable intervals obey
+`1 < ratio < 2` (`1.0441` to `1.3475`), `r01`'s `2.6281x` `200 -> 100 Gbit/s`
+excursion decomposes into a `1.1616x` (`+18.912 us`) stable-interval
+serialization shift plus a `+360.274 us` `r02` prefill-intrusion co-scheduling
+term, and removing arrival-gating stagger (`0 ps` control) sets the
+co-scheduling term to `0` across all `6` comparisons (`r01` ratio `1.2242x`).
+See
+[the interval composition split results](../../examples/interval_composition_split_v1/RESULTS.md).
+
+PLAY-9 is complete. `simllm.preplay.pressure` reconciles paged-block vLLM v1 KV
+event streams (`PREFIX_HIT` with deferred waiting-queue polls, initial vs
+post-preemption resume prefix commits, `ALLOCATION`, refcounted `RELEASE`,
+zero-refcount cached-block `EVICTION`, and `PREEMPTION`) against scheduler
+counters under the reserved null-block usable-capacity law and classifies each
+capacity cell into `true-scheduler-recompute`, `admission-deferral`, or
+`uncontended` (`simllm-preplay-pressure-reconciliation-v1`). On live vLLM
+`0.27.1` CPU captures of Granite 3.0 1B A400M across `{80, 256}` configured KV
+tokens (`{64, 240}` usable tokens) while keeping the published negative `64` vs
+`256` study byte-locked as chronology, the decode-growth family (`13..14` prompt
+tokens expanding from `1` to `2` blocks during `16`-token decode) triggered `2`
+scheduler preemptions and `160` allocated slot-tokens (`+32` recompute surplus)
+at `80` tokens versus `0` preemptions and `128` slot-tokens at `256` tokens,
+whereas the matched `128`-slot-token admission-deferral control (`22..23` prompt
+tokens requiring `2` blocks at admission) completed in two waves with `0`
+preemptions; `6/6` prospective behavioral instances, `5/5` fatal guards, `16/16`
+exact-oracle reconciliation and `TransformersCpuRunner` parity rows, and `6/6`
+defect/schema refusal controls passed in separate classes. See
+[the PLAY-9 results](../../examples/preplay_pressure_recompute_v1/RESULTS.md).
+
 ## Open tasks
 
 Tags follow the legend in [backends.md](backends.md#open-tasks).
 
 ### Precision
 
-- PLAY-9 (Precision; P1; M): replace the first pressure-study workload, which
-  vLLM admitted or serialized without pressure-group preemption, with a
-  pre-registered family that distinguishes admission deferral from true
-  scheduler recompute. The identifying observations are scheduler preemption
-  counters and the detailed event ledger at two reported capacities.
-  Acceptance requires at least one low-capacity pressure-group preemption,
-  none at high capacity, exact event-to-counter reconciliation, and retention
-  of the published negative `64` versus `256` result as chronology.
-- PLAY-15 (Precision; P1; M): separate a per-request latency's serialization
-  response from its co-scheduling response under arrival gating.
-  `end_to_end_replay_v1` registered that halving the link rate raises every
-  request's TTFT and TPOT by strictly less than two. Every step makespan over
-  identical scheduling compositions obeyed that on both halvings, at 1.044 to
-  1.476 and 1.085 to 1.645, and so did every TTFT, but `r01` moved its TPOT by
-  2.628 from 200 to 100 Gbit/s because the slower fabric let `r02`'s 18-token
-  prefill fall between its second and third tokens, changing one of its only
-  two inter-token intervals from a 2-token decode step to a 20-token prefill
-  step. The identifying observation is the scheduling composition behind each
-  inter-token interval. Acceptance requires TPOT reported with its intervals
-  split into composition-stable and composition-changed classes, a registered
-  bound that applies only to the stable class, an explicit co-scheduling term
-  for the rest, and the existing exact conservation identity unchanged.
 - PLAY-14 (Precision; P1; L): replace framework-return order as the dispatch
   issue surrogate with an observed per-message post sequence from the
   framework collective or kernel boundary through NCCL and RNIC WQE
@@ -360,12 +392,4 @@ Tags follow the legend in [backends.md](backends.md#open-tasks).
 
 ### Completeness
 
-- PLAY-16 (Completeness; P2; M): drive the landed SGLang replay token source
-  from a live in-process SGLang scheduler before any live-reachability claim.
-  PLAY-7 landed the mechanism, its refusal boundaries and its exact
-  fabricated-token off path, all against stub batches. The identifying
-  observation is a real `Scheduler` iteration consuming the served tokens, so
-  acceptance requires an in-process smoke that reaches the oracle length under
-  the scheduler's own admission and completion decisions, exact agreement
-  between served and oracle token IDs, and a byte-identical record stream when
-  no replay run is selected.
+None.

@@ -190,8 +190,11 @@ same result, not another mutable ledger. It intentionally preserves send
 cardinality without fabricating the receive-queue parent required by the older
 `simllm-request-bookkeeping-v1` compatibility rule. `ComposedRnicSession`
 joins the native projection to request and execution scope, including
-`CompletionEvent` and step metrics. The HTSIM-9 composition supplies the
-concrete network port and live token reconciliation.
+`CompletionEvent` and step metrics, across both the default scalar cell family
+(`cell_family="scalar"`) and the fabric-attached DMA cell family
+(`cell_family="dma"`, `simllm-rnic-dma-observations-v1`, where PCIe ordering
+domains retire their claims and visibility cursors on teardown). The HTSIM-9
+composition supplies the concrete network port and live token reconciliation.
 
 The Python readers in `simllm.backends.rnic_records` strictly validate the
 schemas, recompute hashes, freeze nested configuration objects and reconcile
@@ -229,15 +232,22 @@ pipeline has three parts:
   acknowledgement it has not seen, and admission is a real, separate instant
   from first packet issue;
 - the **pacer** applies per-QP and per-NIC bits-per-second and message-rate
-  ceilings, shared across the QPs of one device. Rate arithmetic is exact
-  rational: a remainder carries the fractional picoseconds forward, so a
-  million-packet run has bounded error rather than one truncation per packet.
-  The bit rate is charged on wire bytes at the effective wire rate, which is
-  the rate at which a full calibration-MTU packet delivers the profile's
-  goodput. The measured small-message ceiling is charged once per work
-  request, not once per wire packet, because what the campaign measured is a
-  host-bound message rate; at or below the MTU the two readings coincide,
-  which is where it was measured.
+  ceilings. Multiple `RnicDevice` endpoints on one physical port can share one
+  `RnicNicPacer` (`rnic_cm_nic_pacer` / `rnic_cm_create_on_nic` on the C
+  facade), which arbitrates ready QPs in deterministic round-robin order
+  independent of caller `progress()` polling direction via read-only upstream
+  admission inspection (`WorkQueue::peekNextAdmission`), lets active QPs borrow
+  idle wire capacity work-conservingly, and rejects double-dividing
+  `queue_pairs_per_port > 1`; a single-QP endpoint without an external pacer
+  retains its owned per-NIC gate with byte-identical v1/slice-B timestamps.
+  Rate arithmetic is exact rational: a remainder carries the fractional
+  picoseconds forward, so a million-packet run has bounded error rather than
+  one truncation per packet. The bit rate is charged on wire bytes at the
+  effective wire rate, which is the rate at which a full calibration-MTU packet
+  delivers the profile's goodput. The measured small-message ceiling is charged
+  once per work request, not once per wire packet, because what the campaign
+  measured is a host-bound message rate; at or below the MTU the two readings
+  coincide, which is where it was measured.
 
 The downstream packet-port contract is narrow: the port returns one token per
 accepted attempt and later reports TX finish, RX arrival and one terminal for
@@ -272,6 +282,40 @@ It was still received, parsed and sequence-checked, so it consumed the ingress
 service its bytes were metered for. Refunding it would make go-back-N free at
 the receiver and pin the equilibrium goodput to the drain rate.
 
+`RnicRxServiceConfig` selects an immutable receive service authority. Its
+identity default is the original fluid meter. `SerializedPacketBeats` declares
+implementation geometry through beat width, clock period and phase, and token
+capacity. It is a component reference for an interface-compatible open
+implementation; the measured CX5 profile and its fluid calibration are retained.
+
+The selected serializer stores accepted packet lengths in FIFO order. At each
+configured clock it accrues exact rational rate credit, clamps it to token
+capacity, then debits at most one affordable packet-aligned beat. A tail cannot
+share a clock with the next packet. Service precedes same-clock arrivals, new
+arrivals wait for a later clock. Final debit and successful admission at the
+exact same timestamp preserve earned remainder across their zero-duration
+intermediate empty state. Any positive empty interval clears it, including an
+off-grid one-picosecond advance. An empty FIFO has zero live credit; a private
+same-time candidate is not work or an event and activates only after successful
+admission. Repeated queries and progress calls cannot debit twice. One
+selected occupancy drives capacity admission, drops, high-water and congestion
+notification. Sequence processing and packet-rate checks retain their existing
+arrival-time behavior.
+
+Only continuously ready downstream service is accepted. Unknown configuration,
+unsafe arithmetic and an unrepresentable pending deadline fail explicitly.
+Successful partial service remains visible in counters on an exceptional exit.
+`RnicDevice::nextEventTime` includes pending receive service even without SQ work;
+accepted receive backlog prevents host-memory teardown until service drains.
+
+The additive `rnic_cm_create_with_rx_service` constructor accepts a separately
+versioned `rnic_cm_rx_service_config`. Original `rnic_cm_create` and all original
+ABI1 structure sizes and offsets retain their fluid semantics. A fluid option
+requires zero geometry. The [native receive study](../../../examples/rnic_rx_serialized_service_v1/RESULTS.md)
+qualifies both widths and three rates, exact occupancy and admission, negative
+copies and three-way default-path identity. Framework selection and request
+TTFT/TPOT propagation are registered as BACK-76 in the owning module.
+
 The requester transport lives in the transmit pipeline behind
 `transport_enabled`, whose off path is the unchanged slice-B code. It keeps
 per-QP sequence and acknowledgement state and recovers by go-back-N: a NAK
@@ -297,7 +341,10 @@ injector, and the facade gains `rnic_cm_rx_packet` with
 
 `rnic_hw_profile.h` carries the hardware parameter set with one evidence class
 per field: `documented`, `driver-inferred`, `calibrated-opaque` or `declared`.
-`kConnectX5_100G` is the measured mlx5-campaign set. `kConnectX7_400G` is
+`kConnectX5_100G` is the measured mlx5-campaign set, with `rx_pps_per_nic`
+(`9,650,000` pps) restated as `declared` because a single 100 GbE wire port
+cannot reach 9.65 Mpps at legal RoCEv2 payload sizes while multi-QP UD traffic
+exercises the shared NIC ceiling (`BACK-56`). `kConnectX7_400G` is
 `scaleProfile(kConnectX5_100G, 4)`, which scales the link, goodput,
 packet-rate and threshold fields, keeps the initiation, MTU, header,
 outstanding-work, transport and flow-control fields, and marks every scaled
@@ -339,9 +386,24 @@ stimulus sequence against the same profile and configuration produces a
 byte-identical trace, one line per stimulus and per observed transition. The
 native test proves the facade reproduces the C++ device's completion
 timestamps exactly and that two identical stimulus sequences trace
-identically. The receive entry point and the control-event kinds fail closed
-with `RNIC_CM_ERROR_UNSUPPORTED` rather than pretending to model a path that
-is not landed.
+identically. Under that same trace-determinism guard (`BACK-55`),
+`rnic_cm_event` routes `RNIC_CM_EVENT_CNP_RECEIVED` and explicit
+`RNIC_CM_EVENT_RATE_UPDATED` standing-rate updates to the reaction point, routes
+`RNIC_CM_EVENT_PFC_PAUSED` and `RNIC_CM_EVENT_PFC_RESUMED` to the transmit
+pause gate when the caller's profile enables `pfc_enabled`, and accepts wire
+`RNIC_CM_PACKET_CNP` and `RNIC_CM_PACKET_PFC` control frames on
+`rnic_cm_rx_packet` with identical timestamps and counters;
+`RNIC_CM_EVENT_ECN_MARKED` (`ANOM-07`) and disabled-block stimuli continue to
+fail closed with `RNIC_CM_ERROR_UNSUPPORTED`
+([`examples/rnic_cmodel_nic_pacer_control_v1`](../../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md)).
+`rnic_cmodel_dpi.h` and `rnic_cmodel_dpi.svh` (`package rnic_cmodel_dpi_pkg`)
+wrap that facade in IEEE 1800-2017 SystemVerilog DPI-C import declarations with
+flat zero-padding structs and an append-only stimulus trace reader and
+transaction-by-transaction timestamp and `68`-counter comparator
+(`rnic_dpi_replay_trace_file`, `rnic_dpi_replay_step`,
+`rnic_dpi_replay_compare_dut`), driven directly from ISO C11 in native `ctest`
+without requiring a SystemVerilog simulator
+([`examples/rnic_cmodel_dpic_replay_v1`](../../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md)).
 
 ## Standalone build
 
@@ -355,3 +417,9 @@ ctest --test-dir build/rnic --output-on-failure
 
 When this directory is consumed with `add_subdirectory`, tests and validation
 tools default off. The link target is `simllm::rnic`.
+
+The [atomic-successor study](../../../examples/rnic_rx_atomic_successor_v1/RESULTS.md)
+qualifies this boundary with independent native/facade controls and five
+compiled semantic negatives, preserving the original Fluid ABI and trace
+results. This receive-service component result leaves framework selection and
+request-metric propagation in BACK-76.

@@ -51,6 +51,11 @@ from simllm.placement import (
 SGLANG_PD_JOIN_SCHEMA = "simllm-sglang-driver-pd-join-v1"
 SGLANG_PD_JOIN_MODE = "driver-level"
 SGLANG_NATIVE_SEAM_STATUS = "unreachable-bufferless-worker-bfeae4e"
+SGLANG_NATIVE_PD_JOIN_MODE = "native-bufferless-fake-v1"
+SGLANG_NATIVE_PD_SEAM_STATUS = "reachable-bufferless-worker-bfeae4e"
+SGLANG_FAKE_BOOTSTRAP_HOST = "2.2.2.2"
+SGLANG_DEFAULT_BOOTSTRAP_PORT = 8998
+SGLANG_DEFAULT_DECODE_RESERVED_TOKENS = 16
 SGLANG_SESSION_AUTHORITY = "simllm-parent-virtual-clock-v1"
 SGLANG_VERSION = "0.5.19.dev345+gbfeae4e79"
 DEPLOYMENT_CURVE_SCHEMA = "simllm-deployment-curve-v1"
@@ -107,6 +112,8 @@ class SglangPdSessionConfig:
     framework_version: str = SGLANG_VERSION
     rpc_timeout_s: int = 300
     project_remote_kv_length: bool = False
+    use_native_pd_connector: bool = False
+    decode_reserved_tokens: int = SGLANG_DEFAULT_DECODE_RESERVED_TOKENS
 
     def __post_init__(self) -> None:
         for name in ("model_path", "workdir"):
@@ -148,6 +155,15 @@ class SglangPdSessionConfig:
             raise ValueError("framework_version must be a nonblank string")
         if type(self.project_remote_kv_length) is not bool:
             raise TypeError("project_remote_kv_length must be a boolean")
+        if type(self.use_native_pd_connector) is not bool:
+            raise TypeError("use_native_pd_connector must be a boolean")
+        _positive_int("decode_reserved_tokens", self.decode_reserved_tokens)
+        if self.use_native_pd_connector and self.project_remote_kv_length:
+            raise ValueError(
+                "use_native_pd_connector cannot be combined with driver-level "
+                "project_remote_kv_length; native decode prebuilt batches "
+                "already carry the prompt context length"
+            )
         self.host_model.validate_device(self.gpu)
         role_widths = {
             "prefill": self.prefill_engines * self.simulated_gpus_per_engine,
@@ -432,12 +448,16 @@ class _EngineLaunchConfig:
     max_running_requests: int
     token_id: int
     random_seed: int
+    use_native_pd_connector: bool = False
+    decode_reserved_tokens: int = SGLANG_DEFAULT_DECODE_RESERVED_TOKENS
 
 
 def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
     """Construct and serve one SGLang scheduler in an isolated process."""
 
     try:
+        import random
+
         from simllm.adapters.sglang import (
             SglangSchedulerPump,
             SimWorkerConfig,
@@ -481,19 +501,36 @@ def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
             ),
         )
         started = time.perf_counter()
-        scheduler = build_in_process_scheduler(
-            model_path=config.model_path.as_posix(),
-            device="cpu",
-            dtype="float32",
-            tp_size=1,
-            page_size=1,
-            context_length=config.context_length,
-            max_total_tokens=config.max_total_tokens,
-            max_prefill_tokens=max(config.max_total_tokens, 16_384),
-            max_running_requests=config.max_running_requests,
-            chunked_prefill_size=-1,
-            random_seed=config.random_seed,
-        )
+        scheduler_kwargs: dict[str, Any] = {
+            "model_path": config.model_path.as_posix(),
+            "device": "cpu",
+            "dtype": "float32",
+            "tp_size": 1,
+            "page_size": 1,
+            "context_length": config.context_length,
+            "max_total_tokens": config.max_total_tokens,
+            "max_prefill_tokens": max(config.max_total_tokens, 16_384),
+            "max_running_requests": config.max_running_requests,
+            "chunked_prefill_size": -1,
+            "random_seed": config.random_seed,
+        }
+        if config.use_native_pd_connector:
+            scheduler_kwargs.update(
+                {
+                    "disaggregation_mode": config.role.value,
+                    "disaggregation_transfer_backend": "fake",
+                    "disaggregation_bootstrap_port": SGLANG_DEFAULT_BOOTSTRAP_PORT,
+                    "allow_prefill_fake_transfer_backend": (
+                        config.role is ServingPoolRole.PREFILL
+                    ),
+                }
+            )
+            if config.role is ServingPoolRole.DECODE:
+                scheduler_kwargs["num_reserved_decode_tokens"] = min(
+                    config.decode_reserved_tokens,
+                    max(1, config.max_total_tokens // 2),
+                )
+        scheduler = build_in_process_scheduler(**scheduler_kwargs)
         construction_seconds = time.perf_counter() - started
         worker = latest_worker()
         if worker is None:
@@ -502,12 +539,20 @@ def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
             raise RuntimeError("new pool worker already contains simulated steps")
         worker.clock = VirtualClock()
         pump = SglangSchedulerPump(scheduler)
+        kv_cache = worker.model_runner.token_to_kv_pool
+        kv_size_bytes = sum(int(part) for part in kv_cache.get_kv_size_bytes())
+        raw_disagg_mode = getattr(scheduler, "disaggregation_mode", "null")
+        disagg_mode_str = str(
+            getattr(raw_disagg_mode, "value", raw_disagg_mode)
+        ).strip().lower()
         connection.send(
             {
                 "ok": True,
                 "construction_seconds": construction_seconds,
                 "worker_type": type(worker).__name__,
                 "scheduler_type": type(scheduler).__name__,
+                "disaggregation_mode": disagg_mode_str,
+                "kv_buffer_bytes": kv_size_bytes,
             }
         )
         while True:
@@ -522,12 +567,24 @@ def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
                         command["request_id"],
                         command["remote_prefix_tokens"],
                     )
-                request = tokenized_generate_request(
-                    request_id=command["request_id"],
-                    input_token_ids=command["input_token_ids"],
-                    max_new_tokens=command["max_new_tokens"],
-                    tokenizer=getattr(scheduler, "tokenizer", None),
-                )
+                req_kwargs: dict[str, Any] = {
+                    "request_id": command["request_id"],
+                    "input_token_ids": command["input_token_ids"],
+                    "max_new_tokens": command["max_new_tokens"],
+                    "tokenizer": getattr(scheduler, "tokenizer", None),
+                }
+                if "bootstrap_room" in command:
+                    req_kwargs["bootstrap_host"] = command["bootstrap_host"]
+                    req_kwargs["bootstrap_port"] = command["bootstrap_port"]
+                    req_kwargs["bootstrap_room"] = command["bootstrap_room"]
+                    if config.role is ServingPoolRole.DECODE:
+                        pump.register_disagg_handoff_metadata(
+                            request_id=command["request_id"],
+                            bootstrap_room=command["bootstrap_room"],
+                            bootstrap_token_id=command["bootstrap_token_id"],
+                            cached_tokens=command.get("prefill_cached_tokens", 0),
+                        )
+                request = tokenized_generate_request(**req_kwargs)
                 pump.submit([request])
                 connection.send({"ok": True})
                 continue
@@ -536,6 +593,19 @@ def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
                     {
                         "ok": True,
                         "pricing_provenance": config.provider.pricing_provenance(),
+                    }
+                )
+                continue
+            if operation == "rng-probe":
+                import torch
+
+                connection.send(
+                    {
+                        "ok": True,
+                        "python_random": random.random(),
+                        "torch_randint": int(
+                            torch.randint(0, 2**31 - 1, (1,)).item()
+                        ),
                     }
                 )
                 continue
@@ -562,6 +632,10 @@ def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
                 raise RuntimeError("an idle SGLang step emitted a StepRecord")
             elif len(worker.step_results) != before_results:
                 raise RuntimeError("an idle SGLang step emitted a StepResult")
+            emitted_by_completion = {
+                comp.request_id: pump.output_token_ids(comp.request_id)
+                for comp in outcome.completions
+            }
             connection.send(
                 {
                     "ok": True,
@@ -569,6 +643,7 @@ def _engine_process_main(connection: Any, config: _EngineLaunchConfig) -> None:
                     "record": record,
                     "result": result,
                     "completions": outcome.completions,
+                    "emitted_tokens": emitted_by_completion,
                     "token_id": worker.token_id,
                     "record_count": len(worker.step_records),
                 }
@@ -643,6 +718,8 @@ class _ProcessPoolEngine:
         self.construction_seconds = float(ready["construction_seconds"])
         self.worker_type = str(ready["worker_type"])
         self.scheduler_type = str(ready["scheduler_type"])
+        self.disaggregation_mode = str(ready.get("disaggregation_mode", "null"))
+        self.kv_buffer_bytes = int(ready.get("kv_buffer_bytes", 0))
 
     @property
     def simulated_worker_count(self) -> int:
@@ -677,10 +754,15 @@ class _ProcessPoolEngine:
         input_token_ids: Sequence[int],
         max_new_tokens: int,
         remote_prefix_tokens: int | None = None,
+        bootstrap_host: str | None = None,
+        bootstrap_port: int | None = None,
+        bootstrap_room: int | None = None,
+        bootstrap_token_id: int | None = None,
+        prefill_cached_tokens: int | None = None,
     ) -> None:
         if request_id in self._unfinished:
             raise ValueError(f"request {request_id!r} is already active")
-        command = {
+        command: dict[str, Any] = {
             "operation": "submit",
             "request_id": request_id,
             "input_token_ids": tuple(input_token_ids),
@@ -691,8 +773,39 @@ class _ProcessPoolEngine:
                 "remote_prefix_tokens",
                 remote_prefix_tokens,
             )
+        if bootstrap_room is not None:
+            if not isinstance(bootstrap_host, str) or not bootstrap_host.strip():
+                raise ValueError("bootstrap_host must be a nonblank string")
+            command["bootstrap_host"] = bootstrap_host
+            command["bootstrap_port"] = _positive_int(
+                "bootstrap_port",
+                bootstrap_port,
+            )
+            command["bootstrap_room"] = _positive_int(
+                "bootstrap_room",
+                bootstrap_room,
+            )
+        if bootstrap_token_id is not None:
+            command["bootstrap_token_id"] = _nonnegative_int(
+                "bootstrap_token_id",
+                bootstrap_token_id,
+            )
+        if prefill_cached_tokens is not None:
+            command["prefill_cached_tokens"] = _nonnegative_int(
+                "prefill_cached_tokens",
+                prefill_cached_tokens,
+            )
         self._rpc(command)
         self._unfinished.add(request_id)
+
+    def rng_probe(self) -> dict[str, Any]:
+        """Sample one Python and one torch random draw from the child process."""
+
+        response = self._rpc({"operation": "rng-probe"})
+        return {
+            "python_random": float(response["python_random"]),
+            "torch_randint": int(response["torch_randint"]),
+        }
 
     def step(self, now_ps: int) -> dict[str, Any]:
         response = self._rpc({"operation": "step", "now_ps": now_ps})
@@ -755,6 +868,8 @@ class _RequestState:
     prefill_completed_at_ps: int | None = None
     handoff: KvHandoffEvent | None = None
     bootstrap_token_id: int | None = None
+    bootstrap_room: int | None = None
+    prefill_cached_tokens: int = 0
     decode_token_ids: list[int] = field(default_factory=list)
     decode_token_completed_at_ps: list[int] = field(default_factory=list)
     join_metadata: dict[str, Any] | None = None
@@ -789,6 +904,7 @@ class SglangDisaggregatedSession:
         self._request_ids: set[str] = set()
         self._next_prefill = 0
         self._next_decode = 0
+        self._next_bootstrap_room = 1
         self._closed = False
         self._build_pools()
 
@@ -862,6 +978,12 @@ class SglangDisaggregatedSession:
                         max_running_requests=self.config.max_running_requests,
                         token_id=self.config.token_id,
                         random_seed=self.config.random_seed + ordinal,
+                        use_native_pd_connector=(
+                            self.config.use_native_pd_connector
+                        ),
+                        decode_reserved_tokens=(
+                            self.config.decode_reserved_tokens
+                        ),
                     )
                     engine = _ProcessPoolEngine(
                         launch,
@@ -916,8 +1038,22 @@ class SglangDisaggregatedSession:
 
     def _admit_prefill(self, state: _RequestState) -> None:
         request = state.request
-        internal_id = f"{state.prefill.engine_id}:prefill:{request.request_id}"
         state.prefill_record_start = len(state.prefill.records)
+        if self.config.use_native_pd_connector:
+            room = self._next_bootstrap_room
+            self._next_bootstrap_room += 1
+            state.bootstrap_room = room
+            state.prefill.submit(
+                request_id=request.request_id,
+                input_token_ids=request.prompt_token_ids,
+                max_new_tokens=1,
+                bootstrap_host=SGLANG_FAKE_BOOTSTRAP_HOST,
+                bootstrap_port=SGLANG_DEFAULT_BOOTSTRAP_PORT,
+                bootstrap_room=room,
+            )
+            state.prefill_internal_id = request.request_id
+            return
+        internal_id = f"{state.prefill.engine_id}:prefill:{request.request_id}"
         state.prefill.submit(
             request_id=internal_id,
             input_token_ids=request.prompt_token_ids,
@@ -931,6 +1067,7 @@ class SglangDisaggregatedSession:
         *,
         output_token_count: int,
         token_id: int,
+        cached_token_count: int = 0,
         policy: KvHandoffPolicy,
     ) -> None:
         if output_token_count != 1:
@@ -947,6 +1084,7 @@ class SglangDisaggregatedSession:
             state.prefill_internal_id,
         )
         state.bootstrap_token_id = token_id
+        state.prefill_cached_tokens = max(int(cached_token_count), 0)
         state.handoff = policy.schedule(
             submitted_at_ps=self.clock.now_ps,
             request_id=request.request_id,
@@ -964,8 +1102,81 @@ class SglangDisaggregatedSession:
         if state.handoff is None or state.bootstrap_token_id is None:
             raise RuntimeError("decode admission requires a completed handoff")
         request = state.request
-        internal_id = f"{state.decode.engine_id}:decode:{request.request_id}"
         state.decode_record_start = len(state.decode.records)
+        if self.config.use_native_pd_connector:
+            if state.bootstrap_room is None:
+                raise RuntimeError("native decode admission requires a bootstrap room")
+            state.decode.submit(
+                request_id=request.request_id,
+                input_token_ids=request.prompt_token_ids,
+                max_new_tokens=1 + request.decode_output_tokens,
+                bootstrap_host=SGLANG_FAKE_BOOTSTRAP_HOST,
+                bootstrap_port=SGLANG_DEFAULT_BOOTSTRAP_PORT,
+                bootstrap_room=state.bootstrap_room,
+                bootstrap_token_id=state.bootstrap_token_id,
+                prefill_cached_tokens=state.prefill_cached_tokens,
+            )
+            state.decode_internal_id = request.request_id
+            prefill_disagg_mode = getattr(
+                state.prefill, "disaggregation_mode", "prefill"
+            )
+            decode_disagg_mode = getattr(
+                state.decode, "disaggregation_mode", "decode"
+            )
+            state.join_metadata = {
+                "schema": SGLANG_PD_JOIN_SCHEMA,
+                "join_mode": SGLANG_NATIVE_PD_JOIN_MODE,
+                "native_seam_status": SGLANG_NATIVE_PD_SEAM_STATUS,
+                "session_request_id": request.request_id,
+                "remote_num_tokens": len(request.prompt_token_ids),
+                "bootstrap_token_id": state.bootstrap_token_id,
+                "bootstrap_host": SGLANG_FAKE_BOOTSTRAP_HOST,
+                "bootstrap_port": SGLANG_DEFAULT_BOOTSTRAP_PORT,
+                "bootstrap_room": state.bootstrap_room,
+                "transfer_backend": "fake",
+                "prefill_disaggregation_mode": prefill_disagg_mode,
+                "decode_disaggregation_mode": decode_disagg_mode,
+                "worker_tensor_transfer": False,
+                "timing_authority": state.handoff.authority,
+                "pricing_arm": state.handoff.pricing_arm,
+                "session_clock_authority": SGLANG_SESSION_AUTHORITY,
+                "prefill_ranks": list(state.prefill.ranks),
+                "decode_ranks": list(state.decode.ranks),
+                "prefill_tensor_parallel_ranks": list(
+                    state.prefill.tensor_parallel_ranks
+                ),
+                "decode_tensor_parallel_ranks": list(
+                    state.decode.tensor_parallel_ranks
+                ),
+                "prefill_process_id": state.prefill.process_id,
+                "decode_process_id": state.decode.process_id,
+                "prefill_scheduler_type": state.prefill.scheduler_type,
+                "decode_scheduler_type": state.decode.scheduler_type,
+                "prefill_worker_type": state.prefill.worker_type,
+                "decode_worker_type": state.decode.worker_type,
+                "prefill_attention_data_parallel_ranks": list(
+                    state.prefill.attention_data_parallel_ranks
+                ),
+                "decode_attention_data_parallel_ranks": list(
+                    state.decode.attention_data_parallel_ranks
+                ),
+                "prefill_dense_data_parallel_ranks": list(
+                    state.prefill.dense_data_parallel_ranks
+                ),
+                "decode_dense_data_parallel_ranks": list(
+                    state.decode.dense_data_parallel_ranks
+                ),
+                "prefill_expert_parallel_ranks": list(
+                    state.prefill.expert_parallel_ranks
+                ),
+                "decode_expert_parallel_ranks": list(
+                    state.decode.expert_parallel_ranks
+                ),
+                "prefill_arrangement": self.config.prefill_arrangement.to_json(),
+                "decode_arrangement": self.config.decode_arrangement.to_json(),
+            }
+            return
+        internal_id = f"{state.decode.engine_id}:decode:{request.request_id}"
         submit_kwargs: dict[str, int] = {}
         if self.config.project_remote_kv_length:
             submit_kwargs["remote_prefix_tokens"] = len(request.prompt_token_ids)
@@ -1055,20 +1266,45 @@ class SglangDisaggregatedSession:
                         raise RuntimeError("decode sampled an unknown request identity")
                     state.decode_token_ids.append(response["token_id"])
                     state.decode_token_completed_at_ps.append(self.clock.now_ps)
+        emitted_map: dict[str, tuple[int, ...]] = response.get("emitted_tokens") or {}
         for completion in response["completions"]:
             state = state_by_internal.get(completion.request_id)
             if state is None:
                 raise RuntimeError("pool completed a foreign request identity")
             if engine.role is ServingPoolRole.PREFILL:
+                emitted = emitted_map.get(completion.request_id)
+                bootstrap_tok = (
+                    int(emitted[0])
+                    if emitted
+                    else int(response["token_id"])
+                )
                 self._finish_prefill(
                     state,
                     output_token_count=completion.output_token_count,
-                    token_id=response["token_id"],
+                    token_id=bootstrap_tok,
+                    cached_token_count=int(
+                        getattr(completion, "cached_token_count", 0) or 0
+                    ),
                     policy=policy,
                 )
             else:
-                if completion.output_token_count != state.request.decode_output_tokens:
+                expected_decode_completions = (
+                    1 + state.request.decode_output_tokens
+                    if self.config.use_native_pd_connector
+                    else state.request.decode_output_tokens
+                )
+                if completion.output_token_count != expected_decode_completions:
                     raise RuntimeError("decode scheduler emitted the wrong token count")
+                if self.config.use_native_pd_connector and completion.request_id in emitted_map:
+                    emitted = tuple(int(tok) for tok in emitted_map[completion.request_id])
+                    expected_stream = (
+                        int(state.bootstrap_token_id or 0),
+                        *(int(tok) for tok in state.decode_token_ids),
+                    )
+                    if emitted != expected_stream:
+                        raise RuntimeError(
+                            "native decode streamed tokens disagree with bootstrap+decode sequence"
+                        )
                 state.decode_record_stop = len(engine.records)
         return batch
 
@@ -1319,6 +1555,11 @@ class SglangDisaggregatedSession:
 __all__ = [
     "DEPLOYMENT_CURVE_POINT_SCHEMA",
     "DEPLOYMENT_CURVE_SCHEMA",
+    "SGLANG_DEFAULT_BOOTSTRAP_PORT",
+    "SGLANG_DEFAULT_DECODE_RESERVED_TOKENS",
+    "SGLANG_FAKE_BOOTSTRAP_HOST",
+    "SGLANG_NATIVE_PD_JOIN_MODE",
+    "SGLANG_NATIVE_PD_SEAM_STATUS",
     "SGLANG_NATIVE_SEAM_STATUS",
     "SGLANG_PD_JOIN_MODE",
     "SGLANG_PD_JOIN_SCHEMA",

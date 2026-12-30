@@ -1,0 +1,480 @@
+{
+  "behavioral_results": [
+    {
+      "family": "BF1_endpoint_identity_hash_discrimination",
+      "id": "B1",
+      "observed": {
+        "base_sha256": "3e5d024f38ed5fe3118b77b2130dc03beccf4fbdd65abf9e7054363573e570ab",
+        "mutated_host_endpoint_sha256": "8c59dbdbd9e182236b2a4304d77f2eaaa18eb4ee23f12d57322dbe6087c4eac1"
+      },
+      "passed": true
+    },
+    {
+      "family": "BF1_endpoint_identity_hash_discrimination",
+      "id": "B2",
+      "observed": {
+        "base_sha256": "3e5d024f38ed5fe3118b77b2130dc03beccf4fbdd65abf9e7054363573e570ab",
+        "mutated_rnic_endpoint_sha256": "0c966df546ed9f0bfd5c7a17f69bf603742a527dd525b13f3fec9033d4d2f92a",
+        "omitted_rnic_endpoint_sha256": "02dfab8fd9706199f283c3d6f66c57f2e09db7e7b3e1d79929ba7defc47eeae2"
+      },
+      "passed": true
+    },
+    {
+      "family": "BF1_endpoint_identity_hash_discrimination",
+      "id": "B3",
+      "observed": {
+        "base_sha256": "3e5d024f38ed5fe3118b77b2130dc03beccf4fbdd65abf9e7054363573e570ab",
+        "mutated_gpu_endpoint_sha256": "2d005fbaf9a51c3d99842e7b3b4544ad49890decd79b091274658abbb161e0df"
+      },
+      "passed": true
+    },
+    {
+      "family": "BF2_peer_grant_legality_hash_discrimination_and_canonical_order",
+      "id": "B4",
+      "observed": {
+        "gpu_direct_granted_sha256": "3e5d024f38ed5fe3118b77b2130dc03beccf4fbdd65abf9e7054363573e570ab",
+        "gpu_direct_ungranted_sha256": "f8eba5e5387e67c28734cca11875f0fac5df5271c71803359c4c6de4f33616e4",
+        "host_bounce_granted_sha256": "2b3331c270cfcb779464ffc162b4677f5a1544cb51858dc618e0bb1ecd66bd00",
+        "host_bounce_ungranted_sha256": "adc307bf854e8b1e9600ca801975f0cd1ac609c51bbf4389d49edadc7a9ba70d"
+      },
+      "passed": true
+    },
+    {
+      "family": "BF2_peer_grant_legality_hash_discrimination_and_canonical_order",
+      "id": "B5",
+      "observed": {
+        "gpu_grant_extra_sha256": "c3e3cce7eb62eeb6c8a4ab89c128f45a865f088d0bf40048dac87ac5c1556ec5",
+        "gpu_grant_permuted_sha256": "c3e3cce7eb62eeb6c8a4ab89c128f45a865f088d0bf40048dac87ac5c1556ec5",
+        "rnic_grant_extra_sha256": "89e553434a56910c5751d469edaa430d0b7544b70bd99d0c5a371988293706d3",
+        "rnic_grant_permuted_sha256": "89e553434a56910c5751d469edaa430d0b7544b70bd99d0c5a371988293706d3"
+      },
+      "passed": true
+    },
+    {
+      "family": "BF3_shared_fabric_gpu_composition_and_lifecycle_sensitivity",
+      "id": "B6",
+      "observed": {
+        "gpu_device_owner_id": "8bcaf5af03131261bd70e93304731046caa0cb4d84b4682ff154a82e6f627660",
+        "gpu_endpoint_id": "2d005fbaf9a51c3d99842e7b3b4544ad49890decd79b091274658abbb161e0df",
+        "gpu_id": "d8d67f88af10c1202e09db7cef9f5e6f7a634746e814eed2d2319a0bc4f7d3f1",
+        "gpu_memory_scope_owned": "f5f46adbc07371471cbc6922cc6d64a4d299d6d18592d6fe64fa193426b86432",
+        "gpu_mkey": "2b4998e9f86eba651404d7f418e7030f82701e3d43b6ac6e46b764242f0fce40",
+        "gpu_ordering_domain": "959f71123e5816759b55ee9902efb055f899e64b7092b77e2756019a26bf7fcb",
+        "gpu_requester_id": "66da04e04436a67a478cf16daaa2eed8e80a5eafb888219aaccc9efe1e0f1397"
+      },
+      "passed": true
+    },
+    {
+      "family": "BF3_shared_fabric_gpu_composition_and_lifecycle_sensitivity",
+      "id": "B7",
+      "observed": {
+        "lifecycle": {
+          "after_gpu_sha256": "7c1846f7470087e3fdd8c6e4cf9aa405b330fa9f76eab39d77641219126aa5fe",
+          "before_gpu_sha256": "7c1846f7470087e3fdd8c6e4cf9aa405b330fa9f76eab39d77641219126aa5fe",
+          "during_gpu_sha256": "d2c86367b52157651119a0da696ddce1ec0266aeaa4315b9b79b916a921e8914"
+        },
+        "two_gpus_forward_sha256": "be65fb3d6a66e331daf980c7d7558bbca83bce60b2427ed3a06cfcc91085571c",
+        "two_gpus_reverse_sha256": "be65fb3d6a66e331daf980c7d7558bbca83bce60b2427ed3a06cfcc91085571c"
+      },
+      "passed": true
+    }
+  ],
+  "calibration_claim": false,
+  "chronology": {
+    "expectations_freeze_commit": "c96570548f0c6520ab3550a9e9f2068df5a7e720",
+    "expectations_sha256": "198de521d8b3fd76f569817b441647d3f187e0f0fc220ccec5392656202dd7e4",
+    "freeze_is_ancestor": true,
+    "run_commit": "f0b267c2dd98317c3f02d508c15c0aa91e3c2851"
+  },
+  "evidence_classes": {
+    "exact_oracles": {
+      "passed": 4,
+      "total": 4
+    },
+    "fatal_guards": {
+      "passed": 6,
+      "total": 6
+    },
+    "prospective_behavioral_instances": {
+      "passed": 7,
+      "total": 7
+    },
+    "prospective_rejection_mutations": {
+      "passed": 30,
+      "total": 30
+    }
+  },
+  "exact_oracles": [
+    {
+      "id": "E1",
+      "observed": {
+        "bypass_config_sha256": "c750be3ba90023987478e6ecd111ee70ad90c02f669470e547ef252e047afc2b",
+        "rnic_gpu_endpoint_results_csv_sha256": "fdd37c933d079aa945b9b626d21545af4acb0852ca2c203b921cc0c780a8eb9e",
+        "rnic_session_records_results_json_sha256": "d83575d1c873d3375bc24819c4d6eca0b85ea3a414fe8578f30262268a39fdf6",
+        "v1_structural_config_sha256": "69f20997fede3a9a00b386a5a0412f948dba5bc1b6eb0c7e93d6d6dd85e01d0c",
+        "v1_structural_effective_sha256": "a9732c130d2ed0075668c7ee1f77c742492ca059f1c50b1ca35c078799deaa9c",
+        "v2_effective_sha256": "4a94c6ec23c0af9a18524d33dbb3127dd1d4cde4dcfced7e972fdb1dda5dfebf",
+        "v3_gpu_effective_sha256": "cd4da0c3635006ce3a02f1a19b1ecd1700ca92fa6758ee87a77bccca6f15c4ad",
+        "v3_host_effective_sha256": "4ffabebbb9c6f5aace706f241af030b95c286c607a6e4f9e39a146e5065dfa17",
+        "v3_proxy_effective_sha256": "a9cc2fa1df269f75d6c8d48ba27bff81dd5c65f086ea9c4fe3f3eaadb264cee3"
+      },
+      "passed": true
+    },
+    {
+      "id": "E2",
+      "observed": {
+        "corpus_size": 100,
+        "parity_diffs": 0,
+        "unexpected_accepts": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "E3",
+      "observed": {
+        "v1_attributed_rnic_only": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "cde5cf88d8576b0809b2fb2143d65c1d4b6c6a709f60f20bd471675cd2f108ca"
+        },
+        "v1_attributed_shared_gpu_nomem": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "d2c86367b52157651119a0da696ddce1ec0266aeaa4315b9b79b916a921e8914"
+        },
+        "v1_attributed_shared_gpu_owned_mem": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "7363bdfaec224d5bede3d8ad7511b57ab58848b78805c744281bb2defb433bc0"
+        },
+        "v3_bidirectional_grants_two_gpus": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "be65fb3d6a66e331daf980c7d7558bbca83bce60b2427ed3a06cfcc91085571c"
+        },
+        "v3_gpu_direct_granted": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "3e5d024f38ed5fe3118b77b2130dc03beccf4fbdd65abf9e7054363573e570ab"
+        },
+        "v3_gpu_direct_ungranted": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "f8eba5e5387e67c28734cca11875f0fac5df5271c71803359c4c6de4f33616e4"
+        },
+        "v3_host_bounce_granted": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "2b3331c270cfcb779464ffc162b4677f5a1544cb51858dc618e0bb1ecd66bd00"
+        },
+        "v3_host_bounce_ungranted": {
+          "exact_equal": true,
+          "native_accepted": true,
+          "python_frozen": true,
+          "sha256": "adc307bf854e8b1e9600ca801975f0cd1ac609c51bbf4389d49edadc7a9ba70d"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E4",
+      "observed": {
+        "gpu_direct_endpoint": "gpu_memory",
+        "gpu_direct_grants": [
+          920
+        ],
+        "host_bounce_endpoint": "host_pinned_memory",
+        "ungranted_omits_key": true
+      },
+      "passed": true
+    }
+  ],
+  "fatal_guards": [
+    {
+      "id": "G1",
+      "name": "G1_expectations_sha256_and_ancestor_verified",
+      "passed": true
+    },
+    {
+      "id": "G2",
+      "name": "G2_unattributed_v1_v2_v3_and_bypass_digests_byte_identical",
+      "passed": true
+    },
+    {
+      "id": "G3",
+      "name": "G3_existing_100_row_rnic_records_v3_rejection_corpus_preserved",
+      "passed": true
+    },
+    {
+      "id": "G4",
+      "name": "G4_valid_attributed_and_shared_gpu_fixtures_accepted_and_recursively_frozen_in_both_readers",
+      "passed": true
+    },
+    {
+      "id": "G5",
+      "name": "G5_native_ctest_and_rnic_gpu_endpoint_check_pass",
+      "passed": true
+    },
+    {
+      "id": "G6",
+      "name": "G6_clean_worktree_and_no_writes_outside_output_dir",
+      "passed": true
+    }
+  ],
+  "prospective_rejection_mutations": [
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M01_host_endpoint_id_zero_present",
+      "native_diagnostic": "rejected: RNIC effective hardware host_endpoint_id must be positive",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.fabric.host_endpoint_id: must be at least 1"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M02_host_endpoint_id_non_integer_or_overflow",
+      "native_diagnostic": "rejected: RNIC effective hardware JSON contains an integer outside uint64",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.fabric.host_endpoint_id: expected an unsigned 64-bit integer"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M03_rnic_fabric_endpoint_id_zero_present",
+      "native_diagnostic": "rejected: RNIC effective hardware fabric_endpoint_id must be positive",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.fabric_endpoint_id: must be at least 1"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M04_rnic_fabric_endpoint_id_without_host_endpoint_id",
+      "native_diagnostic": "rejected: RNIC effective hardware fabric_endpoint_id requires fabric.host_endpoint_id",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.fabric_endpoint_id: requires fabric.host_endpoint_id"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M05_rnic_fabric_endpoint_id_collides_with_host_endpoint_id",
+      "native_diagnostic": "rejected: RNIC effective hardware fabric_endpoint_id cannot equal fabric.host_endpoint_id",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.fabric_endpoint_id: collides with fabric.host_endpoint_id"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M06_attributed_rnic_owns_gpu_memory_allocation",
+      "native_diagnostic": "rejected: RNIC effective hardware endpoint-attributed RNIC cannot own GPU memory",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.host_memory.allocations[5].endpoint: endpoint-attributed RNIC cannot own GPU memory"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M07_rnic_peer_read_grants_empty_array_present",
+      "native_diagnostic": "rejected: RNIC effective hardware host_memory.peer_read_grants must be omitted when empty",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.host_memory.peer_read_grants: must be omitted when empty"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M08_rnic_peer_read_grants_contains_zero",
+      "native_diagnostic": "rejected: RNIC effective hardware host_memory.peer_read_grants must be positive",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.host_memory.peer_read_grants[0]: must be at least 1"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M09_rnic_peer_read_grants_self_grant",
+      "native_diagnostic": "rejected: RNIC effective hardware host_memory.peer_read_grants cannot name its own device owner",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.host_memory.peer_read_grants[0]: cannot name its own device owner"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M10_rnic_peer_read_grants_unsorted_or_duplicate",
+      "native_diagnostic": "rejected: RNIC effective hardware host_memory.peer_read_grants must be unique and ascending",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.host_memory.peer_read_grants: must be unique and ascending"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M11_dma_gpu_devices_empty_array_present",
+      "native_diagnostic": "rejected: RNIC effective hardware gpu_devices must be omitted when no GPU is attached",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices: must be omitted when no GPU is attached"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M12_dma_gpu_devices_on_owned_fabric_scope",
+      "native_diagnostic": "rejected: RNIC effective hardware gpu_devices requires a shared PCIe fabric scope",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices: requires a shared PCIe fabric scope"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M13_dma_gpu_devices_without_host_endpoint_id",
+      "native_diagnostic": "rejected: RNIC effective hardware gpu_devices requires fabric.host_endpoint_id",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices: requires fabric.host_endpoint_id"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M14_gpu_device_object_extra_or_missing_field",
+      "native_diagnostic": "rejected: RNIC effective hardware has an unexpected field set",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0]: unknown fields ['unexpected']"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M15_gpu_device_gpu_id_zero",
+      "native_diagnostic": "rejected: RNIC effective hardware gpu_id must be positive",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].gpu_id: must be at least 1"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M16_gpu_device_requester_id_zero_or_above_uint32",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU requester_id must be a nonzero uint32",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].requester_id: exceeds 4294967295"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M17_gpu_device_endpoint_id_collides_with_host_or_rnic",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU endpoint_id collides with another fabric endpoint",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].endpoint_id: collides with another fabric endpoint"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M18_gpu_devices_unsorted_or_duplicate_endpoint_id",
+      "native_diagnostic": "rejected: RNIC effective hardware gpu_devices must be sorted by unique ascending endpoint_id",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices: must be sorted by unique ascending endpoint_id"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M19_gpu_device_ordering_domain_zero_or_collides_with_rnic_or_peer_gpu",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU ordering_domain collides with another claimed domain",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].ordering_domain: collides with another claimed domain"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M20_gpu_memory_disabled_with_active_fields",
+      "native_diagnostic": "rejected: RNIC effective hardware has an unexpected field set",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory: unknown fields ['allocations', 'device_owner_id', 'memory_scope', 'peer_read_grants', 'registry']"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M21_gpu_memory_invalid_scope_or_shared_without_rnic_host_memory",
+      "native_diagnostic": "rejected: RNIC effective hardware shared GPU memory_scope requires RNIC host_memory",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.memory_scope: shared requires RNIC host_memory"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M22_gpu_memory_shared_registry_mismatch_with_rnic",
+      "native_diagnostic": "rejected: RNIC effective hardware shared GPU memory registry disagrees with RNIC",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.registry: shared GPU registry disagrees with RNIC"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M23_gpu_memory_shared_device_owner_id_collides_with_rnic_or_peer_gpu",
+      "native_diagnostic": "rejected: RNIC effective hardware shared GPU device_owner_id collides in shared registry",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.device_owner_id: collides in shared registry"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M24_gpu_memory_shared_allocation_id_collides_with_rnic_or_peer_gpu",
+      "native_diagnostic": "rejected: RNIC effective hardware shared GPU allocation_id collides in shared registry",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.allocations: allocation_id 26 collides in shared registry"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M25_gpu_memory_allocations_empty_or_non_data_region_queue_object",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU memory accepts data_region allocations only",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.allocations[0]: GPU memory accepts data_region allocations only"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M26_gpu_memory_allocation_foreign_device_owner_or_owner_id_mismatch_mkey",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU data-region owner_id must equal mkey",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.allocations[0].owner_id: must equal mkey"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M27_gpu_memory_allocation_incompatible_or_disabled_path",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU allocation path is incompatible",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.allocations[0].path_id: incompatible allocation path"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M28_gpu_memory_peer_read_grants_empty_zero_self_or_unsorted",
+      "native_diagnostic": "rejected: RNIC effective hardware GPU peer_read_grants cannot name its own device owner",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.peer_read_grants[0]: cannot name its own device owner"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M29_gpu_memory_allocation_unaligned_or_duplicate_physical_pages",
+      "native_diagnostic": "rejected: RNIC effective hardware physical pages must be aligned and unique",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.effective_hardware.dma.gpu_devices[0].memory.allocations[0].pages.physical_page_addresses: pages must be aligned and unique"
+    },
+    {
+      "a_native": 0,
+      "a_python": 0,
+      "id": "M30_stale_hardware_config_sha256_after_peer_grant_mutation",
+      "native_diagnostic": "rejected: RNIC effective hardware hash does not match its bytes",
+      "passed": true,
+      "python_diagnostic": "rnic_session_config.hardware_config_sha256: digest mismatch"
+    }
+  ],
+  "schema": "simllm-study-results-v1",
+  "study_id": "rnic_effective_hardware_second_device_v1",
+  "tasks": [
+    "BACK-50"
+  ],
+  "verdict": "PASS",
+  "void": false
+}

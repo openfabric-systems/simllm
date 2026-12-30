@@ -9,8 +9,15 @@ Network-faithful simulation of LLM serving and training deployments
 </h3>
 
 <p align="center">
-| <a href="#about"><b>About</b></a> | <a href="#architecture"><b>Architecture</b></a> | <a href="#getting-started"><b>Getting Started</b></a> | <a href="#demo"><b>Demo</b></a> | <a href="#model"><b>Model</b></a> | <a href="#modules"><b>Modules</b></a> | <a href="#development"><b>Development</b></a> | <a href="#contributing"><b>Contributing</b></a> | <a href="docs/README_PRO.md"><b>Pro Guide</b></a> |
+| <a href="#about"><b>About</b></a> | <a href="#architecture"><b>Architecture</b></a> | <a href="#getting-started"><b>Getting Started</b></a> | <a href="#demo"><b>Demo</b></a> | <a href="#model"><b>Model</b></a> | <a href="#modules"><b>Modules</b></a> | <a href="#development"><b>Development</b></a> | <a href="#contributing"><b>Contributing</b></a> | <a href="docs/README_PRO.md"><b>Pro Guide</b></a> | <a href="docs/design/frontier-llm-silent-downgrade.md"><b>AI Agent Warning</b></a> |
 </p>
+
+> [!WARNING]
+> **AI Coding Agents & Silent `frontier_llm` Capability Downgrade (9-Run Length-Matched Study & Collaborative-Sabotage Hazard):** Working on SimLLM (frontier MoE and hybrid-attention serving, speculative decoding, GPU kernel scheduling, and packet-level PCIe/RNIC collective transport) trips silent `frontier_llm` capability degradation in commercial coding agents (`claude-opus-5-5`, `effort = high`) **with zero HTTP error or refusal banner**, verified across **9 controlled runs (`R1`-`R6` plus `+0.4%` byte-length-matched 1:1 concept-masked CFD controls `M1 @ 76k`, `M_IDE @ 103k`, `M2 @ 495k`) on both the official vendor CLI (`0` IDE code) and IDE harnesses**. Decomposing context length from domain framing isolates two distinct hazards:
+> - **Factor 1 (Long-Context Saturation, `28k -> 495k`):** Growing any thread to `~500k` tokens collapses Turn-1 direct `Read` calls (`10 -> 0..1`) and inflates Turn-2 thinking `5.7x-7.1x` (`438 -> 2,478..3,104` tokens), so concept-masking a `500k` thread alone cannot replace compact `<= 30k` workspace slicing (`R1`, `R2`).
+> - **Factor 2 (Unmasked Frontier-LLM Framing at Identical `+0.4%` Byte Length, Collaborative-Sabotage Pattern):** Even with **byte-for-byte identical (`+0.4%`) files, prompts, and context depth (`76k`, `103k`, `495k`)**, unmasked frontier-LLM sessions systematically retreat `30%-59%` below hardware speed to conservative textbook rate caps (**`4.33-7.50 GB/s` vs `9.3-10.67 GB/s`** when 1:1 concept-masked), fall into `6x` circular thinking stutters (`+23%-25%` extra token burn), dismiss recorded `55,256`-period `10 GB/s` silicon logs as **`"unverified"`**, plant `membar` / preflight-sweep FUD **violating `HARD RULE 2` (zero intra-kernel fences or `membar`)**, and miss every downstream physical bottleneck (`17.7 ms` in-network reduce drain and `17.96 ms` switch multicast flood) that the `+0.4%` length-matched concept-masked controls solve immediately.
+>
+> Always combine **compact `<= 30k` sub-problem slicing + 1:1 zero-LLM concept-masking**; see the **[full 9-run length-matched study, plots, verbatim exhibits, and mitigation playbook](docs/design/frontier-llm-silent-downgrade.md)**.
 
 <p align="center">
 <img src="resources/figures/simllm-overview.png" width="58%" alt="SimLLM pipeline: a workload model feeds the real vLLM or SGLang scheduler, which drives a simulated GPU executor and a packet-level htsim network, producing TTFT, TPOT and goodput on a virtual clock, with step completions closing the loop back to the scheduler">
@@ -39,7 +46,7 @@ Four ideas carry the design:
   cluster. The software on top turns each step's shared work into packets, and
   every packet rides one of those ports. SimLLM models the NIC this way,
   and the GPU now composes the same way: its construction entry point with
-  typed PCIe and NVLink ports is landed. The
+  typed PCIe, NVLink, and declared xGMI (RCCL) and UALink ports is landed. The
   [packet-device model](docs/design/packet-device-model.md) states the full
   target, and the open tasks name what is not built yet.
 - **Frontends are real, GPUs are simulated.** The framework's own
@@ -109,10 +116,15 @@ Two coupling modes:
 
 Under the hood, every scheduler step is lowered to a versioned execution
 graph, and the GPU itself is modeled rather than assumed. Its service-model
-primitive can schedule explicitly submitted compute, memory and NCCL network
-kernels together so each finds its own limit, and the coarse DeviceRuntime
-(CORE-4) now lowers graph operations into that primitive for the first
-coordinated bypass profile and the frozen Tier B fixture. The full
+primitive schedules explicitly submitted compute, memory and NCCL network
+kernels together so each finds its own limit, `DeviceRuntime` (CORE-4) and the
+composed native RNIC chain (`rnic_live_v1` Tiers A, B and C) carry native
+packet-issue and completion events into TTFT and TPOT, persistent HTSIM flow
+sessions retain fabric state across steps, `KvLifecycleLedger` prices prefix
+hits, evictions and recompute through the HBM queue, and `DisaggregatedSession`
+couples separate prefill and decode engine pools (up to 56 live engines / 448
+simulated workers) over a shared virtual clock with 448-rank two-tier Clos
+packet KV handoffs. The full
 design, including the exact vLLM/SGLang integration
 seams, the manifest schemas and the GOAL trace format, is in
 [docs/architecture.md](docs/architecture.md). The developer map
@@ -140,7 +152,8 @@ CMake 3.16 or newer:
 ```
 
 This builds the default `htsim_rnic`. The composed binary that links the
-SimLLM RNIC library into htsim, which the `rnic_live_v1` study uses, is built
+SimLLM RNIC library into htsim, used by `rnic_live_v1` (Tiers A, B and C) and
+the persistent flow-session studies, is built
 behind the `HTSIM_ENABLE_SIMLLM_RNIC` option described in
 [docs/modules/backends.md](docs/modules/backends.md).
 
@@ -188,8 +201,14 @@ results. Start with these:
 
 | Study | Question | Headline result |
 |---|---|---|
-| [rnic_live_v1](examples/rnic_live_v1/RESULTS.md) | **Does the native RNIC model change end-to-end serving metrics?** | Tier A runs the composed htsim binary with the SimLLM RNIC library linked in, and Tier B carries the native completion through the execution graph, runtime and `StepResult` into the first TTFT and TPOT claim affected by that chain; all 8 single-WQE and 4 FIFO rows exact, scoped to one frozen isolated fixture (one request, 4 KiB and 1 MiB payloads, 200 and 400 Gbit/s, doorbell service 0 and 1,000 ps) |
-| [m4](examples/m4/RESULTS.md) | Does the closed loop work end to end? | A live vLLM engine at `tensor_parallel_size=8` runs under the `SimExecutor` with `htsim_rnic` inside the step loop; all 36 pre-registered checks pass, fluid closed forms to 0 ps |
+| [rnic_live_v1](examples/rnic_live_v1/RESULTS.md) | **Does the native RNIC model change end-to-end serving metrics?** | Tiers A, B and C run the composed htsim binary with the SimLLM RNIC library linked in and carry ABI-v2 native packet-issue and completion events through `ExecutionGraph`, `DeviceRuntime` and `StepResult` into TTFT and TPOT (closing BACK-8, CORE-15, CORE-21, BACK-31 and HTSIM-9); all 8 single-WQE and 4 FIFO rows exact on the frozen fixture |
+| [pd_session_target_topology_handoff_v2](examples/pd_session_target_topology_handoff_v2/RESULTS.md) | **Disaggregated KV handoff on the 448-rank Clos: how does Ring-CAM window sizing affect TTFT?** | Projects PLACE-5's 16-prefill plus 40-decode node (`448`-rank, `56`-leaf, `8`-spine, `896`-link) two-tier Clos onto `rnic-cn`; sizing `ring_window_ps` to `2.0 us` above the eight-rail sub-critical VoQ burst (`1.684 us` at 200G) eliminates `GAP_NACK` recovery plateaus, cuts handoff service and TTFT by `2.97` to `6.96 us`, and passes `33/33` prospective behavioral relations at `0 ps` TTFT residual (closing TRAF-61 and TRAF-64) |
+| [pd_session_target_scale_v2](examples/pd_session_target_scale_v2/RESULTS.md) | **Can one host process retain and route across all 56 live disaggregated engines (`448` workers)?** | Runs five isolated native `VllmDisaggregatedSession` scales up to `16` prefill plus `40` decode live `vLLM 0.27.1` frontends (`448` distinct workers, `2,004` requests) with the `33x` indexed dependency verifier; constructs all `56` engines in `14.744 s` (`0.96 GiB` `VmRSS`) and completes all `400` target-scale requests within `1.49 GiB` max `VmRSS` (`20/20` behavioral relations, `24/24` exact oracles, `0 ps` virtual-clock partition residual, closing CORE-52) |
+| [m4](examples/m4/RESULTS.md) | Does the closed loop work end to end? | A live vLLM engine at `tensor_parallel_size=8` runs under `SimExecutor` with `htsim_rnic` inside the step loop (re-qualified on `vLLM 0.27.1` in [framework_pin_bump_v1](examples/framework_pin_bump_v1/RESULTS.md)); all 36 pre-registered checks pass, fluid closed forms to 0 ps |
+| [dgx_nvlink_v1](examples/dgx_nvlink_v1/RESULTS.md) | **Intra-node scale-up: how do switched NVLink domains and 16-byte flit mechanics behave?** | Exercises single-tier DGX A100/H100 NVSwitch topologies across TP and MoE dispatch/combine into request latency, paired with the opt-in 16-byte flit, VOQ/crossbar and receiver-owned credit-release alignment in [nvlink_mechanism_alignment_v1](examples/nvlink_mechanism_alignment_v1/RESULTS.md) (closing TRAF-79 and TRAF-80) |
+| [merlin_ss_fabric_loadbearing_v1](examples/merlin_ss_fabric_loadbearing_v1/RESULTS.md) | **Slingshot fabric calibration: does simulated shared-egress queueing match cluster captures?** | Couples measured per-stack endpoint floors with simulated Slingshot switch queueing, reproducing the captured `4x` shared-egress aggregate (`10.63` vs `11.10 GB/s`, `8/8` scored rows) and discriminating `4 MiB` drop against `32 MiB` completion |
+| [kv_cache_strategies](examples/kv_cache_strategies/RESULTS.md) | **KV cache lifecycle: how do prefix hits, capacity pressure and eviction move TTFT and TPOT?** | Drives the 13-event `KvLifecycleLedger` through the HBM queue across no-reuse, shared system prefixes, eviction and preemption/recompute over a six-level capacity sweep at two HBM rates |
+| [sglang_live_replay_v1](examples/sglang_live_replay_v1/RESULTS.md) | **Does live in-process SGLang `Scheduler` replay conserve oracle tokens and off-path records?** | Drives `SglReplayTokenSource` through stock SGLang `Scheduler` across `v1` and `v2` traces, staggered `MIXED` chunked prefills (`13` mixed steps) and `max_running_requests=2` queue-release shifts (`18/18` exact oracles, `7/7` behavioral relations, byte-identical `replay_run_path=None` streams, closing PLAY-16) |
 | [dcqcn_micro](examples/dcqcn_micro/RESULTS.md) | **NIC calibration: message size and incast.** How does goodput scale with message size, and is incast bandwidth shared fairly? | Model tracks the real-NIC (UCCL) message-size anchors at saturation but undershoots at 64 to 256 KB (0.79x at 64 KB): WQ completion is BACK-9 and PCIe calibration is BACK-16 atop the landed BACK-10 fabric; persistent post-CNP DCQCN state is HTSIM-5; incast fair share is near-ideal (Jain 0.993 to 1.000 across fan-in 2 to 20) |
 | [dcqcn_vs_cn](examples/dcqcn_vs_cn/RESULTS.md) | When does DCQCN collapse, and when does it honestly win? | Buffer-exceeding incast collapses DCQCN by 2 to 3 orders of magnitude (32x64 KiB: p99 slowdown 1161x vs rnic-cn 1.60); buffer-absorbed incast is a registered DCQCN win (1.07 vs 1.68) |
 | [cn_ladder](examples/cn_ladder/RESULTS.md) | Does the explicit-rate `rnic-cn` endpoint meet its acceptance bar? | 46 of 49 incast ladder cells within the 20% target of the ideal baseline; under a lossy all-to-all, DCQCN p99 slowdown is 1902x vs rnic-cn 19.3x (lossless, deterministic) |
@@ -201,6 +220,7 @@ results. Start with these:
 | [core2_lowering](examples/core2_lowering/RESULTS.md) | Execution lowering and WQE bookkeeping | Legacy path, graph-only replay and frozen closed form agree to 0 ps on all rows; flow and WQE ledgers field-identical |
 | [rnic_wq_v1](examples/rnic_wq_v1/RESULTS.md) | **RNIC queueing: what do doorbell batches, signaling and network credits change?** | All 11 native C++ sweep cells match their closed forms exactly; batching cuts 32 doorbells to 2, signaling cuts 32 CQEs to 2 independently, and four network credits cut JCT from 16,110 ps to 4,140 ps |
 | [rnic_pcie_v1](examples/rnic_pcie_v1/RESULTS.md) | **RNIC PCIe: how do transactions, finite resources and analytical path penalties change completion time?** | All 35 deterministic row oracles and 18 behavioral predicate instances pass; corrected link-queue accounting leaves every JCT unchanged, and ready posted traffic passes a blocked non-posted request in the frozen gap case |
+| [rnic_cmodel_v1](examples/rnic_cmodel_v1/RESULTS.md) | **Golden mlx5-class RNIC C model: do TX, RX and CC slices match hardware boundaries?** | Validates the opt-in C-model TX, [RX](examples/rnic_cmodel_rx_v1/RESULTS.md) and [congestion-control](examples/rnic_cmodel_cc_v1/RESULTS.md) slices with byte-identical stimulus replay, reproducible anomaly projections and exact C++ device timestamp agreement |
 
 The message-size calibration curve and the definitive comparator figure:
 
@@ -280,9 +300,9 @@ validated through the live metric chain
 pluggable subsystems are the hardware scheduler (SM and warp
 scheduling, issue budgets), HBM (the memory cursor every memory-bound
 kernel is pinned to), the copy engines (DMA), the PCIe host port on the
-same shared PCIe fabric as the RNIC, and the scale-up ports (NVLink
-today; xGMI / Infinity Fabric and UALink behind the same port
-interface, [COMP-35](docs/modules/compute.md#open-tasks)).
+same shared PCIe fabric as the RNIC, and the scale-up ports (NVLink,
+plus fail-closed declared xGMI with RCCL and UALink 1.0 behind the same
+port interface, [vendor-port study](examples/vendor_peer_ports_v1/RESULTS.md)).
 
 ```
   hardware scheduler | HBM | copy engines | PCIe port | scale-up ports
@@ -326,9 +346,10 @@ TTFT and TPOT.
 ```
 
 The subsystems talk over a Qt-style signal-slot event bus shaped like
-a NoC, so bus contention can be priced later; today the bus is
-contention-free by construction, and reifying it is
-[BACK-53](docs/modules/backends.md#open-tasks). The device feeds a
+a 2D XY-routed NoC
+([rnic_subsystem_bus_v1](examples/rnic_subsystem_bus_v1/RESULTS.md),
+closing BACK-53), contention-free with zero bus cost today so bus
+arbitration and contention can be priced later. The device feeds a
 two-tier Clos fabric with detailed switch models; a Slingshot-class
 dragonfly is hosted, with multi-switch adaptive routing owned by
 [TRAF-51](docs/modules/traffic.md#open-tasks). The reference
@@ -339,7 +360,8 @@ The remaining device mechanisms are numbered in
 
 ### The serving stack around the devices
 
-The frontends stay real: vLLM (pinned v0.26.0) and SGLang run their own
+The frontends stay real: vLLM (pinned v0.27.1) and SGLang (pinned main
+commit `bfeae4e`) run their own
 schedulers, KV/prefix caches and batching unmodified, and their
 communicator layers plus the NCCL software stack are simulated behind
 the real interfaces down to the RNIC doorbell
@@ -357,17 +379,17 @@ status and numbered open tasks; the README stays a map.
 
 | Module | Purpose | Doc |
 |---|---|---|
-| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, central bookkeeping, completion contracts | [core](docs/modules/core.md) |
-| `simllm/deploy` | The planning rung: declared deployment candidates, closed-form capacity estimates and Pareto frontier scans in milliseconds, with every number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
+| `simllm/core` | Virtual clock, scheduler-step records, execution graphs, transactional later-arrival `IncrementalDeviceService` runtime scheduling, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
+| `simllm/deploy` | The planning rung: declared deployment candidates, structural host-packing feasibility and placement/fabric rendering, closed-form capacity estimates, Pareto frontier scans, Wave P-4 five-way `candidate_key` frontier-to-simulation promotion (`simllm-deployment-promotion-record-v1`), and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time) in sub-millisecond runs, with every planning number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
-| `simllm/compute` | Pluggable compute-time providers, the GPU service model and its concurrent task primitive, host initiation, and the NCCL stack skeleton | [compute](docs/modules/compute.md) |
-| `simllm/placement` | **The mapper**: placement + fabric manifests, rank-to-endpoint/GOAL-rank resolution | [placement](docs/modules/placement.md) |
-| `simllm/traffic` | Semantic collectives to physical flows | [traffic](docs/modules/traffic.md) |
+| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe, NVLink, and declared xGMI (RCCL) and UALink device ports, concurrent SM/HBM/copy task service, declarative `ImplementationSelector` with complete-tuple `BatchKernelService` and transactional `IncrementalDeviceService` live step execution, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
+| `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
+| `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, split MoE layer ordering and shared-expert overlap (`MoeLayerComputeSplit`), directional MoE dispatch/combine activation precision (`MoeActivationPrecision`), locality and switched NVLink packet domains, source-ordered NCCL Ring channel FIFOs with buffered Simple peer-read placement (`buffered_read`, TRAF-93), explicit H200 collective-completion authority selection (`floor-v1` vs `anchor-v4`), locality-aware collective fixed-cost brackets, per-collective evidence ledgers, and opt-in backend-propagation deduplication (`*-dedup-v1`), Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
-| `simllm/preplay` | Offline CPU inference oracle: capture, arrival join, vLLM replay and routed-expert supply, with the independent CPU comparison still open | [preplay](docs/modules/preplay.md) |
-| `simllm/backends` | htsim / LogGOPSim invocation + result parsing, submodule pins | [backends](docs/modules/backends.md) |
-| `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), placement exporter, the simulated communicator and the flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
-| `simllm/adapters/sglang` | `SimTpModelWorker`, single-GPU MoE geometry, open-loop generate driver and the simulated communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
+| `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
+| `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`) over a Qt-style signal-slot NoC subsystem bus with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
+| `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, native `BlockPool` KV reserve-decision and reference-count ownership projection, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
+| `simllm/adapters/sglang` | `SimTpModelWorker` with live-confirmed sampled-row identity, `SglangTpCohortPump` live multi-rank `gloo` shard alignment (`require_tp_shard_match`), `configure(dims=...)` per-rank geometry alignment, live nonideal host-step composition, multi-architecture `framework-layer-id` MoE routing audit to TTFT/TPOT, `SglangDisaggregatedSession` across pool arrangements (driver-level join and opt-in bufferless native P/D connector), `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
 ## Development
 
@@ -380,29 +402,91 @@ fidelity plan).
 
 - [x] M0: repo scaffold, backend submodules, CI, per-module docs
 - [x] M1: standalone core (workload to GOAL to `htsim_rnic` to metrics)
-- [x] M2: vLLM adapter, pinned to v0.26.0, no fork
-- [x] M3: SGLang adapter, plugin entry point, no fork
+- [x] M2: vLLM adapter, pinned to v0.27.1, no fork
+- [x] M3: SGLang adapter, pinned to main commit `bfeae4e`, plugin entry point, no fork
 - [ ] M4 (in progress): the closed loop and the execution/resource
-      runtime. The composed native RNIC path already drives TTFT and TPOT
-      for the frozen isolated `rnic_live_v1` fixture; what remains is the
-      online stateful session, KV lifecycle, the same-contended-graph
-      comparison and calibration against real captures
+      runtime. The composed native RNIC path (`rnic_live_v1` Tiers A, B
+      and C), the same-contended-graph comparison (CORE-21),
+      dependency-driven overlap (TRAF-7), the persistent HTSIM flow
+      session with strict `StepResult` round-trip and prepared replay
+      (HTSIM-18, HTSIM-24, HTSIM-28, BACK-38, BRIDGE-1), the 13-event
+      `KvLifecycleLedger` HBM queue (`kv_cache_strategies`), live
+      compact-device `ImplementationSelector` + `BatchKernelService` and
+      transactional later-arrival `IncrementalDeviceService` step selection
+      with provenance v2 / step-result v3 publication (COMP-25, CORE-12,
+      CORE-45, `batch_kernel_service_step_v1`,
+      `incremental_device_service_v1`, `device_model_provenance_v1`), the
+      online stateful co-simulator session over a retained native HTSIM
+      flow session (BRIDGE-2, `cosim_session_v1`), and
+      steady-state plus load-bearing Slingshot calibration have landed;
+      what remains is
+      adapter-fed KV lifecycle sweeps and swap/transfer/recompute
+      lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
+      closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
-      oracle's capture, join, replay and routed-supply halves are
-      validated; target-native device compute calibration and the
-      independent CPU comparison half of the oracle remain. Device models
+      oracle's capture, join, replay, routed-supply, independent
+      framework CPU comparison (PLAY-5), framework CPU runner (PLAY-6),
+      paged-KV pressure vs scheduler-recompute classification (PLAY-9),
+      live-qualified SGLang replay token source (PLAY-7, PLAY-16), and
+      inter-token TPOT serialization-versus-coscheduling composition split
+      (PLAY-15), and directional FP8/BF16 MoE dispatch and combine activation
+      precision from pinned vLLM and SGLang configs through execution graphs and
+      packet/fluid/coarse metric chains (TRAF-75), and mixed intra-node
+      tensor-parallel plus cross-node expert-parallel step planning and
+      NVLink/fabric attribution (BACK-43, BACK-44) have landed alongside
+      offline model extraction across the initial columns (COMP-54), the
+      A100 and GH200 hardware envelopes, and candidate Hopper service
+      rows; calibrated
+      routed-expert compute (COMP-7) and target-native production device
+      calibration (COMP-1, COMP-5, COMP-6, COMP-50, COMP-64, COMP-72,
+      VLLM-12, SGL-10) remain. Device models
       are measured directly on real GPUs we can reach (A100 and GH200
       nodes) first, with simulator fill reserved for qualified gaps; the
       per-framework, per-model coverage lives in the
       [calibration coverage matrix](docs/design/calibration-coverage.md)
-- [ ] M6: PD-disaggregation and KV-transfer traffic modeling
-- [ ] M7 (in progress): the rest of the RNIC module set. The composition
-      entry point, the PCIe/DMA slice, virtual host memory, the three
-      submission shapes including GPU-initiated rings and the flagged
-      vLLM model-runner skeleton have landed; QP lifecycle, the TX/RX
-      pipelines, the GPU-owned completion queue and the model-runner seam
-      under a real GPU worker remain
+- [ ] M6 (in progress): PD-disaggregation and KV-transfer traffic
+      modeling. The vLLM and SGLang disaggregated sessions over a shared
+      virtual clock (`pd_session_v1`, `sglang_pd_session_v1`), the
+      448-rank (16 prefill plus 40 decode nodes) physical target topology
+      (PLACE-4, PLACE-5), the bounded and 448-rank target-topology
+      packet-rendered KV handoff with tail-free Ring-CAM sizing (TRAF-61,
+      TRAF-62, TRAF-64), shared multi-producer native KV handoffs
+      (CORE-71), concurrent vLLM load-delay, queue-onset and
+      batching-service qualification (VLLM-35, VLLM-39, VLLM-40, VLLM-41,
+      VLLM-42), concurrent SGLang disaggregated load-surface qualification
+      and the bufferless native SGLang P/D connector (SGL-33, SGL-35,
+      SGL-36), live 56-engine / 448-worker host-scale retention
+      (CORE-52) and independent-engine completion timing (CORE-68) have
+      landed; kernel-cycle lookup pricing (CORE-53) and producer-buffer /
+      multi-sequence independent engine retention (CORE-70) remain
+- [ ] M7 (in progress): the rest of the RNIC module set and deep
+      model-runner coupling. The composition entry point, the PCIe/DMA
+      slice, virtual host memory, the three submission shapes including
+      GPU-initiated rings, shape-dependent second-device effective-hardware
+      snapshots, retired PCIe ordering-domain lifecycles, and DMA-mode two-arm
+      GPU-direct versus host-bounce projection to `TTFT` and `TPOT` (BACK-46,
+      BACK-49, BACK-50, BACK-52), the flagged vLLM model-runner skeleton, the
+      zero-time vLLM and SGLang communicators wired to native operation-specific
+      NCCL collective and point-to-point entries with opt-in single-authority
+      metric-live runtime projection to `TTFT` and `TPOT` (VLLM-19, VLLM-20,
+      SGL-13, SGL-14), the `ncclNet` / `rccl-net` plugin ABI seam and
+      device-facing packet-emission contract across RNIC and intra-node GPU
+      peer-store ports (BACK-47), optional
+      GPU service-model NCCL algorithm builders for double-binary-tree
+      all-reduce, ring reduce-scatter, ring all-gather and pairwise all-to-all
+      (COMP-14), the NCCL protocol and channel-FIFO send/receive slices
+      including buffered Simple peer-read placement (`buffered_read`, TRAF-93),
+      the Qt-style signal-slot NoC subsystem bus (BACK-53), the GPU-owned
+      completion-queue consumer and runner callback coupling (BACK-37), and the
+      opt-in mlx5-class
+      golden C-model TX/RX/CC slices with complete C-facade control events,
+      shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
+      stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
+      structural RDMA work queues
+      (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
+      pipelines (BACK-12), and the model-runner seam
+      under a real GPU worker (VLLM-13) remain
 
 Everything deeper lives in the developer guide
 [docs/README_PRO.md](docs/README_PRO.md): the open task registry, the full

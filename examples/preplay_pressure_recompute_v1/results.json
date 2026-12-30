@@ -1,0 +1,578 @@
+{
+  "calibration_claim": false,
+  "cells": {
+    "deferral-256": {
+      "aggregate_logical_slot_tokens": 128,
+      "cached_evicted_tokens": 0,
+      "cached_eviction_event_count": 0,
+      "defects": [],
+      "final_live_tokens": 0,
+      "kv_page_size": 16,
+      "kv_token_capacity": 256,
+      "mechanism": "uncontended",
+      "peak_live_tokens": 128,
+      "preempted_request_count": 0,
+      "requests": [
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 22,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-a",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 30,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 23,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-b",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 30,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 23,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-c",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 22,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-d",
+          "resume_prefix_hit_tokens": 0
+        }
+      ],
+      "reserved_null_blocks": 1,
+      "schema": "simllm-preplay-pressure-reconciliation-v1",
+      "total_allocated_tokens": 128,
+      "total_preemption_events": 0,
+      "total_released_tokens": 128,
+      "trace_schema": "simllm-preplay-trace-v2",
+      "trace_sha256": "da0eb417ced30bb7daace17d60e7114004767ba73e03a387040796cb17f412ab",
+      "usable_token_capacity": 240
+    },
+    "deferral-80": {
+      "aggregate_logical_slot_tokens": 128,
+      "cached_evicted_tokens": 32,
+      "cached_eviction_event_count": 2,
+      "defects": [],
+      "final_live_tokens": 0,
+      "kv_page_size": 16,
+      "kv_token_capacity": 80,
+      "mechanism": "admission-deferral",
+      "peak_live_tokens": 64,
+      "preempted_request_count": 0,
+      "requests": [
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 22,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-a",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 30,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 23,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-b",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 7,
+          "forwarded_token_count": 30,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 23,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-c",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 1,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 8,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 22,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "deferral-d",
+          "resume_prefix_hit_tokens": 0
+        }
+      ],
+      "reserved_null_blocks": 1,
+      "schema": "simllm-preplay-pressure-reconciliation-v1",
+      "total_allocated_tokens": 128,
+      "total_preemption_events": 0,
+      "total_released_tokens": 128,
+      "trace_schema": "simllm-preplay-trace-v2",
+      "trace_sha256": "1cc61c3f3a8bc6afca88474097190ee8fd68c57d6ce3707567fe965df424c43c",
+      "usable_token_capacity": 64
+    },
+    "recompute-256": {
+      "aggregate_logical_slot_tokens": 128,
+      "cached_evicted_tokens": 0,
+      "cached_eviction_event_count": 0,
+      "defects": [],
+      "final_live_tokens": 0,
+      "kv_page_size": 16,
+      "kv_token_capacity": 256,
+      "mechanism": "uncontended",
+      "peak_live_tokens": 128,
+      "preempted_request_count": 0,
+      "requests": [
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 28,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 13,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "recompute-a",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 14,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "recompute-b",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 14,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "recompute-c",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 28,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 13,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "recompute-d",
+          "resume_prefix_hit_tokens": 0
+        }
+      ],
+      "reserved_null_blocks": 1,
+      "schema": "simllm-preplay-pressure-reconciliation-v1",
+      "total_allocated_tokens": 128,
+      "total_preemption_events": 0,
+      "total_released_tokens": 128,
+      "trace_schema": "simllm-preplay-trace-v2",
+      "trace_sha256": "64dd640f42f2a555c8ee64c0c5e1810340485823027d6a50a0fff087a26a97df",
+      "usable_token_capacity": 240
+    },
+    "recompute-80": {
+      "aggregate_logical_slot_tokens": 128,
+      "cached_evicted_tokens": 48,
+      "cached_eviction_event_count": 3,
+      "defects": [],
+      "final_live_tokens": 0,
+      "kv_page_size": 16,
+      "kv_token_capacity": 80,
+      "mechanism": "true-scheduler-recompute",
+      "peak_live_tokens": 64,
+      "preempted_request_count": 2,
+      "requests": [
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 28,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 13,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "recompute-a",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 32,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 0,
+          "deferred_prefix_poll_count": 0,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 0,
+          "preemption_event_count": 0,
+          "prompt_token_count": 14,
+          "recompute_surplus_tokens": 0,
+          "released_token_count": 32,
+          "request_id": "recompute-b",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 48,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 1,
+          "deferred_prefix_poll_count": 11,
+          "forwarded_token_count": 29,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 16,
+          "preemption_event_count": 1,
+          "prompt_token_count": 14,
+          "recompute_surplus_tokens": 16,
+          "released_token_count": 48,
+          "request_id": "recompute-c",
+          "resume_prefix_hit_tokens": 0
+        },
+        {
+          "allocated_token_count": 48,
+          "declared_cached_tokens": 0,
+          "declared_preemption_count": 1,
+          "deferred_prefix_poll_count": 1,
+          "forwarded_token_count": 28,
+          "initial_prefix_hit_tokens": 0,
+          "logical_slot_tokens": 32,
+          "output_token_count": 16,
+          "preempted_token_count": 16,
+          "preemption_event_count": 1,
+          "prompt_token_count": 13,
+          "recompute_surplus_tokens": 16,
+          "released_token_count": 48,
+          "request_id": "recompute-d",
+          "resume_prefix_hit_tokens": 0
+        }
+      ],
+      "reserved_null_blocks": 1,
+      "schema": "simllm-preplay-pressure-reconciliation-v1",
+      "total_allocated_tokens": 160,
+      "total_preemption_events": 2,
+      "total_released_tokens": 160,
+      "trace_schema": "simllm-preplay-trace-v2",
+      "trace_sha256": "c94ccfc85dfed41a1caa96df284afdbef62013d3e014d91fcb7375712f642d6f",
+      "usable_token_capacity": 64
+    }
+  },
+  "evidence_classes": {
+    "exact_oracle_rows": {
+      "passed": 16,
+      "rows": [
+        {
+          "defect_count": 0,
+          "id": "E1_reconcile_recompute_80",
+          "passed": true,
+          "total_preemption_events": 2
+        },
+        {
+          "defect_count": 0,
+          "id": "E1_reconcile_recompute_256",
+          "passed": true,
+          "total_preemption_events": 0
+        },
+        {
+          "defect_count": 0,
+          "id": "E1_reconcile_deferral_80",
+          "passed": true,
+          "total_preemption_events": 0
+        },
+        {
+          "defect_count": 0,
+          "id": "E1_reconcile_deferral_256",
+          "passed": true,
+          "total_preemption_events": 0
+        },
+        {
+          "high_preemptions": 0,
+          "id": "E2_cross_capacity_tokens_recompute_a",
+          "low_preemptions": 0,
+          "passed": true
+        },
+        {
+          "high_preemptions": 0,
+          "id": "E2_cross_capacity_tokens_recompute_b",
+          "low_preemptions": 0,
+          "passed": true
+        },
+        {
+          "high_preemptions": 0,
+          "id": "E2_cross_capacity_tokens_recompute_c",
+          "low_preemptions": 1,
+          "passed": true
+        },
+        {
+          "high_preemptions": 0,
+          "id": "E2_cross_capacity_tokens_recompute_d",
+          "low_preemptions": 1,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_recompute_a",
+          "output_length": 16,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_recompute_b",
+          "output_length": 16,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_recompute_c",
+          "output_length": 16,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_recompute_d",
+          "output_length": 16,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_deferral_a",
+          "output_length": 8,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_deferral_b",
+          "output_length": 8,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_deferral_c",
+          "output_length": 8,
+          "passed": true
+        },
+        {
+          "id": "E3_transformers_match_deferral_d",
+          "output_length": 8,
+          "passed": true
+        }
+      ],
+      "total": 16
+    },
+    "fatal_guards": {
+      "guards": [
+        {
+          "id": "G1_provenance_and_external_out_dir",
+          "passed": true
+        },
+        {
+          "id": "G2_published_64_vs_256_chronology_preserved",
+          "passed": true
+        },
+        {
+          "id": "G3_vllm_cpu_runtime_qualification",
+          "passed": true
+        },
+        {
+          "id": "G4_trace_and_reconciliation_round_trips",
+          "passed": true
+        },
+        {
+          "id": "G5_pool_occupancy_bounds_and_quiescence",
+          "passed": true,
+          "peak_live_tokens": {
+            "deferral-256": 128,
+            "deferral-80": 64,
+            "recompute-256": 128,
+            "recompute-80": 64
+          }
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    "scored_behavioral_instances": {
+      "instances": [
+        {
+          "id": "B1_recompute_low_has_preemptions",
+          "mechanism": "true-scheduler-recompute",
+          "passed": true,
+          "preempted_requests": 2,
+          "preemption_events": 2
+        },
+        {
+          "id": "B2_recompute_low_has_recompute_surplus",
+          "passed": true,
+          "surplus_by_request": {
+            "recompute-a": 0,
+            "recompute-b": 0,
+            "recompute-c": 16,
+            "recompute-d": 16
+          }
+        },
+        {
+          "id": "B3_recompute_high_zero_preemptions",
+          "mechanism": "uncontended",
+          "passed": true,
+          "preemption_events": 0
+        },
+        {
+          "aggregate_logical_slot_tokens": 128,
+          "id": "B4_deferral_low_zero_preemptions",
+          "mechanism": "admission-deferral",
+          "passed": true,
+          "preemption_events": 0,
+          "usable_token_capacity": 64
+        },
+        {
+          "id": "B5_deferral_high_zero_preemptions",
+          "mechanism": "uncontended",
+          "passed": true,
+          "preemption_events": 0
+        },
+        {
+          "deferral_80_allocated_tokens": 128,
+          "id": "B6_paired_low_capacity_separation",
+          "passed": true,
+          "recompute_80_allocated_tokens": 160
+        }
+      ],
+      "passed": 6,
+      "total": 6
+    },
+    "scored_refusal_and_defect_controls": {
+      "controls": [
+        {
+          "id": "R1_preemption_counter_mismatch_detected",
+          "passed": true
+        },
+        {
+          "id": "R2_initial_prefix_hit_mismatch_detected",
+          "passed": true
+        },
+        {
+          "id": "R3_unexplained_surplus_without_preemption_detected",
+          "passed": true
+        },
+        {
+          "id": "R4_unreleased_blocks_at_quiescence_detected",
+          "passed": true
+        },
+        {
+          "id": "R5_capacity_overrun_detected",
+          "passed": true
+        },
+        {
+          "id": "R6_strict_wire_schema_rejection",
+          "passed": true
+        }
+      ],
+      "passed": 6,
+      "total": 6
+    }
+  },
+  "expectations_sha256": "2165aa67f1894d699e90b71e0b55a05cf3160922da12d861cf89045947ad5fb2",
+  "outcome": "PASS",
+  "pre_registered": true,
+  "schema": "simllm-preplay-pressure-recompute-results-v1",
+  "study_id": "preplay_pressure_recompute_v1",
+  "task_id": "PLAY-9"
+}

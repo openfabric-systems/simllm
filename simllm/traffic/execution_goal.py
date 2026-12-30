@@ -570,6 +570,61 @@ def _logical_completion_ancestors(
     return ancestors
 
 
+def _is_dominated_idle_sibling_compute(
+    *,
+    group_index: int,
+    predecessor: ExecutionOperation,
+    operation: ExecutionOperation,
+    operation_groups: tuple[tuple[ExecutionOperation, ...], ...],
+    ancestors: Mapping[str, set[str]],
+    ranks_by_id: Mapping[str, set[int]],
+) -> bool:
+    """Allow an idle-rank compute sibling dominated by ``operation``'s prerequisites."""
+
+    predecessor_group = operation_groups[group_index]
+    if any(
+        not isinstance(item.work, ComputeWork) or item.work.nominal_duration_ps is None
+        for item in predecessor_group
+    ):
+        return False
+    op_ancestors = ancestors[operation.operation_id]
+    required_in_stage = tuple(
+        item for item in predecessor_group if item.operation_id in op_ancestors
+    )
+    if not required_in_stage:
+        return False
+    assert isinstance(predecessor.work, ComputeWork)
+    assert predecessor.work.nominal_duration_ps is not None
+    max_required_ps = max(
+        int(item.work.nominal_duration_ps)  # type: ignore[union-attr]
+        for item in required_in_stage
+    )
+    if int(predecessor.work.nominal_duration_ps) > max_required_ps:
+        return False
+
+    predecessor_ranks = ranks_by_id[predecessor.operation_id]
+    join_index: int | None = None
+    for candidate_index in range(group_index + 1, len(operation_groups)):
+        candidate_group = operation_groups[candidate_index]
+        if any(
+            bool(predecessor_ranks & ranks_by_id[candidate.operation_id])
+            or predecessor.operation_id in ancestors[candidate.operation_id]
+            for candidate in candidate_group
+        ):
+            join_index = candidate_index
+            break
+    if join_index is None or join_index <= group_index + 1:
+        return False
+
+    join_group = operation_groups[join_index]
+    prior_ids = {item.operation_id for item in operation_groups[join_index - 1]}
+    return all(
+        predecessor.operation_id in ancestors[join_op.operation_id]
+        and prior_ids.issubset(ancestors[join_op.operation_id])
+        for join_op in join_group
+    )
+
+
 def _validate_artifact_ordering(
     graph: ExecutionGraph,
     operation_groups: tuple[tuple[ExecutionOperation, ...], ...],
@@ -609,11 +664,27 @@ def _validate_artifact_ordering(
             operation_ancestors.add(predecessor_id)
             operation_ancestors.update(ancestors[predecessor_id])
         ancestors[operation.operation_id] = operation_ancestors
+    ranks_by_id = {
+        operation.operation_id: _operation_ranks(operation)
+        for operation in graph.operations
+    }
 
-    for predecessor_group, operation_group in pairwise(operation_groups):
+    for group_index, (predecessor_group, operation_group) in enumerate(
+        pairwise(operation_groups)
+    ):
         for predecessor in predecessor_group:
             for operation in operation_group:
-                if predecessor.operation_id not in ancestors[operation.operation_id]:
+                if (
+                    predecessor.operation_id not in ancestors[operation.operation_id]
+                    and not _is_dominated_idle_sibling_compute(
+                        group_index=group_index,
+                        predecessor=predecessor,
+                        operation=operation,
+                        operation_groups=operation_groups,
+                        ancestors=ancestors,
+                        ranks_by_id=ranks_by_id,
+                    )
+                ):
                     raise ValueError(
                         "graph cannot be represented by ordered GOAL artifacts: "
                         f"{operation.operation_id!r} does not depend on "

@@ -65,6 +65,7 @@ from simllm.compute import (
     step_kernel,
     step_kernels,
 )
+from simllm.compute.v100_timing import V100TimingProvider
 from simllm.core import RequestPhase, ScheduledRequest, StepRecord
 
 SCHEMA = "simllm-kernel-determinism-v1"
@@ -588,6 +589,7 @@ IDENTITY_PARAMETERS = ("rank", "worker", "adapter", "device_index", "gpu_index",
 FIRST_PARTY_PROVIDER_MODULES = (
     "simllm.compute.provider",
     "simllm.compute.gpu_model",
+    "simllm.compute.v100_timing",
     "simllm.adapters.sglang.host",
 )
 
@@ -597,7 +599,7 @@ def provider_defining_modules() -> set[str]:
 
     Found by parsing rather than by importing, so a module nothing has loaded
     still shows up. `tests/test_kernel_determinism.py` requires this to equal
-    :data:`FIRST_PARTY_PROVIDER_MODULES` exactly, so adding a fourth provider
+    :data:`FIRST_PARTY_PROVIDER_MODULES` exactly, so adding an undeclared provider
     module fails loudly instead of quietly reintroducing the import-order
     dependence the artifact byte lock caught.
     """
@@ -673,6 +675,8 @@ def pricing_entry_points() -> dict[str, Any]:
             HostInitiationModel.represented_estimate
         ),
     }
+    for method in ("launch", "marker_train", "projection", "score", "transfer"):
+        entries[f"V100TimingProvider.{method}"] = getattr(V100TimingProvider, method)
     for subclass in first_party_providers():
         key = f"{subclass.__name__}.estimate"
         if key in entries:
