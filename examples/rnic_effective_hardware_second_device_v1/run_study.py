@@ -6,6 +6,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -438,6 +439,8 @@ def main() -> None:
     build_dir = args.output_dir / "native_build"
     probe_bin, ctest_ok = _build_native(build_dir)
 
+    gpu_ep_env = dict(os.environ)
+    gpu_ep_env["SIMLLM_WAVE17_RUN_ROOT"] = str(args.output_dir.resolve())
     gpu_ep_check = (
         subprocess.run(
             [
@@ -448,9 +451,12 @@ def main() -> None:
                     / "rnic_gpu_endpoint_v1"
                     / "run_study.py"
                 ),
+                "--out",
+                str(args.output_dir / "gpu_endpoint_check"),
                 "--check",
             ],
             cwd=REPOSITORY_ROOT,
+            env=gpu_ep_env,
             check=False,
         ).returncode
         == 0
