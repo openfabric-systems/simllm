@@ -254,7 +254,12 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
 
     # G2: default whole-layer-serial byte-identical GOAL, ExecutionGraph, and StepResult
     base_goal = render_step_goal(
-        rec_w4_64k, dims_2l, (0,), 20_000, ep_ranks=(0, 1, 2, 3)
+        rec_w4_64k,
+        dims_2l,
+        (0,),
+        20_000,
+        ep_ranks=(0, 1, 2, 3),
+        uniform_tokens_per_rank=32,
     )
     explicit_whole_goal = render_step_goal(
         rec_w4_64k,
@@ -262,6 +267,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
         (0,),
         20_000,
         ep_ranks=(0, 1, 2, 3),
+        uniform_tokens_per_rank=32,
         moe_layer_split=MoeLayerComputeSplit(ordering=MOE_LAYER_ORDERING_WHOLE_SERIAL),
     )
     base_graph = SerialStepLowerer(
@@ -329,6 +335,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
         (0,),
         20_000,
         ep_ranks=(0, 1, 2, 3),
+        uniform_tokens_per_rank=32,
         moe_layer_split=MoeLayerComputeSplit(
             ordering=MOE_LAYER_ORDERING_SPLIT,
             pre_dispatch_ns=8_000,
@@ -376,6 +383,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
             (0,),
             12_000 + s_ns,
             ep_ranks=(0, 1, 2, 3),
+            uniform_tokens_per_rank=32,
             moe_layer_split=MoeLayerComputeSplit(
                 ordering=MOE_LAYER_ORDERING_SPLIT,
                 pre_dispatch_ns=6_000,
@@ -399,6 +407,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 12_000 + s_ns,
                 ep_ranks=(0, 1, 2, 3),
+                uniform_tokens_per_rank=32,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SHARED_OVERLAP,
                     pre_dispatch_ns=6_000,
@@ -446,7 +455,8 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
     b2_ok = True
     for w in (2, 4, 8):
         # tokens * 4 * 1024 * 2 / w = 65,536 -> tokens = 8 * w
-        rec_w = _prefill_record(8 * w)
+        u_tok = 8 * w
+        rec_w = _prefill_record(u_tok)
         ep_w = tuple(range(w))
         base_only_routed_goal = render_step_goal(
             rec_w,
@@ -454,6 +464,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
             (0,),
             12_000,
             ep_ranks=ep_w,
+            uniform_tokens_per_rank=u_tok,
             moe_layer_split=MoeLayerComputeSplit(
                 ordering=MOE_LAYER_ORDERING_SPLIT,
                 pre_dispatch_ns=6_000,
@@ -478,6 +489,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 22_000,
                 ep_ranks=ep_w,
+                uniform_tokens_per_rank=u_tok,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SPLIT,
                     pre_dispatch_ns=6_000,
@@ -496,6 +508,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 22_000,
                 ep_ranks=ep_w,
+                uniform_tokens_per_rank=u_tok,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SHARED_OVERLAP,
                     pre_dispatch_ns=6_000,
@@ -535,6 +548,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 16_000,
                 ep_ranks=(0, 1, 2, 3),
+                uniform_tokens_per_rank=32,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SPLIT,
                     pre_dispatch_ns=6_000,
@@ -552,6 +566,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 16_000,
                 ep_ranks=(0, 1, 2, 3),
+                uniform_tokens_per_rank=32,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SPLIT,
                     pre_dispatch_ns=6_000,
@@ -569,6 +584,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 16_000,
                 ep_ranks=(0, 1, 2, 3),
+                uniform_tokens_per_rank=32,
             ),
             "rnic-nn-fluid",
             is_split=False,
@@ -602,6 +618,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
             (0,),
             16_000,
             ep_ranks=ep8,
+            uniform_tokens_per_rank=64,
             moe_layer_split=MoeLayerComputeSplit(
                 ordering=MOE_LAYER_ORDERING_SPLIT,
                 pre_dispatch_ns=6_000,
@@ -620,6 +637,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
             (0,),
             16_000,
             ep_ranks=ep8,
+            uniform_tokens_per_rank=64,
             moe_layer_split=MoeLayerComputeSplit(
                 ordering=MOE_LAYER_ORDERING_SPLIT,
                 pre_dispatch_ns=6_000,
@@ -850,6 +868,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 16_000,
                 ep_ranks=(0, 1, 2, 3),
+                uniform_tokens_per_rank=32,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SPLIT,
                     pre_dispatch_ns=6_000,
@@ -867,6 +886,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
                 (0,),
                 16_000,
                 ep_ranks=(0, 1, 2, 3),
+                uniform_tokens_per_rank=32,
                 moe_layer_split=MoeLayerComputeSplit(
                     ordering=MOE_LAYER_ORDERING_SPLIT,
                     pre_dispatch_ns=6_000,
