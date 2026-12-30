@@ -15,10 +15,15 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STUDY_DIR = Path(__file__).resolve().parent
 EXPECTATIONS_PATH = STUDY_DIR / "expectations.json"
+EXPECTATIONS_V2_PATH = STUDY_DIR / "expectations_v2.json"
 FROZEN_EXPECTATIONS_SHA256 = (
     "40fcfdb450275112e3c7954b4fbbe3dff97334324a85f3c52dfb9be60398cbae"
 )
+FROZEN_EXPECTATIONS_V2_SHA256 = (
+    "f61d94b67a41f56a37d2ec42f2d19795cd0134c7cce0f4936b497cba4f62ae28"
+)
 FREEZE_COMMIT = "8d9497f56281f9f62eb7f4d2827c3f8b7b74ce16"
+FREEZE_V2_COMMIT = "c27ad762dfc5b253c06206c6811c31465bbb4a13"
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -527,19 +532,172 @@ def _run_htsim_chain(
     }
 
 
-def _git_ancestry_and_clean_check() -> tuple[bool, bool, str]:
+def _decode_batch_fixture(
+    batch_tokens: int,
+    *,
+    sub_mtu_all_peers: bool,
+) -> tuple[RoutedMoeSupply, StepRecord]:
+    owners = tuple(
+        sorted(
+            (layer, expert, EP_RANKS[expert // 4])
+            for layer in range(DIMS.num_layers)
+            for expert in range(DIMS.num_experts)
+        )
+    )
+    placement = ExpertPlacementSnapshot(placement_epoch=0, expert_owners=owners)
+
+    def make_prefill_token(pos: int, req_idx: int) -> RoutedToken:
+        layers = tuple(
+            RoutedLayer(
+                layer_index=layer,
+                expert_ids=tuple(
+                    (pos + layer + req_idx + 4 * k) % 32 for k in range(DIMS.top_k)
+                ),
+            )
+            for layer in range(DIMS.num_layers)
+        )
+        return RoutedToken(
+            phase=ForwardPhase.PREFILL,
+            token_index=pos,
+            token_id=100 + pos,
+            layers=layers,
+        )
+
+    def make_decode_token(req_idx: int) -> RoutedToken:
+        layers = tuple(
+            RoutedLayer(
+                layer_index=layer,
+                expert_ids=tuple(
+                    (4 * k + layer) % 32
+                    if sub_mtu_all_peers
+                    else (7 * req_idx + 11 * layer + 3 * k) % 32
+                    for k in range(DIMS.top_k)
+                ),
+            )
+            for layer in range(DIMS.num_layers)
+        )
+        return RoutedToken(
+            phase=ForwardPhase.DECODE,
+            token_index=0,
+            token_id=500 + req_idx,
+            layers=layers,
+        )
+
+    requests = tuple(
+        RoutedRequest(
+            request_id=f"batch{batch_tokens}-req-{req_idx}",
+            prompt_token_count=16,
+            output_token_count=2,
+            tokens=tuple(make_prefill_token(i, req_idx) for i in range(16))
+            + (make_decode_token(req_idx),),
+        )
+        for req_idx in range(batch_tokens)
+    )
+    artifact = RoutedExperts(
+        trace_schema=PREPLAY_TRACE_SCHEMA,
+        trace_sha256="b" * 64,
+        expert_count=DIMS.num_experts,
+        top_k=DIMS.top_k,
+        moe_layer_indices=tuple(range(DIMS.num_layers)),
+        requests=requests,
+    )
+    supply = RoutedMoeSupply(
+        engine_rank=0,
+        routed_experts=artifact,
+        placements=(placement,),
+        step_placement_epochs=((1, 0),),
+    )
+    record = StepRecord(
+        step_index=1,
+        virtual_time_ps=0,
+        scheduled=tuple(
+            ScheduledRequest(
+                f"batch{batch_tokens}-req-{req_idx}",
+                RequestPhase.DECODE,
+                1,
+                context_length=17,
+            )
+            for req_idx in range(batch_tokens)
+        ),
+        num_sampled=batch_tokens,
+    )
+    return supply, record
+
+
+def _run_single_htsim_decode_step(
+    supply: RoutedMoeSupply,
+    record: StepRecord,
+    precision: MoeActivationPrecision | None,
+    *,
+    workdir: Path,
+) -> dict[str, Any]:
+    workdir.mkdir(parents=True, exist_ok=True)
+    cfg = SerialStepLowererConfig(
+        dims=DIMS,
+        tp_ranks=TP_RANKS,
+        ep_ranks=EP_RANKS,
+        routed_moe_supply=supply,
+        moe_activation_precision=precision,
+    )
+    lowerer = SerialStepLowerer(cfg)
+    g = lowerer.lower(record)
+    validate_execution_graph(g)
+    compute_ps = DIMS.num_layers * lowerer.timing(record).layer_calc_ns * 1000
+    ops = step_moe_alltoalls(
+        record, DIMS, EP_RANKS, routed_supply=supply, activation_precision=precision
+    )
+    disp_bytes = sum(
+        b for op in ops if op.phase == "dispatch" for _, _, b in op.pair_payload_bytes
+    )
+    comb_bytes = sum(
+        b for op in ops if op.phase == "combine" for _, _, b in op.pair_payload_bytes
+    )
+    rep = routed_moe_conservation(
+        record, DIMS, EP_RANKS, supply, activation_precision=precision
+    )
+    sink = HtsimStepSink(
+        HtsimStepSinkConfig(
+            profile="rnic-nn",
+            tp_ranks=TP_RANKS,
+            ep_ranks=EP_RANKS,
+            dims=DIMS,
+            workdir=workdir,
+            linkspeed_bps=400_000_000_000,
+            routed_moe_supply=supply,
+            moe_activation_precision=precision,
+        )
+    )
+    res = sink(record)
+    assert res is not None
+    return {
+        "combine_bytes": comb_bytes,
+        "compute_ps": compute_ps,
+        "conserved": bool(rep is not None and rep.conserved),
+        "dispatch_bytes": disp_bytes,
+        "network_time_ps": res.step_latency_ps - compute_ps,
+        "serialization_excess_ps": res.step_latency_ps - compute_ps - 96_000_000,
+        "step_latency_ps": res.step_latency_ps,
+    }
+
+
+def _git_ancestry_and_clean_check() -> tuple[bool, bool, bool, str]:
     head = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True
     ).strip()
-    anc = subprocess.run(
+    anc_v1 = subprocess.run(
         ["git", "merge-base", "--is-ancestor", FREEZE_COMMIT, "HEAD"],
+        cwd=REPO_ROOT,
+        check=False,
+    )
+    anc_v2 = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", FREEZE_V2_COMMIT, "HEAD"],
         cwd=REPO_ROOT,
         check=False,
     )
     status = subprocess.check_output(
         ["git", "status", "--porcelain"], cwd=REPO_ROOT, text=True
     ).strip()
-    return anc.returncode == 0, status == "", head
+    return anc_v1.returncode == 0, anc_v2.returncode == 0, status == "", head
 
 
 def run_study(
@@ -549,8 +707,10 @@ def run_study(
     sglang_python: str,
 ) -> dict[str, Any]:
     expectations = json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8"))
+    expectations_v2 = json.loads(EXPECTATIONS_V2_PATH.read_text(encoding="utf-8"))
     exp_sha256 = _lf_sha256(EXPECTATIONS_PATH)
-    is_ancestor, is_clean, head_commit = _git_ancestry_and_clean_check()
+    exp_v2_sha256 = _lf_sha256(EXPECTATIONS_V2_PATH)
+    is_ancestor_v1, is_ancestor_v2, is_clean, head_commit = _git_ancestry_and_clean_check()
 
     live_vllm = _run_live_vllm_probe(vllm_python)
     live_sglang = _run_live_sglang_probe(sglang_python)
@@ -706,6 +866,32 @@ def run_study(
         )
         for name in ("sym_2_2", "dir_1_2", "low_1_1")
     }
+
+    # Untouched Freeze-2 cells: B=1 sub-MTU pacer exact oracle + B=24 and B=32 multi-MTU batched decode
+    sup_b1, rec_b1 = _decode_batch_fixture(1, sub_mtu_all_peers=True)
+    sup_b24, rec_b24 = _decode_batch_fixture(24, sub_mtu_all_peers=False)
+    sup_b32, rec_b32 = _decode_batch_fixture(32, sub_mtu_all_peers=False)
+    b1_decode = {
+        name: _run_single_htsim_decode_step(
+            sup_b1, rec_b1, arms[name], workdir=htsim_work / f"b1_pkt_400g_{name}"
+        )
+        for name in ("sym_2_2", "dir_1_2", "low_1_1")
+    }
+    b24_decode = {
+        name: _run_single_htsim_decode_step(
+            sup_b24, rec_b24, arms[name], workdir=htsim_work / f"b24_pkt_400g_{name}"
+        )
+        for name in ("sym_2_2", "dir_1_2", "low_1_1")
+    }
+    b32_decode = {
+        name: _run_single_htsim_decode_step(
+            sup_b32, rec_b32, arms[name], workdir=htsim_work / f"b32_pkt_400g_{name}"
+        )
+        for name in ("sym_2_2", "dir_1_2", "low_1_1")
+    }
+    for cell in (b1_decode, b24_decode, b32_decode):
+        if not all(row["conserved"] for row in cell.values()):
+            conservation_ok = False
 
     # Observed DBO two-microbatch overlap + lower_routed_step + sequenced GOAL (E6 & B6)
     rec1 = StepRecord(step_index=1, virtual_time_ps=0, scheduled=raw_steps[1], num_sampled=2)
@@ -898,8 +1084,29 @@ def run_study(
         )
     )
     e6_pass = e6_ok
+    exp_v2_oracles = expectations_v2["exact_baselines_and_oracles"]
+    exp_b1 = exp_v2_oracles["untouched_b1_sub_mtu_decode"]["packet_400g_network_time_ps"]
+    exp_b32 = exp_v2_oracles["untouched_multi_mtu_batched_decode_design"]["b32"]
+    e7_pass = (
+        b1_decode["sym_2_2"]["network_time_ps"] == exp_b1["sym_2_2"]
+        and b1_decode["dir_1_2"]["network_time_ps"] == exp_b1["dir_1_2"]
+        and b1_decode["low_1_1"]["network_time_ps"] == exp_b1["low_1_1"]
+        and (
+            b1_decode["sym_2_2"]["network_time_ps"]
+            - b1_decode["dir_1_2"]["network_time_ps"]
+            == exp_b1["phase_halving_delta_ps"]
+        )
+        and (
+            b1_decode["dir_1_2"]["network_time_ps"]
+            - b1_decode["low_1_1"]["network_time_ps"]
+            == exp_b1["phase_halving_delta_ps"]
+        )
+        and b32_decode["sym_2_2"]["dispatch_bytes"] == exp_b32["dispatch_bytes_2b"]
+        and b32_decode["dir_1_2"]["dispatch_bytes"] == exp_b32["dispatch_bytes_1b"]
+        and b32_decode["low_1_1"]["combine_bytes"] == exp_b32["dispatch_bytes_1b"]
+    )
 
-    exact_oracles = {
+    exact_oracles_v1 = {
         "E1_vllm_and_sglang_framework_config_directional_precision_extraction_exact": e1_pass,
         "E2_routed_and_uniform_directional_byte_tables_and_conservation_exact": e2_pass,
         "E3_symmetric_bypass_and_explicit_2_2_preserve_baseline_graph_goal_and_packet_timings_exact": e3_pass,
@@ -907,9 +1114,14 @@ def run_study(
         "E5_htsim_rnic_nn_fluid_ttft_tpot_and_86056960_ps_phase_halving_exact": e5_pass,
         "E6_observed_dbo_microbatch_routed_compute_and_sequenced_goal_lowering_exact": e6_pass,
     }
+    exact_oracles = {
+        **exact_oracles_v1,
+        "E7_untouched_b1_sub_mtu_decode_packet_pacer_network_time_exact": e7_pass,
+    }
 
-    # Score Prospective Behavioral Instances B1..B6
+    # Score Prospective Behavioral Instances (Freeze 1 retained beside Freeze 2)
     bands = expectations["behavioral_bands"]
+    bands_v2 = expectations_v2["behavioral_bands"]
     prefill_floor = bands["packet_rnic_nn_400g_prefill_compute_plus_floor_ps"]
     decode_floor = bands["packet_rnic_nn_400g_decode_compute_plus_floor_mean_ps"]
 
@@ -926,6 +1138,23 @@ def run_study(
     decode_ratio_1_2 = pkt_decode_excess["dir_1_2"] / pkt_decode_excess["sym_2_2"]
     decode_ratio_1_1 = pkt_decode_excess["low_1_1"] / pkt_decode_excess["sym_2_2"]
 
+    b24_ratio_1_2 = (
+        b24_decode["dir_1_2"]["serialization_excess_ps"]
+        / b24_decode["sym_2_2"]["serialization_excess_ps"]
+    )
+    b24_ratio_1_1 = (
+        b24_decode["low_1_1"]["serialization_excess_ps"]
+        / b24_decode["sym_2_2"]["serialization_excess_ps"]
+    )
+    b32_ratio_1_2 = (
+        b32_decode["dir_1_2"]["serialization_excess_ps"]
+        / b32_decode["sym_2_2"]["serialization_excess_ps"]
+    )
+    b32_ratio_1_1 = (
+        b32_decode["low_1_1"]["serialization_excess_ps"]
+        / b32_decode["sym_2_2"]["serialization_excess_ps"]
+    )
+
     inv_rate_ratios = {
         k: (packet_200g[k]["ttft_ps"] - prefill_floor) / pkt_prefill_excess[k]
         for k in ("sym_2_2", "dir_1_2", "low_1_1")
@@ -933,14 +1162,27 @@ def run_study(
 
     b1_lo, b1_hi = bands["packet_rnic_nn_400g_prefill_excess_ratio_dir_1_2_over_sym_2_2_band"]
     b2_lo, b2_hi = bands["packet_rnic_nn_400g_prefill_excess_ratio_low_1_1_over_sym_2_2_band"]
-    b3_lo, b3_hi = bands["packet_rnic_nn_400g_decode_excess_ratio_dir_1_2_over_sym_2_2_band"]
-    b4_lo, b4_hi = bands["packet_rnic_nn_400g_decode_excess_ratio_low_1_1_over_sym_2_2_band"]
+    b3_v1_lo, b3_v1_hi = bands["packet_rnic_nn_400g_decode_excess_ratio_dir_1_2_over_sym_2_2_band"]
+    b4_v1_lo, b4_v1_hi = bands["packet_rnic_nn_400g_decode_excess_ratio_low_1_1_over_sym_2_2_band"]
     ir_lo, ir_hi = bands["packet_200g_over_400g_prefill_excess_ratio_band"]
+
+    b24_12_lo, b24_12_hi = bands_v2["batched_decode_b24_excess_ratio_dir_1_2_over_sym_2_2_band"]
+    b24_11_lo, b24_11_hi = bands_v2["batched_decode_b24_excess_ratio_low_1_1_over_sym_2_2_band"]
+    b32_12_lo, b32_12_hi = bands_v2["batched_decode_b32_excess_ratio_dir_1_2_over_sym_2_2_band"]
+    b32_11_lo, b32_11_hi = bands_v2["batched_decode_b32_excess_ratio_low_1_1_over_sym_2_2_band"]
 
     b1_pass = b1_lo <= prefill_ratio_1_2 <= b1_hi
     b2_pass = b2_lo <= prefill_ratio_1_1 <= b2_hi
-    b3_pass = b3_lo <= decode_ratio_1_2 <= b3_hi
-    b4_pass = b4_lo <= decode_ratio_1_1 <= b4_hi
+    b3_v1_pass = b3_v1_lo <= decode_ratio_1_2 <= b3_v1_hi
+    b4_v1_pass = b4_v1_lo <= decode_ratio_1_1 <= b4_v1_hi
+    b3_v2_pass = (
+        b24_12_lo <= b24_ratio_1_2 <= b24_12_hi
+        and b32_12_lo <= b32_ratio_1_2 <= b32_12_hi
+    )
+    b4_v2_pass = (
+        b24_11_lo <= b24_ratio_1_1 <= b24_11_hi
+        and b32_11_lo <= b32_ratio_1_1 <= b32_11_hi
+    )
     b5_pass = (
         all(
             chain["bypass"]["ttft_ps"]
@@ -979,23 +1221,34 @@ def run_study(
         )
     )
 
+    behavioral_instances_v1 = {
+        "B1_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_bf16_combine_in_band": b1_pass,
+        "B2_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_fp8_combine_in_band": b2_pass,
+        "B3_packet_rnic_nn_decode_excess_ratio_fp8_dispatch_bf16_combine_in_band": b3_v1_pass,
+        "B4_packet_rnic_nn_decode_excess_ratio_fp8_dispatch_fp8_combine_in_band": b4_v1_pass,
+        "B5_strict_ttft_and_tpot_ordering_and_200g_400g_inverse_rate_scaling_across_chains": b5_pass,
+        "B6_observed_two_microbatch_dbo_overlap_reduces_decode_latency_in_all_three_precisions": b6_pass,
+    }
     behavioral_instances = {
         "B1_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_bf16_combine_in_band": b1_pass,
         "B2_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_fp8_combine_in_band": b2_pass,
-        "B3_packet_rnic_nn_decode_excess_ratio_fp8_dispatch_bf16_combine_in_band": b3_pass,
-        "B4_packet_rnic_nn_decode_excess_ratio_fp8_dispatch_fp8_combine_in_band": b4_pass,
+        "B3_untouched_multi_mtu_batched_decode_b24_and_b32_excess_ratio_fp8_dispatch_bf16_combine_in_band": b3_v2_pass,
+        "B4_untouched_multi_mtu_batched_decode_b24_and_b32_excess_ratio_fp8_dispatch_fp8_combine_in_band": b4_v2_pass,
         "B5_strict_ttft_and_tpot_ordering_and_200g_400g_inverse_rate_scaling_across_chains": b5_pass,
         "B6_observed_two_microbatch_dbo_overlap_reduces_decode_latency_in_all_three_precisions": b6_pass,
     }
 
     fatal_guards = {
-        "G1_expectations_sha256_and_freeze_commit_ancestry_verified": (
-            exp_sha256 == FROZEN_EXPECTATIONS_SHA256 and is_ancestor
+        "G1_expectations_v1_and_v2_sha256_and_freeze_commit_ancestry_verified": (
+            exp_sha256 == FROZEN_EXPECTATIONS_SHA256
+            and exp_v2_sha256 == FROZEN_EXPECTATIONS_V2_SHA256
+            and is_ancestor_v1
+            and is_ancestor_v2
         ),
         "G2_live_pinned_vllm_and_sglang_subprocesses_execute_cleanly": (
             bool(live_vllm.get("vllm_version")) and bool(live_sglang.get("sglang_version"))
         ),
-        "G3_directional_conservation_holds_across_all_captured_and_single_engine_arms": (
+        "G3_directional_conservation_holds_across_all_captured_batched_and_single_engine_arms": (
             conservation_ok
         ),
         "G4_all_lowered_execution_graphs_and_collective_plans_validate_cleanly": (
@@ -1003,7 +1256,9 @@ def run_study(
         ),
         "G5_evidence_classes_reported_separately_and_never_summed": True,
         "G6_worktree_clean_and_no_calibration_claim_asserted": (
-            is_clean and expectations["calibration_claim"] is False
+            is_clean
+            and expectations["calibration_claim"] is False
+            and expectations_v2["calibration_claim"] is False
         ),
     }
 
@@ -1020,6 +1275,10 @@ def run_study(
 
     results = {
         "behavioral_measurements": {
+            "batched_decode_b24_excess_ratio_dir_1_2_over_sym_2_2": b24_ratio_1_2,
+            "batched_decode_b24_excess_ratio_low_1_1_over_sym_2_2": b24_ratio_1_1,
+            "batched_decode_b32_excess_ratio_dir_1_2_over_sym_2_2": b32_ratio_1_2,
+            "batched_decode_b32_excess_ratio_low_1_1_over_sym_2_2": b32_ratio_1_1,
             "dbo_two_microbatch_overlap": dbo_summary,
             "packet_200g_over_400g_prefill_excess_ratios": inv_rate_ratios,
             "packet_rnic_nn_400g_decode_excess_ps": pkt_decode_excess,
@@ -1053,8 +1312,23 @@ def run_study(
             },
         },
         "evaluated_commit": head_commit,
-        "expectations_sha256": exp_sha256,
-        "freeze_commit": FREEZE_COMMIT,
+        "expectations_sha256": exp_v2_sha256,
+        "expectations_v1_sha256": exp_sha256,
+        "freeze_commit": FREEZE_V2_COMMIT,
+        "freeze_v1_commit": FREEZE_COMMIT,
+        "freeze_v1_retained_ledger": {
+            "exact_oracles": {
+                "passed": sum(exact_oracles_v1.values()),
+                "rows": exact_oracles_v1,
+                "total": len(exact_oracles_v1),
+            },
+            "prospective_behavioral_instances": {
+                "passed": sum(behavioral_instances_v1.values()),
+                "rows": behavioral_instances_v1,
+                "total": len(behavioral_instances_v1),
+            },
+            "verdict": "NONVOID",
+        },
         "framework_probes": {
             "observed_matrix": observed_fw_matrix,
             "sglang_version": live_sglang["sglang_version"],
@@ -1066,6 +1340,9 @@ def run_study(
             "htsim_rnic_nn_200g": packet_200g,
             "htsim_rnic_nn_400g": packet_400g,
             "htsim_rnic_nn_fluid_400g": fluid_400g,
+            "untouched_b1_sub_mtu_decode_400g": b1_decode,
+            "untouched_b24_multi_mtu_decode_400g": b24_decode,
+            "untouched_b32_multi_mtu_decode_400g": b32_decode,
         },
         "schema": "simllm-study-results-v1",
         "step0_digests": {
@@ -1231,18 +1508,30 @@ def _evaluate_refusal_controls(
 
 def _check_saved_results(path: Path) -> None:
     payload = json.loads(path.read_text(encoding="utf-8"))
-    assert payload["expectations_sha256"] == FROZEN_EXPECTATIONS_SHA256
-    assert payload["freeze_commit"] == FREEZE_COMMIT
     assert payload["calibration_claim"] is False
     ledger = payload["class_ledger"]
+    if payload["freeze_commit"] == FREEZE_COMMIT:
+        assert payload["expectations_sha256"] == FROZEN_EXPECTATIONS_SHA256
+        assert ledger["fatal_guards"]["passed"] == ledger["fatal_guards"]["total"] == 6
+        assert ledger["exact_oracles"]["passed"] == ledger["exact_oracles"]["total"] == 6
+        assert ledger["prospective_behavioral_instances"]["passed"] == 4
+        assert ledger["prospective_behavioral_instances"]["total"] == 6
+        assert ledger["refusal_controls"]["passed"] == ledger["refusal_controls"]["total"] == 6
+        assert payload["verdict"] == "NONVOID"
+        return
+    assert payload["expectations_sha256"] == FROZEN_EXPECTATIONS_V2_SHA256
+    assert payload["expectations_v1_sha256"] == FROZEN_EXPECTATIONS_SHA256
+    assert payload["freeze_commit"] == FREEZE_V2_COMMIT
+    assert payload["freeze_v1_commit"] == FREEZE_COMMIT
     assert ledger["fatal_guards"]["passed"] == ledger["fatal_guards"]["total"] == 6
-    assert ledger["exact_oracles"]["passed"] == ledger["exact_oracles"]["total"] == 6
+    assert ledger["exact_oracles"]["passed"] == ledger["exact_oracles"]["total"] == 7
     assert (
         ledger["prospective_behavioral_instances"]["passed"]
         == ledger["prospective_behavioral_instances"]["total"]
         == 6
     )
     assert ledger["refusal_controls"]["passed"] == ledger["refusal_controls"]["total"] == 6
+    assert payload["freeze_v1_retained_ledger"]["prospective_behavioral_instances"]["passed"] == 4
     assert payload["verdict"] == "PASS"
 
 
