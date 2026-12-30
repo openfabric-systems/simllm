@@ -198,10 +198,20 @@ projection without charging the analytic local duration again.
   `CollectiveLatencyProfile.realized_fixed_cost_ps` and
   `CollectiveFixedCostEnvelope.realized_bracket_ps` accept
   `crosses_fabric: bool = True` so a locality-bearing consumer queries the
-  realized fixed cost of the path that actually ran. `HtsimStepSinkConfig` takes
-  the envelope and the arm as one selection, mutually exclusive with the bare
-  profile spelling; the `off` arm resolves to no profile and is exactly the
-  default path.
+  realized fixed cost of the path that actually ran. Every profile also declares
+  `source_transport_ps` per width (`0` ps on `collective-fixed-cost-floor-v1`,
+  `2 * (W - 1) * 1,617,160` ps on `b200-nccl-2.27-local-v1`,
+  `2 * (W - 1) * 3,000,000` ps on `b200-nccl-2.27-cross-node-provisional-v1`,
+  and `37,580,800` ps at width 2 on `a100-nccl-2.31-cross-node-socket-v1`), and
+  opt-in `deduplicate_backend_propagation: bool = False` (or the named
+  `*-dedup-v1` profiles and `intra-node-fixed-cost-dedup-v1` and
+  `cross-node-fixed-cost-provisional-dedup-v1` envelopes) deducts
+  `min(source_transport_ps[W], propagation_reference_ps)` only on
+  fabric-crossing collectives (`0` ps locally) while keeping the uncorrected
+  `v1` baselines byte-identical. `HtsimStepSinkConfig` takes the envelope and
+  the arm as one selection (plus optional `deduplicate_backend_propagation`),
+  mutually exclusive with the bare profile spelling; the `off` arm resolves to
+  no profile and is exactly the default path.
 - Every profile that joins an envelope carries a
   `CollectiveLatencyProvenance` record: an evidence class of `calibrated`,
   `transferred-at-use`, `provisional-transferred` or `structural-floor`, the
@@ -974,7 +984,19 @@ service is 10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the
 profile's 70,027,079,100 bytes/s, so on a locality-bearing cell the `lower`
 arm is a bandwidth arm rather than a null arm. That coupling is intended, since
 the intercept and the slope were fitted together, and it is recorded here so a
-study reports all three arms rather than treating `lower` as `off`.
+study reports all three arms rather than treating `lower` as `off`. Opt-in
+backend-propagation deduplication (TRAF-37) is validated by
+[examples/collective_propagation_dedup_v1](../../examples/collective_propagation_dedup_v1/RESULTS.md)
+(6/6 fatal guards, 8/8 exact-oracle rows, 6/6 prospective behavioral instances
+across 3 families, and 6/6 refusal controls held in separate classes and never
+summed): subtracting `min(source_transport_ps[W], propagation_reference_ps)`
+only when `op_crosses_fabric` is true leaves all-intra-node NVLink predictions
+unchanged to 0 ps, cuts fabric 4 KiB held-out residuals across widths 2, 4 and
+8 from 2,284,032, 1,688,048 and 1,961,390 ps down to 284,032, 311,952 and
+38,610 ps (passing all three widths), removes the 18.65, 12.70 and 6.64 percent
+double-counted propagation surcharge (`-96,000,000` ps on a 48-fabric-collective
+step), and preserves `composed_step_budget_v1`, `collective_latency_floor_v1`
+and `collective_fixed_cost_locality_v1` at 0 ps residual when left off.
 
 The interim collective-registration cost is implemented in
 `simllm.traffic.collective_registration` and gated at the mirrored plugin seam
@@ -1832,19 +1854,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   `NCCL_DEBUG=INFO` as that study did. Acceptance adds the measured widths to
   `a100-nccl-2.31-cross-node-socket-v1` behind a fresh freeze and preserves the
   width-2 row exactly.
-- TRAF-37 (Precision; P1; M): stop charging one propagation delay twice under
-  an active arm. The intercept is added outside `max(local_service,
-  fabric_service)` while the fabric service already contains one propagation
-  delay, so the realized per-collective fixed cost is `intercept +
-  propagation_reference_ps`, which over-counts a source capture that was
-  itself a complete fixed cost by up to 2.000 us per collective: 6.6 percent
-  at width 8, 12.7 percent at width 4 and 18.7 percent at width 2 of the
-  intra-node arm. Identify how much of each source intercept is transport that
-  the backend already prices, subtract only that part, and require the
-  corrected arm to reproduce the source capture's held-out completions at least
-  as well as the current one. The uncorrected charge stays available as the
-  explicit accepted baseline so the composed-step-budget and collective-floor
-  results remain reproducible byte for byte.
 - TRAF-39 (Precision; P1; M): identify the per-collective fixed cost of a
   pairwise ALL-TO-ALLV separately from the ring ALL-REDUCE the profiles are
   fitted on. Every shipped profile applies an ALL-REDUCE intercept unchanged to
