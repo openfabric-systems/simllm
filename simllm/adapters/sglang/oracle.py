@@ -58,8 +58,12 @@ _worker_qualified_emitted = False
 # strong reference to the routers so CPython cannot recycle an id() key.
 _topk_config_layer_ids: dict[int, int] = {}
 _layer_id_modules: list[Any] = []
-# Audit-only mirror of the replaced surrogate, keyed by capturer identity.
+# Audit-only mirror of the replaced execution-order MoE counter, keyed by
+# capturer identity. ``_capturer_moe_layer_ids`` records the model's ordered MoE
+# layer indices so strict-subset MoE models audit actual MoE visits rather than
+# dense decoder layers.
 _audit_next_layer: dict[int, int] = {}
+_capturer_moe_layer_ids: dict[int, tuple[int, ...]] = {}
 _MODULE_LAYER_INDEX = re.compile(r"(?:^|\.)layers\.(\d+)(?:\.|$)")
 
 
@@ -467,8 +471,10 @@ def _observe_capturer_create(original: Callable[..., Any], **kwargs: Any) -> Any
     _topk_config_layer_ids.clear()
     _layer_id_modules.clear()
     _audit_next_layer.clear()
+    _capturer_moe_layer_ids.clear()
     resolved = _resolve_router_layer_ids(kwargs["model"])
     layer_count = int(capturer.num_layers)
+    ordered_moe_layers: list[int] = []
     sources = set()
     for module, layer_id, source in resolved:
         if not 0 <= layer_id < layer_count:
@@ -477,7 +483,9 @@ def _observe_capturer_create(original: Callable[..., Any], **kwargs: Any) -> Any
             )
         _topk_config_layer_ids[id(module.topk_config)] = layer_id
         _layer_id_modules.append(module)
+        ordered_moe_layers.append(layer_id)
         sources.add(source)
+    _capturer_moe_layer_ids[id(capturer)] = tuple(ordered_moe_layers)
     _emit(
         "dispatch-layer-qualified",
         layer_count=layer_count,
@@ -533,9 +541,15 @@ def _observe_routed_capture(
         )
     if layer_audit_enabled():
         identity = id(capturer)
-        layer_count = int(capturer.num_layers)
-        expected = _audit_next_layer.get(identity, 0)
-        _audit_next_layer[identity] = (expected + 1) % layer_count
+        ordered_moe_layers = _capturer_moe_layer_ids.get(identity)
+        if ordered_moe_layers is not None:
+            cursor = _audit_next_layer.get(identity, 0)
+            expected = ordered_moe_layers[cursor]
+            _audit_next_layer[identity] = (cursor + 1) % len(ordered_moe_layers)
+        else:
+            layer_count = int(capturer.num_layers)
+            expected = _audit_next_layer.get(identity, 0)
+            _audit_next_layer[identity] = (expected + 1) % layer_count
         agrees = expected == layer_id
         _emit(
             "dispatch-layer-agreement",

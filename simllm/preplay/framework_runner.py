@@ -174,12 +174,24 @@ def _read_observation_sidecar(
     return rows
 
 
+_SUPPORTED_SGLANG_ORACLE_MODELS = frozenset(
+    {
+        "GraniteMoeForCausalLM",
+        "MixtralForCausalLM",
+        "OlmoeForCausalLM",
+        "Qwen2MoeForCausalLM",
+        "Qwen3MoeForCausalLM",
+    }
+)
+
+
 def _routed_expert_ids(
     response: dict[str, Any],
     *,
     token_count: int,
     layer_count: int,
     top_k: int,
+    moe_layer_indices: tuple[int, ...] | None = None,
 ) -> tuple[tuple[tuple[int, ...], ...], ...]:
     meta_info = response.get("meta_info")
     if not isinstance(meta_info, dict):
@@ -200,14 +212,34 @@ def _routed_expert_ids(
             "SGLang routed-expert cardinality differs from "
             f"tokens*layers*top_k: {len(values)} != {expected}"
         )
+    selected_layers = (
+        tuple(range(layer_count))
+        if moe_layer_indices is None
+        else tuple(moe_layer_indices)
+    )
+    if any(not 0 <= lid < layer_count for lid in selected_layers):
+        raise ValueError(
+            f"moe_layer_indices {selected_layers} exceed total layer_count {layer_count}"
+        )
+    non_moe_layers = tuple(
+        lid for lid in range(layer_count) if lid not in set(selected_layers)
+    )
     result = []
     offset = 0
     for _token_index in range(token_count):
-        layers = []
+        full_layers = []
         for _layer_index in range(layer_count):
-            layers.append(tuple(int(value) for value in values[offset : offset + top_k]))
+            full_layers.append(
+                tuple(int(value) for value in values[offset : offset + top_k])
+            )
             offset += top_k
-        result.append(tuple(layers))
+        for dense_layer in non_moe_layers:
+            if any(value != 0 for value in full_layers[dense_layer]):
+                raise RuntimeError(
+                    f"SGLang non-MoE layer {dense_layer} carries unexpected "
+                    f"routed-expert entries {full_layers[dense_layer]!r}"
+                )
+        result.append(tuple(full_layers[lid] for lid in selected_layers))
     return tuple(result)
 
 
@@ -243,6 +275,8 @@ def _request_from_response(
     response: dict[str, Any],
     request: FrameworkOracleRequest,
     provenance: FrameworkTraceProvenance,
+    *,
+    total_layer_count: int | None = None,
 ) -> FrameworkRequestTrace:
     output_ids_value = response.get("output_ids")
     if not isinstance(output_ids_value, list) or not output_ids_value:
@@ -254,11 +288,17 @@ def _request_from_response(
         eos_token_id=provenance.eos_token_id,
     )
     forwarded_ids = request.input_token_ids + output_ids[:-1]
+    effective_layer_count = (
+        len(provenance.moe_layer_indices)
+        if total_layer_count is None
+        else int(total_layer_count)
+    )
     routed = _routed_expert_ids(
         response,
         token_count=len(forwarded_ids),
-        layer_count=len(provenance.moe_layer_indices),
+        layer_count=effective_layer_count,
         top_k=provenance.top_k,
+        moe_layer_indices=provenance.moe_layer_indices,
     )
     token_rows = []
     for flat_index, (token_id, layer_experts) in enumerate(
@@ -374,7 +414,7 @@ def _sidecar_events(
             raise RuntimeError(
                 f"unexpected SGLang model runner {row.get('model_runner_class')!r}"
             )
-        if row.get("model_class") != "GraniteMoeForCausalLM":
+        if row.get("model_class") not in _SUPPORTED_SGLANG_ORACLE_MODELS:
             raise RuntimeError(
                 f"unexpected SGLang model class {row.get('model_class')!r}"
             )
@@ -419,6 +459,42 @@ def _sidecar_events(
     if not any(event.kind is KvEventKind.PREFIX_HIT for event in events):
         raise RuntimeError("SGLang prefix hook produced no events")
     return tuple(events)
+
+
+def _qualified_sglang_model_and_layers(
+    rows: Sequence[dict[str, Any]],
+    *,
+    total_layer_count: int,
+) -> tuple[str, tuple[int, ...]]:
+    marker_positions = [
+        index for index, row in enumerate(rows) if row.get("kind") == "capture-start"
+    ]
+    if len(marker_positions) != 1:
+        raise RuntimeError("SGLang oracle sidecar requires exactly one capture-start")
+    captured = rows[marker_positions[0] + 1 :]
+    layer_rows = [row for row in rows if row.get("kind") == "dispatch-layer-qualified"]
+    if not layer_rows:
+        raise RuntimeError("SGLang dispatch layer identity was not qualified")
+    raw_layers = layer_rows[-1].get("layer_ids")
+    if (
+        not isinstance(raw_layers, list)
+        or not raw_layers
+        or any(type(v) is not int or not 0 <= v < total_layer_count for v in raw_layers)
+    ):
+        raise RuntimeError("SGLang dispatch layer ids exceed model hidden layers")
+    moe_layers = tuple(sorted(set(raw_layers)))
+    if len(moe_layers) != len(raw_layers):
+        raise RuntimeError("SGLang dispatch layer ids are not unique framework ids")
+    worker_rows = [row for row in captured if row.get("kind") == "worker-qualified"]
+    if not worker_rows:
+        raise RuntimeError("SGLang stock worker qualification was not observed")
+    model_classes = {row.get("model_class") for row in worker_rows}
+    if len(model_classes) != 1:
+        raise RuntimeError(f"ambiguous SGLang model classes: {sorted(map(str, model_classes))}")
+    model_class = next(iter(model_classes))
+    if not isinstance(model_class, str) or model_class not in _SUPPORTED_SGLANG_ORACLE_MODELS:
+        raise RuntimeError(f"unexpected SGLang model class {model_class!r}")
+    return model_class, moe_layers
 
 
 class SglangCpuRunner:
@@ -526,7 +602,12 @@ class SglangCpuRunner:
             else:
                 eos_token_id = int(eos_value)
             top_k = int(text_config["num_experts_per_tok"])
-            expert_count = int(text_config["num_local_experts"])
+            raw_expert_count = text_config.get(
+                "num_local_experts", text_config.get("num_experts")
+            )
+            if raw_expert_count is None:
+                raise KeyError("num_local_experts")
+            expert_count = int(raw_expert_count)
             layer_count = int(text_config["num_hidden_layers"])
 
             engine = None
@@ -635,10 +716,20 @@ class SglangCpuRunner:
             encoding="utf-8",
         )
 
+        sidecar_rows = _read_sidecar(sidecar)
+        if not any(row.get("kind") == "plugin-active" for row in sidecar_rows):
+            raise RuntimeError("SGLang oracle plugin activation was not observed")
+        kv_events = _sidecar_events(sidecar_rows, set(request_ids))
+        qualified_model_class, qualified_moe_layers = (
+            _qualified_sglang_model_and_layers(
+                sidecar_rows,
+                total_layer_count=layer_count,
+            )
+        )
         provenance = FrameworkTraceProvenance(
             model_id=self.model_id,
             model_revision=self.model_revision,
-            model_class="GraniteMoeForCausalLM",
+            model_class=qualified_model_class,
             dtype=self.dtype,
             tokenizer_sha256=self.tokenizer_sha256,
             sampling=SamplingConfig.greedy(),
@@ -655,22 +746,24 @@ class SglangCpuRunner:
             eos_token_id=eos_token_id,
             top_k=top_k,
             expert_count=expert_count,
-            moe_layer_indices=tuple(range(layer_count)),
+            moe_layer_indices=qualified_moe_layers,
             kv_page_size=actual_page_size,
             kv_token_capacity=actual_token_capacity,
             dispatch_layer_mapping="framework-layer-id",
         )
         request_rows = tuple(
-            _request_from_response(responses[request.request_id], request, provenance)
+            _request_from_response(
+                responses[request.request_id],
+                request,
+                provenance,
+                total_layer_count=layer_count,
+            )
             for request in requests
         )
-        sidecar_rows = _read_sidecar(sidecar)
-        if not any(row.get("kind") == "plugin-active" for row in sidecar_rows):
-            raise RuntimeError("SGLang oracle plugin activation was not observed")
         trace = FrameworkPreplayTrace(
             provenance=provenance,
             requests=request_rows,
-            kv_events=_sidecar_events(sidecar_rows, set(request_ids)),
+            kv_events=kv_events,
         )
         return write_framework_preplay_trace(
             output,
