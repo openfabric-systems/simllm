@@ -2185,11 +2185,9 @@ class SimExecutor(_ExecutorBase):
         sink = self.step_sink
         if isinstance(sink, ExpertGroupStepSink):
             sink.bind_expert_group(self.ep_ranks)
-        if (
-            self.moe_activation_precision is not None
-            and isinstance(sink, MoePrecisionStepSink)
-        ):
-            sink.bind_moe_activation_precision(self.moe_activation_precision)
+        precision = getattr(self, "moe_activation_precision", None)
+        if precision is not None and isinstance(sink, MoePrecisionStepSink):
+            sink.bind_moe_activation_precision(precision)
 
     def _sample_output_fields(
         self,
