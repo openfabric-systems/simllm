@@ -1211,13 +1211,35 @@ def collective_goal_tags(
         if not isinstance(work, CollectiveWork):
             continue
         if work.collective == "all-reduce" and work.algorithm_hint == "ring":
-            rounds = 2 * (len(work.ranks) - 1)
-            if rounds <= 0:
-                raise ValueError("ring all-reduce requires at least two ranks")
+            rounds = (
+                1
+                if len(work.ranks) < 2 or work.payload_bytes == 0
+                else 2 * (len(work.ranks) - 1)
+            )
             result[operation.operation_id] = tuple(
                 range(next_ring_tag, next_ring_tag + rounds)
             )
             next_ring_tag += rounds
+        elif (
+            work.collective in ("all-gather", "broadcast")
+            and work.algorithm_hint == "ring"
+        ):
+            rounds = (
+                1
+                if len(work.ranks) < 2 or work.payload_bytes == 0
+                else len(work.ranks) - 1
+            )
+            result[operation.operation_id] = tuple(
+                range(next_ring_tag, next_ring_tag + rounds)
+            )
+            next_ring_tag += rounds
+        elif work.collective in ("send", "recv") and work.algorithm_hint == "p2p":
+            if len(work.ranks) not in (1, 2):
+                raise ValueError(
+                    f"p2p {work.collective} requires one or two participant ranks"
+                )
+            result[operation.operation_id] = (next_ring_tag,)
+            next_ring_tag += 1
         elif work.collective == "all-to-allv" and work.algorithm_hint == "pairwise":
             pairwise.append(operation)
         else:

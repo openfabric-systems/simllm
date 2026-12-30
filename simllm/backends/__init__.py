@@ -1,5 +1,11 @@
 """Network-backend invocation: htsim (packet-level) and LogGOPSim (flow-level)."""
 
+from simllm.backends.communicator_step_sink import (
+    CommunicatorRuntimeStepSink,
+    CommunicatorStepOutcome,
+    CoordinatorWorkEvent,
+    observations_from_coordinator_events,
+)
 from simllm.backends.composed_rnic import (
     NATIVE_AUTHORITY,
     ComposedRnicCell,
@@ -281,6 +287,8 @@ __all__ = [
     "CollectiveArtifactTiming",
     "CollectiveFloorArtifactTiming",
     "CollectiveFloorTransferError",
+    "CommunicatorRuntimeStepSink",
+    "CommunicatorStepOutcome",
     "CompactDeviceServiceConfig",
     "CompactDeviceStepProvenanceInput",
     "ComposedRnicCell",
@@ -288,6 +296,7 @@ __all__ = [
     "ComposedRnicObservations",
     "ComposedRnicSession",
     "ComposedWqeObservation",
+    "CoordinatorWorkEvent",
     "DeclaredLoggpParameter",
     "DecodeIntervalRecord",
     "DependencyCrossCheckPlan",
@@ -420,6 +429,7 @@ __all__ = [
     "load_nvlink_candidate_profile",
     "normalized_fct",
     "nvlink_candidate_profile_from_mapping",
+    "observations_from_coordinator_events",
     "parse_completion_csv",
     "parse_loggopsim_stdout",
     "plan_dependency_cross_check",
