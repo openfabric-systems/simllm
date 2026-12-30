@@ -109,6 +109,7 @@ from simllm.adapters.vllm.capture import (
 )
 from simllm.adapters.vllm.replay import ReplayTokenSource, sample_adapter_tokens
 from simllm.adapters.vllm.schedule import (
+    OBSERVED_SCHEDULE_COMMUNICATOR,
     OBSERVED_SCHEDULE_MODES,
     OBSERVED_SCHEDULE_OFF,
 )
@@ -1647,6 +1648,14 @@ class _SimStepRuntime:
         self.host_model = host_model
         self.gpu = gpu
         self._validate_host_model_selection()
+        if (
+            self.is_authority
+            and config.observed_schedule == OBSERVED_SCHEDULE_COMMUNICATOR
+            and not isinstance(self.step_sink, ObservationStepSink)
+        ):
+            raise TypeError(
+                "observed_schedule='communicator' requires an ObservationStepSink"
+            )
         self.clock = VirtualClock() if clock is None else clock
         if isinstance(self.step_sink, ObservationStepSink):
             self.step_sink.bind_clock(self.clock)
@@ -1819,6 +1828,11 @@ class SimExecutor(_ExecutorBase):
             if config is not None
             else (_HOOKS.config or SimExecutorConfig.from_env())
         )
+        if self.config.observed_schedule == OBSERVED_SCHEDULE_COMMUNICATOR:
+            raise ValueError(
+                "observed_schedule='communicator' requires SimWorker, which "
+                "owns SimGroupCoordinator"
+            )
         self.gpu = gpu or _HOOKS.gpu or self.config.gpu_spec()
         self.compute_provider: ComputeProvider = (
             compute_provider

@@ -1211,13 +1211,35 @@ def collective_goal_tags(
         if not isinstance(work, CollectiveWork):
             continue
         if work.collective == "all-reduce" and work.algorithm_hint == "ring":
-            rounds = 2 * (len(work.ranks) - 1)
-            if rounds <= 0:
-                raise ValueError("ring all-reduce requires at least two ranks")
+            rounds = (
+                1
+                if len(work.ranks) < 2 or work.payload_bytes == 0
+                else 2 * (len(work.ranks) - 1)
+            )
             result[operation.operation_id] = tuple(
                 range(next_ring_tag, next_ring_tag + rounds)
             )
             next_ring_tag += rounds
+        elif (
+            work.collective in ("all-gather", "broadcast")
+            and work.algorithm_hint == "ring"
+        ):
+            rounds = (
+                1
+                if len(work.ranks) < 2 or work.payload_bytes == 0
+                else len(work.ranks) - 1
+            )
+            result[operation.operation_id] = tuple(
+                range(next_ring_tag, next_ring_tag + rounds)
+            )
+            next_ring_tag += rounds
+        elif work.collective in ("send", "recv") and work.algorithm_hint == "p2p":
+            if len(work.ranks) not in (1, 2):
+                raise ValueError(
+                    f"p2p {work.collective} requires one or two participant ranks"
+                )
+            result[operation.operation_id] = (next_ring_tag,)
+            next_ring_tag += 1
         elif work.collective == "all-to-allv" and work.algorithm_hint == "pairwise":
             pairwise.append(operation)
         else:
@@ -3699,6 +3721,24 @@ class CoarseDeviceRuntime:
                     ),
                 ),
             )
+            if path[-1].completed_at_ps < completed:
+                node, gpu = self.profile.node_gpu(rank)
+                gate_visit = QueueVisit(
+                    execution_id=graph.execution_id,
+                    operation_id=operation.operation_id,
+                    resource=ResourceRef(
+                        ResourceKind.NCCL_CHANNEL,
+                        f"node-{node}:gpu-{gpu}:nccl:{plan.channel_id}",
+                    ),
+                    submitted_at_ps=launch.completed_at_ps,
+                    eligible_at_ps=completed,
+                    started_at_ps=completed,
+                    finished_at_ps=completed,
+                    completed_at_ps=completed,
+                    service_bytes=0,
+                )
+                visits.append(gate_visit)
+                path = [*path, gate_visit]
             participant_completed[rank] = completed
             participant_witnesses[rank] = witness
             participant_paths[rank] = path
