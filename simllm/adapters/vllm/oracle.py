@@ -363,6 +363,47 @@ def _observe_dispatch_capture(
     return original(capturer, layer_id, topk_ids)
 
 
+def _observe_bind_routed_experts_capturer(
+    original: Callable[..., Any],
+    runner: Any,
+    capturer: Any,
+    *args: Any,
+    **kwargs: Any,
+) -> Any:
+    """Allow vLLM 0.27.1+ CPU monolithic MoE layers observed by _observe_cpu_select."""
+
+    from vllm.model_executor.layers.fused_moe import cpu_fused_moe
+    from vllm.model_executor.layers.fused_moe.layer import MoERunner
+
+    cpu_types: tuple[type[Any], ...] = tuple(
+        cls
+        for cls in (
+            getattr(cpu_fused_moe, "CPUFusedMOE", None),
+            getattr(cpu_fused_moe, "SGLFusedMOE", None),
+        )
+        if isinstance(cls, type)
+    )
+    layers = [
+        module
+        for module in runner.model.modules()
+        if isinstance(module, MoERunner)
+    ]
+    if (
+        cpu_types
+        and layers
+        and all(
+            bool(getattr(module._quant_method, "is_monolithic", False))
+            and isinstance(
+                getattr(module._quant_method, "cpu_fused_moe", None),
+                cpu_types,
+            )
+            for module in layers
+        )
+    ):
+        return None
+    return original(runner, capturer, *args, **kwargs)
+
+
 def _observe_capturer_init(
     original: Callable[..., Any], runner: Any, *args: Any, **kwargs: Any
 ) -> Any:
@@ -464,12 +505,25 @@ def register_oracle_hooks() -> None:
         from vllm.v1.worker.cpu_worker import CPUWorker
         from vllm.v1.worker.gpu_model_runner import GPUModelRunner
 
-        for owner, name, observer in (
+        full_hooks: list[tuple[Any, str, Callable[..., Any]]] = [
             (CPUWorker, "load_model", _observe_worker_load),
             (GPUModelRunner, "init_routed_experts_capturer", _observe_capturer_init),
             (cpu_fused_moe.CPUFusedMOE, "__call__", _observe_cpu_moe_call),
             (RoutedExpertsCapturer, "capture", _observe_dispatch_capture),
-        ):
+        ]
+        if hasattr(GPUModelRunner, "_bind_routed_experts_capturer"):
+            full_hooks.append(
+                (
+                    GPUModelRunner,
+                    "_bind_routed_experts_capturer",
+                    _observe_bind_routed_experts_capturer,
+                )
+            )
+        if hasattr(cpu_fused_moe, "SGLFusedMOE"):
+            full_hooks.append(
+                (cpu_fused_moe.SGLFusedMOE, "__call__", _observe_cpu_moe_call)
+            )
+        for owner, name, observer in full_hooks:
             _install_around(owner, name, observer)
         original_select = cpu_fused_moe.select_experts
 

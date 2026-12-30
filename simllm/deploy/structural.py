@@ -545,14 +545,14 @@ def render_candidate_manifests(
 
 
 def scan_with_placements(
-    candidates: Any,
-    batches: Any,
-    inputs: Any,
+    candidates: object,
+    batches: object,
+    inputs: object,
     *,
     structural_rendering: bool = True,
     gpus_per_node: int = DECLARED_CLOS_ENDPOINTS_PER_LEAF,
     render_physical_topology: bool = True,
-) -> tuple[Any, tuple[RenderedCandidateManifests, ...]]:
+) -> tuple[object, tuple[RenderedCandidateManifests, ...]]:
     """Price candidates without touching frozen ``simllm/deploy/frontier.py``."""
 
     from collections.abc import Iterable
