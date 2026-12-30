@@ -108,10 +108,10 @@ import hashlib
 from collections import deque
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import InitVar, asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from simllm.backends.dependency_cross_check import (
     DependencyCrossCheckPlan,
@@ -157,6 +157,7 @@ from simllm.goal import to_binary
 from simllm.placement import FabricTopologyManifest, PlacementManifest, RankMapper
 from simllm.placement.mapper import GOAL_RANK_MAPPINGS
 from simllm.traffic import (
+    COLLECTIVE_EVIDENCE_CLASSES,
     COLLECTIVE_FIXED_COST_ARMS,
     COLLECTIVE_FLOOR_TRANSFERRED,
     DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND,
@@ -825,6 +826,94 @@ class CollectiveArtifactTiming:
 
 
 @dataclass(frozen=True)
+class ExecutedCollectiveFixedCost:
+    """Realized fixed cost and point-of-use evidence class for one collective."""
+
+    collective_operation_id: str
+    collective: str
+    algorithm_hint: str
+    participant_count: int
+    critical_endpoint_bytes: int
+    crosses_fabric: bool
+    collective_base_latency_ps: int
+    realized_propagation_ps: int
+    realized_fixed_cost_ps: int
+    realized_bracket_ps: tuple[int, int] | None
+    evidence_class: str
+    evidence_note: str = ""
+
+    def __post_init__(self) -> None:
+        for name in ("collective_operation_id", "collective", "algorithm_hint"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a nonblank string")
+        if type(self.participant_count) is not int or self.participant_count < 2:
+            raise ValueError("participant_count must be an integer of at least two")
+        _require_nonnegative_timing(
+            "critical_endpoint_bytes",
+            self.critical_endpoint_bytes,
+        )
+        if type(self.crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
+        for name in (
+            "collective_base_latency_ps",
+            "realized_propagation_ps",
+            "realized_fixed_cost_ps",
+        ):
+            _require_nonnegative_timing(name, getattr(self, name))
+        if not self.crosses_fabric and self.realized_propagation_ps != 0:
+            raise ValueError(
+                "intra-node collective cannot carry a realized propagation charge"
+            )
+        if self.critical_endpoint_bytes == 0 and (
+            self.collective_base_latency_ps
+            or self.realized_propagation_ps
+            or self.realized_fixed_cost_ps
+        ):
+            raise ValueError("empty collective cannot carry a fixed-cost charge")
+        if (
+            self.realized_fixed_cost_ps
+            != self.collective_base_latency_ps + self.realized_propagation_ps
+        ):
+            raise ValueError(
+                "realized_fixed_cost_ps disagrees with base latency plus "
+                "realized propagation"
+            )
+        if self.realized_bracket_ps is not None:
+            if (
+                not isinstance(self.realized_bracket_ps, (tuple, list))
+                or len(self.realized_bracket_ps) != 2
+            ):
+                raise ValueError("realized_bracket_ps must be a two-item tuple or None")
+            low_ps = _require_nonnegative_timing(
+                "realized_bracket_ps[0]",
+                self.realized_bracket_ps[0],
+            )
+            high_ps = _require_nonnegative_timing(
+                "realized_bracket_ps[1]",
+                self.realized_bracket_ps[1],
+            )
+            if self.critical_endpoint_bytes == 0:
+                if (low_ps, high_ps) != (0, 0):
+                    raise ValueError(
+                        "empty collective realized_bracket_ps must be (0, 0)"
+                    )
+            elif low_ps >= high_ps:
+                raise ValueError(
+                    "realized_bracket_ps lower edge must be strictly below upper edge"
+                )
+            object.__setattr__(self, "realized_bracket_ps", (low_ps, high_ps))
+        valid_classes = (*COLLECTIVE_EVIDENCE_CLASSES, "unattributed")
+        if self.evidence_class not in valid_classes:
+            raise ValueError(
+                f"evidence_class must be one of {valid_classes}, "
+                f"got {self.evidence_class!r}"
+            )
+        if not isinstance(self.evidence_note, str):
+            raise TypeError("evidence_note must be a string")
+
+
+@dataclass(frozen=True)
 class StepCollectiveTimingOutcome:
     """Calibrated collective terms for one scheduler-visible step."""
 
@@ -840,8 +929,15 @@ class StepCollectiveTimingOutcome:
     arm: str | None = None
     #: declared evidence class of the charged profile
     evidence_class: str = "unattributed"
+    #: per-collective realized fixed cost and point-of-use evidence ledger
+    executed_collective_ledger: InitVar[
+        tuple[ExecutedCollectiveFixedCost, ...] | None
+    ] = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(
+        self,
+        executed_collective_ledger: tuple[ExecutedCollectiveFixedCost, ...] | None,
+    ) -> None:
         object.__setattr__(
             self,
             "participant_latency_ps",
@@ -923,6 +1019,114 @@ class StepCollectiveTimingOutcome:
                 raise ValueError(
                     f"collective {operation_id!r} did not receive exactly one base latency"
                 )
+        if executed_collective_ledger is None:
+            object.__setattr__(self, "_executed_collectives", ())
+        else:
+            if not isinstance(executed_collective_ledger, (tuple, list)):
+                raise TypeError(
+                    "executed_collective_ledger must be a sequence or None"
+                )
+            ledger = tuple(executed_collective_ledger)
+            if any(
+                not isinstance(entry, ExecutedCollectiveFixedCost)
+                for entry in ledger
+            ):
+                raise TypeError(
+                    "executed_collectives must contain ExecutedCollectiveFixedCost values"
+                )
+            expected_ids = tuple(grouped)
+            observed_ids = tuple(
+                entry.collective_operation_id for entry in ledger
+            )
+            if observed_ids != expected_ids:
+                raise ValueError(
+                    "executed_collectives operation IDs disagree with executed "
+                    "collective artifacts"
+                )
+            for entry in ledger:
+                op_artifacts = grouped[entry.collective_operation_id]
+                expected_crosses_fabric = any(
+                    item.fabric_transport_ps > 0 for item in op_artifacts
+                )
+                expected_base_ps = sum(
+                    item.collective_base_latency_ps for item in op_artifacts
+                )
+                expected_prop_ps = (
+                    self.propagation_reference_ps
+                    if (expected_crosses_fabric and entry.critical_endpoint_bytes > 0)
+                    else 0
+                )
+                if (
+                    entry.participant_count != op_artifacts[0].participant_count
+                    or entry.critical_endpoint_bytes
+                    != op_artifacts[0].critical_endpoint_bytes
+                    or entry.crosses_fabric != expected_crosses_fabric
+                    or entry.collective_base_latency_ps != expected_base_ps
+                    or entry.realized_propagation_ps != expected_prop_ps
+                ):
+                    raise ValueError(
+                        f"executed_collectives entry {entry.collective_operation_id!r} "
+                        "disagrees with its executed artifacts"
+                    )
+                if (self.envelope_id is None) != (entry.realized_bracket_ps is None):
+                    raise ValueError(
+                        "executed_collectives realized_bracket_ps presence disagrees "
+                        "with envelope_id"
+                    )
+            object.__setattr__(self, "_executed_collectives", ledger)
+
+    @property
+    def executed_collectives(self) -> tuple[ExecutedCollectiveFixedCost, ...]:
+        """Return one realized fixed-cost and evidence record per collective."""
+
+        return self._executed_collectives
+
+    @property
+    def count_by_evidence_class(self) -> dict[str, int]:
+        """Count executed collectives by their point-of-use evidence class."""
+
+        counts: dict[str, int] = {}
+        for entry in self._executed_collectives:
+            counts[entry.evidence_class] = counts.get(entry.evidence_class, 0) + 1
+        return counts
+
+    @property
+    def surcharge_by_evidence_class_ps(self) -> dict[str, int]:
+        """Sum charged base-latency surcharges by point-of-use evidence class."""
+
+        totals: dict[str, int] = {}
+        for entry in self._executed_collectives:
+            totals[entry.evidence_class] = (
+                totals.get(entry.evidence_class, 0)
+                + entry.collective_base_latency_ps
+            )
+        return totals
+
+    @property
+    def realized_fixed_cost_by_evidence_class_ps(self) -> dict[str, int]:
+        """Sum realized fixed costs by point-of-use evidence class."""
+
+        totals: dict[str, int] = {}
+        for entry in self._executed_collectives:
+            totals[entry.evidence_class] = (
+                totals.get(entry.evidence_class, 0) + entry.realized_fixed_cost_ps
+            )
+        return totals
+
+    def to_locality_record(self) -> dict[str, Any]:
+        """Serialize the step outcome with its per-collective evidence ledger."""
+
+        return {
+            **asdict(self),
+            "executed_collectives": [
+                asdict(entry) for entry in self._executed_collectives
+            ],
+            "count_by_evidence_class": self.count_by_evidence_class,
+            "surcharge_by_evidence_class_ps": self.surcharge_by_evidence_class_ps,
+            "realized_fixed_cost_by_evidence_class_ps": (
+                self.realized_fixed_cost_by_evidence_class_ps
+            ),
+        }
 
 
 @dataclass(frozen=True)
@@ -1279,6 +1483,8 @@ class _PlannedStep:
     peer_graph: ExecutionGraph | None = None
     fabric_projection: FabricGoalProjection | None = None
     goal_rank_mapping: str = "gpu-rank"
+    collective_fixed_cost_envelope: CollectiveFixedCostEnvelope | None = None
+    collective_operations: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2155,6 +2361,17 @@ class HtsimStepSink:
             peer_graph=graph if self._peer_runtime is not None else None,
             fabric_projection=fabric_projection,
             goal_rank_mapping=cfg.goal_rank_mapping,
+            collective_fixed_cost_envelope=(
+                cfg.resolved_collective_fixed_cost_envelope
+            ),
+            collective_operations=tuple(
+                (
+                    operation.operation_id,
+                    operation.work.collective,
+                    operation.work.algorithm_hint,
+                )
+                for operation in collectives
+            ),
         )
 
     def _run_goal(
@@ -2448,6 +2665,116 @@ class HtsimStepSink:
         collective_timing_outcome = None
         if plan.collective_latency_profile is not None:
             profile = plan.collective_latency_profile
+            envelope = plan.collective_fixed_cost_envelope
+            arm = plan.collective_fixed_cost_arm
+            built_artifacts = tuple(
+                CollectiveArtifactTiming(
+                    artifact_id=artifact.artifact_id,
+                    operation_ids=artifact.operation_ids,
+                    collective_operation_id=artifact.collective_operation_id,
+                    participant_count=artifact.participant_count,
+                    critical_endpoint_bytes=artifact.critical_endpoint_bytes,
+                    local_service_ps=artifact.local_service_ps,
+                    fabric_transport_ps=fabric_service_ps,
+                    collective_base_latency_ps=(
+                        artifact.collective_base_latency_ps
+                    ),
+                    registration_cost_ps=artifact.registration_cost_ps,
+                    composed_service_ps=composed_service_ps,
+                )
+                for artifact, fabric_service_ps, composed_service_ps in zip(
+                    plan.artifacts,
+                    fabric_phase_service_ps,
+                    composed_phase_service_ps,
+                    strict=True,
+                )
+            )
+            op_shapes = {
+                op_id: (collective_name, algorithm_name)
+                for op_id, collective_name, algorithm_name in plan.collective_operations
+            }
+            grouped_built: dict[str, list[CollectiveArtifactTiming]] = {}
+            for item in built_artifacts:
+                if item.collective_operation_id is not None:
+                    grouped_built.setdefault(
+                        item.collective_operation_id, []
+                    ).append(item)
+            executed_ledger: list[ExecutedCollectiveFixedCost] = []
+            for op_id, op_artifacts in grouped_built.items():
+                collective_name, algorithm_name = op_shapes[op_id]
+                width = op_artifacts[0].participant_count
+                endpoint_bytes = op_artifacts[0].critical_endpoint_bytes
+                assert width is not None and endpoint_bytes is not None
+                crosses_fabric = any(
+                    item.fabric_transport_ps > 0 for item in op_artifacts
+                )
+                if endpoint_bytes == 0:
+                    base_ps = 0
+                    realized_prop_ps = 0
+                    realized_fixed_ps = 0
+                    bracket_ps = None if envelope is None else (0, 0)
+                else:
+                    base_ps = sum(
+                        item.collective_base_latency_ps for item in op_artifacts
+                    )
+                    realized_prop_ps = (
+                        profile.propagation_reference_ps if crosses_fabric else 0
+                    )
+                    realized_fixed_ps = profile.realized_fixed_cost_ps(
+                        width,
+                        crosses_fabric=crosses_fabric,
+                    )
+                    bracket_ps = (
+                        None
+                        if envelope is None
+                        else envelope.realized_bracket_ps(
+                            width,
+                            crosses_fabric=crosses_fabric,
+                        )
+                    )
+                if envelope is not None and arm is not None:
+                    ev_class = (
+                        envelope.collective_evidence_class(
+                            arm,
+                            collective=collective_name,
+                            algorithm_hint=algorithm_name,
+                            crosses_fabric=crosses_fabric,
+                        )
+                        or "unattributed"
+                    )
+                    ev_note = envelope.collective_evidence_note(
+                        arm,
+                        collective=collective_name,
+                        algorithm_hint=algorithm_name,
+                        crosses_fabric=crosses_fabric,
+                    )
+                else:
+                    ev_class = profile.collective_evidence_class(
+                        collective_name,
+                        algorithm_name,
+                        crosses_fabric=crosses_fabric,
+                    )
+                    ev_note = profile.collective_evidence_note(
+                        collective_name,
+                        algorithm_name,
+                        crosses_fabric=crosses_fabric,
+                    )
+                executed_ledger.append(
+                    ExecutedCollectiveFixedCost(
+                        collective_operation_id=op_id,
+                        collective=collective_name,
+                        algorithm_hint=algorithm_name,
+                        participant_count=width,
+                        critical_endpoint_bytes=endpoint_bytes,
+                        crosses_fabric=crosses_fabric,
+                        collective_base_latency_ps=base_ps,
+                        realized_propagation_ps=realized_prop_ps,
+                        realized_fixed_cost_ps=realized_fixed_ps,
+                        realized_bracket_ps=bracket_ps,
+                        evidence_class=ev_class,
+                        evidence_note=ev_note,
+                    )
+                )
             collective_timing_outcome = StepCollectiveTimingOutcome(
                 step_index=plan.step_index,
                 profile_id=profile.profile_id,
@@ -2459,28 +2786,8 @@ class HtsimStepSink:
                 evidence_class=(
                     plan.collective_evidence_class or profile.evidence_class
                 ),
-                artifacts=tuple(
-                    CollectiveArtifactTiming(
-                        artifact_id=artifact.artifact_id,
-                        operation_ids=artifact.operation_ids,
-                        collective_operation_id=artifact.collective_operation_id,
-                        participant_count=artifact.participant_count,
-                        critical_endpoint_bytes=artifact.critical_endpoint_bytes,
-                        local_service_ps=artifact.local_service_ps,
-                        fabric_transport_ps=fabric_service_ps,
-                        collective_base_latency_ps=(
-                            artifact.collective_base_latency_ps
-                        ),
-                        registration_cost_ps=artifact.registration_cost_ps,
-                        composed_service_ps=composed_service_ps,
-                    )
-                    for artifact, fabric_service_ps, composed_service_ps in zip(
-                        plan.artifacts,
-                        fabric_phase_service_ps,
-                        composed_phase_service_ps,
-                        strict=True,
-                    )
-                ),
+                artifacts=built_artifacts,
+                executed_collective_ledger=tuple(executed_ledger),
             )
         collective_floor_timing_outcome = None
         if plan.collective_floor_calibration is not None:
