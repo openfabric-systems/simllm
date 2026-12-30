@@ -523,3 +523,19 @@ def test_v3_bridge_refuses_runner_mismatch_and_bad_slot_write() -> None:
     with pytest.raises(ValueError, match="unowned block"):
         normalize_vllm_kv_events(bad_sw, geom)
     assert KvCacheAction.WRITE.value == "write"
+
+
+def test_published_deploy20_study_results_record() -> None:
+    res_path = STUDY_DIR / "results.json"
+    assert res_path.is_file()
+    payload = json.loads(res_path.read_text(encoding="utf-8"))
+    assert payload["verdict"] == "PASS"
+    assert payload["void"] is False
+    assert payload["calibration_claim"] is False
+    assert payload["expectations_sha256"] == EXPECTED_FROZEN_SHA256
+    assert payload["summary"] == {
+        "controls_passed": "6/6",
+        "exact_oracles_passed": "4/4",
+        "fatal_guards_held": "6/6",
+        "prospective_behavioral_passed": "4/4",
+    }

@@ -782,6 +782,15 @@ num_gpu_blocks - 1` after `BlockPool.null_block`). Every `v2` stream replays
 cleanly through `KvLifecycleLedger` at zero live, reclaimable or free-unhashed
 block residual against live `BlockPool` state; see
 [the native KV ownership study](../../examples/vllm_kv_ownership_v1/RESULTS.md).
+Setting `SIMLLM_VLLM_ORACLE_KV_DETAIL=v3` (`simllm-vllm-framework-observation-v3`
+and `simllm-vllm-kv-projection-v3`) extends `v2` without altering `disabled`,
+`v1` or `v2` outputs: it records admitted `allocate_slots` full-table
+`slot-write` token spans, cross-checks them 1-to-1 against `SimModelRunner`
+`runner-kv-step` per-layer write byte conservation, orders `BIND_PREFIX` ahead
+of `RESERVE` on mixed prefix/allocation admissions, and groups `RELEASE` by
+homogeneous post-release reference count followed by unhashed-only `FREE`,
+closing DEPLOY-20 across all six F6 and F7 cells in
+[the surrogate F6 KV-accounting study](../../examples/surrogate_f6_kv_accounting_v1/RESULTS.md).
 
 ## Open tasks
 

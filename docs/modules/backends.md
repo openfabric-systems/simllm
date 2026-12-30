@@ -361,7 +361,10 @@ backend submodules.
 - `SerialStepLowererConfig.routed_compute` explicitly selects the causal routed
   schedule: attention, dispatch, per-owner expert projections, combine and
   output. `DeviceRuntimeStepSink` executes this graph through its existing
-  runtime and request reducer. The selected path has no scalar layer timing;
+  runtime and request reducer (with optional `bookkeeping` forwarding and
+  `latest_request_metrics` inspection for client-arrival-anchored `TTFT` and
+  `TPOT` reduction while `bookkeeping=None` preserves release-anchored identity).
+  The selected path has no scalar layer timing;
   callers consume operation service from the graph. Conflicting observed
   schedules and unsupported host/parallel composition reject before execution.
   An absent option preserves complete serial and observed results. The
