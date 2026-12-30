@@ -435,6 +435,17 @@ backend submodules.
   `rebuild_collective_communicators` models the destroy-and-init cycle that
   forces a re-registration. The charge changes no emitted byte: it is time, not
   traffic.
+- `HtsimCosimSessionConfig`, `HtsimCosimBackend`, `HtsimCosimStepSink` and the
+  `python -m simllm.backends.cosim_htsim` stdio worker implement the backend
+  half of `simllm-cosim-session-v1` (BRIDGE-2,
+  [cosim_session_v1](../../examples/cosim_session_v1/RESULTS.md)): one native
+  `htsim_rnic --flow-session` child is retained across incoming step frames,
+  lowering each `ExecutionGraph` through `project_execution_graph_goal` and
+  `GoalSessionExecutor`, projecting checked `WqeLifecycleProjection`,
+  `QueueVisit`, `CompletionEvent` and `BookkeepingEntry` batches, optionally
+  binding compact-device `RunProvenanceV2` ahead of `simllm-step-result-v3`,
+  and reporting physical fabric quiescence separately from logical step
+  completion.
 
 ## Pinned submodules
 
