@@ -552,7 +552,11 @@ def _run_refusal_controls(out_dir: Path, sample_near_cell: dict[str, Any]) -> li
         r1_diag = f"{type(exc).__name__}: {exc}"
         r1_ok = (
             "receiver rank 0 from sources 2, 3" in str(exc)
-            and len(sink_unack.provenance.invocations) == 0
+            and len(sink_unack.provenance.invocations) == 1
+            and all(
+                not inv.fan_in.fan_in_detected
+                for inv in sink_unack.provenance.invocations
+            )
         )
     controls.append(
         {
