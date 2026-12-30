@@ -918,29 +918,31 @@ earlier 38 percent figure divided by a 1.916754 ms step measured at
 is the freeze's napkin line that charged an aggregate byte count to a single
 link and overstated the serialization surplus eightfold.
 
-One rendered surface and one prose projection are stale across TRAF-33, and
-TRAF-41 owns both. The Granite live cells of the collective plan default study
-declare one 8-rank group as both the tensor-parallel and the expert-parallel
-group over expert-parallel dims, so their 709,803,840 ps TTFT, 132,794,880 ps
-TPOT and transport rows were measured with 48 rather than 24 allreduces per
-step and must be rerun. The composed step budget study's measured
-1,446,145,392 ps collective floor is 48 MoE all-to-alls at `tp_ranks=(0,)`,
-which this change does not touch and a rerun reproduces exactly; what is stale
-there is its counterfactual paragraph projecting that a 24-layer model's
-tensor-parallel allreduces would add another 1,446,145,392 ps and be 74.73 to
-75.45 percent of the composed step, since under a declared reducing all-to-all
-group the projected addition is 723,072,696 ps. That paragraph needs amending
-rather than rerunning, and the measured floor is never halved. Both studies'
-dense cells, including the 196,608-byte and 4,730,040 ps rank-order row, are
-unaffected, as are the MoE studies that render an expert-parallel group with a
-tensor-parallel world of one.
+On 2026-12-30 TRAF-41 closed, requalifying the one rendered surface and
+amending the one prose projection that TRAF-33 had left stale
+([collective_plan_default_requal_v1](../../examples/collective_plan_default_requal_v1/RESULTS.md)).
+Rerunning `examples/collective_plan_default_v1` (`20/20` scored instances across
+`4/4` families, all fatal guards held) moved its Granite live cells (`tp_ranks`
+and `ep_ranks` both `(0, 8, 16, 24, 32, 40, 48, 56)`) from `48` to `24`
+attention-site TP ring all-reduces alongside `48` MoE pairwise all-to-alls
+(`3,024` messages, `74,317,824` prefill and `4,128,768` decode fabric bytes,
+`616,906,560 ps` TTFT and `127,633,920 ps` TPOT at `400 Gbit/s`,
+`1,134,477,120 ps` TTFT and `156,387,840 ps` TPOT at `200 Gbit/s`, `2.0000`
+inverse-rate ratios), while keeping every dense cell (`196,608` bytes and
+`4,730,040 ps`, `559`-byte wire anchor) and all `18` `moe_tp_sites_v1` dense
+rows byte-identical. In `examples/composed_step_budget_v1/RESULTS.md`, the
+reducing-EP counterfactual addition was amended to
+`24 * 30,128,029 = 723,072,696 ps` (`24.92` to `37.72` percent of the composed
+decode step, with `1,446,145,392 ps` retained explicitly for naive expert
+parallelism), leaving the measured `1,446,145,392 ps` `48`-all-to-all floor at
+`tp_ranks=(0,)` untouched.
 
 The corrected inventory and the fixed-cost envelope were exercised together on
 a live chain for the first time by
 [examples/sglang_composed_deployment_v1](../../examples/sglang_composed_deployment_v1/RESULTS.md).
 Its intra-node cell declares one 8-rank group as both the tensor-parallel and
-the expert-parallel group over expert-parallel dims, which is the shape TRAF-41
-has to requalify elsewhere, and it reported the corrected 24 attention
+the expert-parallel group over expert-parallel dims, the same shape TRAF-41
+requalified on the plan-default Granite live arm, and it reported the corrected 24 attention
 allreduces plus 48 MoE all-to-alls on every one of its steps, 408 executed
 artifacts, with the summed base equal to the collective count times the arm
 constant exactly, which is the check that a ring is charged once rather than
@@ -2495,22 +2497,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   allgather and reduce-scatter rendering with its own byte oracle, and
   byte-identical renders for the declared and omitted-group paths that exist
   today.
-- TRAF-41 (Completeness; P1; M): requalify the one rendered surface and amend
-  the one prose projection that the TRAF-33 inventory correction made stale.
-  The rendered surface is the Granite live cells of the collective plan
-  default study, which declare one 8-rank group as both the tensor-parallel
-  and the expert-parallel group, so their 709,803,840 ps TTFT, 132,794,880 ps
-  TPOT and transport rows were measured with 48 rather than 24 allreduces per
-  step; those cells must be rerun. The prose projection is the composed step
-  budget study's counterfactual paragraph, which reasons that adding a
-  24-layer model's tensor-parallel allreduces would add
-  `48 * 30,128,029 = 1,446,145,392` ps and be 74.73 to 75.45 percent of the
-  composed step; under a declared reducing all-to-all group the counterfactual
-  addition is `24 * 30,128,029 = 723,072,696` ps and that paragraph must be
-  amended rather than rerun. That study's measured 1,446,145,392 ps collective
-  floor is 48 MoE all-to-alls at `tp_ranks=(0,)`, which this change does not
-  touch and a rerun reproduces exactly, so acceptance must never halve the
-  measured floor. Keep both studies' dense cells byte-identical.
 
 - TRAF-44 (Completeness; P1; M): add a selectable A100-scoped intra-node
   collective profile so an A100 study stops borrowing B200 numbers. The only

@@ -105,6 +105,9 @@ struct RnicDeviceAttachments {
     // The attached registry retains lifecycle evidence after device teardown.
     // A null pointer asks an enabled device to own its registry.
     std::shared_ptr<VirtualHostMemory> shared_host_memory;
+    // Optional shared per-NIC transmit pacer across the queue pairs of one
+    // endpoint. Null keeps the single-QP local NIC gates unchanged.
+    std::shared_ptr<RnicNicPacer> shared_nic_pacer;
     // The caller owns an injected port and must outlive this device.
     NetworkPort* network_port{nullptr};
 };
@@ -249,6 +252,7 @@ private:
     RnicDeviceStageReport stage_report_;
     std::shared_ptr<PcieFabric> pcie_fabric_;
     std::shared_ptr<VirtualHostMemory> host_memory_;
+    std::shared_ptr<RnicNicPacer> nic_pacer_;
     std::unique_ptr<InertNetworkPort> inert_network_port_;
     std::unique_ptr<RnicTxPipeline> tx_pipeline_;
     std::unique_ptr<RnicRxPipeline> rx_pipeline_;

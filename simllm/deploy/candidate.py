@@ -11,12 +11,21 @@ from simllm.calibration.canonical import canonical_sha256
 from simllm.compute import GPU_ENVELOPES
 from simllm.core._wire import (
     _array,
+    _boolean,
     _fields,
     _integer,
     _object,
     _optional_integer,
     _require_tuple,
     _string,
+)
+from simllm.deploy.structural import (
+    STRUCTURAL_PLACEMENT_INFEASIBLE,
+    RenderedCandidateManifests,
+    RenderedHostPacking,
+    StructuralPlacementError,
+    render_candidate_manifests,
+    render_host_packing,
 )
 
 DEPLOYMENT_CANDIDATE_SCHEMA = "simllm-deployment-candidate-v1"
@@ -217,6 +226,8 @@ class FeasibilityReport:
 
     accepted: bool
     reasons: tuple[str, ...]
+    host_packing: RenderedHostPacking | None = None
+    rendered: RenderedCandidateManifests | None = None
 
     def __post_init__(self) -> None:
         if type(self.accepted) is not bool:
@@ -230,6 +241,17 @@ class FeasibilityReport:
             raise ValueError(
                 "feasibility.accepted: must be true exactly when reasons is empty"
             )
+        if self.host_packing is not None and not isinstance(
+            self.host_packing, RenderedHostPacking
+        ):
+            raise TypeError("feasibility.host_packing: expected RenderedHostPacking")
+        if self.rendered is not None:
+            if not isinstance(self.rendered, RenderedCandidateManifests):
+                raise TypeError("feasibility.rendered: expected RenderedCandidateManifests")
+            if not self.accepted:
+                raise ValueError(
+                    "feasibility.rendered: rejected candidate cannot carry rendered manifests"
+                )
 
 
 def _pool_to_json(pool: PoolSpec) -> dict[str, object]:
@@ -562,19 +584,27 @@ def check_feasibility(
     *,
     static_rank_bytes_per_pool: Mapping[str, int],
     device_hbm_capacity_bytes: Mapping[str, int],
+    structural_rendering: bool = False,
+    gpus_per_node: int = 8,
+    render_physical_topology: bool = True,
 ) -> FeasibilityReport:
-    """Apply v1 capacity and declared-size refusals without running a backend.
+    """Apply capacity, declared-size, and optional structural host-packing refusals.
 
     ``static_rank_bytes_per_pool`` is keyed by pool role and
     ``device_hbm_capacity_bytes`` is keyed by the candidate's GPU envelope
-    name. One declared engine is one node slot for the v1 node-budget check;
-    an engine spanning more than one physical node is still counted as one
-    slot, so the budget-nodes-exceeded refusal is a lower bound until
-    DEPLOY-2 returns rendered host packing.
+    name. When ``structural_rendering`` is ``False`` (the default), one
+    declared engine counts as one node slot so the declared one-engine-per-node
+    arithmetic is preserved identically. When ``structural_rendering`` is
+    ``True``, role-isolated physical host packing determines ``required_nodes``
+    and accepted candidates are wired directly into validated placement and
+    fabric manifests.
     """
 
     _require_instance(candidate, DeploymentCandidate, "candidate")
     candidate.__post_init__()
+    _boolean(structural_rendering, "structural_rendering")
+    checked_gpn = _validated_positive_integer(gpus_per_node, "gpus_per_node")
+    _boolean(render_physical_topology, "render_physical_topology")
     static_bytes = _validated_integer_mapping(
         static_rank_bytes_per_pool,
         "static_rank_bytes_per_pool",
@@ -607,17 +637,46 @@ def check_feasibility(
     ):
         reasons.append(HBM_CAPACITY_EXCEEDED)
 
+    packing: RenderedHostPacking | None = None
+    if structural_rendering:
+        try:
+            packing = render_host_packing(
+                candidate,
+                gpus_per_node=checked_gpn,
+            )
+        except StructuralPlacementError:
+            reasons.append(STRUCTURAL_PLACEMENT_INFEASIBLE)
+
     required_gpus = sum(
         pool.engines * pool.gpus_per_engine for pool in candidate.pools
     )
     if candidate.budget.max_gpus is not None and required_gpus > candidate.budget.max_gpus:
         reasons.append(BUDGET_GPUS_EXCEEDED)
 
-    required_nodes = sum(pool.engines for pool in candidate.pools)
+    required_nodes = (
+        packing.total_nodes
+        if packing is not None
+        else sum(pool.engines for pool in candidate.pools)
+    )
     if candidate.budget.max_nodes is not None and required_nodes > candidate.budget.max_nodes:
         reasons.append(BUDGET_NODES_EXCEEDED)
 
-    return FeasibilityReport(accepted=not reasons, reasons=tuple(reasons))
+    accepted = not reasons
+    rendered = (
+        render_candidate_manifests(
+            candidate,
+            gpus_per_node=checked_gpn,
+            render_physical_topology=render_physical_topology,
+        )
+        if (structural_rendering and accepted)
+        else None
+    )
+    return FeasibilityReport(
+        accepted=accepted,
+        reasons=tuple(reasons),
+        host_packing=packing,
+        rendered=rendered,
+    )
 
 
 __all__ = [
@@ -626,6 +685,7 @@ __all__ = [
     "DEPLOYMENT_CANDIDATE_SCHEMA",
     "HBM_CAPACITY_EXCEEDED",
     "PIPELINE_PARALLEL_UNPRICED",
+    "STRUCTURAL_PLACEMENT_INFEASIBLE",
     "BudgetSpec",
     "DeploymentCandidate",
     "FabricSpec",

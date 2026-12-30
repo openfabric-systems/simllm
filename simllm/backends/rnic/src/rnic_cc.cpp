@@ -177,6 +177,24 @@ void RnicCcReactionPoint::onNotification(Picoseconds now_ps) {
     counters_.min_rate_bps = std::min(counters_.min_rate_bps, rate_bps_);
 }
 
+void RnicCcReactionPoint::onRateUpdate(
+    std::uint64_t rate_bps,
+    Picoseconds now_ps) {
+    if (rate_bps < config_.floor_bps || rate_bps > config_.ceiling_bps) {
+        throw std::invalid_argument(
+            "RNIC congestion reaction rate update lies outside [floor, ceiling]");
+    }
+    if (config_.increase_interval_ps
+        > std::numeric_limits<Picoseconds>::max() - now_ps) {
+        throw std::overflow_error(
+            "RNIC congestion reaction rate-update timestamp overflow");
+    }
+    progress(now_ps);
+    rate_bps_ = rate_bps;
+    next_increase_ps_ = now_ps + config_.increase_interval_ps;
+    counters_.min_rate_bps = std::min(counters_.min_rate_bps, rate_bps_);
+}
+
 std::optional<Picoseconds> RnicCcReactionPoint::nextEventTime() const {
     return std::min(next_alpha_ps_, next_increase_ps_);
 }

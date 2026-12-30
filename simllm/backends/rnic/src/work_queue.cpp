@@ -1333,6 +1333,31 @@ public:
         return next;
     }
 
+    bool peekNextAdmission(
+        Picoseconds* out_admitted_at_ps,
+        std::uint64_t* out_payload_bytes) const {
+        if (fatal_ || ready_.empty() || out_admitted_at_ps == nullptr
+            || out_payload_bytes == nullptr) {
+            return false;
+        }
+        const WqeRecord& record = wqe(ready_.front());
+        if (!record.timeline.admitted_at_ps.has_value()) {
+            throw std::logic_error("ready RNIC WQE has no admission time");
+        }
+        Picoseconds ready_at = std::max(
+            *record.timeline.admitted_at_ps,
+            last_observed_time_ps_);
+        if (network_blocked_) {
+            if (!network_retry_at_ps_.has_value()) {
+                return false;
+            }
+            ready_at = std::max(ready_at, *network_retry_at_ps_);
+        }
+        *out_admitted_at_ps = ready_at;
+        *out_payload_bytes = record.request.payload_bytes;
+        return true;
+    }
+
     bool hasPendingPhysicalWork() const noexcept {
         return fatal_ || !unpublished_.empty() || !ready_.empty()
             || !inflight_.empty() || !packet_attempts_.empty()
@@ -2216,6 +2241,12 @@ std::vector<CompletionEntry> WorkQueue::pollCompletionQueue(
 
 std::optional<Picoseconds> WorkQueue::nextEventTime() const {
     return impl_->nextEventTime();
+}
+
+bool WorkQueue::peekNextAdmission(
+    Picoseconds* out_admitted_at_ps,
+    std::uint64_t* out_payload_bytes) const {
+    return impl_->peekNextAdmission(out_admitted_at_ps, out_payload_bytes);
 }
 
 bool WorkQueue::hasPendingPhysicalWork() const noexcept {
