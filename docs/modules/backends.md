@@ -1467,6 +1467,24 @@ proved, and the restored plan returns zero
 17 of 17, P1 11 of 11, G1 1 of 1 and M1 1 of 1 kept as separate evidence
 classes).
 
+BACK-47 closed via
+[ncclnet_packet_emission_seam_v1](../../examples/ncclnet_packet_emission_seam_v1/RESULTS.md).
+`simllm.compute.nccl_stack` names its mirrored plugin boundary as the opt-in
+`ncclNet` / `rccl-net` ABI seam (`NcclNetPluginSeam`,
+`simllm-nccl-net-plugin-seam-v1`, `libnccl-net.so` and `librccl-net.so`
+exporting `regMr`, `isend`, `irecv` and `test` with `*sendDevComm` /
+`*recvDevComm` offload modes) and emits `simllm-nccl-net-packet-emission-v1`
+records carrying per-port `extent_token` and per-packet `attempt_token`
+identities verified by `PacketPortLedger` on both sides of the boundary: WQE
+descriptor, `simllmRnicRingDoorbell` link, `payload_dma_bytes`, DMA source
+(`host_proxy_fifo` vs `gpu_fifo_device_offload`) and `registered_buffer_id`
+toward the NIC (`INTER_NODE`), and intra-node peer-store counts, byte totals
+and `nvlink` / `xgmi` / `ualink` transport provenance (`NcclEmissionPortTarget.from_gpu_port`)
+toward the GPU (`INTRA_NODE`). Calls targeting absent or disabled device ports
+fail closed transactionally while `plugin_seam=None` preserves the zero-time
+skeleton byte for byte. COMP-15 retains calibrated service timing, the receive
+leg and runtime metric projection.
+
 ## Open tasks
 
 Every task is labeled `(Category; priority; difficulty)`. P0 is a correctness,
@@ -1794,25 +1812,6 @@ created" statement stands and refers to different, never-registered work.
   its operation, WQE, byte range and terminal delivery or drop. The disabled
   path keeps packet identities backend-private and must preserve every
   accepted routing-lifetime, GOAL, completion and metric byte exactly.
-- BACK-47 (Completeness; P2; M): name the mirrored NCCL stack boundary as the
-  ncclNet-shaped plugin ABI seam and register its packet-emission half.
-  `simllm.compute.nccl_stack` already mirrors `ncclNet.isend` and `ncclNet.test`
-  under audited names, and NVIDIA documents the contract those names sit in: a
-  dynamically loaded `libnccl-net.so` exporting `isend`, `irecv` and `test`,
-  with `regMr` registering buffers so RDMA NICs can prepare them, and device
-  offload requested through a valid `*sendDevComm` or `*recvDevComm`. AMD's RCCL
-  documents the same ABI under `librccl-net.so`, so one seam serves both stacks.
-  What is missing is the declaration that this boundary is where a producer
-  hands packets to a device, plus the emission contract on both sides of it:
-  toward the NIC, the descriptor, doorbell and payload DMA the call causes;
-  toward the GPU, the peer stores an intra-node transport issues instead.
-  Acceptance: every emission at the seam carries the extent and attempt identity
-  of the device port it targets, a call that would emit onto an absent or
-  disabled port is rejected rather than silently dropped, and the current
-  zero-time skeleton stays the exact off path with its frozen call sequences and
-  event streams byte-identical. COMP-15 keeps the stack's own calibrated
-  service, its receive leg and its metric projection; this task owns only the
-  device-facing emission contract at the plugin boundary.
 - BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
   A `GpuDevice` transfer whose completer is another device's device-local memory
   is rejected today, because charging it on the host link would invent a
