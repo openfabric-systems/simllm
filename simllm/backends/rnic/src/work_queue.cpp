@@ -1557,7 +1557,111 @@ public:
     std::vector<CompletionEntry> pollCompletionQueue(
         std::size_t max_entries,
         Picoseconds now_ps) {
+        return pollCompletionQueueImpl(max_entries, now_ps, nullptr);
+    }
+
+    std::vector<CompletionEntry> pollCompletionQueue(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>& consumer_tasks) {
+        return pollCompletionQueueImpl(max_entries, now_ps, &consumer_tasks);
+    }
+
+    std::vector<CompletionEntry> pollCompletionQueueImpl(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>* consumer_tasks) {
         requireBusSealed("pollCompletionQueue");
+        validateTime(now_ps);
+        if (consumer_tasks != nullptr) {
+            if (!submission_profile_.has_value()) {
+                throw std::invalid_argument(
+                    "RNIC CQ consumer task link requires a submission profile");
+            }
+            std::vector<const CompletionEntry*> preview_entries;
+            preview_entries.reserve(std::min(max_entries, config_.cq_depth));
+            for (const CompletionEntry& entry : cq_) {
+                if (preview_entries.size() == max_entries) {
+                    break;
+                }
+                preview_entries.push_back(&entry);
+            }
+            if (!fatal_ && preview_entries.size() < max_entries) {
+                std::size_t virtual_cq_size = cq_.size();
+                for (const auto& [key, entry] : pending_cqes_) {
+                    if (key.first >= now_ps
+                        || virtual_cq_size >= config_.cq_depth
+                        || preview_entries.size() == max_entries) {
+                        break;
+                    }
+                    preview_entries.push_back(&entry);
+                    ++virtual_cq_size;
+                }
+            }
+            if (consumer_tasks->empty()
+                || consumer_tasks->size() != preview_entries.size()) {
+                throw std::invalid_argument(
+                    "RNIC CQ consumer task-link count disagrees with polled CQEs");
+            }
+            std::set<std::pair<std::string, std::uint64_t>> batch_task_cqes;
+            std::map<std::string, const RnicCqConsumerTaskLink*> batch_tasks;
+            for (std::size_t idx = 0; idx < preview_entries.size(); ++idx) {
+                const CompletionEntry& preview = *preview_entries[idx];
+                const RnicCqConsumerTaskLink& link = (*consumer_tasks)[idx];
+                validateRnicCqConsumerTaskLink(
+                    *submission_profile_,
+                    preview.cqe_sequence,
+                    preview.wqe_id,
+                    preview.visible_at_ps,
+                    link,
+                    now_ps);
+                const auto duplicate = std::find_if(
+                    cq_consumption_records_.begin(),
+                    cq_consumption_records_.end(),
+                    [&link](const RnicCqConsumptionRecord& existing) {
+                        return existing.consumer_task.has_value()
+                            && existing.consumer_task->task_id == link.task_id;
+                    });
+                if (duplicate != cq_consumption_records_.end()) {
+                    throw std::invalid_argument(
+                        "RNIC CQ consumer task identity was already linked");
+                }
+                if (!batch_task_cqes.emplace(link.task_id, link.cqe_sequence)
+                         .second) {
+                    throw std::invalid_argument(
+                        "RNIC CQ consumer task link duplicates a CQE sequence");
+                }
+                const auto [item, inserted] =
+                    batch_tasks.emplace(link.task_id, &link);
+                if (!inserted) {
+                    const RnicCqConsumerTaskLink& first = *item->second;
+                    if (first.producer_shape != link.producer_shape
+                        || !sameAgent(first.consumer, link.consumer)
+                        || first.callback_instructions
+                            != link.callback_instructions
+                        || first.submitted_at_ps != link.submitted_at_ps
+                        || first.eligible_at_ps != link.eligible_at_ps
+                        || first.started_at_ps != link.started_at_ps
+                        || first.finished_at_ps != link.finished_at_ps
+                        || first.callback_completed_at_ps
+                            != link.callback_completed_at_ps
+                        || first.completed_at_ps != link.completed_at_ps) {
+                        throw std::invalid_argument(
+                            "RNIC CQ consumer task link disagrees within poll batch");
+                    }
+                }
+            }
+            if (cq_consumption_records_.size()
+                > std::numeric_limits<std::size_t>::max()
+                    - preview_entries.size()) {
+                throw std::overflow_error(
+                    "RNIC CQ-consumption record capacity overflow");
+            }
+            if (next_poll_batch_id_
+                == std::numeric_limits<std::uint64_t>::max()) {
+                throw std::overflow_error("RNIC poll batch ID overflow");
+            }
+        }
         observeTime(now_ps);
         if (hasLiveBus()) {
             subsystem_bus_->flushThrough(now_ps);
@@ -1567,6 +1671,11 @@ public:
         }
         std::vector<CompletionEntry> result;
         const std::size_t consume_count = std::min(max_entries, cq_.size());
+        if (consume_count > 0
+            && next_poll_batch_id_
+                == std::numeric_limits<std::uint64_t>::max()) {
+            throw std::overflow_error("RNIC poll batch ID overflow");
+        }
         result.reserve(consume_count);
         if (submission_profile_.has_value()) {
             if (cq_consumption_records_.size()
@@ -1577,6 +1686,9 @@ public:
             cq_consumption_records_.reserve(
                 cq_consumption_records_.size() + consume_count);
         }
+        const std::uint64_t poll_batch_id =
+            consume_count > 0 ? next_poll_batch_id_++ : 0;
+        std::size_t index = 0;
         while (result.size() < max_entries && !cq_.empty()) {
             CompletionEntry entry = cq_.front();
             cq_.pop_front();
@@ -1587,6 +1699,10 @@ public:
             reclaimThrough(entry.sq_sequence, now_ps);
             ++counters_.cqes_polled;
             if (submission_profile_.has_value()) {
+                std::optional<RnicCqConsumerTaskLink> task_link;
+                if (consumer_tasks != nullptr) {
+                    task_link = (*consumer_tasks)[index];
+                }
                 cq_consumption_records_.push_back(RnicCqConsumptionRecord{
                     kRnicCqConsumptionRecordVersion,
                     cq_consumption_records_.size() + 1U,
@@ -1594,13 +1710,16 @@ public:
                     entry.wqe_id,
                     config_.cq_id,
                     config_.qpn,
+                    poll_batch_id,
                     submission_profile_->cq_consumer,
                     submission_profile_->queue_endpoint,
                     entry.visible_at_ps,
                     now_ps,
+                    std::move(task_link),
                 });
             }
             result.push_back(entry);
+            ++index;
         }
         return result;
     }
@@ -1823,6 +1942,9 @@ public:
                     "RNIC CQ-consumption ledger disagrees with polled CQEs");
             }
             std::uint64_t previous_cqe_sequence = 0;
+            std::uint64_t previous_poll_batch_id = 0;
+            std::map<std::string, std::uint64_t> consumer_task_batches;
+            std::set<std::pair<std::string, std::uint64_t>> consumer_task_cqes;
             for (std::size_t index = 0;
                  index < cq_consumption_records_.size(); ++index) {
                 const RnicCqConsumptionRecord& consumption =
@@ -1834,6 +1956,8 @@ public:
                     || consumption.cqe_sequence <= previous_cqe_sequence
                     || consumption.cq_id != config_.cq_id
                     || consumption.qpn != config_.qpn
+                    || consumption.poll_batch_id == 0
+                    || consumption.poll_batch_id < previous_poll_batch_id
                     || !sameAgent(
                         consumption.consumer, profile.cq_consumer)
                     || consumption.cq_endpoint != profile.queue_endpoint
@@ -1846,7 +1970,38 @@ public:
                     throw std::logic_error(
                         "RNIC CQ-consumption record is not a faithful projection");
                 }
+                if (consumption.consumer_task.has_value()) {
+                    try {
+                        validateRnicCqConsumerTaskLink(
+                            profile,
+                            consumption.cqe_sequence,
+                            consumption.wqe_id,
+                            consumption.visible_at_ps,
+                            *consumption.consumer_task,
+                            consumption.consumed_at_ps);
+                    } catch (const std::invalid_argument&) {
+                        throw std::logic_error(
+                            "RNIC CQ-consumption record has an invalid consumer task link");
+                    }
+                    if (!consumer_task_cqes
+                             .emplace(
+                                 consumption.consumer_task->task_id,
+                                 consumption.cqe_sequence)
+                             .second) {
+                        throw std::logic_error(
+                            "RNIC CQ consumer task link duplicates a CQE sequence");
+                    }
+                    const auto [item, inserted] = consumer_task_batches.emplace(
+                        consumption.consumer_task->task_id,
+                        consumption.poll_batch_id);
+                    if (!inserted
+                        && item->second != consumption.poll_batch_id) {
+                        throw std::logic_error(
+                            "RNIC CQ consumer task link spans poll batches");
+                    }
+                }
                 previous_cqe_sequence = consumption.cqe_sequence;
+                previous_poll_batch_id = consumption.poll_batch_id;
             }
         } else if (!submission_records_.empty()
                    || !cq_consumption_records_.empty()) {
@@ -2485,6 +2640,7 @@ private:
     WqeId next_wqe_id_{1};
     std::uint64_t next_sq_sequence_{1};
     std::uint64_t next_batch_id_{1};
+    std::uint64_t next_poll_batch_id_{1};
     std::uint64_t next_cqe_sequence_{1};
     std::uint64_t next_retire_sequence_{1};
     std::uint64_t sq_reclaimed_through_{0};
@@ -2597,6 +2753,13 @@ std::vector<CompletionEntry> WorkQueue::pollCompletionQueue(
     std::size_t max_entries,
     Picoseconds now_ps) {
     return impl_->pollCompletionQueue(max_entries, now_ps);
+}
+
+std::vector<CompletionEntry> WorkQueue::pollCompletionQueue(
+    std::size_t max_entries,
+    Picoseconds now_ps,
+    const std::vector<RnicCqConsumerTaskLink>& consumer_tasks) {
+    return impl_->pollCompletionQueue(max_entries, now_ps, consumer_tasks);
 }
 
 std::optional<Picoseconds> WorkQueue::nextEventTime() const {
