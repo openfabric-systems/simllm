@@ -63,6 +63,12 @@ Environment variable            Meaning (default)
                                 JSONL path for communicator events from the
                                 scheduler process; requires the logical TP
                                 size (unset).
+``SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH``
+                                ``1`` requires the worker's executed SGLang
+                                ``tp_size`` to match the attached step sink's
+                                declared ``tp_ranks`` width and per-rank
+                                ``ModelDims`` head/FFN shard; ``0`` keeps the
+                                diagnostic compatibility path (``0``).
 ==============================  ==============================================
 
 The simulated KV pool size comes from SGLang's own ``--max-total-tokens``
@@ -141,6 +147,7 @@ __all__ = [
     "observe_schedule_batch",
     "reset_configuration",
     "sglang_is_available",
+    "validate_tp_shard_alignment",
 ]
 
 #: A step sink consumes one record and may return the simulated outcome; a
@@ -195,6 +202,107 @@ def _resolve_dims_override(
                 "adapter dims override and step sink must select the same ModelDims"
             )
     return explicit
+
+
+def validate_tp_shard_alignment(
+    model_config: Any,
+    executed_tp_size: int,
+    dims: ModelDims,
+    step_sink: StepSink | None,
+) -> None:
+    """Require SGLang's executed TP width to match the declared sink shard and ModelDims."""
+
+    if isinstance(executed_tp_size, bool) or not isinstance(executed_tp_size, Integral):
+        raise TypeError("executed_tp_size must be a positive integer")
+    tp_width = int(executed_tp_size)
+    if tp_width <= 0:
+        raise ValueError(f"executed_tp_size must be positive, got {tp_width}")
+    if not isinstance(dims, ModelDims):
+        raise TypeError("dims must be a ModelDims")
+
+    if step_sink is not None:
+        raw_tp_ranks = getattr(step_sink, "tp_ranks", None)
+        if raw_tp_ranks is None:
+            raw_tp_ranks = getattr(getattr(step_sink, "config", None), "tp_ranks", None)
+        if raw_tp_ranks is not None:
+            declared_ranks = tuple(raw_tp_ranks)
+            if len(declared_ranks) != tp_width:
+                raise ValueError(
+                    f"SGLang executed tp_size={tp_width} disagrees with declared "
+                    f"step-sink tp_ranks width {len(declared_ranks)} ({declared_ranks})"
+                )
+        sink_dims = getattr(step_sink, "dims", None)
+        if sink_dims is None:
+            sink_dims = getattr(getattr(step_sink, "config", None), "dims", None)
+        if isinstance(sink_dims, ModelDims) and sink_dims != dims:
+            raise ValueError(
+                "worker ModelDims and step sink ModelDims must match under "
+                "require_tp_shard_match"
+            )
+
+    hf = getattr(model_config, "hf_text_config", None) or getattr(
+        model_config, "hf_config", None
+    )
+    raw_heads = getattr(model_config, "num_attention_heads", None)
+    if raw_heads is None and hf is not None:
+        raw_heads = getattr(hf, "num_attention_heads", None)
+    if raw_heads is not None:
+        total_heads = int(raw_heads)
+        if total_heads % tp_width != 0:
+            raise ValueError(
+                f"model num_attention_heads={total_heads} is not divisible by "
+                f"executed tp_size={tp_width}"
+            )
+        expected_heads = total_heads // tp_width
+        if dims.num_heads != expected_heads:
+            raise ValueError(
+                f"ModelDims.num_heads={dims.num_heads} disagrees with executed "
+                f"tp_size={tp_width} shard {expected_heads} (total {total_heads})"
+            )
+
+    kv_getter = getattr(model_config, "get_num_kv_heads", None)
+    expected_kv: int | None = None
+    if callable(kv_getter):
+        maybe_kv = kv_getter(tp_width)
+        if maybe_kv is not None:
+            expected_kv = int(maybe_kv)
+    else:
+        raw_kv = (
+            getattr(hf, "num_key_value_heads", None)
+            if hf is not None
+            else getattr(model_config, "num_key_value_heads", None)
+        )
+        if raw_kv is None:
+            raw_kv = getattr(model_config, "num_key_value_heads", None)
+        if raw_kv is not None:
+            total_kv = int(raw_kv)
+            if total_kv >= tp_width and total_kv % tp_width != 0:
+                raise ValueError(
+                    f"model num_key_value_heads={total_kv} is not divisible by "
+                    f"executed tp_size={tp_width}"
+                )
+            if total_kv < tp_width and tp_width % total_kv != 0:
+                raise ValueError(
+                    f"executed tp_size={tp_width} is not divisible by "
+                    f"model num_key_value_heads={total_kv}"
+                )
+            expected_kv = max(total_kv // tp_width, 1)
+    if expected_kv is not None and dims.num_kv_heads != expected_kv:
+        raise ValueError(
+            f"ModelDims.num_kv_heads={dims.num_kv_heads} disagrees with executed "
+            f"tp_size={tp_width} shard {expected_kv}"
+        )
+
+    raw_inter = getattr(hf, "intermediate_size", None) if hf is not None else None
+    if raw_inter is None:
+        raw_inter = getattr(model_config, "intermediate_size", None)
+    if raw_inter is not None:
+        expected_inter = max(int(raw_inter) // tp_width, 1)
+        if dims.intermediate_size != expected_inter:
+            raise ValueError(
+                f"ModelDims.intermediate_size={dims.intermediate_size} disagrees "
+                f"with executed tp_size={tp_width} shard {expected_inter}"
+            )
 
 
 def _missing_sglang_error() -> ImportError:
@@ -295,10 +403,13 @@ class SimWorkerConfig:
     communicator_tp_size: int | None = None
     communicator_events_path: str | None = None
     model_dims_override: ModelDims | None = None
+    require_tp_shard_match: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.sample_identity, bool):
             raise TypeError("sample_identity must be a bool")
+        if not isinstance(self.require_tp_shard_match, bool):
+            raise TypeError("require_tp_shard_match must be a bool")
         if self.model_dims_override is not None and not isinstance(
             self.model_dims_override,
             ModelDims,
@@ -341,6 +452,9 @@ class SimWorkerConfig:
             ),
             communicator_events_path=_env_str(
                 env, "SIMLLM_SGLANG_COMMUNICATOR_EVENTS", None
+            ),
+            require_tp_shard_match=_env_flag(
+                env, "SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH", False
             ),
         )
 
@@ -1404,6 +1518,25 @@ class SimModelRunnerStub(_ModelRunnerBase):
     def init_cuda_graphs(self, *args: Any, **kwargs: Any) -> None:
         """No-op: nothing to capture."""
 
+    def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
+        """No-op: simulated forward passes execute no host OpenMP kernels."""
+        self.local_omp_cpuid = "all"
+
+    def init_torch_distributed(self) -> None:
+        """Initialize distributed groups without opening PyNccl on CPU workers."""
+        if str(getattr(self, "device", "")) == "cpu":
+            previous = os.environ.get("SGLANG_NCCL_SO_PATH")
+            os.environ["SGLANG_NCCL_SO_PATH"] = "/simllm-cpu-mode-no-nccl.so"
+            try:
+                super().init_torch_distributed()
+            finally:
+                if previous is None:
+                    os.environ.pop("SGLANG_NCCL_SO_PATH", None)
+                else:
+                    os.environ["SGLANG_NCCL_SO_PATH"] = previous
+            return
+        super().init_torch_distributed()
+
 
 class SimTpModelWorker(_TpWorkerBase):
     """SGLang TP worker whose forward passes are simulated, not run.
@@ -1441,6 +1574,7 @@ class SimTpModelWorker(_TpWorkerBase):
                 "that the stub does not fabricate (SGL-5)."
             )
         self.sim_config = _HOOKS.config or SimWorkerConfig.from_env()
+        self.require_tp_shard_match = self.sim_config.require_tp_shard_match
         self.sim_gpu = _HOOKS.gpu or self.sim_config.gpu_spec()
         self.compute_provider: ComputeProvider = (
             _HOOKS.compute_provider or RooflineProvider(efficiency=self.sim_config.efficiency)
@@ -1492,6 +1626,11 @@ class SimTpModelWorker(_TpWorkerBase):
             draft_attention_backend=draft_attention_backend,
         )
         tp_size = int(getattr(self.server_args, "tp_size", 1) or 1)
+        self.executed_tp_size = int(
+            getattr(self.ps, "attn_tp_size", None)
+            or getattr(self.ps, "tp_size", None)
+            or tp_size
+        )
         self.dims = _worker_model_dims(
             self.sim_config,
             self.model_config,
@@ -1503,6 +1642,13 @@ class SimTpModelWorker(_TpWorkerBase):
             ),
             dims_override=explicit_dims,
         )
+        if self.require_tp_shard_match:
+            validate_tp_shard_alignment(
+                self.model_config,
+                self.executed_tp_size,
+                self.dims,
+                self.step_sink,
+            )
         self.token_id = self._resolve_token_id()
         self.replay = (
             SglReplayTokenSource.from_path(
@@ -1588,6 +1734,25 @@ class SimTpModelWorker(_TpWorkerBase):
 
     def init_cuda_graphs(self, *args: Any, **kwargs: Any) -> None:
         """No-op: nothing to capture."""
+
+    def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
+        """No-op: simulated forward passes execute no host OpenMP kernels."""
+        self.local_omp_cpuid = "all"
+
+    def init_torch_distributed(self) -> None:
+        """Initialize distributed groups without opening PyNccl on CPU workers."""
+        if str(getattr(self, "device", "")) == "cpu":
+            previous = os.environ.get("SGLANG_NCCL_SO_PATH")
+            os.environ["SGLANG_NCCL_SO_PATH"] = "/simllm-cpu-mode-no-nccl.so"
+            try:
+                super().init_torch_distributed()
+            finally:
+                if previous is None:
+                    os.environ.pop("SGLANG_NCCL_SO_PATH", None)
+                else:
+                    os.environ["SGLANG_NCCL_SO_PATH"] = previous
+            return
+        super().init_torch_distributed()
 
     def _resolve_token_id(self) -> int:
         """Fabricated token id: mid-vocabulary, never a stop token."""
@@ -1684,6 +1849,13 @@ class SimTpModelWorker(_TpWorkerBase):
             self.sim_gpu,
             self.step_sink,
         )
+        if self.require_tp_shard_match:
+            validate_tp_shard_alignment(
+                self.model_config,
+                self.executed_tp_size,
+                self.dims,
+                self.step_sink,
+            )
         result = self.step_sink(record) if self.step_sink is not None else None
         if result is None:
             if not self.host_model.is_ideal and self.step_sink is not None:
