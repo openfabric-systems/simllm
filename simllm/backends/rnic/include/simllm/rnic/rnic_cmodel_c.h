@@ -408,8 +408,10 @@ typedef struct rnic_cm_counter_set {
  *
  * Three groups are inert because silicon reports them inert, not because the
  * model forgot them: `np_ecn_marked_roce_packets` stays zero while CNPs are
- * generated, `rx_pause_ctrl_phy` and `rx_global_pause` stay zero because no
- * peer ever receives a pause frame, and `rx_out_of_buffer` with the two
+ * generated, `rx_pause_ctrl_phy` and `rx_global_pause` stay zero on campaign
+ * profiles (`pfc_enabled == 0`) because no peer ever receives a pause frame
+ * (only a caller-enabled `pfc_enabled == 1` profile counts explicit incoming
+ * PFC pauses on `rx_pause_ctrl_phy`), and `rx_out_of_buffer` with the two
  * `outbound_pci_stalled_*` counters stay zero because receive overflow lands
  * on `rx_discards_phy` instead.
  */

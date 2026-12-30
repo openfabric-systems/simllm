@@ -998,6 +998,7 @@ RnicNicCounters RnicDevice::nicCounters() const noexcept {
         counters.local_ack_timeout_err = requester.local_ack_timeout_err;
         counters.rp_cnp_handled = requester.rp_cnp_handled;
         counters.rp_cnp_ignored = requester.rp_cnp_ignored;
+        counters.rx_pause_ctrl_phy = requester.rx_pause_ctrl_phy;
         const RnicTxPipelineCounters& tx = tx_pipeline_->counters();
         counters.tx_packets_phy = tx.packets_issued;
         counters.tx_bytes_phy = tx.wire_bytes;

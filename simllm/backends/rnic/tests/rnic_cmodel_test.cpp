@@ -1471,6 +1471,33 @@ void testControlFacadeAndNicPacer(TestRunner& test) {
             rnic_cm_event(controlled, &pfc_ev, 2000)
                 == RNIC_CM_ERROR_UNSUPPORTED,
             "PFC pause fails closed when profile pfc_enabled is 0");
+        test.check(
+            rnic_cm_nic_counters(controlled, &nic) == RNIC_CM_OK
+                && nic.rx_pause_ctrl_phy == 0,
+            "disabled PFC keeps rx_pause_ctrl_phy at zero");
+
+        rnic_cm_profile pfc_prof = cx5;
+        std::memset(pfc_prof.name, 0, sizeof(pfc_prof.name));
+        std::memcpy(pfc_prof.name, "cx5_100g_pfc_test", 17);
+        std::memset(pfc_prof.derived_from, 0, sizeof(pfc_prof.derived_from));
+        std::memcpy(pfc_prof.derived_from, "cx5_100g", 8);
+        pfc_prof.pfc_enabled = 1;
+        rnic_cm_device* pfc_dev = rnic_cm_create(&pfc_prof, &cc_cfg);
+        test.check(pfc_dev != nullptr, "pfc_enabled caller profile constructs");
+        if (pfc_dev != nullptr) {
+            rnic_cm_nic_counter_set pfc_nic{};
+            test.check(
+                rnic_cm_event(pfc_dev, &pfc_ev, 2000) == RNIC_CM_OK
+                    && rnic_cm_nic_counters(pfc_dev, &pfc_nic) == RNIC_CM_OK
+                    && pfc_nic.rx_pause_ctrl_phy == 1,
+                "PFC_PAUSED increments rx_pause_ctrl_phy through RnicDevice::nicCounters");
+            rnic_cm_event_info resume_ev{};
+            resume_ev.kind = RNIC_CM_EVENT_PFC_RESUMED;
+            test.check(
+                rnic_cm_event(pfc_dev, &resume_ev, 2500) == RNIC_CM_OK,
+                "PFC_RESUMED clears active pause on pfc_enabled profile");
+            rnic_cm_destroy(pfc_dev);
+        }
 
         rnic_cm_packet cnp_pkt;
         std::memset(&cnp_pkt, 0, sizeof(cnp_pkt));

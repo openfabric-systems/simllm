@@ -1071,6 +1071,10 @@ void RnicTxPipeline::validateInvariants() const {
         throw std::logic_error(
             "RNIC transmit window counters disagree with its extents");
     }
+    if (!config_.pfc_enabled && nic_counters_.rx_pause_ctrl_phy != 0) {
+        throw std::logic_error(
+            "RNIC transmit pipeline counted PFC pause while PFC is disabled");
+    }
     if (counters_.packets_delivered + counters_.packets_dropped
         > counters_.packets_issued) {
         throw std::logic_error(
