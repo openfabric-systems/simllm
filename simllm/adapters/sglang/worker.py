@@ -171,6 +171,32 @@ def _validate_host_model_selection(
         raise RuntimeError("adapter and step sink must select the same host model")
 
 
+def _resolve_dims_override(
+    hook_dims: ModelDims | None,
+    sim_config: SimWorkerConfig,
+    step_sink: StepSink | None,
+) -> ModelDims | None:
+    """Resolve and validate any explicit per-rank ModelDims override across hooks and sink."""
+
+    if hook_dims is not None and not isinstance(hook_dims, ModelDims):
+        raise TypeError("dims must be a ModelDims or None")
+    config_dims = sim_config.model_dims_override
+    if hook_dims is not None and config_dims is not None and hook_dims != config_dims:
+        raise ValueError(
+            "configure(dims=...) and SimWorkerConfig.model_dims_override must select the same ModelDims"
+        )
+    explicit = hook_dims if hook_dims is not None else config_dims
+    if explicit is not None and step_sink is not None:
+        sink_dims = getattr(step_sink, "dims", None)
+        if sink_dims is None:
+            sink_dims = getattr(getattr(step_sink, "config", None), "dims", None)
+        if isinstance(sink_dims, ModelDims) and sink_dims != explicit:
+            raise ValueError(
+                "adapter dims override and step sink must select the same ModelDims"
+            )
+    return explicit
+
+
 def _missing_sglang_error() -> ImportError:
     detail = f" ({_SGLANG_IMPORT_ERROR})" if _SGLANG_IMPORT_ERROR is not None else ""
     return ImportError(
@@ -345,6 +371,7 @@ class SimWorkerHooks:
     gpu: GpuSpec | None = None
     host_model: HostInitiationModel | None = None
     config: SimWorkerConfig | None = None
+    dims: ModelDims | None = None
 
 
 _HOOKS = SimWorkerHooks()
@@ -359,12 +386,15 @@ def configure(
     gpu: GpuSpec | None = None,
     host_model: HostInitiationModel | None = None,
     config: SimWorkerConfig | None = None,
+    dims: ModelDims | None = None,
 ) -> SimWorkerHooks:
     """Set the hooks the next :class:`SimTpModelWorker` in this process uses.
 
     Only arguments that are not ``None`` are applied, so repeated calls
     accumulate. Returns the live hook object.
     """
+    if dims is not None and not isinstance(dims, ModelDims):
+        raise TypeError("dims must be a ModelDims or None")
     if step_sink is not None:
         _HOOKS.step_sink = step_sink
     if compute_provider is not None:
@@ -375,6 +405,8 @@ def configure(
         _HOOKS.host_model = host_model
     if config is not None:
         _HOOKS.config = config
+    if dims is not None:
+        _HOOKS.dims = dims
     return _HOOKS
 
 
@@ -393,6 +425,7 @@ def reset_configuration() -> SimWorkerHooks:
     _HOOKS.gpu = None
     _HOOKS.host_model = None
     _HOOKS.config = None
+    _HOOKS.dims = None
     return _HOOKS
 
 
@@ -1135,9 +1168,12 @@ def _worker_model_dims(
     moe_ep_size: Any,
     moe_dp_size: Any,
     ep_num_redundant_experts: Any,
+    dims_override: ModelDims | None = None,
 ) -> ModelDims:
     """Use an explicit study projection or retain the strict config reader."""
 
+    if dims_override is not None:
+        return dims_override
     if sim_config.model_dims_override is not None:
         return sim_config.model_dims_override
     return model_dims_from_sglang(
@@ -1422,6 +1458,11 @@ class SimTpModelWorker(_TpWorkerBase):
             self.sim_gpu,
             self.step_sink,
         )
+        explicit_dims = _resolve_dims_override(
+            _HOOKS.dims,
+            self.sim_config,
+            self.step_sink,
+        )
         self.step_records: list[StepRecord] = []
         self.step_results: list[StepResult] = []
         self._record_stream = (
@@ -1460,6 +1501,7 @@ class SimTpModelWorker(_TpWorkerBase):
             ep_num_redundant_experts=int(
                 getattr(self.server_args, "ep_num_redundant_experts", 0) or 0
             ),
+            dims_override=explicit_dims,
         )
         self.token_id = self._resolve_token_id()
         self.replay = (
