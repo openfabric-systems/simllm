@@ -1,0 +1,446 @@
+{
+  "schema": "simllm-v100-timing-v1",
+  "gpu": "v100-stream-hmma-fp16",
+  "sm_mhz": 1005,
+  "memory_mhz": 877,
+  "projection_ps": [
+    [
+      33,
+      512,
+      4613000
+    ],
+    [
+      33,
+      1024,
+      5020084
+    ],
+    [
+      33,
+      1536,
+      5189000
+    ],
+    [
+      33,
+      2048,
+      4878000
+    ],
+    [
+      33,
+      2560,
+      5354000
+    ],
+    [
+      33,
+      3072,
+      5418166
+    ],
+    [
+      33,
+      4096,
+      5645084
+    ],
+    [
+      65,
+      512,
+      5511500
+    ],
+    [
+      65,
+      1024,
+      5574084
+    ],
+    [
+      65,
+      1536,
+      5746000
+    ],
+    [
+      65,
+      2048,
+      5525084
+    ],
+    [
+      65,
+      2560,
+      6038250
+    ],
+    [
+      65,
+      3072,
+      6179166
+    ],
+    [
+      65,
+      4096,
+      6407084
+    ],
+    [
+      97,
+      512,
+      5236000
+    ],
+    [
+      97,
+      1024,
+      5966000
+    ],
+    [
+      97,
+      1536,
+      6171500
+    ],
+    [
+      97,
+      2048,
+      5931000
+    ],
+    [
+      97,
+      2560,
+      6500000
+    ],
+    [
+      97,
+      3072,
+      6717500
+    ],
+    [
+      97,
+      4096,
+      6792500
+    ],
+    [
+      129,
+      512,
+      5905000
+    ],
+    [
+      129,
+      1024,
+      6002666
+    ],
+    [
+      129,
+      1536,
+      6164500
+    ],
+    [
+      129,
+      2048,
+      6009084
+    ],
+    [
+      129,
+      2560,
+      6613000
+    ],
+    [
+      129,
+      3072,
+      6821584
+    ],
+    [
+      129,
+      4096,
+      6902500
+    ],
+    [
+      193,
+      512,
+      6006500
+    ],
+    [
+      193,
+      1024,
+      6170500
+    ],
+    [
+      193,
+      1536,
+      6333084
+    ],
+    [
+      193,
+      2048,
+      6185000
+    ],
+    [
+      193,
+      2560,
+      6891500
+    ],
+    [
+      193,
+      3072,
+      6926584
+    ],
+    [
+      193,
+      4096,
+      7249667
+    ],
+    [
+      257,
+      512,
+      6099584
+    ],
+    [
+      257,
+      1024,
+      6230584
+    ],
+    [
+      257,
+      1536,
+      6391584
+    ],
+    [
+      257,
+      2048,
+      6306500
+    ],
+    [
+      257,
+      2560,
+      7041584
+    ],
+    [
+      257,
+      3072,
+      7107584
+    ],
+    [
+      257,
+      4096,
+      7589500
+    ],
+    [
+      385,
+      512,
+      5719500
+    ],
+    [
+      385,
+      1024,
+      6398084
+    ],
+    [
+      385,
+      1536,
+      6716000
+    ],
+    [
+      385,
+      2048,
+      6732500
+    ],
+    [
+      385,
+      2560,
+      7575000
+    ],
+    [
+      385,
+      3072,
+      7686584
+    ],
+    [
+      385,
+      4096,
+      8573584
+    ],
+    [
+      513,
+      512,
+      6024500
+    ],
+    [
+      513,
+      1024,
+      6574584
+    ],
+    [
+      513,
+      1536,
+      7196500
+    ],
+    [
+      513,
+      2048,
+      7535750
+    ],
+    [
+      513,
+      2560,
+      8420000
+    ],
+    [
+      513,
+      3072,
+      8565000
+    ],
+    [
+      513,
+      4096,
+      10127084
+    ]
+  ],
+  "score_ps": [
+    [
+      256,
+      4735666
+    ],
+    [
+      512,
+      4869000
+    ],
+    [
+      768,
+      5057584
+    ],
+    [
+      1024,
+      5257000
+    ],
+    [
+      1536,
+      5670500
+    ],
+    [
+      2048,
+      6082667
+    ],
+    [
+      2560,
+      6542000
+    ],
+    [
+      3072,
+      6697084
+    ],
+    [
+      4096,
+      6818000
+    ],
+    [
+      5120,
+      7320500
+    ],
+    [
+      6144,
+      7490584
+    ],
+    [
+      8192,
+      8399500
+    ]
+  ],
+  "transfer_ps": [
+    [
+      1,
+      2719750
+    ],
+    [
+      2,
+      3871000
+    ],
+    [
+      3,
+      5027000
+    ],
+    [
+      4,
+      6178750
+    ],
+    [
+      6,
+      8479750
+    ],
+    [
+      8,
+      10787250
+    ]
+  ],
+  "launch_ps": {
+    "driver_graph_128_gpu": 221184000,
+    "driver_graph_128_host": 28384000,
+    "driver_graph_128_wall": 229368000,
+    "driver_graph_1_host": 3110250,
+    "driver_graph_1_wall": 7533500,
+    "driver_graph_256_gpu": 446976000,
+    "driver_graph_256_host": 55212750,
+    "driver_graph_256_wall": 455160750,
+    "driver_graph_32_gpu": 53248000,
+    "driver_graph_32_host": 8060500,
+    "driver_graph_32_wall": 61556250,
+    "driver_graph_452_gpu": 790016000,
+    "driver_graph_452_host": 97483500,
+    "driver_graph_452_wall": 798932000,
+    "driver_graph_462_gpu": 807680000,
+    "driver_graph_462_gpu_delta": 16896000,
+    "driver_graph_462_host": 99081750,
+    "driver_graph_462_wall": 816474250,
+    "driver_graph_4_gpu": 5120000,
+    "driver_graph_4_host": 2407500,
+    "driver_graph_4_wall": 11827500,
+    "driver_graph_wait_452_gpu": 1015808000,
+    "driver_graph_wait_452_host": 305417250,
+    "driver_graph_wait_452_wall": 1026618500,
+    "driver_graph_wait_462_gpu": 1030656000,
+    "driver_graph_wait_462_gpu_delta": 15872000,
+    "driver_graph_wait_462_host": 304856750,
+    "driver_graph_wait_462_wall": 1041197250,
+    "driver_graph_wait_publish_452_gpu": 1328128000,
+    "driver_graph_wait_publish_452_host": 449963250,
+    "driver_graph_wait_publish_452_wall": 1341508000,
+    "driver_graph_wait_publish_462_gpu": 1353728000,
+    "driver_graph_wait_publish_462_gpu_delta": 26112000,
+    "driver_graph_wait_publish_462_host": 450224750,
+    "driver_graph_wait_publish_462_wall": 1367915750,
+    "driver_stream_128_gpu": 299536000,
+    "driver_stream_128_host": 214344500,
+    "driver_stream_128_wall": 306977250,
+    "driver_stream_1_host": 4337500,
+    "driver_stream_1_wall": 8999000,
+    "driver_stream_256_gpu": 604672000,
+    "driver_stream_256_host": 426738250,
+    "driver_stream_256_wall": 612349250,
+    "driver_stream_32_gpu": 73216000,
+    "driver_stream_32_host": 52256000,
+    "driver_stream_32_wall": 79921000,
+    "driver_stream_452_gpu": 1071360000,
+    "driver_stream_452_host": 751216750,
+    "driver_stream_452_wall": 1078765750,
+    "driver_stream_462_gpu": 1094912000,
+    "driver_stream_462_gpu_delta": 23552000,
+    "driver_stream_462_host": 766861000,
+    "driver_stream_462_wall": 1102131750,
+    "driver_stream_4_gpu": 7168000,
+    "driver_stream_4_host": 7248250,
+    "driver_stream_4_wall": 13869750,
+    "native_chain_128_gap_mean": 1925040,
+    "native_chain_128_gpu": 244480000,
+    "native_chain_128_terminal": 249827000,
+    "native_idle_1_bracket": 1950000,
+    "native_idle_1_first_sent_tag": 5172000,
+    "native_idle_1_push_sent": 54000,
+    "native_idle_1_release_push": 8000,
+    "native_idle_1_sent_entry_est": 2791000,
+    "native_idle_1_sent_tag": 4734500,
+    "native_long_462_gpu": 1020928000,
+    "native_long_462_gpu_delta": 22528000,
+    "native_long_462_terminal": 1025841000,
+    "native_long_462_terminal_delta": 22222250,
+    "native_queued_128_gap_mean": 2539843,
+    "native_queued_128_gpu": 322560000,
+    "native_queued_128_terminal": 327851250,
+    "native_short_452_gpu": 998912000,
+    "native_short_452_terminal": 1003830250
+  },
+  "uncertainty": {
+    "project": 0.0619656,
+    "score": 0.0328011,
+    "transfer": 0.0014098,
+    "launch": 0.0588235
+  }
+}

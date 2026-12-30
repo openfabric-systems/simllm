@@ -1,0 +1,45 @@
+{
+  "schema": "simllm-mixed-tp-ep-step-expectations-v1",
+  "task_id": "BACK-44",
+  "evidence_class": "declared_model_not_hardware_measurement",
+  "calibration_claim": false,
+  "model": {
+    "num_layers": 24,
+    "hidden_size": 1024,
+    "intermediate_size": 512,
+    "num_heads": 8,
+    "num_kv_heads": 4,
+    "head_size": 64,
+    "vocab_size": 49152,
+    "dtype_bytes": 2,
+    "num_experts": 32,
+    "top_k": 8,
+    "moe_intermediate_size": 512,
+    "local_num_experts": 8
+  },
+  "granite_capture_relpath": "../preplay_trace_v1/granite_length_cap.jsonl",
+  "request_id": "length-cap",
+  "captured_step_count": 3,
+  "compute_estimate_ps": 24000,
+  "fabric_linkspeeds_bps": [400000000000, 200000000000],
+  "nvlink_rates_bytes_per_second": [450000000000, 225000000000],
+  "peer_packet_link_rates_bytes_per_second": [12500000000, 50000000000],
+  "four_rank_layouts": {
+    "AAAA": ["a", "a", "a", "a"],
+    "AABB": ["a", "a", "b", "b"],
+    "ABCD": ["a", "b", "c", "d"]
+  },
+  "eight_rank_layout": ["a", "a", "a", "a", "b", "b", "b", "b"],
+  "exact_oracles_ps": {
+    "tp2_1tok_450g_nvlink_ps": 144000,
+    "tp2_1tok_225g_nvlink_ps": 240000,
+    "tp2_1tok_half_delta_ps": 96000,
+    "tp2_2tok_450g_nvlink_ps": 240000,
+    "tp2_2tok_225g_nvlink_ps": 480000,
+    "tp2_2tok_half_delta_ps": 240000,
+    "tp4_1tok_450g_nvlink_ps": 288000,
+    "tp4_1tok_225g_nvlink_ps": 432000,
+    "tp4_1tok_half_delta_ps": 144000,
+    "two_site_tp2_1tok_450g_nvlink_ps": 288000
+  }
+}

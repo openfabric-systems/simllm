@@ -1,0 +1,1425 @@
+{
+  "schema": 1,
+  "workload": "CC1 one greedy token, 16384 visible, 2048 selected",
+  "original": [
+    {
+      "ranks": 32,
+      "split_ns": 2859856,
+      "fused_ns": 2865296,
+      "scalar_crossover_ns": 544,
+      "scalar_tie_ns": 3110640,
+      "fork_tie_ns": 3110096
+    },
+    {
+      "ranks": 128,
+      "split_ns": 2774576,
+      "fused_ns": 2780016,
+      "scalar_crossover_ns": 544,
+      "scalar_tie_ns": 3025360,
+      "fork_tie_ns": 3024816
+    },
+    {
+      "ranks": 512,
+      "split_ns": 2758400,
+      "fused_ns": 2763840,
+      "scalar_crossover_ns": 544,
+      "scalar_tie_ns": 3009184,
+      "fork_tie_ns": 3008640
+    }
+  ],
+  "validated_templates": {
+    "32": 16,
+    "128": 20,
+    "512": 21
+  },
+  "below_3ms": [
+    {
+      "ranks": 32,
+      "max_common_ns": 272,
+      "tpot_ns": 2999648,
+      "next_tick_tpot_ns": 3007664
+    },
+    {
+      "ranks": 128,
+      "max_common_ns": 432,
+      "tpot_ns": 2994528,
+      "next_tick_tpot_ns": 3002544
+    },
+    {
+      "ranks": 512,
+      "max_common_ns": 464,
+      "tpot_ns": 2994384,
+      "next_tick_tpot_ns": 3002400
+    }
+  ],
+  "prequeued_marker_check": [
+    {
+      "entries": 452,
+      "predicted_ns": 933328,
+      "observed_ps": 998912000
+    },
+    {
+      "entries": 462,
+      "predicted_ns": 952688,
+      "observed_ps": 1020928000
+    }
+  ],
+  "tick_ns": 16,
+  "dispatch_ns": {
+    "native": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 1936
+    },
+    "gated": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 2864
+    },
+    "marker_delta": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 2256
+    },
+    "alignment_low": {
+      "first": 864,
+      "ordered": 864,
+      "local": 1936
+    },
+    "alignment_high": {
+      "first": 4864,
+      "ordered": 4864,
+      "local": 1936
+    },
+    "free_local": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 0
+    },
+    "startup_4us": {
+      "first": 4000,
+      "ordered": 2864,
+      "local": 1936
+    },
+    "queued": {
+      "first": 2864,
+      "ordered": 2864,
+      "local": 2544
+    }
+  },
+  "direct_1k_extra_ps": 1551750,
+  "dense_site_ns_excluding_first_launch": {
+    "32": {
+      "router": {
+        "fused": {
+          "native": 7632,
+          "zero": 7632
+        },
+        "split": {
+          "native": 7728,
+          "zero": 5792
+        },
+        "rows2": {
+          "native": 9488,
+          "zero": 6624
+        },
+        "rows4": {
+          "native": 9024,
+          "zero": 6160
+        },
+        "rows8": {
+          "native": 8496,
+          "zero": 5632
+        }
+      },
+      "sparse": {
+        "fused": {
+          "native": 15792,
+          "zero": 15792
+        },
+        "split": {
+          "native": 16624,
+          "zero": 14688
+        },
+        "rows2": {
+          "native": 18704,
+          "zero": 15840
+        }
+      }
+    },
+    "128": {
+      "router": {
+        "fused": {
+          "native": 7632,
+          "zero": 7632
+        },
+        "split": {
+          "native": 7728,
+          "zero": 5792
+        },
+        "rows2": {
+          "native": 9488,
+          "zero": 6624
+        },
+        "rows4": {
+          "native": 9024,
+          "zero": 6160
+        },
+        "rows8": {
+          "native": 8496,
+          "zero": 5632
+        }
+      },
+      "sparse": {
+        "fused": {
+          "native": 15792,
+          "zero": 15792
+        },
+        "split": {
+          "native": 16624,
+          "zero": 14688
+        },
+        "rows2": {
+          "native": 18704,
+          "zero": 15840
+        },
+        "rows4": {
+          "native": 18480,
+          "zero": 15616
+        },
+        "rows8": {
+          "native": 18400,
+          "zero": 15536
+        }
+      }
+    },
+    "512": {
+      "router": {
+        "fused": {
+          "native": 7632,
+          "zero": 7632
+        },
+        "split": {
+          "native": 7728,
+          "zero": 5792
+        },
+        "rows2": {
+          "native": 9488,
+          "zero": 6624
+        },
+        "rows4": {
+          "native": 9024,
+          "zero": 6160
+        },
+        "rows8": {
+          "native": 8496,
+          "zero": 5632
+        }
+      },
+      "sparse": {
+        "fused": {
+          "native": 15792,
+          "zero": 15792
+        },
+        "split": {
+          "native": 16624,
+          "zero": 14688
+        },
+        "rows2": {
+          "native": 18704,
+          "zero": 15840
+        },
+        "rows4": {
+          "native": 18480,
+          "zero": 15616
+        },
+        "rows8": {
+          "native": 18400,
+          "zero": 15536
+        },
+        "rows16": {
+          "native": 18432,
+          "zero": 15568
+        }
+      }
+    }
+  },
+  "scenarios": {
+    "native": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4066496,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2954416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203120
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 3981216,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2869136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203120
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 3965040,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2852960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203120
+      }
+    ],
+    "gated": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4248384,
+        "gross_ns": 1294528,
+        "hidden_ns": 560,
+        "exposed_ns": 1293968,
+        "later_exposed_ns": 1291104,
+        "fixed_free_ns": 2954416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1385008
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 4163104,
+        "gross_ns": 1294528,
+        "hidden_ns": 560,
+        "exposed_ns": 1293968,
+        "later_exposed_ns": 1291104,
+        "fixed_free_ns": 2869136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1385008
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 4146928,
+        "gross_ns": 1294528,
+        "hidden_ns": 560,
+        "exposed_ns": 1293968,
+        "later_exposed_ns": 1291104,
+        "fixed_free_ns": 2852960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1385008
+      }
+    ],
+    "marker_delta": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4129216,
+        "gross_ns": 1175360,
+        "hidden_ns": 560,
+        "exposed_ns": 1174800,
+        "later_exposed_ns": 1171936,
+        "fixed_free_ns": 2954416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1265840
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 4043936,
+        "gross_ns": 1175360,
+        "hidden_ns": 560,
+        "exposed_ns": 1174800,
+        "later_exposed_ns": 1171936,
+        "fixed_free_ns": 2869136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1265840
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 4027760,
+        "gross_ns": 1175360,
+        "hidden_ns": 560,
+        "exposed_ns": 1174800,
+        "later_exposed_ns": 1171936,
+        "fixed_free_ns": 2852960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1265840
+      }
+    ],
+    "alignment_low": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 492,
+        "ordered": 295,
+        "local": 196,
+        "windows": 375,
+        "wire_ns": 590720,
+        "tpot_ns": 3509056,
+        "gross_ns": 635200,
+        "hidden_ns": 560,
+        "exposed_ns": 634640,
+        "later_exposed_ns": 633776,
+        "fixed_free_ns": 2874416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 645680
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 492,
+        "ordered": 295,
+        "local": 196,
+        "windows": 416,
+        "wire_ns": 644192,
+        "tpot_ns": 3423776,
+        "gross_ns": 635200,
+        "hidden_ns": 560,
+        "exposed_ns": 634640,
+        "later_exposed_ns": 633776,
+        "fixed_free_ns": 2789136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 645680
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 492,
+        "ordered": 295,
+        "local": 196,
+        "windows": 416,
+        "wire_ns": 688096,
+        "tpot_ns": 3407600,
+        "gross_ns": 635200,
+        "hidden_ns": 560,
+        "exposed_ns": 634640,
+        "later_exposed_ns": 633776,
+        "fixed_free_ns": 2772960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 645680
+      }
+    ],
+    "alignment_high": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4578496,
+        "gross_ns": 1624640,
+        "hidden_ns": 560,
+        "exposed_ns": 1624080,
+        "later_exposed_ns": 1619216,
+        "fixed_free_ns": 2954416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1715120
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 4493216,
+        "gross_ns": 1624640,
+        "hidden_ns": 560,
+        "exposed_ns": 1624080,
+        "later_exposed_ns": 1619216,
+        "fixed_free_ns": 2869136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1715120
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 4477040,
+        "gross_ns": 1624640,
+        "hidden_ns": 560,
+        "exposed_ns": 1624080,
+        "later_exposed_ns": 1619216,
+        "fixed_free_ns": 2852960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1715120
+      }
+    ],
+    "free_local": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "split": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "entries": 502,
+        "ordered": 255,
+        "local": 246,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 3602960,
+        "gross_ns": 733184,
+        "hidden_ns": 0,
+        "exposed_ns": 733184,
+        "later_exposed_ns": 730320,
+        "fixed_free_ns": 2869776,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 739584
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "split": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "entries": 502,
+        "ordered": 255,
+        "local": 246,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 3517680,
+        "gross_ns": 733184,
+        "hidden_ns": 0,
+        "exposed_ns": 733184,
+        "later_exposed_ns": 730320,
+        "fixed_free_ns": 2784496,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 739584
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "split": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "entries": 502,
+        "ordered": 255,
+        "local": 246,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 3501504,
+        "gross_ns": 733184,
+        "hidden_ns": 0,
+        "exposed_ns": 733184,
+        "later_exposed_ns": 730320,
+        "fixed_free_ns": 2768320,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 739584
+      }
+    ],
+    "startup_4us": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4067632,
+        "gross_ns": 1113776,
+        "hidden_ns": 560,
+        "exposed_ns": 1113216,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2954416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1204256
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 3982352,
+        "gross_ns": 1113776,
+        "hidden_ns": 560,
+        "exposed_ns": 1113216,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2869136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1204256
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 3966176,
+        "gross_ns": 1113776,
+        "hidden_ns": 560,
+        "exposed_ns": 1113216,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2852960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1204256
+      }
+    ],
+    "queued": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4185664,
+        "gross_ns": 1231808,
+        "hidden_ns": 560,
+        "exposed_ns": 1231248,
+        "later_exposed_ns": 1228384,
+        "fixed_free_ns": 2954416,
+        "zero_opt_ns": 2863376,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1322288
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 4100384,
+        "gross_ns": 1231808,
+        "hidden_ns": 560,
+        "exposed_ns": 1231248,
+        "later_exposed_ns": 1228384,
+        "fixed_free_ns": 2869136,
+        "zero_opt_ns": 2778096,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1322288
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 4084208,
+        "gross_ns": 1231808,
+        "hidden_ns": 560,
+        "exposed_ns": 1231248,
+        "later_exposed_ns": 1228384,
+        "fixed_free_ns": 2852960,
+        "zero_opt_ns": 2761920,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1322288
+      }
+    ],
+    "striped": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4050176,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2938096,
+        "zero_opt_ns": 2847056,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203120
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 3964896,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2852816,
+        "zero_opt_ns": 2761776,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203120
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 3948720,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2836640,
+        "zero_opt_ns": 2745600,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203120
+      }
+    ],
+    "layout_p95": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 4069056,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2956976,
+        "zero_opt_ns": 2865616,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203440
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 3983776,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2871696,
+        "zero_opt_ns": 2780336,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203440
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 3967600,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2855520,
+        "zero_opt_ns": 2764160,
+        "zero_layout": {
+          "router": {
+            "rows8": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1203440
+      }
+    ],
+    "direct_1k_stress": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 1060080,
+        "tpot_ns": 4585040,
+        "gross_ns": 1112640,
+        "hidden_ns": 1936,
+        "exposed_ns": 1110704,
+        "later_exposed_ns": 1107840,
+        "fixed_free_ns": 3474336,
+        "zero_opt_ns": 3389696,
+        "zero_layout": {
+          "router": {
+            "split": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1195344
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 1177184,
+        "tpot_ns": 4563392,
+        "gross_ns": 1112640,
+        "hidden_ns": 1936,
+        "exposed_ns": 1110704,
+        "later_exposed_ns": 1107840,
+        "fixed_free_ns": 3452688,
+        "zero_opt_ns": 3368048,
+        "zero_layout": {
+          "router": {
+            "split": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1195344
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 1221088,
+        "tpot_ns": 4547216,
+        "gross_ns": 1112640,
+        "hidden_ns": 1936,
+        "exposed_ns": 1110704,
+        "later_exposed_ns": 1107840,
+        "fixed_free_ns": 3436512,
+        "zero_opt_ns": 3351872,
+        "zero_layout": {
+          "router": {
+            "split": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1195344
+      }
+    ],
+    "ptx_sites": [
+      {
+        "ranks": 32,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 335,
+        "wire_ns": 540160,
+        "tpot_ns": 3973376,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2861296,
+        "zero_opt_ns": 2855856,
+        "zero_layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1117520
+      },
+      {
+        "ranks": 128,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 593632,
+        "tpot_ns": 3888096,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2776016,
+        "zero_opt_ns": 2770576,
+        "zero_layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1117520
+      },
+      {
+        "ranks": 512,
+        "layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "fused": 10
+          }
+        },
+        "entries": 452,
+        "ordered": 255,
+        "local": 196,
+        "windows": 376,
+        "wire_ns": 637536,
+        "tpot_ns": 3871920,
+        "gross_ns": 1112640,
+        "hidden_ns": 560,
+        "exposed_ns": 1112080,
+        "later_exposed_ns": 1109216,
+        "fixed_free_ns": 2759840,
+        "zero_opt_ns": 2754400,
+        "zero_layout": {
+          "router": {
+            "fused": 40
+          },
+          "sparse": {
+            "split": 10
+          }
+        },
+        "reoptimized_delta_ns": 1117520
+      }
+    ]
+  }
+}

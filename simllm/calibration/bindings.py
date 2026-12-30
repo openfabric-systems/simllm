@@ -20,12 +20,14 @@ from simllm.compute.device_model import (
     _require_schema,
     _sha256,
     _string,
+    _trusted_identifier,
     implementation_ref_from_obj,
 )
 
 TYPED_DISPATCH_TRAIT_SCHEMA = "simllm-typed-dispatch-trait-v1"
 DISPATCH_SIGNATURE_SCHEMA = "simllm-dispatch-signature-v1"
 DEVICE_DISPATCH_CONTEXT_SCHEMA = "simllm-device-dispatch-context-v1"
+IMPLEMENTATION_SELECTOR_SCHEMA = "simllm-implementation-selector-v1"
 RESOLVED_OPERATION_BINDING_SET_SCHEMA = (
     "simllm-resolved-operation-service-binding-set-v1"
 )
@@ -1328,11 +1330,196 @@ def validate_resolved_binding_closure(
                 )
 
 
+@dataclass(frozen=True, slots=True)
+class ImplementationSelectorRule:
+    """Declarative rule mapping one semantic compute operation to an implementation."""
+
+    rule_id: str
+    kernel: str
+    match_traits: tuple[TypedDispatchTrait, ...]
+    semantic_key: str
+    shape_schema_id: str
+    shape_config_keys: tuple[str, ...]
+    implementation_ref: ImplementationRef
+
+    def __post_init__(self) -> None:
+        _trusted_identifier(self.rule_id, "ImplementationSelectorRule.rule_id")
+        _trusted_identifier(self.kernel, "ImplementationSelectorRule.kernel")
+        _validate_traits(
+            self.match_traits,
+            "ImplementationSelectorRule.match_traits",
+        )
+        _trusted_identifier(
+            self.semantic_key,
+            "ImplementationSelectorRule.semantic_key",
+        )
+        _trusted_identifier(
+            self.shape_schema_id,
+            "ImplementationSelectorRule.shape_schema_id",
+        )
+        _check_tuple(
+            self.shape_config_keys,
+            "ImplementationSelectorRule.shape_config_keys",
+        )
+        if not self.shape_config_keys:
+            raise ValueError(
+                "ImplementationSelectorRule.shape_config_keys: must not be empty"
+            )
+        for index, key in enumerate(self.shape_config_keys):
+            _trusted_identifier(
+                key,
+                f"ImplementationSelectorRule.shape_config_keys[{index}]",
+            )
+        if not isinstance(
+            self.implementation_ref,
+            BinaryImplementationRef | AnalyticalImplementationRef,
+        ):
+            raise TypeError(
+                "ImplementationSelectorRule.implementation_ref: expected ImplementationRef"
+            )
+
+    def matches(self, *, kernel: str, config: Mapping[str, object]) -> bool:
+        if self.kernel != kernel:
+            return False
+        for trait in self.match_traits:
+            if trait.trait_id not in config:
+                return False
+            actual = config[trait.trait_id]
+            if type(actual) is not type(trait.value) or actual != trait.value:
+                return False
+        return True
+
+    def to_obj(self) -> dict[str, Any]:
+        return {
+            "rule_id": self.rule_id,
+            "kernel": self.kernel,
+            "match_traits": [trait.to_obj() for trait in self.match_traits],
+            "semantic_key": self.semantic_key,
+            "shape_schema_id": self.shape_schema_id,
+            "shape_config_keys": list(self.shape_config_keys),
+            "implementation_ref": self.implementation_ref.to_obj(),
+        }
+
+    @classmethod
+    def from_obj(
+        cls,
+        value: object,
+        path: str = "implementation_selector_rule",
+    ) -> ImplementationSelectorRule:
+        payload = _object(value, path)
+        expected = {
+            "rule_id",
+            "kernel",
+            "match_traits",
+            "semantic_key",
+            "shape_schema_id",
+            "shape_config_keys",
+            "implementation_ref",
+        }
+        _fields(payload, path, expected)
+        return cls(
+            rule_id=_trusted_identifier(payload["rule_id"], f"{path}.rule_id"),
+            kernel=_trusted_identifier(payload["kernel"], f"{path}.kernel"),
+            match_traits=tuple(
+                TypedDispatchTrait.from_obj(item, f"{path}.match_traits[{index}]")
+                for index, item in enumerate(
+                    _array(payload["match_traits"], f"{path}.match_traits")
+                )
+            ),
+            semantic_key=_trusted_identifier(
+                payload["semantic_key"], f"{path}.semantic_key"
+            ),
+            shape_schema_id=_trusted_identifier(
+                payload["shape_schema_id"], f"{path}.shape_schema_id"
+            ),
+            shape_config_keys=tuple(
+                _trusted_identifier(item, f"{path}.shape_config_keys[{index}]")
+                for index, item in enumerate(
+                    _array(payload["shape_config_keys"], f"{path}.shape_config_keys")
+                )
+            ),
+            implementation_ref=implementation_ref_from_obj(
+                payload["implementation_ref"],
+                f"{path}.implementation_ref",
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ImplementationSelector:
+    """Declarative-only content-addressed implementation selector for one device kind."""
+
+    selector_id: str
+    device_kind_id: str
+    rules: tuple[ImplementationSelectorRule, ...]
+    schema: str = IMPLEMENTATION_SELECTOR_SCHEMA
+
+    def __post_init__(self) -> None:
+        _require_schema(
+            self.schema,
+            IMPLEMENTATION_SELECTOR_SCHEMA,
+            "ImplementationSelector.schema",
+        )
+        _trusted_identifier(self.selector_id, "ImplementationSelector.selector_id")
+        _trusted_identifier(
+            self.device_kind_id,
+            "ImplementationSelector.device_kind_id",
+        )
+        _check_tuple(self.rules, "ImplementationSelector.rules")
+        if not self.rules:
+            raise ValueError("ImplementationSelector.rules: must not be empty")
+        rule_ids: list[str] = []
+        for index, rule in enumerate(self.rules):
+            if not isinstance(rule, ImplementationSelectorRule):
+                raise TypeError(
+                    f"ImplementationSelector.rules[{index}]: "
+                    "expected ImplementationSelectorRule"
+                )
+            rule_ids.append(rule.rule_id)
+        _unique(tuple(rule_ids), "ImplementationSelector.rules")
+
+    def to_obj(self) -> dict[str, Any]:
+        return {
+            "schema": self.schema,
+            "selector_id": self.selector_id,
+            "device_kind_id": self.device_kind_id,
+            "rules": [rule.to_obj() for rule in self.rules],
+        }
+
+    @classmethod
+    def from_obj(
+        cls,
+        value: object,
+        path: str = "implementation_selector",
+    ) -> ImplementationSelector:
+        payload = _object(value, path)
+        expected = {"schema", "selector_id", "device_kind_id", "rules"}
+        _fields(payload, path, expected)
+        _require_schema(
+            payload["schema"],
+            IMPLEMENTATION_SELECTOR_SCHEMA,
+            f"{path}.schema",
+        )
+        return cls(
+            selector_id=_trusted_identifier(
+                payload["selector_id"], f"{path}.selector_id"
+            ),
+            device_kind_id=_trusted_identifier(
+                payload["device_kind_id"], f"{path}.device_kind_id"
+            ),
+            rules=tuple(
+                ImplementationSelectorRule.from_obj(item, f"{path}.rules[{index}]")
+                for index, item in enumerate(_array(payload["rules"], f"{path}.rules"))
+            ),
+        )
+
+
 def binding_record_from_obj(
     value: object,
 ) -> (
     DispatchSignature
     | DeviceDispatchContext
+    | ImplementationSelector
     | ResolvedOperationServiceBindingSet
     | ResolvedCollectiveDeviceStageSet
     | ResolvedDeviceBindingClosure
@@ -1345,6 +1532,8 @@ def binding_record_from_obj(
         return DispatchSignature.from_obj(payload, "record")
     if schema == DEVICE_DISPATCH_CONTEXT_SCHEMA:
         return DeviceDispatchContext.from_obj(payload, "record")
+    if schema == IMPLEMENTATION_SELECTOR_SCHEMA:
+        return ImplementationSelector.from_obj(payload, "record")
     if schema == RESOLVED_OPERATION_BINDING_SET_SCHEMA:
         return ResolvedOperationServiceBindingSet.from_obj(payload, "record")
     if schema == RESOLVED_COLLECTIVE_STAGE_SET_SCHEMA:
@@ -1357,6 +1546,7 @@ def binding_record_from_obj(
 TYPED_RECORD_READERS = {
     DISPATCH_SIGNATURE_SCHEMA: DispatchSignature.from_obj,
     DEVICE_DISPATCH_CONTEXT_SCHEMA: DeviceDispatchContext.from_obj,
+    IMPLEMENTATION_SELECTOR_SCHEMA: ImplementationSelector.from_obj,
     RESOLVED_OPERATION_BINDING_SET_SCHEMA: ResolvedOperationServiceBindingSet.from_obj,
     RESOLVED_COLLECTIVE_STAGE_SET_SCHEMA: ResolvedCollectiveDeviceStageSet.from_obj,
     RESOLVED_DEVICE_BINDING_CLOSURE_SCHEMA: ResolvedDeviceBindingClosure.from_obj,
@@ -1372,6 +1562,7 @@ def validate_typed_record(value: object):
 __all__ = [
     "DEVICE_DISPATCH_CONTEXT_SCHEMA",
     "DISPATCH_SIGNATURE_SCHEMA",
+    "IMPLEMENTATION_SELECTOR_SCHEMA",
     "RESOLVED_COLLECTIVE_STAGE_SET_SCHEMA",
     "RESOLVED_DEVICE_BINDING_CLOSURE_SCHEMA",
     "RESOLVED_OPERATION_BINDING_SET_SCHEMA",
@@ -1382,6 +1573,8 @@ __all__ = [
     "DeviceDispatchContext",
     "DispatchSignature",
     "DispatchTraitValueType",
+    "ImplementationSelector",
+    "ImplementationSelectorRule",
     "OperationImplementationBinding",
     "RankDeviceAssignment",
     "ResolutionSource",

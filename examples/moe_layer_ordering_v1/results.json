@@ -1,0 +1,188 @@
+{
+  "behavioral_instances": {
+    "B1": true,
+    "B2": true,
+    "B3": true,
+    "B4": true,
+    "B5": true,
+    "B6": true
+  },
+  "calibration_claim": false,
+  "evidence_tallies": {
+    "behavioral_instances": {
+      "passed": 6,
+      "total": 6
+    },
+    "exact_oracles": {
+      "passed": 6,
+      "total": 6
+    },
+    "fatal_guards": {
+      "held": 6,
+      "total": 6
+    },
+    "refusal_controls": {
+      "passed": 6,
+      "total": 6
+    }
+  },
+  "exact_oracles": {
+    "E1_balanced_split_2layer_w4_makespan_conservation": true,
+    "E2_shared_overlap_sub_branch_10us_2layer_w4": true,
+    "E3_shared_overlap_super_branch_25us_2layer_w4": true,
+    "E4_skewed_expert_straggler_1layer_w4_hot25us_cold5us": true,
+    "E5_two_site_tp4_ep2_causal_site_order": true,
+    "E6_step_sink_closed_loop_ttft_tpot_skew_and_conservation": true
+  },
+  "expectations_lf_sha256": "bdfc66b22f675ff8d531c246e999af0c86af3ababdf76992dd4b89b32165f226",
+  "fatal_guards": {
+    "G1_expectation_chronology_and_digest": {
+      "expectations_lf_sha256": "bdfc66b22f675ff8d531c246e999af0c86af3ababdf76992dd4b89b32165f226",
+      "freeze_commit": "0c8eb1a0335b4c3671b573dae6dfc48d7568e373",
+      "held": true,
+      "run_commit": "b6be3d0ca627787d9aae90fce5c1b6a2537c6b94"
+    },
+    "G2_default_whole_layer_serial_byte_identical_goal_and_graph": {
+      "held": true
+    },
+    "G3_zero_synthetic_calc0_gates_in_split_goal_traces": {
+      "held": true
+    },
+    "G4_routed_moe_byte_and_work_conservation_across_all_arms": {
+      "held": true
+    },
+    "G5_two_fresh_process_determinism": {
+      "first_sha256": "c4e5e374ae3ced3c8fa139f2fc8a8137c674f838b2c917056858c7aa7f88f0e7",
+      "held": true,
+      "second_sha256": "c4e5e374ae3ced3c8fa139f2fc8a8137c674f838b2c917056858c7aa7f88f0e7"
+    },
+    "G6_real_txt2bin_and_htsim_rnic_quiescent_execution": {
+      "held": true
+    }
+  },
+  "freeze_commit": "0c8eb1a0335b4c3671b573dae6dfc48d7568e373",
+  "measurements": {
+    "closed_loop_e6": {
+      "balanced": {
+        "tpot_ps": 24225280,
+        "ttft_ps": 35604480
+      },
+      "skewed": {
+        "tpot_ps": 30225280,
+        "ttft_ps": 50604480
+      },
+      "whole": {
+        "tpot_ps": 24225280,
+        "ttft_ps": 35604480
+      }
+    },
+    "e1": {
+      "split_l0_dispatch_start_ps": 8000000,
+      "split_makespan_ps": 63728644,
+      "whole_l0_dispatch_start_ps": 20000000,
+      "whole_makespan_ps": 63728644
+    },
+    "multilayer_barrier_b6_nn": {
+      "1": {
+        "balanced_nn_ps": 28153600,
+        "skewed_nn_ps": 43153600
+      },
+      "2": {
+        "balanced_nn_ps": 56307200,
+        "skewed_nn_ps": 86390400
+      },
+      "4": {
+        "balanced_nn_ps": 112614400,
+        "skewed_nn_ps": 172864000
+      }
+    },
+    "shared_overlap_nn_widths": {
+      "2": {
+        "non_overlap_nn_ps": 54995200,
+        "overlap_nn_ps": 34995200,
+        "routed_branch_nn_ps": 11497600,
+        "saved_nn_ps": 20000000
+      },
+      "4": {
+        "non_overlap_nn_ps": 68307200,
+        "overlap_nn_ps": 48307200,
+        "routed_branch_nn_ps": 18153600,
+        "saved_nn_ps": 20000000
+      },
+      "8": {
+        "non_overlap_nn_ps": 91313920,
+        "overlap_nn_ps": 71313920,
+        "routed_branch_nn_ps": 29656960,
+        "saved_nn_ps": 20000000
+      }
+    },
+    "shared_sweep_fluid_2l_w4": {
+      "0": {
+        "expected_saved_ps": 0,
+        "non_overlap_ps": 47728644,
+        "overlap_ps": 47728644,
+        "saved_ps": 0
+      },
+      "10000": {
+        "expected_saved_ps": 20000000,
+        "non_overlap_ps": 67728644,
+        "overlap_ps": 47728644,
+        "saved_ps": 20000000
+      },
+      "25000": {
+        "expected_saved_ps": 35728644,
+        "non_overlap_ps": 97728644,
+        "overlap_ps": 62000000,
+        "saved_ps": 35728644
+      },
+      "4000": {
+        "expected_saved_ps": 8000000,
+        "non_overlap_ps": 55728644,
+        "overlap_ps": 47728644,
+        "saved_ps": 8000000
+      }
+    },
+    "skew_w4_1l": {
+      "fluid_jct_ps": [
+        27864322,
+        33864322,
+        42864322
+      ],
+      "hot_loads_ns": [
+        10000,
+        16000,
+        25000
+      ],
+      "nn_jct_ps": [
+        28153600,
+        34153600,
+        43153600
+      ],
+      "whole_serial_fluid_jct_ps": [
+        27864322,
+        27864322,
+        27864322
+      ]
+    },
+    "w8_combine_desync_nn": {
+      "balanced_rank0_max_fct_ps": 11817600,
+      "skewed_rank0_max_fct_ps": 11776640
+    }
+  },
+  "refusal_controls": {
+    "R1_rejects_unknown_or_blank_moe_layer_ordering_mode": true,
+    "R2_rejects_negative_phase_durations_or_wrong_layer_tuple_length": true,
+    "R3_rejects_shared_overlap_mode_when_shared_expert_ns_all_zero": true,
+    "R4_rejects_per_rank_routed_expert_missing_ep_participant_rank": true,
+    "R5_rejects_moe_layer_split_on_dense_non_moe_model_dims": true,
+    "R6_rejects_conflicting_routed_compute_and_moe_layer_split_on_lowerer": true
+  },
+  "run_commit": "b6be3d0ca627787d9aae90fce5c1b6a2537c6b94",
+  "runtime_environment": {
+    "htsim_rnic": "${SIMLLM_HTSIM_RNIC}",
+    "txt2bin": "${SIMLLM_TXT2BIN}"
+  },
+  "schema": "simllm-moe-layer-ordering-results-v1",
+  "task_id": "TRAF-9",
+  "verdict": "PASS"
+}

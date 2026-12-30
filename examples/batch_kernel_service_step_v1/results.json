@@ -1,0 +1,201 @@
+{
+  "behavioral_laws": {
+    "B1": true,
+    "B2": true,
+    "B3": true,
+    "B4": true,
+    "B5": true,
+    "B6": true
+  },
+  "counts": {
+    "behavioral": "6/6",
+    "exact": "6/6",
+    "guards": "6/6",
+    "refusals": "8/8"
+  },
+  "evidence_class": "DECLARED_SYNTHETIC",
+  "exact_oracles": {
+    "E1": true,
+    "E2": true,
+    "E3": true,
+    "E4": true,
+    "E5": true,
+    "E6": true
+  },
+  "expectations_lf_sha256": "da4f0278c078cabeafe7bc0ebc9f033e91f68faf88b7aa8a364d8f1831ba8d1b",
+  "freeze_commit": "4a17fd840f72c5279262757ce9c188f61a364fe5",
+  "guards": {
+    "G1": true,
+    "G2": true,
+    "G3": true,
+    "G4": true,
+    "G5": true,
+    "G6": true
+  },
+  "head_commit": "291c00eadea5efd2996cd8876b943aecd3992c37",
+  "observed_digests": {
+    "device_model_sha256": "15284e68e8057acee0b706c7b412bc8b86936c58240a60c7d488bc458af2fd42",
+    "dispatch_signature_sha256": "d562037770109bb4a8bcc4b120b447314fa5953c53b9e5a9bf3fc7fff6ba6a6f",
+    "implementation_selector_sha256": "128992d07e8b381f4224c0b08fc4c0b6d3f6e0ef9f29967c5493b59ed682dfc5",
+    "operating_envelope_sha256": "f7129a66dd5925350a81e292cfb6ee3e74c928a608c3fb30a06e7282cbb516e7",
+    "prefill_64_tp1_binding_closure_sha256": "a2a09233fe67106124f25a0d30ef6c08fd6a1685f1c19660dd3d142e32b4c65d",
+    "prefill_64_tp1_dispatch_context_sha256": "2771c48748eab2164250c939a8c5f49fa8b703ec0a95bb31298b3eb06d321ba8",
+    "prefill_64_tp1_graph_sha256": "8cbc4087a0c43c753425364ea2cbe3b09f9ad20dad5a2583f816f54a2a3fe32c",
+    "prefill_64_tp1_operation_binding_set_sha256": "d05bc798970a5daf74ab15242ec208d60dab54e56af5ffb1c01882409f8159e1",
+    "prefill_64_tp1_run_provenance_v2_sha256": "01e7d7a4ea8d4429eba2e186c32839369e5126743e000f71b8e8a34b3ae821f2",
+    "resource_registry_sha256": "428436e1b9071840e72149c9b1314fe5419cec28bf7289b2307a874b6b59f833"
+  },
+  "refusal_controls": {
+    "R1": true,
+    "R2": true,
+    "R3": true,
+    "R4": true,
+    "R5": true,
+    "R6": true,
+    "R7": true,
+    "R8": true
+  },
+  "schema": "simllm-study-results-v1",
+  "single_request_cells": [
+    {
+      "batch_tpot_ps": 3700000,
+      "batch_ttft_ps": 4000000,
+      "cell_id": "tp1-p32",
+      "decode_step_deltas_ps": [
+        700000,
+        700000,
+        700000
+      ],
+      "evidence_class": "DECLARED_SYNTHETIC",
+      "pass": true,
+      "prefill_step_latency_delta_ps": -1000000,
+      "residual_ps": 0,
+      "scalar_tpot_ps": 3000000,
+      "scalar_ttft_ps": 5000000,
+      "signed_tpot_delta_ps": 700000,
+      "signed_ttft_delta_ps": -1000000
+    },
+    {
+      "batch_tpot_ps": 3700000,
+      "batch_ttft_ps": 10400000,
+      "cell_id": "tp1-p64",
+      "decode_step_deltas_ps": [
+        700000,
+        700000,
+        700000
+      ],
+      "evidence_class": "DECLARED_SYNTHETIC",
+      "pass": true,
+      "prefill_step_latency_delta_ps": 2400000,
+      "residual_ps": 0,
+      "scalar_tpot_ps": 3000000,
+      "scalar_ttft_ps": 8000000,
+      "signed_tpot_delta_ps": 700000,
+      "signed_ttft_delta_ps": 2400000
+    },
+    {
+      "batch_tpot_ps": 3700000,
+      "batch_ttft_ps": 19000000,
+      "cell_id": "tp1-p128",
+      "decode_step_deltas_ps": [
+        700000,
+        700000,
+        700000
+      ],
+      "evidence_class": "DECLARED_SYNTHETIC",
+      "pass": true,
+      "prefill_step_latency_delta_ps": 5000000,
+      "residual_ps": 0,
+      "scalar_tpot_ps": 3000000,
+      "scalar_ttft_ps": 14000000,
+      "signed_tpot_delta_ps": 700000,
+      "signed_ttft_delta_ps": 5000000
+    },
+    {
+      "batch_tpot_ps": 3701000,
+      "batch_ttft_ps": 4032000,
+      "cell_id": "tp2-p32",
+      "decode_step_deltas_ps": [
+        700000,
+        700000,
+        700000
+      ],
+      "evidence_class": "DECLARED_SYNTHETIC",
+      "pass": true,
+      "prefill_step_latency_delta_ps": -1000000,
+      "residual_ps": 0,
+      "scalar_tpot_ps": 3001000,
+      "scalar_ttft_ps": 5032000,
+      "signed_tpot_delta_ps": 700000,
+      "signed_ttft_delta_ps": -1000000
+    },
+    {
+      "batch_tpot_ps": 3701000,
+      "batch_ttft_ps": 10464000,
+      "cell_id": "tp2-p64",
+      "decode_step_deltas_ps": [
+        700000,
+        700000,
+        700000
+      ],
+      "evidence_class": "DECLARED_SYNTHETIC",
+      "pass": true,
+      "prefill_step_latency_delta_ps": 2400000,
+      "residual_ps": 0,
+      "scalar_tpot_ps": 3001000,
+      "scalar_ttft_ps": 8064000,
+      "signed_tpot_delta_ps": 700000,
+      "signed_ttft_delta_ps": 2400000
+    },
+    {
+      "batch_tpot_ps": 3701000,
+      "batch_ttft_ps": 19128000,
+      "cell_id": "tp2-p128",
+      "decode_step_deltas_ps": [
+        700000,
+        700000,
+        700000
+      ],
+      "evidence_class": "DECLARED_SYNTHETIC",
+      "pass": true,
+      "prefill_step_latency_delta_ps": 5000000,
+      "residual_ps": 0,
+      "scalar_tpot_ps": 3001000,
+      "scalar_ttft_ps": 14128000,
+      "signed_tpot_delta_ps": 700000,
+      "signed_ttft_delta_ps": 5000000
+    }
+  ],
+  "study_id": "batch_kernel_service_step_v1",
+  "sweeps": {
+    "arbitration_identity_ttft_ps": {
+      "req-hi": 5000000,
+      "req-lo": 2000000
+    },
+    "arbitration_priority_ttft_ps": {
+      "req-hi": 3000000,
+      "req-lo": 5000000
+    },
+    "clock_scaling_ps": [
+      20800000,
+      10400000,
+      6000000
+    ],
+    "width_scaling_batch_ps": [
+      2000000,
+      4000000,
+      6000000,
+      8000000
+    ],
+    "width_scaling_scalar_ps": [
+      2000000,
+      2000000,
+      2000000,
+      2000000
+    ]
+  },
+  "task_ids": [
+    "COMP-25"
+  ],
+  "verdict": "PASS"
+}

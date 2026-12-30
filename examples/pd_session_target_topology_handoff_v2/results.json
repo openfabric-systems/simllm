@@ -1,0 +1,1270 @@
+{
+  "analysis": {
+    "behavioral_held": 33,
+    "behavioral_relations": [
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "origin",
+        "prompt_tokens": 8,
+        "service_delta_ps": 1750400,
+        "ttft_delta_ps": 1750400
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "origin",
+        "prompt_tokens": 16,
+        "service_delta_ps": 2912000,
+        "ttft_delta_ps": 2912000
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "origin",
+        "prompt_tokens": 22,
+        "service_delta_ps": 3824000,
+        "ttft_delta_ps": 3824000
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "mid",
+        "prompt_tokens": 8,
+        "service_delta_ps": 1827200,
+        "ttft_delta_ps": 1827200
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "mid",
+        "prompt_tokens": 16,
+        "service_delta_ps": 2912000,
+        "ttft_delta_ps": 2912000
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "mid",
+        "prompt_tokens": 22,
+        "service_delta_ps": 3577600,
+        "ttft_delta_ps": 3577600
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 8,
+        "service_delta_ps": 1660800,
+        "ttft_delta_ps": 1660800
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 16,
+        "service_delta_ps": 2659200,
+        "ttft_delta_ps": 2659200
+      },
+      {
+        "family": "bandwidth-reduction-increases-tail-free-clos-service",
+        "held": true,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 22,
+        "service_delta_ps": 3574400,
+        "ttft_delta_ps": 3574400
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "lower_prompt_tokens": 8,
+        "node_pair_id": "origin",
+        "service_delta_ps": 2332800,
+        "upper_prompt_tokens": 16
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "lower_prompt_tokens": 16,
+        "node_pair_id": "origin",
+        "service_delta_ps": 1660800,
+        "upper_prompt_tokens": 22
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "lower_prompt_tokens": 8,
+        "node_pair_id": "origin",
+        "service_delta_ps": 1171200,
+        "upper_prompt_tokens": 16
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "lower_prompt_tokens": 16,
+        "node_pair_id": "origin",
+        "service_delta_ps": 748800,
+        "upper_prompt_tokens": 22
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "lower_prompt_tokens": 8,
+        "node_pair_id": "mid",
+        "service_delta_ps": 2332800,
+        "upper_prompt_tokens": 16
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "lower_prompt_tokens": 16,
+        "node_pair_id": "mid",
+        "service_delta_ps": 1664000,
+        "upper_prompt_tokens": 22
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "lower_prompt_tokens": 8,
+        "node_pair_id": "mid",
+        "service_delta_ps": 1248000,
+        "upper_prompt_tokens": 16
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "lower_prompt_tokens": 16,
+        "node_pair_id": "mid",
+        "service_delta_ps": 998400,
+        "upper_prompt_tokens": 22
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "lower_prompt_tokens": 8,
+        "node_pair_id": "boundary",
+        "service_delta_ps": 2329600,
+        "upper_prompt_tokens": 16
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "lower_prompt_tokens": 16,
+        "node_pair_id": "boundary",
+        "service_delta_ps": 1664000,
+        "upper_prompt_tokens": 22
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "lower_prompt_tokens": 8,
+        "node_pair_id": "boundary",
+        "service_delta_ps": 1331200,
+        "upper_prompt_tokens": 16
+      },
+      {
+        "family": "context-increase-increases-tail-free-clos-service",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "lower_prompt_tokens": 16,
+        "node_pair_id": "boundary",
+        "service_delta_ps": 748800,
+        "upper_prompt_tokens": 22
+      },
+      {
+        "family": "tail-free-ring-window-reduces-service-below-default-recovery",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 8,
+        "service_reduction_ps": 6960000,
+        "ttft_reduction_ps": 6960000
+      },
+      {
+        "family": "tail-free-ring-window-reduces-service-below-default-recovery",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 8,
+        "service_reduction_ps": 6147200,
+        "ttft_reduction_ps": 6147200
+      },
+      {
+        "family": "tail-free-ring-window-reduces-service-below-default-recovery",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 16,
+        "service_reduction_ps": 4630400,
+        "ttft_reduction_ps": 4630400
+      },
+      {
+        "family": "tail-free-ring-window-reduces-service-below-default-recovery",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 16,
+        "service_reduction_ps": 6480000,
+        "ttft_reduction_ps": 6480000
+      },
+      {
+        "family": "tail-free-ring-window-reduces-service-below-default-recovery",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 22,
+        "service_reduction_ps": 2966400,
+        "ttft_reduction_ps": 2966400
+      },
+      {
+        "family": "tail-free-ring-window-reduces-service-below-default-recovery",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "boundary",
+        "prompt_tokens": 22,
+        "service_reduction_ps": 5731200,
+        "ttft_reduction_ps": 5731200
+      },
+      {
+        "clos_minus_manifold_service_ps": 3177600,
+        "family": "physical-tail-free-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "mid",
+        "prompt_tokens": 8
+      },
+      {
+        "clos_minus_manifold_service_ps": 2432000,
+        "family": "physical-tail-free-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "mid",
+        "prompt_tokens": 8
+      },
+      {
+        "clos_minus_manifold_service_ps": 3513600,
+        "family": "physical-tail-free-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "mid",
+        "prompt_tokens": 16
+      },
+      {
+        "clos_minus_manifold_service_ps": 2681600,
+        "family": "physical-tail-free-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "mid",
+        "prompt_tokens": 16
+      },
+      {
+        "clos_minus_manifold_service_ps": 3680000,
+        "family": "physical-tail-free-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 200000000000,
+        "node_pair_id": "mid",
+        "prompt_tokens": 22
+      },
+      {
+        "clos_minus_manifold_service_ps": 2931200,
+        "family": "physical-tail-free-clos-exceeds-ideal-4hop-manifold",
+        "held": true,
+        "link_bandwidth_bps": 400000000000,
+        "node_pair_id": "mid",
+        "prompt_tokens": 22
+      }
+    ],
+    "behavioral_total": 33,
+    "exact_oracle_rows": {
+      "bounded_compatibility_metrics": [
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 24163200,
+          "packet_service_ps": 4163200,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 197539200
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 23081600,
+          "packet_service_ps": 3081600,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 196457600
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 26160000,
+          "packet_service_ps": 6160000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 219072000
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 24080000,
+          "packet_service_ps": 4080000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 216992000
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 27657600,
+          "packet_service_ps": 7657600,
+          "prompt_tokens": 22,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 235353600
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "packet_duration_ps": 24828800,
+          "packet_service_ps": 4828800,
+          "prompt_tokens": 22,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 232524800
+        }
+      ],
+      "constant_minus_off_controls": [
+        {
+          "constant_ttft_ps": 273376000,
+          "held": true,
+          "off_ttft_ps": 173376000,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          }
+        },
+        {
+          "constant_ttft_ps": 292912000,
+          "held": true,
+          "off_ttft_ps": 192912000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          }
+        },
+        {
+          "constant_ttft_ps": 307696000,
+          "held": true,
+          "off_ttft_ps": 207696000,
+          "prompt_tokens": 22,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          }
+        }
+      ],
+      "default_window_target_clos_metrics": [
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 36300800,
+          "packet_service_ps": 16300800,
+          "prompt_tokens": 8,
+          "ring_window_ps": null,
+          "ttft_ps": 209676800
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 33827200,
+          "packet_service_ps": 13827200,
+          "prompt_tokens": 8,
+          "ring_window_ps": null,
+          "ttft_ps": 207203200
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 36300800,
+          "packet_service_ps": 16300800,
+          "prompt_tokens": 16,
+          "ring_window_ps": null,
+          "ttft_ps": 229212800
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 35491200,
+          "packet_service_ps": 15491200,
+          "prompt_tokens": 16,
+          "ring_window_ps": null,
+          "ttft_ps": 228403200
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 36300800,
+          "packet_service_ps": 16300800,
+          "prompt_tokens": 22,
+          "ring_window_ps": null,
+          "ttft_ps": 243996800
+        },
+        {
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 35491200,
+          "packet_service_ps": 15491200,
+          "prompt_tokens": 22,
+          "ring_window_ps": null,
+          "ttft_ps": 243187200
+        }
+      ],
+      "tail_free_target_clos_metrics": [
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 13218666,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 5966080,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 29340800,
+          "packet_service_ps": 9340800,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 8,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70659200,
+          "signed_ttft_difference_ps": -70659200,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 202716800
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 13218666,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-19",
+          "floor_ps": 5966080,
+          "held": true,
+          "held_out_pair": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 29340800,
+          "packet_service_ps": 9340800,
+          "prefill_node_id": "prefill-node-7",
+          "prompt_tokens": 8,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70659200,
+          "signed_ttft_difference_ps": -70659200,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 202716800
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 13218666,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 5966080,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 29340800,
+          "packet_service_ps": 9340800,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 8,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70659200,
+          "signed_ttft_difference_ps": -70659200,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 202716800
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 12109333,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 4983040,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 27590400,
+          "packet_service_ps": 7590400,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 8,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -72409600,
+          "signed_ttft_difference_ps": -72409600,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 200966400
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 12109333,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-19",
+          "floor_ps": 4983040,
+          "held": true,
+          "held_out_pair": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 27513600,
+          "packet_service_ps": 7513600,
+          "prefill_node_id": "prefill-node-7",
+          "prompt_tokens": 8,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -72486400,
+          "signed_ttft_difference_ps": -72486400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 200889600
+        },
+        {
+          "aggregate_kv_bytes": 393216,
+          "ceiling_ps": 12109333,
+          "constant_ttft_ps": 273376000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 4983040,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 27680000,
+          "packet_service_ps": 7680000,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 8,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -72320000,
+          "signed_ttft_difference_ps": -72320000,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 201056000
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 15437333,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 7932160,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 31673600,
+          "packet_service_ps": 11673600,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 16,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -68326400,
+          "signed_ttft_difference_ps": -68326400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 224585600
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 15437333,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-19",
+          "floor_ps": 7932160,
+          "held": true,
+          "held_out_pair": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 31673600,
+          "packet_service_ps": 11673600,
+          "prefill_node_id": "prefill-node-7",
+          "prompt_tokens": 16,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -68326400,
+          "signed_ttft_difference_ps": -68326400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 224585600
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 15437333,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 7932160,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 31670400,
+          "packet_service_ps": 11670400,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 16,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -68329600,
+          "signed_ttft_difference_ps": -68329600,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 224582400
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 13218666,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 5966080,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 28761600,
+          "packet_service_ps": 8761600,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 16,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -71238400,
+          "signed_ttft_difference_ps": -71238400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 221673600
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 13218666,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-19",
+          "floor_ps": 5966080,
+          "held": true,
+          "held_out_pair": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 28761600,
+          "packet_service_ps": 8761600,
+          "prefill_node_id": "prefill-node-7",
+          "prompt_tokens": 16,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -71238400,
+          "signed_ttft_difference_ps": -71238400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 221673600
+        },
+        {
+          "aggregate_kv_bytes": 786432,
+          "ceiling_ps": 13218666,
+          "constant_ttft_ps": 292912000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 5966080,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 29011200,
+          "packet_service_ps": 9011200,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 16,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70988800,
+          "signed_ttft_difference_ps": -70988800,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 221923200
+        },
+        {
+          "aggregate_kv_bytes": 1081344,
+          "ceiling_ps": 17101333,
+          "constant_ttft_ps": 307696000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 9406720,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 33334400,
+          "packet_service_ps": 13334400,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 22,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -66665600,
+          "signed_ttft_difference_ps": -66665600,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 241030400
+        },
+        {
+          "aggregate_kv_bytes": 1081344,
+          "ceiling_ps": 17101333,
+          "constant_ttft_ps": 307696000,
+          "decode_node_id": "decode-node-19",
+          "floor_ps": 9406720,
+          "held": true,
+          "held_out_pair": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 33337600,
+          "packet_service_ps": 13337600,
+          "prefill_node_id": "prefill-node-7",
+          "prompt_tokens": 22,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -66662400,
+          "signed_ttft_difference_ps": -66662400,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 241033600
+        },
+        {
+          "aggregate_kv_bytes": 1081344,
+          "ceiling_ps": 17101333,
+          "constant_ttft_ps": 307696000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 9406720,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 33334400,
+          "packet_service_ps": 13334400,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 22,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -66665600,
+          "signed_ttft_difference_ps": -66665600,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 241030400
+        },
+        {
+          "aggregate_kv_bytes": 1081344,
+          "ceiling_ps": 14050666,
+          "constant_ttft_ps": 307696000,
+          "decode_node_id": "decode-node-0",
+          "floor_ps": 6703360,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "origin",
+          "packet_duration_ps": 29510400,
+          "packet_service_ps": 9510400,
+          "prefill_node_id": "prefill-node-0",
+          "prompt_tokens": 22,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70489600,
+          "signed_ttft_difference_ps": -70489600,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 237206400
+        },
+        {
+          "aggregate_kv_bytes": 1081344,
+          "ceiling_ps": 14050666,
+          "constant_ttft_ps": 307696000,
+          "decode_node_id": "decode-node-19",
+          "floor_ps": 6703360,
+          "held": true,
+          "held_out_pair": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 29760000,
+          "packet_service_ps": 9760000,
+          "prefill_node_id": "prefill-node-7",
+          "prompt_tokens": 22,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70240000,
+          "signed_ttft_difference_ps": -70240000,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 237456000
+        },
+        {
+          "aggregate_kv_bytes": 1081344,
+          "ceiling_ps": 14050666,
+          "constant_ttft_ps": 307696000,
+          "decode_node_id": "decode-node-39",
+          "floor_ps": 6703360,
+          "held": true,
+          "held_out_pair": false,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "boundary",
+          "packet_duration_ps": 29760000,
+          "packet_service_ps": 9760000,
+          "prefill_node_id": "prefill-node-15",
+          "prompt_tokens": 22,
+          "ring_window_ps": 2000000,
+          "signed_handoff_difference_ps": -70240000,
+          "signed_ttft_difference_ps": -70240000,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 237456000
+        }
+      ],
+      "target_4hop_manifold_shift": [
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 26163200,
+          "packet_service_ps": 6163200,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 199539200
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 25081600,
+          "packet_service_ps": 5081600,
+          "prompt_tokens": 8,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77952000
+          },
+          "ttft_ps": 198457600
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 28160000,
+          "packet_service_ps": 8160000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 221072000
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 26080000,
+          "packet_service_ps": 6080000,
+          "prompt_tokens": 16,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 218992000
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 200000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 29657600,
+          "packet_service_ps": 9657600,
+          "prompt_tokens": 22,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 237353600
+        },
+        {
+          "four_hop_shift_over_bounded_ps": 2000000,
+          "held": true,
+          "link_bandwidth_bps": 400000000000,
+          "metric_residual_ps": 0,
+          "node_pair_id": "mid",
+          "packet_duration_ps": 26828800,
+          "packet_service_ps": 6828800,
+          "prompt_tokens": 22,
+          "tpot_ps": {
+            "denominator": 1,
+            "numerator": 77976000
+          },
+          "ttft_ps": 234524800
+        }
+      ]
+    },
+    "fatal_guards": {
+      "findings": [],
+      "status": "HELD"
+    },
+    "post_specified_regressions": [
+      {
+        "arm": "off",
+        "held": true,
+        "kind": "historical-control",
+        "prompt_tokens": 8,
+        "ttft_ps": 173376000
+      },
+      {
+        "arm": "declared-constant",
+        "held": true,
+        "kind": "historical-control",
+        "prompt_tokens": 8,
+        "ttft_ps": 273376000
+      },
+      {
+        "arm": "off",
+        "held": true,
+        "kind": "historical-control",
+        "prompt_tokens": 16,
+        "ttft_ps": 192912000
+      },
+      {
+        "arm": "declared-constant",
+        "held": true,
+        "kind": "historical-control",
+        "prompt_tokens": 16,
+        "ttft_ps": 292912000
+      },
+      {
+        "held": true,
+        "kind": "bounded-traf62",
+        "link_bandwidth_bps": 200000000000,
+        "packet_service_ps": 4163200,
+        "prompt_tokens": 8
+      },
+      {
+        "held": true,
+        "kind": "bounded-traf62",
+        "link_bandwidth_bps": 400000000000,
+        "packet_service_ps": 3081600,
+        "prompt_tokens": 8
+      },
+      {
+        "held": true,
+        "kind": "bounded-traf62",
+        "link_bandwidth_bps": 200000000000,
+        "packet_service_ps": 6160000,
+        "prompt_tokens": 16
+      },
+      {
+        "held": true,
+        "kind": "bounded-traf62",
+        "link_bandwidth_bps": 400000000000,
+        "packet_service_ps": 4080000,
+        "prompt_tokens": 16
+      },
+      {
+        "held": true,
+        "kind": "v1-default-window-boundary",
+        "link_bandwidth_bps": 200000000000,
+        "packet_service_ps": 16300800,
+        "prompt_tokens": 8
+      },
+      {
+        "held": true,
+        "kind": "v1-default-window-boundary",
+        "link_bandwidth_bps": 400000000000,
+        "packet_service_ps": 13827200,
+        "prompt_tokens": 8
+      },
+      {
+        "held": true,
+        "kind": "v1-default-window-boundary",
+        "link_bandwidth_bps": 200000000000,
+        "packet_service_ps": 16300800,
+        "prompt_tokens": 16
+      },
+      {
+        "held": true,
+        "kind": "v1-default-window-boundary",
+        "link_bandwidth_bps": 400000000000,
+        "packet_service_ps": 15491200,
+        "prompt_tokens": 16
+      }
+    ],
+    "status": "PASS"
+  },
+  "provenance": {
+    "atlahs_gitlink": "6ffbc358337c17101e9489c7218ba10c7d05bafa",
+    "baseline_audit": [
+      {
+        "path": "examples/pd_session_v1/.gitattributes",
+        "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+      },
+      {
+        "path": "examples/pd_session_v1/RESULTS.md",
+        "sha256": "fea7a659879c0c1bf9a2a7a2751edb7ec84286a9e790f7a193ac8b2933f96276"
+      },
+      {
+        "path": "examples/pd_session_v1/expectations.json",
+        "sha256": "064d48044820b673ff99c0fb2ea6d185e8caca1633314a3146fcc3cfb3ff0aba"
+      },
+      {
+        "path": "examples/pd_session_v1/expectations.md",
+        "sha256": "12aa356846d9a0f316d47e48024db498dd71bd034c9ef1c589e96f55614bac82"
+      },
+      {
+        "path": "examples/pd_session_v1/results.json",
+        "sha256": "9660a5bcd47706fe857694d68340aab9fdab2d7096632624e6f310118d4a435e"
+      },
+      {
+        "path": "examples/pd_session_v1/run_study.py",
+        "sha256": "56d96ba0f1979ddf5160b93c19c4e93b57406c6ebf76d61e4a5661f9b317410b"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/.gitattributes",
+        "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/RESULTS.md",
+        "sha256": "de9baecae8429bbf9637ee20d1fe4b1cbc9032bd53e1d65f032465ca6c12c4f6"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations-converter-correction.md",
+        "sha256": "c4a074556d71c6b67bae66f77f92e1365977439c3bbf78bb6d6625346a978bac"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations-provenance-correction.md",
+        "sha256": "285221b1d64dacfd38f2ee8d0319f7ff9aa5c1e4beda50b43cc22d6d66a9a9fc"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations.json",
+        "sha256": "815630e8daa75768efc68c3c60ddcf73159a6e698158d8f5efec4fcd5a4ef466"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/expectations.md",
+        "sha256": "5159e35ac5624d0b2db2621c40c688bf1b058a337b8606cac82ed39902e19bc0"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/results.json",
+        "sha256": "969a1d9dde209921e15aeeb4cac573b493e53155583b054236e98aad00a03aa5"
+      },
+      {
+        "path": "examples/pd_session_fabric_handoff_v1/run_study.py",
+        "sha256": "37830e18578c45afaa11b156c28bced04e36b64837cdd6492dfe88f1805a18a2"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/RESULTS.md",
+        "sha256": "d7f975a41e28b04fe5cb5c777361aa6e47613ac8939bbfad7c75d7e1d7cfdc0f"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/expectations.json",
+        "sha256": "b1d0f73b1042e007725a359f524cbf93e68a3f1395bba54777837ebd07a2d0f0"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/expectations.md",
+        "sha256": "c01b1b7f13d4b16404ee0230ad014327a254f3f22ea3e8cc794dedd787517400"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/results.json",
+        "sha256": "45aa34874370c353d8c5a15a6b09939321cc1f4fafaed66d89529e8da37a7715"
+      },
+      {
+        "path": "examples/disaggregated_target_topology_v1/run_study.py",
+        "sha256": "fbba036bd4aa35a82acd7317f148da0a50effbd58efc3b86c8fc5366b8afba70"
+      },
+      {
+        "path": "examples/pd_session_target_topology_handoff_v1/.gitattributes",
+        "sha256": "a79691a93b46e49ce460c26ef22afcc03d6eca1e63bf2edbc20e96159510f6c9"
+      },
+      {
+        "path": "examples/pd_session_target_topology_handoff_v1/RESULTS.md",
+        "sha256": "b4d38fb080550c26adc95f8fe7199f3e27ae3be83bdd305dd3d04e4850d5a018"
+      },
+      {
+        "path": "examples/pd_session_target_topology_handoff_v1/expectations.json",
+        "sha256": "3947096a7b698cad0765f2dcbac713872de4e032b1cf068a3bbead7203b48b22"
+      },
+      {
+        "path": "examples/pd_session_target_topology_handoff_v1/expectations.md",
+        "sha256": "9a59c227aaa29e07aaddb294bacab68a80e42ee01d70fc5b5be5e38e4dd449fc"
+      },
+      {
+        "path": "examples/pd_session_target_topology_handoff_v1/results.json",
+        "sha256": "748bfa1ff9ddf1be03de335e91dff2dff34c1f6b1a67866fa5061c9e6d9d3a55"
+      },
+      {
+        "path": "examples/pd_session_target_topology_handoff_v1/run_study.py",
+        "sha256": "3075212ed473d1326fd3947e6e9aa4fa960fd9aca2a65cc7f3f1916dc94ca12d"
+      }
+    ],
+    "expectations_commit": "9fbe40eeaf1cff0018df2d289a49b761662ccaa2",
+    "fixture_sha256": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "htsim_gitlink": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "htsim_rnic_sha256": "6207fe5569d5002e7f2bc24a04577fef2416264505b5c681c47bdcbfd34da100",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "run_head": "e5ea2a8b0da0c5a4cc93bd8ae2359356a8a96c8d",
+    "source_audit": [
+      {
+        "path": "simllm/adapters/vllm/pd_session.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "735c79a9d90e01ef393d60d476c4773feaa8744c3b9f55217b4de8e56a280a46"
+      },
+      {
+        "path": "simllm/backends/htsim_rnic.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "ff4ed6567194201b118afd73ce22e141d4bea366c89c549667d998ef22b0c9b7"
+      },
+      {
+        "path": "simllm/backends/rail_topology.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "0662a355069d6f06da35167fd14eeac118f43e9816e3a5d0419cac4a3746099b"
+      },
+      {
+        "path": "simllm/core/pd_session.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "dcaf8550b1dfa1f6425245c3b4b3d9c186a6de142f1037609e141537ad078cc2"
+      },
+      {
+        "path": "simllm/goal/emitter.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "5bd3a73b061c7229325d524d7aa4c9a4203fdeaf3ba616d6c80f7bbde359e9dd"
+      },
+      {
+        "path": "simllm/placement/disaggregated.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "50f53e69a4c7b6201c01eb6228ddeddf2054cfa256a3d12841ca417f56ab71a3"
+      },
+      {
+        "path": "simllm/placement/manifest.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "2304a34692881bb6ead2ab9cd09ea6964ec4048b5226e8744bce4de368f5921e"
+      },
+      {
+        "path": "simllm/traffic/kv_handoff.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "e8b3e6aca2836f890de9d6e4ad45ba6628d61cccd841250c23617a8ac5188740"
+      },
+      {
+        "path": "simllm/traffic/patterns.py",
+        "scope": "git-blob:580b70428f194b18ed235dc035f525f5135118bd",
+        "sha256": "85740c1256d7e4ae4c66d062c49a719c2f7209a543953b33c1a160095ab217da"
+      }
+    ],
+    "txt2bin_sha256": "59947fb257b10e1481eec670324e080e8ecb799345ffd1d695201eea1707fbc7",
+    "vllm_version": "0.27.1"
+  },
+  "raw_result_sha256": "6677ab3e6c051814d98c1a1ae622fb7336bb30ed3cb6cb1503c7be07b2feea5f",
+  "schema": "simllm-pd-session-target-topology-handoff-result-v2",
+  "topology_check": {
+    "decode_ranks": 320,
+    "disabled_graph_empty": true,
+    "disabled_placement_sha256": "48029d871293762007ab33082d59a7b5a4efb22583394e718c97e733717fd709",
+    "enabled_placement_sha256": "48029d871293762007ab33082d59a7b5a4efb22583394e718c97e733717fd709",
+    "evidence_class": "declared",
+    "fabric_sha256": "5f372f96b73e9b0c2c632ae4ffd4062f92620c4d1efb2b67c2cd2e0e1da70c75",
+    "leaf_switches": 56,
+    "link_count": 896,
+    "prefill_ranks": 128,
+    "rank_count": 448,
+    "spine_switches": 8,
+    "subcritical_voq_burst_delay_ps": {
+      "200000000000": 1684480,
+      "400000000000": 842240
+    },
+    "switch_port_count": 1344,
+    "topology_name": "simllm-disaggregated-448-clos-declared-v1"
+  }
+}

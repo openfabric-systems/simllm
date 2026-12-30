@@ -1,0 +1,78 @@
+{
+  "schema": "simllm-communicator-runtime-projection-expectations-v1",
+  "task_ids": ["VLLM-19", "SGL-13"],
+  "as_of_commit": "3239633b806eeb5b7fbdc93a81c6307bd1c9ea06",
+  "chronology": {
+    "source_audit_preceded_freeze": true,
+    "implementation_existed_before_freeze": false,
+    "scored_run_existed_before_freeze": false
+  },
+  "source_audit_sha256": {
+    "simllm/adapters/vllm/communicator.py": "4c4651a2fdc0933910c4dfde03be0f9b5f98462ec843aa38874d1d7cdefb60b9",
+    "simllm/adapters/vllm/worker.py": "7e189a8f2b90f0ce28bd3510287e9bcd8b27b3c4a5896012d886719754e35ce8",
+    "simllm/adapters/vllm/executor.py": "29fbc429d06c11098cfc0243c89640a5545e86d322175a5280d8f6d3b2922f1d",
+    "simllm/adapters/vllm/schedule.py": "ed62a1ae58ffe50d9d5c5b4b406776cb471867a0327adf048154e898cd83116d",
+    "simllm/adapters/sglang/communicator.py": "6014b13a42d15d717f687f9eea509d60bbadd7b084ee2c44672e20e6eb2aba89",
+    "simllm/adapters/sglang/worker.py": "cc4fa4e51e307468288d798c7eb3edd02caeb17592f27490e0a000f3960da0d9",
+    "simllm/traffic/collective_plan.py": "181bd4422a5eb580f5b066b77f9ce1ce0fa7934a4660bac5ca974e658328393b",
+    "simllm/core/runtime.py": "4d26d33d112ff323034734a66d1b92dee2f2f0586755835c9efb47a990717a3a",
+    "simllm/core/execution_io.py": "78a4f19150519eb3f50ed150d06d745f2d1c6c6e82e917ad87af57e647b7801b"
+  },
+  "baseline_sha256": {
+    "examples/native_communicator_entries_v1/results.json": "22be3a610dc0026d6e99514095a01395d701a54e0483249b6d26e91808471429",
+    "examples/vllm_group_coordinator_v1/RESULTS.md": "035c86ffbafa7382975b783109d0870ffad38f84b6e214e7db1a9ff07b7fc6c3",
+    "examples/sgl_communicator_v1/RESULTS.md": "129a9200e8f9f68255c6d7938a2793aaaa66c21c3f13c3796dd10861859a5c41",
+    "tests/fixtures/sglang/communicator_flag_identity.jsonl": "2049b0f65d16df2b5c3b7314da067e10ca1297d79cfc328cab265b653ecaea31",
+    "tests/fixtures/sglang/communicator_flag_identity_sampled.jsonl": "ac9e54528795ec4a2279322e2984bf394bd83b8d0db06359d41c19c01b25a8a2"
+  },
+  "operator_closed_forms_800gbps_4096b_ps": {
+    "all_reduce": {"1": 0, "2": 40960, "4": 61440, "8": 71680},
+    "all_gather": {"1": 0, "2": 40960, "4": 122880, "8": 286720},
+    "all_gather_output_tensor_list": {"1": 0, "2": 40960, "4": 122880, "8": 286720},
+    "broadcast": {"1": 0, "2": 40960, "4": 122880, "8": 286720},
+    "send_distinct_peer": {"1": 0, "2": 40960, "4": 40960, "8": 40960},
+    "recv_distinct_peer": {"1": 0, "2": 40960, "4": 40960, "8": 40960},
+    "zero_payload_any_op": 0
+  },
+  "fixed_workload": {
+    "requests": 2,
+    "prompt_tokens": 8,
+    "max_new_tokens": 4,
+    "nvlink_rates_bps": [800000000000, 400000000000],
+    "rnic_rates_bps": [400000000000, 200000000000],
+    "tp_widths": [1, 2, 4, 8],
+    "vllm_dp2_tp4_step_ps_800g": 61760,
+    "vllm_dp2_tp8_cross_node_step_ps": {
+      "400000000000": 72320,
+      "200000000000": 72960
+    },
+    "quantitative_band_residual_ps": [0, 0]
+  },
+  "prospective_relations": [
+    "R1_five_communicator_operations_and_sglang_output_list_match_collective_plan_closed_forms_at_0_ps",
+    "R2_vllm_skeleton_tp_and_dp_coordinators_shift_ttft_and_tpot_by_exact_positive_signed_step_deltas",
+    "R3_vllm_cross_node_dp_plus_intra_node_tp_emits_wqe_projections_and_scales_fabric_leg_2x_on_rate_halving",
+    "R4_live_sglang_scheduler_communicator_projection_shifts_ttft_and_tpot_by_exact_tp_allreduce_service_ps",
+    "R5_rate_halving_doubles_projected_communicator_ttft_and_tpot_deltas_across_both_frontends",
+    "R6_disabled_projection_preserves_vllm13_and_sglang_records_timestamps_tokens_completion_order_and_fixtures"
+  ],
+  "refusal_controls": [
+    "C1_sglang_project_communicator_without_communicator_tp_size_rejected",
+    "C2_sglang_project_communicator_without_observation_step_sink_rejected",
+    "C3_sglang_non_boolean_project_communicator_rejected",
+    "C4_vllm_communicator_schedule_without_observation_step_sink_rejected",
+    "C5_unknown_vllm_observed_schedule_spelling_rejected",
+    "C6_collective_plan_unsupported_collective_or_algorithm_rejected",
+    "C7_communicator_sink_clock_mismatch_or_unbound_clock_rejected",
+    "C8_tampered_completion_event_bytes_rejected_by_authority_check"
+  ],
+  "fatal_guards": [
+    "G1_source_audit_and_expectations_freeze_digests",
+    "G2_predecessor_artifact_and_sglang_fixture_sha256_preservation",
+    "G3_single_runtime_authority_zero_coordinator_clock_mutation",
+    "G4_completion_event_projection_authority_verified_every_step",
+    "G5_live_vllm_and_live_sglang_token_and_completion_order_conservation",
+    "G6_zero_random_draws_and_deterministic_repeatability"
+  ],
+  "calibration_claim": false
+}

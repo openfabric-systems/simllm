@@ -60,10 +60,14 @@ from simllm.adapters.vllm.executor import (
 )
 from simllm.adapters.vllm.replay import ReplayTokenSource, sample_adapter_tokens
 from simllm.adapters.vllm.schedule import (
+    OBSERVED_SCHEDULE_COMMUNICATOR,
     OBSERVED_SCHEDULE_GRANITE_DBO,
     OBSERVED_SCHEDULE_OFF,
     GraniteScheduleTiming,
     observations_from_vllm_step,
+)
+from simllm.backends.communicator_step_sink import (
+    observations_from_coordinator_events,
 )
 from simllm.compute import (
     ComputeProvider,
@@ -355,6 +359,7 @@ class SimModelRunner:
         self.uniform_decode_query_len = 1
         self.latest_observations: ExecutionObservations | None = None
         self.latest_schedule_timing: GraniteScheduleTiming | None = None
+        self._step_coordinator_event_start = 0
         with self.call_ledger.record("runner.__init__"):
             pass
 
@@ -450,7 +455,10 @@ class SimModelRunner:
                 self.latest_observations = observations
                 self.latest_schedule_timing = timing
                 return observations
-            if mode != OBSERVED_SCHEDULE_OFF:
+            if mode not in (
+                OBSERVED_SCHEDULE_OFF,
+                OBSERVED_SCHEDULE_COMMUNICATOR,
+            ):
                 raise AssertionError(f"unhandled observed schedule mode {mode!r}")
             tensor = ShapeTensor(
                 (SKELETON_TP_PAYLOAD_BYTES // FLOAT32.itemsize,),
@@ -458,6 +466,20 @@ class SimModelRunner:
                 element_size_bytes=FLOAT32.itemsize,
             )
             self.tp_group.all_reduce(tensor)
+            if mode == OBSERVED_SCHEDULE_COMMUNICATOR:
+                if not self.runtime.is_authority:
+                    self.latest_observations = None
+                    self.latest_schedule_timing = None
+                    return None
+                observations = observations_from_coordinator_events(
+                    translated.record,
+                    self.coordinator_observer.events[
+                        self._step_coordinator_event_start :
+                    ],
+                )
+                self.latest_observations = observations
+                self.latest_schedule_timing = None
+                return observations
             self.latest_observations = None
             self.latest_schedule_timing = None
             return None
@@ -514,6 +536,9 @@ class SimModelRunner:
                     translated.produces_token,
                     updated_scheduler_output,
                 )
+            self._step_coordinator_event_start = len(
+                self.coordinator_observer.events
+            )
             prepared = self._prepare_inputs(translated)
             padded = self._determine_batch_execution_and_padding(prepared)
             metadata = self._build_attention_metadata(padded)

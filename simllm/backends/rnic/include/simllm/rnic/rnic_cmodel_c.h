@@ -50,7 +50,9 @@ enum {
     RNIC_CM_PACKET_DATA = 0,
     RNIC_CM_PACKET_RETRANSMISSION = 1,
     RNIC_CM_PACKET_ACK = 2,
-    RNIC_CM_PACKET_NAK = 3
+    RNIC_CM_PACKET_NAK = 3,
+    RNIC_CM_PACKET_CNP = 4,
+    RNIC_CM_PACKET_PFC = 5
 };
 
 /* Transport service of a received packet. Reliable connections carry a
@@ -71,12 +73,16 @@ enum {
 
 /* Event kinds the caller may deliver. The packet kinds require an ABI v2
  * configuration; the extent kinds require an ABI v1 one.
- * RNIC_CM_EVENT_CNP_RECEIVED requires the congestion-control configuration and
- * reaches the reaction point. The remaining control kinds are declared here so
- * the vocabulary is stable, and are refused with RNIC_CM_ERROR_UNSUPPORTED:
- * RNIC_CM_EVENT_ECN_MARKED because the measured fabric never marks and a model
- * that accepted a mark would let a study invent one, and the two PFC kinds and
- * the rate update because no block consumes them yet. */
+ * RNIC_CM_EVENT_CNP_RECEIVED and RNIC_CM_EVENT_RATE_UPDATED require the
+ * congestion-control configuration and reach the reaction point (`token`
+ * carries the target rate in bits per second for RNIC_CM_EVENT_RATE_UPDATED).
+ * RNIC_CM_EVENT_PFC_PAUSED and RNIC_CM_EVENT_PFC_RESUMED require `pfc_enabled`
+ * on the profile plus packetization (`token` carries pause duration in
+ * picoseconds for RNIC_CM_EVENT_PFC_PAUSED, where 0 pauses until an explicit
+ * resume, and must be 0 on RNIC_CM_EVENT_PFC_RESUMED).
+ * RNIC_CM_EVENT_ECN_MARKED stays refused with RNIC_CM_ERROR_UNSUPPORTED because
+ * the measured fabric never marks and accepting a mark would let a study invent
+ * one. */
 enum {
     RNIC_CM_EVENT_EXTENT_DELIVERED = 1,
     RNIC_CM_EVENT_EXTENT_DROPPED = 2,
@@ -109,6 +115,16 @@ enum {
 };
 
 typedef struct rnic_cm_device rnic_cm_device;
+typedef struct rnic_cm_nic_pacer rnic_cm_nic_pacer;
+
+typedef struct rnic_cm_nic_pacer_counters {
+    uint32_t version;
+    uint32_t attached_qps;
+    uint64_t packets_arbitrated;
+    uint64_t messages_arbitrated;
+    uint64_t wire_bytes_arbitrated;
+    uint64_t arbiter_stalls;
+} rnic_cm_nic_pacer_counters;
 
 /*
  * The hardware parameter set. This is the value view of the native
@@ -241,6 +257,27 @@ typedef struct rnic_cm_config {
     uint64_t mtu_bytes;
 } rnic_cm_config;
 
+#define SIMLLM_RNIC_CM_RX_SERVICE_VERSION 1u
+
+enum {
+    RNIC_CM_RX_SERVICE_FLUID = 0,
+    RNIC_CM_RX_SERVICE_SERIALIZED_PACKET_BEATS = 1,
+    RNIC_CM_RX_READY_CONTINUOUS = 0
+};
+
+/* An additive construction option; original ABI1 structures keep their size.
+ * Fluid mode requires zero geometry. Serialized mode never reads DUT state. */
+typedef struct rnic_cm_rx_service_config {
+    uint32_t version;
+    uint32_t mode;
+    uint32_t ready_semantics;
+    uint32_t reserved0;
+    uint64_t beat_bytes;
+    uint64_t period_ps;
+    uint64_t phase_ps;
+    uint64_t token_capacity_bytes;
+} rnic_cm_rx_service_config;
+
 typedef struct rnic_cm_wqe {
     uint64_t wr_id;
     uint64_t flow_id;
@@ -371,8 +408,10 @@ typedef struct rnic_cm_counter_set {
  *
  * Three groups are inert because silicon reports them inert, not because the
  * model forgot them: `np_ecn_marked_roce_packets` stays zero while CNPs are
- * generated, `rx_pause_ctrl_phy` and `rx_global_pause` stay zero because no
- * peer ever receives a pause frame, and `rx_out_of_buffer` with the two
+ * generated, `rx_pause_ctrl_phy` and `rx_global_pause` stay zero on campaign
+ * profiles (`pfc_enabled == 0`) because no peer ever receives a pause frame
+ * (only a caller-enabled `pfc_enabled == 1` profile counts explicit incoming
+ * PFC pauses on `rx_pause_ctrl_phy`), and `rx_out_of_buffer` with the two
  * `outbound_pci_stalled_*` counters stay zero because receive overflow lands
  * on `rx_discards_phy` instead.
  */
@@ -451,6 +490,26 @@ int rnic_cm_profile_sha256(
 rnic_cm_device* rnic_cm_create(
     const rnic_cm_profile* profile,
     const rnic_cm_config* config);
+
+/* Explicit immutable receive service. Requires receive and packetization;
+ * null or unsupported options fail closed. Original create remains fluid. */
+rnic_cm_device* rnic_cm_create_with_rx_service(
+    const rnic_cm_profile* profile,
+    const rnic_cm_config* config,
+    const rnic_cm_rx_service_config* service);
+
+/* Shared per-NIC transmit pacer across the queue pairs of one endpoint. Each
+ * attached QP must enable packetization, leave `queue_pairs_per_port` at 0 or
+ * 1, and match the pacer's NIC wire and message-rate ceilings. */
+rnic_cm_nic_pacer* rnic_cm_nic_pacer_create(const rnic_cm_profile* profile);
+void rnic_cm_nic_pacer_destroy(rnic_cm_nic_pacer* pacer);
+int rnic_cm_nic_pacer_read_counters(
+    const rnic_cm_nic_pacer* pacer,
+    rnic_cm_nic_pacer_counters* out);
+rnic_cm_device* rnic_cm_create_on_nic(
+    const rnic_cm_profile* profile,
+    const rnic_cm_config* config,
+    rnic_cm_nic_pacer* pacer);
 
 int rnic_cm_post(
     rnic_cm_device* device,

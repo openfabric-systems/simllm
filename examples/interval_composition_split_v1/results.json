@@ -1,0 +1,1256 @@
+{
+  "capture": {
+    "requests": [
+      {
+        "output_tokens": 24,
+        "prompt_tokens": 19,
+        "request_id": "r00",
+        "stop_reason": "length-cap"
+      },
+      {
+        "output_tokens": 3,
+        "prompt_tokens": 15,
+        "request_id": "r01",
+        "stop_reason": "eos"
+      },
+      {
+        "output_tokens": 32,
+        "prompt_tokens": 18,
+        "request_id": "r02",
+        "stop_reason": "length-cap"
+      },
+      {
+        "output_tokens": 20,
+        "prompt_tokens": 18,
+        "request_id": "r03",
+        "stop_reason": "length-cap"
+      },
+      {
+        "output_tokens": 24,
+        "prompt_tokens": 16,
+        "request_id": "r04",
+        "stop_reason": "length-cap"
+      },
+      {
+        "output_tokens": 16,
+        "prompt_tokens": 20,
+        "request_id": "r05",
+        "stop_reason": "length-cap"
+      }
+    ],
+    "sha256": "7c9b744360985927a7a304c37f89c1afa252a7ca10884f898d680c0a24232236"
+  },
+  "cells_summary": {
+    "a_simultaneous_100g": {
+      "arrival_spacing_ps": 0,
+      "bandwidth_bps": 100000000000,
+      "family": "simultaneous_a",
+      "htsim_invocations": 1536,
+      "scheduler_steps": 32,
+      "simulated_steps": 32,
+      "total_routed_bytes": 50802688,
+      "wall_seconds": 56.4
+    },
+    "a_simultaneous_200g": {
+      "arrival_spacing_ps": 0,
+      "bandwidth_bps": 200000000000,
+      "family": "simultaneous_a",
+      "htsim_invocations": 1536,
+      "scheduler_steps": 32,
+      "simulated_steps": 32,
+      "total_routed_bytes": 50802688,
+      "wall_seconds": 56.39
+    },
+    "a_simultaneous_400g": {
+      "arrival_spacing_ps": 0,
+      "bandwidth_bps": 400000000000,
+      "family": "simultaneous_a",
+      "htsim_invocations": 1536,
+      "scheduler_steps": 32,
+      "simulated_steps": 32,
+      "total_routed_bytes": 50802688,
+      "wall_seconds": 56.48
+    },
+    "a_staggered_100g": {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 100000000000,
+      "family": "staggered_a",
+      "htsim_invocations": 1728,
+      "scheduler_steps": 36,
+      "simulated_steps": 36,
+      "total_routed_bytes": 50802688,
+      "wall_seconds": 63.44
+    },
+    "a_staggered_200g": {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 200000000000,
+      "family": "staggered_a",
+      "htsim_invocations": 1872,
+      "scheduler_steps": 39,
+      "simulated_steps": 39,
+      "total_routed_bytes": 50802688,
+      "wall_seconds": 68.5
+    },
+    "a_staggered_400g": {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 400000000000,
+      "family": "staggered_a",
+      "htsim_invocations": 1968,
+      "scheduler_steps": 41,
+      "simulated_steps": 41,
+      "total_routed_bytes": 50802688,
+      "wall_seconds": 71.81
+    },
+    "six_staggered_100g": {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 100000000000,
+      "family": "staggered_six",
+      "htsim_invocations": 1728,
+      "scheduler_steps": 36,
+      "simulated_steps": 36,
+      "total_routed_bytes": 103120896,
+      "wall_seconds": 65.47
+    },
+    "six_staggered_200g": {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 200000000000,
+      "family": "staggered_six",
+      "htsim_invocations": 1872,
+      "scheduler_steps": 39,
+      "simulated_steps": 39,
+      "total_routed_bytes": 103120896,
+      "wall_seconds": 70.99
+    },
+    "six_staggered_400g": {
+      "arrival_spacing_ps": 1000000000,
+      "bandwidth_bps": 400000000000,
+      "family": "staggered_six",
+      "htsim_invocations": 1968,
+      "scheduler_steps": 41,
+      "simulated_steps": 41,
+      "total_routed_bytes": 103120896,
+      "wall_seconds": 74.24
+    }
+  },
+  "environment": {
+    "python_version": "3.10.18",
+    "transformers_version": "5.15.1",
+    "vllm_version": "0.27.1"
+  },
+  "evidence_classes": {
+    "behavioral": {
+      "families": 3,
+      "passed": 8,
+      "rows": {
+        "B1_simultaneous_a_200g_to_100g": {
+          "family": "B1_stable_class_halving_bound",
+          "passed": true,
+          "stable_interval_ratio_max": 1.2264415439027978,
+          "stable_interval_ratio_min": 1.0845176063730733,
+          "stable_intervals": 56,
+          "stable_request_ratio_max": 1.2241656697714345,
+          "stable_request_ratio_min": 1.1479399749463004,
+          "violations": []
+        },
+        "B1_simultaneous_a_400g_to_200g": {
+          "family": "B1_stable_class_halving_bound",
+          "passed": true,
+          "stable_interval_ratio_max": 1.1276763915642751,
+          "stable_interval_ratio_min": 1.0441234054952815,
+          "stable_intervals": 56,
+          "stable_request_ratio_max": 1.1262311838191474,
+          "stable_request_ratio_min": 1.079878607034894,
+          "violations": []
+        },
+        "B1_staggered_a_200g_to_100g": {
+          "family": "B1_stable_class_halving_bound",
+          "passed": true,
+          "stable_interval_ratio_max": 1.1739897680720728,
+          "stable_interval_ratio_min": 1.0845176063730733,
+          "stable_intervals": 46,
+          "stable_request_ratio_max": 1.1616050248146386,
+          "stable_request_ratio_min": 1.131529597329735,
+          "violations": []
+        },
+        "B1_staggered_a_400g_to_200g": {
+          "family": "B1_stable_class_halving_bound",
+          "passed": true,
+          "stable_interval_ratio_max": 1.094163687411663,
+          "stable_interval_ratio_min": 1.0441234054952815,
+          "stable_intervals": 49,
+          "stable_request_ratio_max": 1.0896280853861715,
+          "stable_request_ratio_min": 1.0666865149378046,
+          "violations": []
+        },
+        "B1_staggered_six_200g_to_100g": {
+          "family": "B1_stable_class_halving_bound",
+          "passed": true,
+          "stable_interval_ratio_max": 1.347545405561488,
+          "stable_interval_ratio_min": 1.0866035101657354,
+          "stable_intervals": 51,
+          "stable_request_ratio_max": 1.3238939231289957,
+          "stable_request_ratio_min": 1.1616050248146386,
+          "violations": []
+        },
+        "B1_staggered_six_400g_to_200g": {
+          "family": "B1_stable_class_halving_bound",
+          "passed": true,
+          "stable_interval_ratio_max": 1.2035914166963704,
+          "stable_interval_ratio_min": 1.045638574400531,
+          "stable_intervals": 57,
+          "stable_request_ratio_max": 1.1705722722014429,
+          "stable_request_ratio_min": 1.0896280853861715,
+          "violations": []
+        },
+        "B2_r01_causal_coscheduling_isolation": {
+          "changed_interval_has_prefill": true,
+          "family": "B2_r01_causal_coscheduling_isolation",
+          "passed": true,
+          "simultaneous_coscheduling_delta_ps": 0.0,
+          "simultaneous_unsplit_ratio": 1.2241656697714345,
+          "staggered_coscheduling_delta_ps": 360274240.0,
+          "staggered_serialization_delta_ps": 18911515.0,
+          "staggered_stable_ratio": 1.1616050248146386,
+          "staggered_unsplit_ratio": 2.6281106954373277
+        },
+        "B3_matched_step_and_zero_queue_ttft_halving_bound": {
+          "family": "B3_matched_step_and_zero_queue_ttft_halving_bound",
+          "matched_step_comparisons": 107,
+          "matched_step_ratio_max": 1.8339034185149925,
+          "matched_step_ratio_min": 1.0441234054952815,
+          "passed": true,
+          "violations": [],
+          "zero_arrival_ttft_comparisons": 10,
+          "zero_arrival_ttft_ratio_max": 1.8339034185149925,
+          "zero_arrival_ttft_ratio_min": 1.4760474567029995
+        }
+      },
+      "total": 8
+    },
+    "exact_oracle": {
+      "passed": 12,
+      "rows": {
+        "E10_simultaneous_control_zero_coscheduling_term": {
+          "matched_step_sequence_length": 32,
+          "passed": true,
+          "simultaneous_comparisons": 6
+        },
+        "E11_three_point_fabric_affinity_over_matched_steps": {
+          "artifacts_compared": 2352,
+          "failures": 0,
+          "passed": true,
+          "worst_relative_residual": 0.0
+        },
+        "E12_reducer_determinism_on_replay": {
+          "cells": 9,
+          "passed": true
+        },
+        "E1_oracle_token_and_stop_replay": {
+          "passed": true,
+          "served_request_runs": 36
+        },
+        "E2_goal_artifact_routing_fidelity": {
+          "goal_rows": 93066,
+          "passed": true,
+          "request_pair_rows": 166836,
+          "violations": 0
+        },
+        "E3_existing_ttft_and_tpot_conservation": {
+          "passed": true,
+          "requests": 36
+        },
+        "E4_decode_interval_contiguous_telescoping": {
+          "intervals": 675,
+          "passed": true
+        },
+        "E5_decode_interval_componentwise_rollup": {
+          "intervals": 675,
+          "passed": true
+        },
+        "E6_interval_step_composition_matches_step_stream": {
+          "compared_intervals": 675,
+          "mismatches": 0,
+          "passed": true
+        },
+        "E7_class_cardinality_and_span_partition": {
+          "comparisons": 24,
+          "passed": true
+        },
+        "E8_rational_tpot_weighted_class_reconstitution": {
+          "comparisons": 24,
+          "passed": true
+        },
+        "E9_additive_serialization_plus_coscheduling_identity": {
+          "comparisons": 24,
+          "passed": true
+        }
+      },
+      "total": 12
+    },
+    "fatal_guards": {
+      "held": 6,
+      "rows": {
+        "G1_pinned_environment_and_capture": {
+          "captured_requests": 6,
+          "held": true,
+          "simulated_steps": 328
+        },
+        "G2_makespan_and_inactive_components": {
+          "held": true,
+          "reduced_metrics": 711
+        },
+        "G3_physical_step_service_bounds": {
+          "decode_steps": 38,
+          "held": true,
+          "prefill_steps": 3
+        },
+        "G4_staggered_case_a_schedule_divergence_realized": {
+          "changed_intervals_200g_to_100g": 10,
+          "held": true,
+          "r01_unsplit_ratio_float": 2.6281106954373277
+        },
+        "G5_staggered_six_multi_intrusion_realized": {
+          "held": true,
+          "staggered_six_changed_intervals": 118,
+          "staggered_six_stable_intervals": 108
+        },
+        "G6_request_latency_totals_schema_unchanged": {
+          "fields": [
+            "request_id",
+            "arrived_at_ps",
+            "first_token_at_ps",
+            "last_token_at_ps",
+            "token_count",
+            "ttft_ps",
+            "tpot_ps",
+            "ttft_attribution",
+            "decode_attribution",
+            "ttft_media",
+            "decode_media"
+          ],
+          "held": true
+        }
+      },
+      "total": 6,
+      "violated": []
+    },
+    "refusal_controls": {
+      "passed": 4,
+      "rows": {
+        "R1_mismatched_request_id_refused": {
+          "error": "cannot compare different requests: 'r00' vs 'r99'",
+          "passed": true
+        },
+        "R2_mismatched_token_count_refused": {
+          "error": "request 'r00' token_count differs across runs: 24 vs 3",
+          "passed": true
+        },
+        "R3_single_token_request_without_tpot_refused": {
+          "error": "reference request 'r_single' has no inter-token TPOT to split",
+          "passed": true
+        },
+        "R4_corrupted_interval_span_refused": {
+          "error": "reference intervals end at 6437223989 ps, expected 6437223990 ps",
+          "passed": true
+        }
+      },
+      "total": 4
+    }
+  },
+  "expectations_sha256": "0fd5d36d6ecce696e29b32455fb6ed3d25be9020fdc40672c2f6c69564e246b2",
+  "freeze_commit": "5861fca8c1c85d76a86193cfd227be98d76f7ec6",
+  "paired_comparisons": [
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_staggered_200g",
+      "candidate_tpot_float_ps": 255991914.0,
+      "candidate_tpot_ps": [
+        255991914,
+        1
+      ],
+      "candidate_ttft_ps": 549409968,
+      "changed_interval_count": 5,
+      "coscheduling_tpot_delta_float_ps": 17759195.391304348,
+      "coscheduling_tpot_delta_ps": [
+        408461494,
+        23
+      ],
+      "family": "staggered_a",
+      "interval_count": 23,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "a_staggered_400g",
+      "reference_tpot_float_ps": 224797046.26086956,
+      "reference_tpot_ps": [
+        5170332064,
+        23
+      ],
+      "reference_ttft_ps": 372217008,
+      "request_id": "r00",
+      "serialization_tpot_delta_float_ps": 13435672.347826088,
+      "serialization_tpot_delta_ps": [
+        309020464,
+        23
+      ],
+      "stable_interval_count": 18,
+      "stable_tpot_ratio_float": 1.0807785931321778,
+      "token_count": 24,
+      "ttft_ratio_float": 1.4760474567029995,
+      "unsplit_tpot_ratio_float": 1.1387690285882575
+    },
+    {
+      "arrival_ps": 1000000000,
+      "candidate_cell": "a_staggered_200g",
+      "candidate_tpot_float_ps": 232899247.0,
+      "candidate_tpot_ps": [
+        232899247,
+        1
+      ],
+      "candidate_ttft_ps": 688203978,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "staggered_a",
+      "interval_count": 2,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "a_staggered_400g",
+      "reference_tpot_float_ps": 213741964.0,
+      "reference_tpot_ps": [
+        213741964,
+        1
+      ],
+      "reference_ttft_ps": 536566546,
+      "request_id": "r01",
+      "serialization_tpot_delta_float_ps": 19157283.0,
+      "serialization_tpot_delta_ps": [
+        19157283,
+        1
+      ],
+      "stable_interval_count": 2,
+      "stable_tpot_ratio_float": 1.0896280853861715,
+      "token_count": 3,
+      "ttft_ratio_float": 1.2826069443397614,
+      "unsplit_tpot_ratio_float": 1.0896280853861715
+    },
+    {
+      "arrival_ps": 2000000000,
+      "candidate_cell": "a_staggered_200g",
+      "candidate_tpot_float_ps": 223801235.80645162,
+      "candidate_tpot_ps": [
+        6937838310,
+        31
+      ],
+      "candidate_ttft_ps": 709854360,
+      "changed_interval_count": 2,
+      "coscheduling_tpot_delta_float_ps": 1823599.677419355,
+      "coscheduling_tpot_delta_ps": [
+        56531590,
+        31
+      ],
+      "family": "staggered_a",
+      "interval_count": 31,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "a_staggered_400g",
+      "reference_tpot_float_ps": 208925745.5483871,
+      "reference_tpot_ps": [
+        6476698112,
+        31
+      ],
+      "reference_ttft_ps": 544628780,
+      "request_id": "r02",
+      "serialization_tpot_delta_float_ps": 13051890.58064516,
+      "serialization_tpot_delta_ps": [
+        404608608,
+        31
+      ],
+      "stable_interval_count": 29,
+      "stable_tpot_ratio_float": 1.0666865149378046,
+      "token_count": 32,
+      "ttft_ratio_float": 1.3033728404877907,
+      "unsplit_tpot_ratio_float": 1.0711998907507518
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_staggered_100g",
+      "candidate_tpot_float_ps": 321610306.5217391,
+      "candidate_tpot_ps": [
+        7397037050,
+        23
+      ],
+      "candidate_ttft_ps": 903795888,
+      "changed_interval_count": 6,
+      "coscheduling_tpot_delta_float_ps": 38624043.73913044,
+      "coscheduling_tpot_delta_ps": [
+        888353006,
+        23
+      ],
+      "family": "staggered_a",
+      "interval_count": 23,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "a_staggered_200g",
+      "reference_tpot_float_ps": 255991914.0,
+      "reference_tpot_ps": [
+        255991914,
+        1
+      ],
+      "reference_ttft_ps": 549409968,
+      "request_id": "r00",
+      "serialization_tpot_delta_float_ps": 26994348.782608695,
+      "serialization_tpot_delta_ps": [
+        620870022,
+        23
+      ],
+      "stable_interval_count": 17,
+      "stable_tpot_ratio_float": 1.1575252870282546,
+      "token_count": 24,
+      "ttft_ratio_float": 1.6450300151816686,
+      "unsplit_tpot_ratio_float": 1.2563299422095775
+    },
+    {
+      "arrival_ps": 1000000000,
+      "candidate_cell": "a_staggered_100g",
+      "candidate_tpot_float_ps": 612085002.0,
+      "candidate_tpot_ps": [
+        612085002,
+        1
+      ],
+      "candidate_ttft_ps": 936896110,
+      "changed_interval_count": 1,
+      "coscheduling_tpot_delta_float_ps": 360274240.0,
+      "coscheduling_tpot_delta_ps": [
+        360274240,
+        1
+      ],
+      "family": "staggered_a",
+      "interval_count": 2,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "a_staggered_200g",
+      "reference_tpot_float_ps": 232899247.0,
+      "reference_tpot_ps": [
+        232899247,
+        1
+      ],
+      "reference_ttft_ps": 688203978,
+      "request_id": "r01",
+      "serialization_tpot_delta_float_ps": 18911515.0,
+      "serialization_tpot_delta_ps": [
+        18911515,
+        1
+      ],
+      "stable_interval_count": 1,
+      "stable_tpot_ratio_float": 1.1616050248146386,
+      "token_count": 3,
+      "ttft_ratio_float": 1.3613639850248003,
+      "unsplit_tpot_ratio_float": 2.6281106954373277
+    },
+    {
+      "arrival_ps": 2000000000,
+      "candidate_cell": "a_staggered_100g",
+      "candidate_tpot_float_ps": 255940065.22580644,
+      "candidate_tpot_ps": [
+        7934142022,
+        31
+      ],
+      "candidate_ttft_ps": 1161066114,
+      "changed_interval_count": 3,
+      "coscheduling_tpot_delta_float_ps": 5425705.741935484,
+      "coscheduling_tpot_delta_ps": [
+        168196878,
+        31
+      ],
+      "family": "staggered_a",
+      "interval_count": 31,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "a_staggered_200g",
+      "reference_tpot_float_ps": 223801235.80645162,
+      "reference_tpot_ps": [
+        6937838310,
+        31
+      ],
+      "reference_ttft_ps": 709854360,
+      "request_id": "r02",
+      "serialization_tpot_delta_float_ps": 26713123.677419353,
+      "serialization_tpot_delta_ps": [
+        828106834,
+        31
+      ],
+      "stable_interval_count": 28,
+      "stable_tpot_ratio_float": 1.131529597329735,
+      "token_count": 32,
+      "ttft_ratio_float": 1.6356398994295112,
+      "unsplit_tpot_ratio_float": 1.143604342949872
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_simultaneous_200g",
+      "candidate_tpot_float_ps": 234516800.26086956,
+      "candidate_tpot_ps": [
+        5393886406,
+        23
+      ],
+      "candidate_ttft_ps": 1175894448,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "simultaneous_a",
+      "interval_count": 23,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "a_simultaneous_400g",
+      "reference_tpot_float_ps": 214959290.6956522,
+      "reference_tpot_ps": [
+        4944063686,
+        23
+      ],
+      "reference_ttft_ps": 685603248,
+      "request_id": "r00",
+      "serialization_tpot_delta_float_ps": 19557509.56521739,
+      "serialization_tpot_delta_ps": [
+        449822720,
+        23
+      ],
+      "stable_interval_count": 23,
+      "stable_tpot_ratio_float": 1.0909823878834235,
+      "token_count": 24,
+      "ttft_ratio_float": 1.7151237999969335,
+      "unsplit_tpot_ratio_float": 1.0909823878834235
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_simultaneous_200g",
+      "candidate_tpot_float_ps": 251790919.0,
+      "candidate_tpot_ps": [
+        251790919,
+        1
+      ],
+      "candidate_ttft_ps": 1175894448,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "simultaneous_a",
+      "interval_count": 2,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "a_simultaneous_400g",
+      "reference_tpot_float_ps": 223569479.0,
+      "reference_tpot_ps": [
+        223569479,
+        1
+      ],
+      "reference_ttft_ps": 685603248,
+      "request_id": "r01",
+      "serialization_tpot_delta_float_ps": 28221440.0,
+      "serialization_tpot_delta_ps": [
+        28221440,
+        1
+      ],
+      "stable_interval_count": 2,
+      "stable_tpot_ratio_float": 1.1262311838191474,
+      "token_count": 3,
+      "ttft_ratio_float": 1.7151237999969335,
+      "unsplit_tpot_ratio_float": 1.1262311838191474
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_simultaneous_200g",
+      "candidate_tpot_float_ps": 229283296.6451613,
+      "candidate_tpot_ps": [
+        7107782196,
+        31
+      ],
+      "candidate_ttft_ps": 1175894448,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "simultaneous_a",
+      "interval_count": 31,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "a_simultaneous_400g",
+      "reference_tpot_float_ps": 212323214.06451613,
+      "reference_tpot_ps": [
+        6582019636,
+        31
+      ],
+      "reference_ttft_ps": 685603248,
+      "request_id": "r02",
+      "serialization_tpot_delta_float_ps": 16960082.580645163,
+      "serialization_tpot_delta_ps": [
+        525762560,
+        31
+      ],
+      "stable_interval_count": 31,
+      "stable_tpot_ratio_float": 1.079878607034894,
+      "token_count": 32,
+      "ttft_ratio_float": 1.7151237999969335,
+      "unsplit_tpot_ratio_float": 1.079878607034894
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_simultaneous_100g",
+      "candidate_tpot_float_ps": 273631819.3913044,
+      "candidate_tpot_ps": [
+        6293531846,
+        23
+      ],
+      "candidate_ttft_ps": 2156476848,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "simultaneous_a",
+      "interval_count": 23,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "a_simultaneous_200g",
+      "reference_tpot_float_ps": 234516800.26086956,
+      "reference_tpot_ps": [
+        5393886406,
+        23
+      ],
+      "reference_ttft_ps": 1175894448,
+      "request_id": "r00",
+      "serialization_tpot_delta_float_ps": 39115019.13043478,
+      "serialization_tpot_delta_ps": [
+        899645440,
+        23
+      ],
+      "stable_interval_count": 23,
+      "stable_tpot_ratio_float": 1.166789838028339,
+      "token_count": 24,
+      "ttft_ratio_float": 1.8339034185149925,
+      "unsplit_tpot_ratio_float": 1.166789838028339
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_simultaneous_100g",
+      "candidate_tpot_float_ps": 308233799.0,
+      "candidate_tpot_ps": [
+        308233799,
+        1
+      ],
+      "candidate_ttft_ps": 2156476848,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "simultaneous_a",
+      "interval_count": 2,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "a_simultaneous_200g",
+      "reference_tpot_float_ps": 251790919.0,
+      "reference_tpot_ps": [
+        251790919,
+        1
+      ],
+      "reference_ttft_ps": 1175894448,
+      "request_id": "r01",
+      "serialization_tpot_delta_float_ps": 56442880.0,
+      "serialization_tpot_delta_ps": [
+        56442880,
+        1
+      ],
+      "stable_interval_count": 2,
+      "stable_tpot_ratio_float": 1.2241656697714345,
+      "token_count": 3,
+      "ttft_ratio_float": 1.8339034185149925,
+      "unsplit_tpot_ratio_float": 1.2241656697714345
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "a_simultaneous_100g",
+      "candidate_tpot_float_ps": 263203461.80645162,
+      "candidate_tpot_ps": [
+        8159307316,
+        31
+      ],
+      "candidate_ttft_ps": 2156476848,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "simultaneous_a",
+      "interval_count": 31,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "a_simultaneous_200g",
+      "reference_tpot_float_ps": 229283296.6451613,
+      "reference_tpot_ps": [
+        7107782196,
+        31
+      ],
+      "reference_ttft_ps": 1175894448,
+      "request_id": "r02",
+      "serialization_tpot_delta_float_ps": 33920165.161290325,
+      "serialization_tpot_delta_ps": [
+        1051525120,
+        31
+      ],
+      "stable_interval_count": 31,
+      "stable_tpot_ratio_float": 1.1479399749463004,
+      "token_count": 32,
+      "ttft_ratio_float": 1.8339034185149925,
+      "unsplit_tpot_ratio_float": 1.1479399749463004
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "six_staggered_200g",
+      "candidate_tpot_float_ps": 326846678.95652175,
+      "candidate_tpot_ps": [
+        7517473616,
+        23
+      ],
+      "candidate_ttft_ps": 549409968,
+      "changed_interval_count": 16,
+      "coscheduling_tpot_delta_float_ps": 63444524.347826086,
+      "coscheduling_tpot_delta_ps": [
+        1459224060,
+        23
+      ],
+      "family": "staggered_six",
+      "interval_count": 23,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "six_staggered_400g",
+      "reference_tpot_float_ps": 255393959.47826087,
+      "reference_tpot_ps": [
+        5874061068,
+        23
+      ],
+      "reference_ttft_ps": 372217008,
+      "request_id": "r00",
+      "serialization_tpot_delta_float_ps": 8008195.130434782,
+      "serialization_tpot_delta_ps": [
+        184188488,
+        23
+      ],
+      "stable_interval_count": 7,
+      "stable_tpot_ratio_float": 1.1181926650404452,
+      "token_count": 24,
+      "ttft_ratio_float": 1.4760474567029995,
+      "unsplit_tpot_ratio_float": 1.2797745084661758
+    },
+    {
+      "arrival_ps": 1000000000,
+      "candidate_cell": "six_staggered_200g",
+      "candidate_tpot_float_ps": 232899247.0,
+      "candidate_tpot_ps": [
+        232899247,
+        1
+      ],
+      "candidate_ttft_ps": 688203978,
+      "changed_interval_count": 0,
+      "coscheduling_tpot_delta_float_ps": 0.0,
+      "coscheduling_tpot_delta_ps": [
+        0,
+        1
+      ],
+      "family": "staggered_six",
+      "interval_count": 2,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "six_staggered_400g",
+      "reference_tpot_float_ps": 213741964.0,
+      "reference_tpot_ps": [
+        213741964,
+        1
+      ],
+      "reference_ttft_ps": 536566546,
+      "request_id": "r01",
+      "serialization_tpot_delta_float_ps": 19157283.0,
+      "serialization_tpot_delta_ps": [
+        19157283,
+        1
+      ],
+      "stable_interval_count": 2,
+      "stable_tpot_ratio_float": 1.0896280853861715,
+      "token_count": 3,
+      "ttft_ratio_float": 1.2826069443397614,
+      "unsplit_tpot_ratio_float": 1.0896280853861715
+    },
+    {
+      "arrival_ps": 2000000000,
+      "candidate_cell": "six_staggered_200g",
+      "candidate_tpot_float_ps": 291775454.83870965,
+      "candidate_tpot_ps": [
+        9045039100,
+        31
+      ],
+      "candidate_ttft_ps": 709854360,
+      "changed_interval_count": 17,
+      "coscheduling_tpot_delta_float_ps": 34032699.67741936,
+      "coscheduling_tpot_delta_ps": [
+        1055013690,
+        31
+      ],
+      "family": "staggered_six",
+      "interval_count": 31,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "six_staggered_400g",
+      "reference_tpot_float_ps": 243146285.80645162,
+      "reference_tpot_ps": [
+        7537534860,
+        31
+      ],
+      "reference_ttft_ps": 544628780,
+      "request_id": "r02",
+      "serialization_tpot_delta_float_ps": 14596469.35483871,
+      "serialization_tpot_delta_ps": [
+        452490550,
+        31
+      ],
+      "stable_interval_count": 14,
+      "stable_tpot_ratio_float": 1.1416900922334714,
+      "token_count": 32,
+      "ttft_ratio_float": 1.3033728404877907,
+      "unsplit_tpot_ratio_float": 1.1999996375472817
+    },
+    {
+      "arrival_ps": 3000000000,
+      "candidate_cell": "six_staggered_200g",
+      "candidate_tpot_float_ps": 312822784.2105263,
+      "candidate_tpot_ps": [
+        5943632900,
+        19
+      ],
+      "candidate_ttft_ps": 751149850,
+      "changed_interval_count": 8,
+      "coscheduling_tpot_delta_float_ps": 38783360.0,
+      "coscheduling_tpot_delta_ps": [
+        38783360,
+        1
+      ],
+      "family": "staggered_six",
+      "interval_count": 19,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "six_staggered_400g",
+      "reference_tpot_float_ps": 251304990.63157895,
+      "reference_tpot_ps": [
+        4774794822,
+        19
+      ],
+      "reference_ttft_ps": 572470244,
+      "request_id": "r03",
+      "serialization_tpot_delta_float_ps": 22734433.57894737,
+      "serialization_tpot_delta_ps": [
+        431954238,
+        19
+      ],
+      "stable_interval_count": 11,
+      "stable_tpot_ratio_float": 1.166916745518711,
+      "token_count": 20,
+      "ttft_ratio_float": 1.312120337908777,
+      "unsplit_tpot_ratio_float": 1.2447933621387344
+    },
+    {
+      "arrival_ps": 4000000000,
+      "candidate_cell": "six_staggered_200g",
+      "candidate_tpot_float_ps": 284954662.34782606,
+      "candidate_tpot_ps": [
+        6553957234,
+        23
+      ],
+      "candidate_ttft_ps": 558595378,
+      "changed_interval_count": 8,
+      "coscheduling_tpot_delta_float_ps": 24582052.347826086,
+      "coscheduling_tpot_delta_ps": [
+        565387204,
+        23
+      ],
+      "family": "staggered_six",
+      "interval_count": 23,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "six_staggered_400g",
+      "reference_tpot_float_ps": 238411900.86956522,
+      "reference_tpot_ps": [
+        5483473720,
+        23
+      ],
+      "reference_ttft_ps": 394063020,
+      "request_id": "r04",
+      "serialization_tpot_delta_float_ps": 21960709.13043478,
+      "serialization_tpot_delta_ps": [
+        505096310,
+        23
+      ],
+      "stable_interval_count": 15,
+      "stable_tpot_ratio_float": 1.146539884882462,
+      "token_count": 24,
+      "ttft_ratio_float": 1.417528033967765,
+      "unsplit_tpot_ratio_float": 1.1952199588548407
+    },
+    {
+      "arrival_ps": 5000000000,
+      "candidate_cell": "six_staggered_200g",
+      "candidate_tpot_float_ps": 280168580.93333334,
+      "candidate_tpot_ps": [
+        4202528714,
+        15
+      ],
+      "candidate_ttft_ps": 743120320,
+      "changed_interval_count": 7,
+      "coscheduling_tpot_delta_float_ps": 25077909.6,
+      "coscheduling_tpot_delta_ps": [
+        125389548,
+        5
+      ],
+      "family": "staggered_six",
+      "interval_count": 15,
+      "pair_id": "400g_to_200g",
+      "reference_cell": "six_staggered_400g",
+      "reference_tpot_float_ps": 233608218.26666668,
+      "reference_tpot_ps": [
+        3504123274,
+        15
+      ],
+      "reference_ttft_ps": 515507052,
+      "request_id": "r05",
+      "serialization_tpot_delta_float_ps": 21482453.066666666,
+      "serialization_tpot_delta_ps": [
+        322236796,
+        15
+      ],
+      "stable_interval_count": 8,
+      "stable_tpot_ratio_float": 1.1705722722014429,
+      "token_count": 16,
+      "ttft_ratio_float": 1.441532792067411,
+      "unsplit_tpot_ratio_float": 1.1993096091059494
+    },
+    {
+      "arrival_ps": 0,
+      "candidate_cell": "six_staggered_100g",
+      "candidate_tpot_float_ps": 492806779.9130435,
+      "candidate_tpot_ps": [
+        11334555938,
+        23
+      ],
+      "candidate_ttft_ps": 903795888,
+      "changed_interval_count": 15,
+      "coscheduling_tpot_delta_float_ps": 136388052.26086956,
+      "coscheduling_tpot_delta_ps": [
+        3136925202,
+        23
+      ],
+      "family": "staggered_six",
+      "interval_count": 23,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "six_staggered_200g",
+      "reference_tpot_float_ps": 326846678.95652175,
+      "reference_tpot_ps": [
+        7517473616,
+        23
+      ],
+      "reference_ttft_ps": 549409968,
+      "request_id": "r00",
+      "serialization_tpot_delta_float_ps": 29572048.695652176,
+      "serialization_tpot_delta_ps": [
+        680157120,
+        23
+      ],
+      "stable_interval_count": 8,
+      "stable_tpot_ratio_float": 1.3025873530380776,
+      "token_count": 24,
+      "ttft_ratio_float": 1.6450300151816686,
+      "unsplit_tpot_ratio_float": 1.5077613194246293
+    },
+    {
+      "arrival_ps": 1000000000,
+      "candidate_cell": "six_staggered_100g",
+      "candidate_tpot_float_ps": 612085002.0,
+      "candidate_tpot_ps": [
+        612085002,
+        1
+      ],
+      "candidate_ttft_ps": 936896110,
+      "changed_interval_count": 1,
+      "coscheduling_tpot_delta_float_ps": 360274240.0,
+      "coscheduling_tpot_delta_ps": [
+        360274240,
+        1
+      ],
+      "family": "staggered_six",
+      "interval_count": 2,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "six_staggered_200g",
+      "reference_tpot_float_ps": 232899247.0,
+      "reference_tpot_ps": [
+        232899247,
+        1
+      ],
+      "reference_ttft_ps": 688203978,
+      "request_id": "r01",
+      "serialization_tpot_delta_float_ps": 18911515.0,
+      "serialization_tpot_delta_ps": [
+        18911515,
+        1
+      ],
+      "stable_interval_count": 1,
+      "stable_tpot_ratio_float": 1.1616050248146386,
+      "token_count": 3,
+      "ttft_ratio_float": 1.3613639850248003,
+      "unsplit_tpot_ratio_float": 2.6281106954373277
+    },
+    {
+      "arrival_ps": 2000000000,
+      "candidate_cell": "six_staggered_100g",
+      "candidate_tpot_float_ps": 391421645.7419355,
+      "candidate_tpot_ps": [
+        12134071018,
+        31
+      ],
+      "candidate_ttft_ps": 1161066114,
+      "changed_interval_count": 18,
+      "coscheduling_tpot_delta_float_ps": 71103594.64516129,
+      "coscheduling_tpot_delta_ps": [
+        2204211434,
+        31
+      ],
+      "family": "staggered_six",
+      "interval_count": 31,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "six_staggered_200g",
+      "reference_tpot_float_ps": 291775454.83870965,
+      "reference_tpot_ps": [
+        9045039100,
+        31
+      ],
+      "reference_ttft_ps": 709854360,
+      "request_id": "r02",
+      "serialization_tpot_delta_float_ps": 28542596.258064516,
+      "serialization_tpot_delta_ps": [
+        884820484,
+        31
+      ],
+      "stable_interval_count": 13,
+      "stable_tpot_ratio_float": 1.2577611683060717,
+      "token_count": 32,
+      "ttft_ratio_float": 1.6356398994295112,
+      "unsplit_tpot_ratio_float": 1.3415167014590352
+    },
+    {
+      "arrival_ps": 3000000000,
+      "candidate_cell": "six_staggered_100g",
+      "candidate_tpot_float_ps": 443454447.8947368,
+      "candidate_tpot_ps": [
+        8425634510,
+        19
+      ],
+      "candidate_ttft_ps": 1117978482,
+      "changed_interval_count": 11,
+      "coscheduling_tpot_delta_float_ps": 91018358.42105263,
+      "coscheduling_tpot_delta_ps": [
+        1729348810,
+        19
+      ],
+      "family": "staggered_six",
+      "interval_count": 19,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "six_staggered_200g",
+      "reference_tpot_float_ps": 312822784.2105263,
+      "reference_tpot_ps": [
+        5943632900,
+        19
+      ],
+      "reference_ttft_ps": 751149850,
+      "request_id": "r03",
+      "serialization_tpot_delta_float_ps": 39613305.2631579,
+      "serialization_tpot_delta_ps": [
+        752652800,
+        19
+      ],
+      "stable_interval_count": 8,
+      "stable_tpot_ratio_float": 1.3238939231289957,
+      "token_count": 20,
+      "ttft_ratio_float": 1.488356127608892,
+      "unsplit_tpot_ratio_float": 1.4175899911315182
+    },
+    {
+      "arrival_ps": 4000000000,
+      "candidate_cell": "six_staggered_100g",
+      "candidate_tpot_float_ps": 385421292.0,
+      "candidate_tpot_ps": [
+        385421292,
+        1
+      ],
+      "candidate_ttft_ps": 1030822050,
+      "changed_interval_count": 10,
+      "coscheduling_tpot_delta_float_ps": 59771965.47826087,
+      "coscheduling_tpot_delta_ps": [
+        1374755206,
+        23
+      ],
+      "family": "staggered_six",
+      "interval_count": 23,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "six_staggered_200g",
+      "reference_tpot_float_ps": 284954662.34782606,
+      "reference_tpot_ps": [
+        6553957234,
+        23
+      ],
+      "reference_ttft_ps": 558595378,
+      "request_id": "r04",
+      "serialization_tpot_delta_float_ps": 40694664.17391305,
+      "serialization_tpot_delta_ps": [
+        935977276,
+        23
+      ],
+      "stable_interval_count": 13,
+      "stable_tpot_ratio_float": 1.268137097685245,
+      "token_count": 24,
+      "ttft_ratio_float": 1.84538234757825,
+      "unsplit_tpot_ratio_float": 1.3525705767521035
+    },
+    {
+      "arrival_ps": 5000000000,
+      "candidate_cell": "six_staggered_100g",
+      "candidate_tpot_float_ps": 384403376.0,
+      "candidate_tpot_ps": [
+        384403376,
+        1
+      ],
+      "candidate_ttft_ps": 1126727058,
+      "changed_interval_count": 7,
+      "coscheduling_tpot_delta_float_ps": 54410731.06666667,
+      "coscheduling_tpot_delta_ps": [
+        816160966,
+        15
+      ],
+      "family": "staggered_six",
+      "interval_count": 15,
+      "pair_id": "200g_to_100g",
+      "reference_cell": "six_staggered_200g",
+      "reference_tpot_float_ps": 280168580.93333334,
+      "reference_tpot_ps": [
+        4202528714,
+        15
+      ],
+      "reference_ttft_ps": 743120320,
+      "request_id": "r05",
+      "serialization_tpot_delta_float_ps": 49824064.0,
+      "serialization_tpot_delta_ps": [
+        49824064,
+        1
+      ],
+      "stable_interval_count": 8,
+      "stable_tpot_ratio_float": 1.3216166515661039,
+      "token_count": 16,
+      "ttft_ratio_float": 1.516210804193862,
+      "unsplit_tpot_ratio_float": 1.372043127460711
+    }
+  ],
+  "schema": "simllm-interval-composition-split-results-v1",
+  "task_id": "PLAY-15",
+  "verdict": "PASS",
+  "void": false
+}

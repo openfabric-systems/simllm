@@ -1,0 +1,219 @@
+{
+  "as_of_commit": "52a91ebbe22b1d1850136106431e1ceb639cde54",
+  "cells": [
+    {
+      "cell_id": "C1_chunked_prefill_extend",
+      "chunked_prefill_size": 4,
+      "enable_mixed_chunk": false,
+      "max_running_requests": 8,
+      "max_total_tokens": 512,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 6,
+          "prompt_base": 1000,
+          "prompt_tokens": 12,
+          "request_id": "c0"
+        },
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 6,
+          "prompt_base": 1100,
+          "prompt_tokens": 10,
+          "request_id": "c1"
+        }
+      ],
+      "sample_identity": true
+    },
+    {
+      "cell_id": "C2_mixed_extend_and_decode",
+      "chunked_prefill_size": 4,
+      "enable_mixed_chunk": true,
+      "max_running_requests": 8,
+      "max_total_tokens": 512,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 12,
+          "prompt_base": 2000,
+          "prompt_tokens": 8,
+          "request_id": "m0"
+        },
+        {
+          "arrival_ps": 250000000,
+          "max_new_tokens": 8,
+          "prompt_base": 2100,
+          "prompt_tokens": 12,
+          "request_id": "m1"
+        },
+        {
+          "arrival_ps": 650000000,
+          "max_new_tokens": 6,
+          "prompt_base": 2200,
+          "prompt_tokens": 10,
+          "request_id": "m2"
+        }
+      ],
+      "sample_identity": true
+    },
+    {
+      "cell_id": "C3_decode_retraction_and_reprefill",
+      "chunked_prefill_size": 16,
+      "enable_mixed_chunk": false,
+      "max_running_requests": 8,
+      "max_total_tokens": 84,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 36,
+          "prompt_base": 3000,
+          "prompt_tokens": 8,
+          "request_id": "r0"
+        },
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 36,
+          "prompt_base": 3100,
+          "prompt_tokens": 8,
+          "request_id": "r1"
+        }
+      ],
+      "sample_identity": true
+    },
+    {
+      "cell_id": "C4a_unchunked_sampled_on",
+      "chunked_prefill_size": -1,
+      "enable_mixed_chunk": false,
+      "max_running_requests": 8,
+      "max_total_tokens": 512,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 8,
+          "prompt_base": 4000,
+          "prompt_tokens": 8,
+          "request_id": "u0"
+        },
+        {
+          "arrival_ps": 250000000,
+          "max_new_tokens": 8,
+          "prompt_base": 4100,
+          "prompt_tokens": 8,
+          "request_id": "u1"
+        },
+        {
+          "arrival_ps": 500000000,
+          "max_new_tokens": 8,
+          "prompt_base": 4200,
+          "prompt_tokens": 8,
+          "request_id": "u2"
+        },
+        {
+          "arrival_ps": 750000000,
+          "max_new_tokens": 8,
+          "prompt_base": 4300,
+          "prompt_tokens": 8,
+          "request_id": "u3"
+        }
+      ],
+      "sample_identity": true
+    },
+    {
+      "cell_id": "C4b_unchunked_compat_off",
+      "chunked_prefill_size": -1,
+      "enable_mixed_chunk": false,
+      "max_running_requests": 8,
+      "max_total_tokens": 512,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "max_new_tokens": 8,
+          "prompt_base": 4000,
+          "prompt_tokens": 8,
+          "request_id": "u0"
+        },
+        {
+          "arrival_ps": 250000000,
+          "max_new_tokens": 8,
+          "prompt_base": 4100,
+          "prompt_tokens": 8,
+          "request_id": "u1"
+        },
+        {
+          "arrival_ps": 500000000,
+          "max_new_tokens": 8,
+          "prompt_base": 4200,
+          "prompt_tokens": 8,
+          "request_id": "u2"
+        },
+        {
+          "arrival_ps": 750000000,
+          "max_new_tokens": 8,
+          "prompt_base": 4300,
+          "prompt_tokens": 8,
+          "request_id": "u3"
+        }
+      ],
+      "sample_identity": false
+    }
+  ],
+  "denominators": {
+    "behavioral_families": 2,
+    "behavioral_instances": 4,
+    "exact_oracle_rows": 12,
+    "fatal_guards": 5,
+    "refusal_controls": 3,
+    "total_reduced_intervals": 174
+  },
+  "frontend": {
+    "commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "python_version": "3.10.18",
+    "version": "0.5.19.dev345+gbfeae4e79"
+  },
+  "geometry": {
+    "dtype_bytes": 2,
+    "gpu_envelope": "b100",
+    "head_size": 64,
+    "hidden_size": 1024,
+    "intermediate_size": 512,
+    "local_num_experts": 4,
+    "moe_intermediate_size": 512,
+    "num_experts": 32,
+    "num_heads": 16,
+    "num_kv_heads": 8,
+    "num_layers": 24,
+    "resident_weight_bytes": 553654272,
+    "roofline_efficiency": 0.7,
+    "top_k": 8,
+    "vocab_size": 49155
+  },
+  "model": {
+    "config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445"
+  },
+  "refusal_controls": [
+    "R1_compat_off_refuses_chunked_prefill",
+    "R2_non_bool_sample_identity_refused",
+    "R3_ambiguous_partial_num_sampled_without_ids_refused"
+  ],
+  "regime_floors": {
+    "C1_min_mid_prompt_unsampled_rows": 4,
+    "C1_min_zero_sampled_steps": 4,
+    "C2_min_mixed_batch_steps": 6,
+    "C2_min_mixed_partial_sample_steps": 4,
+    "C3_min_post_retraction_unsampled_chunks": 2,
+    "C3_min_retraction_count": 1
+  },
+  "scheduler_defaults": {
+    "context_length": 256,
+    "device": "cpu",
+    "dtype": "float32",
+    "page_size": 1,
+    "random_seed": 173,
+    "tp_size": 1
+  },
+  "schema": "simllm-sglang-live-sampled-rows-expectations-v1",
+  "status": "EXPECTATIONS_ONLY",
+  "task_id": "SGL-22"
+}

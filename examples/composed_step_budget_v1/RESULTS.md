@@ -316,15 +316,25 @@ remaining error is traffic coverage, adding a 24-layer model's tensor-parallel
 all-reduces would add roughly another 1.446 ms, and that is 50 to 76 percent of
 the whole composed step.
 
-**The arithmetic is verified.** Megatron-style tensor parallelism performs two
-all-reduces per transformer layer, one after the attention output projection
-and one after the MLP output projection. Twenty-four layers give 48
-all-reduces, the identical collective count MoE dispatch and combine already
-produce, so at the calibrated width-8 intercept the addition is exactly
-`48 * 30,128,029 = 1,446,145,392` ps. Measured against the composed decode step
-this is **74.73 to 75.45 percent** at the graph profile and **49.85 percent**
-at the eager profile, i.e. **49.85 to 75.45 percent**, which is the quoted 50 to
-76 percent to within rounding.
+**The arithmetic is verified, and amended under `TRAF-41` for the `TRAF-33`
+reducing-combine inventory.** This study's measured `1,446,145,392` ps
+collective floor (`48 * 30,128,029` ps) is 48 MoE dispatch and combine
+all-to-alls at `tp_ranks=(0,)` (zero tensor-parallel all-reduces), which
+`TRAF-33` does not touch and every rerun reproduces to the picosecond. For the
+counterfactual of adding a 24-layer model's tensor-parallel all-reduces onto
+the mission `a-ep8` expert-parallel geometry (`local_num_experts` set to 4 of
+32): under a declared reducing combine all-to-all group, each layer reduces its
+MLP output in the combine and executes only the attention-site tensor-parallel
+all-reduce (`24` all-reduces per step), so the counterfactual addition at the
+calibrated width-8 intercept is **`24 * 30,128,029 = 723,072,696` ps**, which
+is **37.36 to 37.72 percent** of the measured graph composed decode step
+(`1,935,268,280` and `1,916,754,360` ps) and **24.92 percent** of the eager
+composed decode step (`2,901,192,360` ps), i.e. **24.92 to 37.72 percent**.
+Only for dense layers or naive expert parallelism (no reducing all-to-all group
+declared, where two all-reduces run per layer and the 48 MoE all-to-alls are
+not rendered) are there 48 all-reduces worth `48 * 30,128,029 = 1,446,145,392`
+ps (**74.73 to 75.45 percent** graph, **49.85 percent** eager, matching the
+original freeze's 50 to 76 percent dense Megatron arithmetic check).
 
 Note what that agreement implies: the quoted denominator only works under the
 additive composition. Under the overlapped reading the same addition would be
@@ -349,28 +359,29 @@ configuration does not model.
 
 ### Is traffic coverage the largest remaining error? Partly.
 
-It is the largest **missing** term, and its magnitude is arithmetically forced
-once the collective count is 48 and the width is 8. It is not the largest
-remaining **error**, because two others are of the same size or larger:
+Under a declared reducing combine group, the missing 24-all-reduce
+tensor-parallel addition (`723,072,696` ps, 24.92 to 37.72 percent of the
+composed step) is half the measured 48-all-to-all collective floor rather than
+equal to it, and two other modeling uncertainties are as large or larger:
 
 1. **The composition charges every artifact serially.** `SerialStepLowerer`
    sums artifact services in graph order, so the modeled step has exactly zero
    compute and communication overlap. A real MoE engine overlaps at least a
    layer's combine with the next layer's pre-dispatch compute. Hiding half of
-   the 48 collective floors would remove 723,072,696 ps, i.e. **37.72 percent**
-   of the graph composed step and **24.92 percent** of the eager one, in the
-   opposite direction to the traffic-coverage addition. Hiding all of them
-   would remove 1.446145 ms, exactly cancelling the tensor-parallel addition.
-2. **The dominant term is a transfer.** The collective floor is 75.45 percent of
-   the graph composed step and it comes from an intra-node NVLink all-reduce
-   applied to a cross-node all-to-allv. A factor of two either way in that
-   transfer moves the composed step by 0.72 to 1.45 ms, which is at least as
-   large as adding every missing tensor-parallel all-reduce.
+   the 48 MoE collective floors would remove 723,072,696 ps, i.e. **37.72
+   percent** of the graph composed step and **24.92 percent** of the eager one,
+   in the opposite direction and equal in magnitude to the 24-all-reduce
+   reducing-EP tensor-parallel addition.
+2. **The dominant term is a transfer.** The measured 48-all-to-all collective
+   floor is 75.45 percent of the graph composed step and it comes from an
+   intra-node NVLink all-reduce applied to a cross-node all-to-allv. A factor
+   of two either way in that transfer moves the composed step by 0.72 to 1.45
+   ms, which spans one to two times the reducing-EP tensor-parallel addition.
 
-The honest summary is that the composed step now carries three roughly equal
-1.4 ms uncertainties: one missing term, one modeling choice about overlap, and
-one transfer whose target operation differs from its source. Ranking them
-without new evidence is not supported, and this record does not rank them.
+The honest summary is that the composed step carries a 0.723 ms missing
+reducing-EP tensor-parallel term alongside 0.723 to 1.446 ms overlap and
+operation-transfer uncertainties. Ranking them without new evidence is not
+supported, and this record does not rank them.
 
 ## Defect decision: no ID registered
 
