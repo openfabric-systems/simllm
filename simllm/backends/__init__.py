@@ -175,6 +175,11 @@ from simllm.backends.nic_profile import (
     gap_fields,
     scale_profile,
 )
+from simllm.backends.pipeline_step_sink import (
+    PipelineRuntimeStepSink,
+    PipelineStageOutcome,
+    PipelineStepOutcome,
+)
 from simllm.backends.rnic_records import (
     RNIC_BOOKKEEPING_V2_SCHEMA,
     BypassArtifactComparison,
@@ -400,6 +405,9 @@ __all__ = [
     "NvlinkVisibilityEvent",
     "ObservedStepLowerer",
     "PairedDecodeIntervalComparison",
+    "PipelineRuntimeStepSink",
+    "PipelineStageOutcome",
+    "PipelineStepOutcome",
     "PublishedProvenanceStepBatch",
     "RequestLatencyTotals",
     "RequestTpotCompositionComparison",
