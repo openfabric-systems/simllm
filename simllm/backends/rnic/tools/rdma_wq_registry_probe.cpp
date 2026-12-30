@@ -443,9 +443,11 @@ int runProbe(
             const bool vim = (c20[i].valid_fields & kRdmaCqeValidImmData) != 0;
             e2_cq20 << "{\"byte_count\":" << c20[i].byte_count
                     << ",\"cq_producer_index\":" << c20[i].cq_producer_index
-                    << ",\"cqe_sequence\":" << c20[i].cqe_sequence
-                    << ",\"imm_data\":" << c20[i].imm_data
-                    << ",\"is_responder\":" << (c20[i].is_responder ? "true" : "false")
+                    << ",\"cqe_sequence\":" << c20[i].cqe_sequence;
+            if (c20[i].is_responder) {
+                e2_cq20 << ",\"imm_data\":" << c20[i].imm_data;
+            }
+            e2_cq20 << ",\"is_responder\":" << (c20[i].is_responder ? "true" : "false")
                     << ",\"qpn\":" << c20[i].qpn
                     << ",\"source_qpn\":" << c20[i].source_qpn
                     << ",\"valid_byte_count\":" << (vbc ? "true" : "false")
