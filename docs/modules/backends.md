@@ -83,7 +83,10 @@ backend submodules.
   consumer. The native reader retains strict v2 compatibility, and disabled
   devices retain the accepted v1 bytes. The Python reader ingests and
   recursively freezes strict v1, v2 and v3 objects with native-matched
-  allocation, page, submission, ownership and canonical-hash rejection. The
+  allocation, page, submission, ownership, endpoint-identity, peer-read-grant,
+  shared-fabric `dma.gpu_devices` and canonical-hash rejection while keeping
+  every added attribution and second-device key shape-dependent so
+  unattributed single-device records stay byte-identical (BACK-50). The
   reusable bypass checker guards the full reference input tuple and compares
   the four frozen behavioral artifact classes byte for byte.
 - `RnicRxServiceConfig` and additive `rnic_cm_create_with_rx_service` select
@@ -914,9 +917,24 @@ fixes to the enabled paths landed after the study's first publication, all
 disclosed in its record, and the frozen rows reproduce byte for byte through
 every one of them, which is the evidence that the study never exercised the
 paths they close. BACK-46 stays open for its last clause, the end-to-end metric,
-whose schema prerequisite is BACK-49; BACK-50 records that the effective-hardware
-projection describes none of the second-device composition, BACK-51 the unmodeled
-peer-to-peer leg and BACK-52 released ordering-domain reuse.
+whose schema prerequisite is BACK-49; BACK-50 has closed on the shape-dependent
+second-device effective-hardware projection, leaving BACK-51 on the unmodeled
+peer-to-peer leg and BACK-52 on released ordering-domain reuse.
+
+On 2026-12-30 BACK-50 closed. Shared-fabric `PcieFabric` attachments now track
+live `GpuDevice` instances in ascending `endpoint_id` order, and
+`renderEffectiveHardwareConfigJson` projects `dma.fabric.host_endpoint_id`,
+`dma.fabric_endpoint_id`, `host_memory.peer_read_grants`, and
+`dma.gpu_devices` (`endpoint_id`, `gpu_id`, `ordering_domain`, `requester_id`,
+and `memory` regions, scope, and `peer_read_grants`) strictly when active,
+with matched native C++ and Python recursive-freeze validation. Its
+[pre-registered study](../../examples/rnic_effective_hardware_second_device_v1/RESULTS.md)
+passed (`run2`, disclosing `VOID` `run1` on `G5`'s `--out` CLI omission) with
+`6/6` fatal guards, `4/4` exact-oracle rows (all unattributed `v1`, `v2`, `v3`,
+and `bypass` digests byte-identical and `100/100` `rnic_records_v3` rejection
+rows preserved), `7/7` prospective behavioral instances separating endpoint
+identities, `BACK-46` peer-grant WQE legality, and every `GpuDeviceConfig`
+axis, and `30/30` malformed-block rejection mutations in both readers.
 
 On 2026-08-14 BACK-43 closed. Per-request attribution used to refuse every
 step whose locality projection carried NVLink bytes or NVLink service, so any
@@ -1783,27 +1801,6 @@ created" statement stands and refers to different, never-registered work.
   and the reducer, and it must hold four accepted artifact families still. This
   task carries the prerequisite only; BACK-46 clause 4 owns the frozen
   two-arm projection built on it and closes on the registered direction.
-- BACK-50 (Completeness; P1; M): project the second-device composition into the
-  effective-hardware snapshot, which today omits it entirely on an active path.
-  `renderEffectiveHardwareConfigJson` builds its `dma` and `host_memory` objects
-  from exact key sets that predate endpoint identities, so
-  `PcieFabricConfig::host_endpoint_id`, `RnicDmaConfig::fabric_endpoint_id` and
-  `RnicHostMemoryConfig::peer_read_grants` are all absent, and `GpuDeviceConfig`
-  has no projection at all: its GPU number, PCIe requester identity, endpoint
-  identity, ordering domain, regions and peer grants are invisible, as is the
-  fact that a GPU shares the fabric. Two consequences make this P1 rather than
-  disabled-feature coverage. The hash is the hardware identity of a run, and the
-  landed study drives all of these fields, so two runs with different fabric
-  compositions hash identically. Worse, `peer_read_grants` decides WQE legality,
-  so a config that accepts a peer-region WQE and one that rejects it share one
-  `hardware_config_sha256`. Extend the emitted keys and the matching reader in
-  `simllm.backends`, keeping every new key shape dependent so an unattributed
-  single-device configuration emits exactly today's bytes. Acceptance: two
-  configs differing only in endpoint identity hash differently, two differing
-  only in peer grants hash differently, a shared-fabric GPU composition is
-  described in the snapshot, the reader rejects a malformed block, and every
-  accepted effective-hardware digest and rejection-corpus row stays
-  byte-identical for the unattributed shape.
 - BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
   A `GpuDevice` transfer whose completer is another device's device-local memory
   is rejected today, because charging it on the host link would invent a
