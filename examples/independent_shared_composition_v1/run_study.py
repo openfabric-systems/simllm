@@ -1243,14 +1243,14 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         peer_live, _ = _make_switched_peer_runtime(
             engine_ranks=dict.fromkeys(eids_vp, (0, 1, 2, 3)),
             ranks=8,
-            rate=25_000_000_000,
-            switch_rate=25_000_000_000,
+            rate=250_000_000,
+            switch_rate=50_000_000,
         )
         cfg_lp = VllmPdSessionConfig(
             model=nat_env["checkpoint"],
             model_revision=nat_env["checkpoint_revision"],
             workdir=output_dir / f"work/b2_live_l{load}",
-            dims=granite,
+            dims=replace(granite, num_layers=1),
             handoff_geometry=geom,
             handoff_policy=DeclaredKvHandoffPolicy.off(),
             prefill_engines=load,
@@ -1265,7 +1265,10 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             enable_request_metric_reducer=True,
             emit_packet_breakdown=True,
         )
-        reqs_lp = tuple(VllmPdRequest(f"lp-{i}", p8, 2, 0) for i in range(load))
+        reqs_lp = tuple(
+            VllmPdRequest(f"lp-{i}", _prompt_tokens(2), 2, 0)
+            for i in range(load)
+        )
         with VllmDisaggregatedSession(cfg_lp) as s_lp:
             res_lp = s_lp.run_requests(reqs_lp)
             for red in s_lp.request_metric_reducers.values():
@@ -1783,7 +1786,9 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
     trace_lines = TRACE_PATH.read_text(encoding="utf-8").splitlines()
     header_line = trace_lines[0]
     base_req_row = json.loads(trace_lines[1])
-    base_fwd_lines = trace_lines[2:]
+    base_fwd_lines = [
+        ln for ln in trace_lines[2:] if json.loads(ln).get("row_type") == "forward-token"
+    ]
     two_req_trace = output_dir / "work/e5_replay_trace.jsonl"
     two_req_trace.parent.mkdir(parents=True, exist_ok=True)
     r0_row = dict(base_req_row, request_id="r0", max_new_tokens=1, output_token_ids=[38])
@@ -1804,7 +1809,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         frow = json.loads(fl)
         frow["request_id"] = "r1"
         trace_out_lines.append(json.dumps(frow, sort_keys=True))
-    for dec_idx, tok_val in enumerate((61, 62, 63), start=len(base_fwd_lines)):
+    for dec_idx, tok_val in enumerate((61, 62, 63)):
         trace_out_lines.append(
             json.dumps(
                 {
@@ -1819,6 +1824,18 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                 sort_keys=True,
             )
         )
+    trace_out_lines.append(
+        json.dumps(
+            {
+                "decode_forward_token_count": 3,
+                "prefill_forward_token_count": 2 * len(base_fwd_lines),
+                "request_count": 2,
+                "row_type": "footer",
+                "schema": "simllm-preplay-trace-v1",
+            },
+            sort_keys=True,
+        )
+    )
     two_req_trace.write_text("\n".join(trace_out_lines) + "\n", encoding="utf-8")
     two_sha = _sha256_file(two_req_trace)
     replay_run_path = output_dir / "work/e5_replay_run.json"
@@ -1874,7 +1891,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         dims=granite,
         handoff_geometry=geom,
         handoff_policy=DeclaredKvHandoffPolicy(e5_exp["handoff_ps"]),
-        prefill_engines=1,
+        prefill_engines=2,
         decode_engines=1,
         tensor_parallel_size=8,
         max_model_len=64,
@@ -1896,7 +1913,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         dims=granite,
         handoff_geometry=geom,
         handoff_policy=DeclaredKvHandoffPolicy(e5_exp["handoff_ps"]),
-        prefill_engines=1,
+        prefill_engines=2,
         decode_engines=1,
         tensor_parallel_size=8,
         max_model_len=64,
