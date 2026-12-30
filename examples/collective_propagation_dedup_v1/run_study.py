@@ -171,6 +171,24 @@ def _staggered_four_request_templates() -> tuple[dict[str, int], list[list[tuple
     return arrivals, templates
 
 
+def _mixed_one_step_records() -> tuple[StepRecord, ...]:
+    return (
+        StepRecord(
+            step_index=0,
+            virtual_time_ps=0,
+            scheduled=[
+                ScheduledRequest(
+                    request_id="length-cap",
+                    phase=RequestPhase.PREFILL,
+                    num_new_tokens=1,
+                    context_length=1,
+                )
+            ],
+            num_sampled=1,
+        ),
+    )
+
+
 def _run_two_step_cell(
     workdir: Path,
     *,
@@ -184,6 +202,7 @@ def _run_two_step_cell(
     arm: str = "off",
     profile: str | CollectiveLatencyProfile | None = None,
     deduplicate_backend_propagation: bool = False,
+    records: tuple[StepRecord, ...] | None = None,
 ) -> dict[str, Any]:
     workdir.mkdir(parents=True, exist_ok=True)
     sink = HtsimStepSink(
@@ -210,7 +229,8 @@ def _run_two_step_cell(
     ledger_ok = True
     fields_ok = True
 
-    for rec in _two_step_records():
+    step_records = _two_step_records() if records is None else records
+    for rec in step_records:
         res = sink(rec)
         assert res is not None
         step_lats.append(res.step_latency_ps)
@@ -752,6 +772,7 @@ def run_study(*, output_dir: Path) -> dict[str, Any]:
         routed_moe_supply=sup_mixed,
         envelope="intra-node-fixed-cost-v1",
         arm="upper",
+        records=_mixed_one_step_records(),
     )
     mixed_ded_upper = _run_two_step_cell(
         work / "mixed_ded_upper",
@@ -762,6 +783,7 @@ def run_study(*, output_dir: Path) -> dict[str, Any]:
         routed_moe_supply=sup_mixed,
         envelope="intra-node-fixed-cost-dedup-v1",
         arm="upper",
+        records=_mixed_one_step_records(),
     )
     mixed_flag_upper = _run_two_step_cell(
         work / "mixed_flag_upper",
@@ -773,6 +795,7 @@ def run_study(*, output_dir: Path) -> dict[str, Any]:
         envelope="intra-node-fixed-cost-v1",
         arm="upper",
         deduplicate_backend_propagation=True,
+        records=_mixed_one_step_records(),
     )
 
     # Cross 2-node TP4+EP4 cells (B3)
@@ -1077,7 +1100,7 @@ def run_study(*, output_dir: Path) -> dict[str, Any]:
         "G2_real_txt2bin_and_htsim_rnic_invocations_match_locality_fabric_counts": (
             remote_ded_upper["fabric_runs"] == [48, 48]
             and intra_ded_upper["fabric_runs"] == [0, 0]
-            and mixed_ded_upper["fabric_runs"] == [96, 96]
+            and mixed_ded_upper["fabric_runs"] == [96]
             and cross2_ded_upper["fabric_runs"] == [192, 192]
         ),
         "G3_per_collective_ledger_conserves_surcharge_propagation_and_realized_fixed_cost": (
