@@ -299,7 +299,7 @@ def _drive_dynamic_step_sequences(
     next_eligible: dict[str, int] = {
         eid: plan[0] for eid, plan in engine_plans.items()
     }
-    in_flight: dict[str, tuple[Any, Any, Any, tuple[int, ...]]] = {}
+    in_flight: dict[str, tuple[Any, Any, Any, tuple[Any, ...]]] = {}
 
     while any(
         cursors[eid] < len(engine_plans[eid][3]) for eid in engine_plans
@@ -331,7 +331,9 @@ def _drive_dynamic_step_sequences(
                 len(sink.locality_outcomes),
                 len(sink.collective_registration_outcomes),
                 len(sink.packet_breakdowns),
-                0 if red is None else len(red.metrics),
+                (0, 0)
+                if red is None
+                else (len(red._consumed_step_indices), len(red.totals())),
             )
             dyn = sink.prepare_dynamic_independent(rec, engine_id=eid, **kw)
             counts_after_prep = (
@@ -339,7 +341,9 @@ def _drive_dynamic_step_sequences(
                 len(sink.locality_outcomes),
                 len(sink.collective_registration_outcomes),
                 len(sink.packet_breakdowns),
-                0 if red is None else len(red.metrics),
+                (0, 0)
+                if red is None
+                else (len(red._consumed_step_indices), len(red.totals())),
             )
             if counts_after_prep != counts_before:
                 guard_tracker["zero_early_pub_ok"] = False
@@ -398,7 +402,9 @@ def _drive_dynamic_step_sequences(
                     len(sink.locality_outcomes),
                     len(sink.collective_registration_outcomes),
                     len(sink.packet_breakdowns),
-                    0 if red is None else len(red.metrics),
+                    (0, 0)
+                if red is None
+                else (len(red._consumed_step_indices), len(red.totals())),
                 )
                 if cur != counts:
                     guard_tracker["zero_early_pub_ok"] = False
