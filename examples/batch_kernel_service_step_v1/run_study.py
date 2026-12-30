@@ -93,7 +93,7 @@ from simllm.core import (
     StrictPriorityArbitrationPolicy,
     VirtualClock,
     execution_result_to_json,
-    step_result_to_bytes,
+    step_result_to_json,
 )
 
 EXPECTATIONS_PATH = STUDY_DIR / "expectations.json"
@@ -702,7 +702,13 @@ def run_study(output_dir: Path) -> dict[str, Any]:
                 ),
                 None,
             )
-            run_bytes = [step_result_to_bytes(res_p)]
+            run_bytes = [
+                json.dumps(
+                    step_result_to_json(res_p),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ]
             lats = [res_p.step_latency_ps]
             last_tpot = Fraction(0, 1)
             for step_idx in range(1, 4):
@@ -721,7 +727,13 @@ def run_study(output_dir: Path) -> dict[str, Any]:
                     ),
                     None,
                 )
-                run_bytes.append(step_result_to_bytes(res_d))
+                run_bytes.append(
+                    json.dumps(
+                        step_result_to_json(res_d),
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                )
                 lats.append(res_d.step_latency_ps)
                 assert res_d.request_metrics[0].tpot_ps is not None
                 last_tpot = res_d.request_metrics[0].tpot_ps
