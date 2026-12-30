@@ -911,11 +911,20 @@ def _run_orchestrator(
     )
 
     # R2: slot-write span or unowned block rejected by v3 bridge
-    r2_a = [dict(r) for r in f4_v3_rows]
-    sw_idx = next(i for i, r in enumerate(r2_a) if r["kind"] == "slot-write")
-    r2_a[sw_idx] = {**r2_a[sw_idx], "token_end": 999, "num_new_tokens": 999, "token_count": 999}
+    r2_a = [dict(r) for r in f4_v3_rows if r["kind"] != "runner-kv-step"]
+    sw_idx_a = next(i for i, r in enumerate(r2_a) if r["kind"] == "slot-write")
+    r2_a[sw_idx_a] = {
+        **r2_a[sw_idx_a],
+        "token_end": 999,
+        "num_new_tokens": 999,
+        "token_count": 999,
+    }
     r2_b = [dict(r) for r in f4_v3_rows]
-    r2_b[sw_idx] = {**r2_b[sw_idx], "ref_counts_after": [0] * len(r2_b[sw_idx]["block_ids"])}
+    sw_idx_b = next(i for i, r in enumerate(r2_b) if r["kind"] == "slot-write")
+    r2_b[sw_idx_b] = {
+        **r2_b[sw_idx_b],
+        "ref_counts_after": [0] * len(r2_b[sw_idx_b]["block_ids"]),
+    }
     r2_subs: list[bool] = []
     r2_diags: list[str] = []
     for bad_rows, expected_sub in (
