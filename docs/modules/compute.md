@@ -809,13 +809,22 @@ that order admits the producer first and does not preserve those rows. The
 COMP-13 concurrent artifact must therefore serialize and validate the exact
 task order rather than reconstruct it from task kind or identity.
 
-NCCL collectives enter through `simllm.compute.nccl`, which builds the
-per-GPU egress kernel of a ring all-reduce: `2 * (W - 1) * P / W` bytes
-per GPU, chunked across channel CTAs and their warps, each chunk loaded
-from HBM and stored to NVLink. This makes a collective a schedulable
-kernel like any other, so it contends with compute and memory work
-instead of being priced in isolation. Proxy operations, ingress and
-multi-ring topologies are COMP-31.
+NCCL collectives enter through `simllm.compute.nccl`, which builds
+double-buffered per-GPU egress kernels chunked across channel CTAs and their
+warps (`LDG` from HBM followed by `STG` to NVLink). Alongside the exact-identity
+ring all-reduce baseline (`2 * (W - 1) * P / W` bytes per GPU), COMP-14 (closed
+2026-12-30,
+[pre-registered study](../../examples/nccl_algorithm_builders_v1/RESULTS.md))
+adds explicit `(collective, algorithm)` builders (`nccl_collective_launch`,
+`nccl_collective_task`, `nccl_collective_egress_bytes`) for NCCL's
+complementary double-binary-tree all-reduce (`ncclGetBtree` plus its mirror
+tree, conserving `sum_r B_tree_ar(P, W, r) = 2 * (W - 1) * P` across arbitrary
+widths `W >= 2` with constant `2 * P` bottleneck egress for `W >= 4`), ring
+reduce-scatter (`(W - 1) * P / W`), ring all-gather (`(W - 1) * P / W`), and
+uniform or skewed `peer_send_bytes` pairwise all-to-all. This makes every
+collective algorithm a schedulable kernel like any other, so it contends with
+compute and memory work instead of being priced in isolation. Proxy operations,
+ingress and multi-ring topologies are COMP-31.
 
 The [task-mix study](../../examples/gpu_task_mix/RESULTS.md) measures
 what limits each kind: compute scales with SMs and with the pipeline
@@ -2720,13 +2729,6 @@ semantic comparison remains DEPLOY-12's scope.
   accepted legacy artifact stays byte-identical. Until the new records land,
   concurrent demo CSVs are reviewed evidence but are not calibration-bundle
   records.
-- COMP-14 (Completeness; P1; L): add optional NCCL algorithm builders for
-  tree all-reduce, all-to-all, reduce-scatter and all-gather behind an
-  explicit algorithm selection. The ring builder remains the identity
-  baseline: selecting or omitting the default ring path must preserve every
-  accepted ring timestamp, counter and task order exactly.
-  P1 since 2026-09-07: the collective width tail study waits on the
-  all-gather, reduce-scatter and all-to-all builders.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,
