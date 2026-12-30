@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -25,6 +26,10 @@
 namespace {
 
 constexpr std::uint64_t kPsPerSec = 1000000000000ULL;
+
+std::string joinPath(const std::string& base, const char* leaf) {
+    return (std::filesystem::path(base) / leaf).string();
+}
 
 std::string readBytes(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -676,9 +681,9 @@ int main(int argc, char** argv) {
 
         // G5: 1-QP shared vs unshared byte identity.
         const MultiQpTxRun g5_unshared = runMultiQpTx(
-            cx5, {64}, 8192, 16, false, 0, false, scratch + "/g5_unshared");
+            cx5, {64}, 8192, 16, false, 0, false, joinPath(scratch, "g5_unshared"));
         const MultiQpTxRun g5_shared = runMultiQpTx(
-            cx5, {64}, 8192, 16, true, 0, false, scratch + "/g5_shared");
+            cx5, {64}, 8192, 16, true, 0, false, joinPath(scratch, "g5_shared"));
         const bool g5_single_qp_identical =
             (g5_unshared.per_qp_packet_ps == g5_shared.per_qp_packet_ps)
             && (g5_unshared.total_payload_bytes == g5_shared.total_payload_bytes)
@@ -689,9 +694,9 @@ int main(int argc, char** argv) {
 
         // E2: RNIC_CM_EVENT_RATE_UPDATED exact 20 Gb/s spacing + trace determinism.
         const SingleBurstRun e2_a = runControlBurst(
-            cx5, true, 1000, 32768, scratch + "/e2_a.trace", 0, 20000000000ULL);
+            cx5, true, 1000, 32768, joinPath(scratch, "e2_a.trace"), 0, 20000000000ULL);
         const SingleBurstRun e2_b = runControlBurst(
-            cx5, true, 1000, 32768, scratch + "/e2_b.trace", 0, 20000000000ULL);
+            cx5, true, 1000, 32768, joinPath(scratch, "e2_b.trace"), 0, 20000000000ULL);
 
         // E3: PFC_PAUSED + PFC_RESUMED and timed expiry on pfc_enabled=1 profile.
         rnic_cm_profile pfc_prof = cx5;
@@ -701,7 +706,7 @@ int main(int argc, char** argv) {
             false,
             0,
             32768,
-            scratch + "/e3_a.trace",
+            joinPath(scratch, "e3_a.trace"),
             1,
             2800000ULL,
             5000000ULL);
@@ -710,7 +715,7 @@ int main(int argc, char** argv) {
             false,
             0,
             32768,
-            scratch + "/e3_b.trace",
+            joinPath(scratch, "e3_b.trace"),
             1,
             2800000ULL,
             5000000ULL);
@@ -721,15 +726,15 @@ int main(int argc, char** argv) {
         const SingleBurstRun e4_ev_cnp =
             runControlBurst(cx5, true, 1000, 32768, "", 2);
         const SingleBurstRun e4_rx_cnp_a = runControlBurst(
-            cx5, true, 1000, 32768, scratch + "/e4_cnp_a.trace", 3);
+            cx5, true, 1000, 32768, joinPath(scratch, "e4_cnp_a.trace"), 3);
         const SingleBurstRun e4_rx_cnp_b = runControlBurst(
-            cx5, true, 1000, 32768, scratch + "/e4_cnp_b.trace", 3);
+            cx5, true, 1000, 32768, joinPath(scratch, "e4_cnp_b.trace"), 3);
         const SingleBurstRun e4_rx_pfc_a = runControlBurst(
             pfc_prof,
             false,
             0,
             32768,
-            scratch + "/e4_pfc_a.trace",
+            joinPath(scratch, "e4_pfc_a.trace"),
             4,
             2800000ULL,
             5000000ULL);
@@ -738,7 +743,7 @@ int main(int argc, char** argv) {
             false,
             0,
             32768,
-            scratch + "/e4_pfc_b.trace",
+            joinPath(scratch, "e4_pfc_b.trace"),
             4,
             2800000ULL,
             5000000ULL);
@@ -751,14 +756,14 @@ int main(int argc, char** argv) {
         for (std::size_t n : b1_qps) {
             const std::vector<std::uint64_t> counts(n, 1000);
             const std::string tp =
-                (n == 5) ? (scratch + "/e5_fwd") : std::string();
+                (n == 5) ? joinPath(scratch, "e5_fwd") : std::string();
             b1_runs.push_back(
                 runMultiQpTx(cx5, counts, 512, 64, true, 0, false, tp));
             if (n == 5) {
                 e5_rev = runMultiQpTx(
-                    cx5, counts, 512, 64, true, 0, true, scratch + "/e5_rev");
+                    cx5, counts, 512, 64, true, 0, true, joinPath(scratch, "e5_rev"));
                 e5_rep = runMultiQpTx(
-                    cx5, counts, 512, 64, true, 0, false, scratch + "/e5_rep");
+                    cx5, counts, 512, 64, true, 0, false, joinPath(scratch, "e5_rep"));
             }
         }
 
