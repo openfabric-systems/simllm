@@ -103,10 +103,10 @@ backend, allocating a GPU or importing a serving framework.
   `RequestAdmissionGate`. The loop owns scheduling, preemption, recompute and
   prefix-cache decisions, emits complete `StepRecord` rows plus ordered
   `KvCacheWork`, and advances one virtual clock only to the `StepResult`
-  returned by the existing pricing sink. When a C11 compiler or built wheel
-  extension is available (`native_loop_accel_available()`),
-  `SurrogateServingLoop.run()` executes the unified CPython C-API steady-loop
-  engine `simllm.deploy._loop_accel` over `@dataclass(slots=True)` step records
+  returned by the existing pricing sink. When a C11 compiler is available
+  (`native_loop_accel_available()`), `SurrogateServingLoop.run()` compiles out
+  of tree and executes the unified CPython C-API steady-loop engine
+  `_loop_accel` over `@dataclass(slots=True)` step records
   and an `O(1)` intrusive block-pool deque while matching the pure-Python loop
   byte for byte across every emission, KV operation, bookkeeping fact and free
   block order.

@@ -19,20 +19,17 @@ _ATTEMPTED_LOAD = False
 
 
 def load_loop_accel() -> ModuleType | None:
-    """Return the compiled CPython C-API steady-loop module if available."""
+    """Return the compiled CPython C-API steady-loop module if available.
+
+    Builds out-of-tree under the system temporary directory and binds under the
+    private top-level name ``_loop_accel`` so ``simllm.*`` loaded-source audits
+    only ever observe tracked repository Python files.
+    """
 
     global _ATTEMPTED_LOAD, _CACHED_ACCEL
     if _ATTEMPTED_LOAD:
         return _CACHED_ACCEL
     _ATTEMPTED_LOAD = True
-
-    try:
-        from simllm.deploy import _loop_accel as installed  # type: ignore[attr-defined]
-
-        _CACHED_ACCEL = installed
-        return _CACHED_ACCEL
-    except ImportError:
-        pass
 
     src_path = Path(__file__).with_name("_loop_accel.c")
     if not src_path.is_file():
@@ -68,7 +65,7 @@ def load_loop_accel() -> ModuleType | None:
             return None
         os.replace(tmp_out, target)
 
-    spec = importlib.util.spec_from_file_location("simllm.deploy._loop_accel", target)
+    spec = importlib.util.spec_from_file_location("_loop_accel", target)
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)

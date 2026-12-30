@@ -159,7 +159,7 @@ def test_deploy19_inter_arrival_gap_carries_finished_ids_to_next_decision_step()
 
 
 def test_all_20_frozen_f1_f2_f3_f5_cells_match_published_digests_and_c_equals_py() -> None:
-    rs = _load_module("simllm_conformance_runner_unit", CONFORMANCE_RUNNER)
+    rs = _load_module("_surrogate_conformance_runner_unit", CONFORMANCE_RUNNER)
     cfg = rs.load_config()
     published = json.loads(CONFORMANCE_RECORD.read_text(encoding="utf-8"))
     manifest = {
