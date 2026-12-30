@@ -666,7 +666,6 @@ def _run_sglang_live_submode(out_path: Path, run_dir: Path) -> None:
         configure,
         install,
         latest_worker,
-        read_output_token_ids,
         reset_configuration,
         tokenized_generate_request,
     )
@@ -747,17 +746,11 @@ def _run_sglang_live_submode(out_path: Path, run_dir: Path) -> None:
                 input_token_ids=PROMPT_TOKENS_1,
                 max_new_tokens=MAX_NEW_TOKENS,
             )
-            pump.enqueue(req0)
-            pump.enqueue(req1)
+            pump.submit([req0, req1])
 
             completions: list[dict[str, Any]] = []
-            tokens_by_req: dict[str, list[int]] = {"sgl-req-0": [], "sgl-req-1": []}
             for _ in range(16):
                 outcome = pump.step()
-                for payload in pump.drain_raw_outputs():
-                    batch_tokens = read_output_token_ids(payload)
-                    for rid, tok_ids in batch_tokens.items():
-                        tokens_by_req[rid] = list(tok_ids)
                 for comp in outcome.completions:
                     completions.append(
                         {
@@ -769,6 +762,10 @@ def _run_sglang_live_submode(out_path: Path, run_dir: Path) -> None:
                 if len(completions) == 2:
                     break
             assert len(completions) == 2, f"expected 2 completions, got {completions}"
+            tokens_by_req = {
+                rid: list(pump.output_token_ids(rid))
+                for rid in ("sgl-req-0", "sgl-req-1")
+            }
 
             event_timestamps_match_records = True
             if communicator_tp_size is not None:
