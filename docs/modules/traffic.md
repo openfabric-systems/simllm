@@ -117,6 +117,16 @@ projection without charging the analytic local duration again.
   this isolated projection. Full peer-engine population requires explicit,
   independently routed peer workloads under TRAF-26. Dense dims, an EP world
   below 2 or a zero-token record produce no ops.
+- `MoeLayerComputeSplit` (`MOE_LAYER_ORDERINGS`: `whole-layer-serial`,
+  `split-around-alltoall`, `split-with-shared-overlap`) splits MoE layer
+  compute around the dispatch and combine all-to-alls across `render_step_goal`,
+  `SerialStepLowerer`, and `HtsimStepSink` while keeping `whole-layer-serial`
+  byte-identical by default. `split-around-alltoall` wires multi-predecessor
+  `requires` frontiers (`after_multi`, `pairwise_all_to_allv_frontiers`) with
+  zero `calc 0` join gates, supports per-rank skewed expert MLP durations and
+  two-site `TP != EP` (`retain_mlp_tp_allreduce=True`) causal ordering, and
+  `split-with-shared-overlap` pins concurrent shared-expert GOAL work to
+  `cpu 1` in parallel with `dispatch -> routed-expert (cpu 0) -> combine`.
 - `step_moe_message_sequences` is the explicit
   `captured-message-sequence` precision level. It retains request identity and
   every contributing `(token_index, top_k_index)` position while emitting
@@ -1337,6 +1347,18 @@ request. Logical completion and physical drain are separate observables. This
 is component correctness; TRAF-45 owns live request latency and physical switched
 attachment, while TRAF-73 and TRAF-86 own hardware identification.
 
+The [MoE layer-ordering study](../../examples/moe_layer_ordering_v1/RESULTS.md)
+closes TRAF-9 (`PASS`: `6/6` fatal guards, `6/6` exact-oracle rows at `0 ps`
+residual, `6/6` prospective behavioral instances across `3` families, and `6/6`
+refusal controls in separate classes, `calibration_claim: false`). Splitting
+MoE compute around `dispatch` and `combine` with zero `calc 0` gates preserves
+balanced `whole-layer-serial` makespans and artifacts byte for byte while
+exposing hot-rank expert straggler delays (`+15.0 ms` prefill `TTFT` and
+`+6.0 ms` decode `TPOT` in `HtsimStepSink`), staggered-combine `W=8` packet
+incast relief (`-40,960 ps`), causal `TP=4 != EP=2` post-combine `mlp`
+all-reduce ordering, and `0 ps`-exact shared-expert stream overlap on `cpu 1`
+across fluid and packet `rnic-nn` sweeps.
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): TRAF-3 into TRAF-61 (the disaggregated
@@ -2367,16 +2389,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   per-source packet bound by degree; workloads, windows, per-source results and
   expectations remain unchanged. H1, H2 and H3 are registered but not run, so
   no candidate value or policy is promoted and TRAF-73 remains open.
-
-- TRAF-9 (Precision; P1; M): MoE layer op ordering. `render_step_goal` renders
-  one calc per layer followed by the TP allreduces and then dispatch and
-  combine back to back; a real MoE layer splits its compute around the
-  all-to-alls (attention and router before dispatch, expert MLP between
-  dispatch and combine) and may overlap shared-expert work with the a2avs. The
-  serial whole-layer calc keeps the makespan correct only to first order.
-  P1 since 2026-09-07: the split decides how much expert compute can overlap
-  the dispatch and combine all-to-alls, which the expert-parallel tail studies
-  price.
 
 - TRAF-89 (Precision; P2; S): account for the one-nanosecond `calc 0` joins in
   the exact standalone ring oracle. The collective width tail study's eight
