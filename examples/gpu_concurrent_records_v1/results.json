@@ -1,0 +1,384 @@
+{
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "id": "E1_g1_issue_order_matrix_five_cells_exact",
+      "observed": {
+        "all_started_zero": true,
+        "bytes_and_requests_exact": true,
+        "duration_cycles": [
+          329,
+          329,
+          329,
+          328,
+          328
+        ],
+        "duration_ps": [
+          329000,
+          329000,
+          329000,
+          328000,
+          328000
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "E2_g2_residency_serialization_and_backfill_exact",
+      "observed": {
+        "g2_half_compute_visits": [
+          0,
+          0,
+          0,
+          14,
+          14
+        ],
+        "g2_half_duration_cycles": 243,
+        "g2_half_memory_visits": [
+          0,
+          0,
+          14,
+          243,
+          243
+        ],
+        "g2_zero_compute_visits": [
+          0,
+          0,
+          0,
+          10,
+          10
+        ],
+        "g2_zero_duration_cycles": 133,
+        "g2_zero_memory_visits": [
+          0,
+          0,
+          0,
+          133,
+          133
+        ]
+      },
+      "passed": false
+    },
+    {
+      "id": "E3_rnic_producer_coupling_five_visit_projection_exact",
+      "observed": {
+        "cells": {
+          "cpu_proxy:half": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              5,
+              5
+            ]
+          },
+          "cpu_proxy:idle": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              4,
+              4
+            ]
+          },
+          "cpu_proxy:saturated": {
+            "delay_cycles": 20,
+            "visits": [
+              0,
+              0,
+              32,
+              36,
+              36
+            ]
+          },
+          "gpu_initiated:half": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              8,
+              8
+            ]
+          },
+          "gpu_initiated:idle": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              7,
+              7
+            ]
+          },
+          "gpu_initiated:saturated": {
+            "delay_cycles": 23,
+            "visits": [
+              0,
+              0,
+              32,
+              39,
+              39
+            ]
+          }
+        },
+        "rnic_producer_coupling_link_match": true
+      },
+      "passed": true
+    },
+    {
+      "id": "E4_distinct_five_visit_epochs_nonzero_submitted_eligible_and_completed",
+      "observed": {
+        "producer_visits": [
+          4,
+          10,
+          32,
+          39,
+          45
+        ],
+        "strictly_increasing": true
+      },
+      "passed": true
+    },
+    {
+      "id": "E5_seed_a100_and_h100_nccl_ring_concurrent_roundtrip_exact",
+      "observed": {
+        "a100_architecture_equal": true,
+        "a100_duration_cycles": 1943,
+        "a100_estimate_equal": true,
+        "h100_architecture_equal": true,
+        "h100_duration_cycles": 2213,
+        "h100_estimate_equal": true
+      },
+      "passed": true
+    }
+  ],
+  "expectations_freeze_commit": "e5db6285150a23b0fec2cbcc978656c11866a9ee",
+  "expectations_sha256": "4e4cd5bc6b79afdfe185e46acd5376126f20edd68979425813bb3d10fc64f706",
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+      "observed": {
+        "allow_dirty": false,
+        "ancestor_rc": 0,
+        "clean_worktree": true,
+        "expectations_sha256": "4e4cd5bc6b79afdfe185e46acd5376126f20edd68979425813bb3d10fc64f706",
+        "last_expectations_commit": "e5db6285150a23b0fec2cbcc978656c11866a9ee"
+      },
+      "passed": true
+    },
+    {
+      "id": "G2_canonical_bytes_zero_float_and_external_record_id",
+      "observed": {
+        "all_typed_valid": true,
+        "no_embedded_record_id": true,
+        "validated_objects": 28,
+        "zero_float_tokens": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G3_five_visit_monotonicity_and_byte_request_conservation",
+      "observed": {
+        "monotonic_and_conserved": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G4_legacy_gpu_model_artifact_v2_import_only_and_untouched",
+      "observed": {
+        "gpu_model_io_lf_sha256": "0d6f00a766240cab4944e87c1f636e297349f2fa21ed1b4eea796b7f69cb4a8b",
+        "v2_rejected_by_comp50": true,
+        "v2_roundtrip_equal": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G5_accepted_legacy_csv_and_json_artifacts_byte_identical",
+      "observed": {
+        "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+        "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+        "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2",
+        "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611",
+        "examples/rnic_gpu_producer_v1/results.csv": "5b397094ec9e942ab01915223dc6e80884ef62e67486ad1823d874ed2f2bf277"
+      },
+      "passed": true
+    },
+    {
+      "id": "G6_cross_process_canonical_determinism",
+      "observed": {
+        "cross_process_identical": true,
+        "pair_count": 14
+      },
+      "passed": true
+    }
+  ],
+  "findings": [
+    "F1: E2 pre-registered g2_zero_compute_visits as [0, 0, 0, 7, 7] (the 4-warp isolated compute control) instead of [0, 0, 0, 10, 10] (8 concurrent warps/SM sharing 4 LOOSE_ROUND_ROBIN warp schedulers, issuing compute pc 0..3 at cycles 0, 2, 4, 6 + 4-cycle ALU latency = 10 cycles); expectations.json is kept unwidened at 4/5 exact oracles and PS1 verifies 0-cycle parity with SmSchedulerModel.estimate_concurrent."
+  ],
+  "post_specified_checks": [
+    {
+      "id": "PS1_g2_zero_round_robin_interleaved_compute_completion_10_cycles",
+      "observed": {
+        "concurrent_compute_five_visits": [
+          0,
+          0,
+          0,
+          10,
+          10
+        ],
+        "concurrent_memory_five_visits": [
+          0,
+          0,
+          0,
+          133,
+          133
+        ],
+        "direct_scheduler_compute_completion_cycle": 10,
+        "isolated_compute_cycles": 7
+      },
+      "passed": true
+    }
+  ],
+  "prospective_behavioral_instances": [
+    {
+      "id": "B1_task_order_sensitivity_on_g1_issue_tie_and_distinct_sha256",
+      "observed": {
+        "distinct_input_sha256": true,
+        "distinct_output_sha256": true,
+        "memory_first_cycles": 329,
+        "network_first_cycles": 328
+      },
+      "passed": true
+    },
+    {
+      "id": "B2_producer_last_vs_producer_first_order_reverses_saturated_delay",
+      "observed": {
+        "cross_order_rejected": true,
+        "producer_first_finished_cycles": {
+          "cpu_proxy": 4,
+          "gpu_initiated": 7
+        },
+        "producer_first_started_cycle": 0,
+        "producer_last_finished_cycles": {
+          "cpu_proxy": 36,
+          "gpu_initiated": 39
+        },
+        "producer_last_started_cycle": 32
+      },
+      "passed": true
+    },
+    {
+      "id": "B3_coalesced_vs_uncoalesced_requested_vs_transacted_byte_separation",
+      "observed": {
+        "durations_cycles": [
+          133,
+          133,
+          133,
+          165
+        ],
+        "hbm_request_instructions": [
+          32,
+          32,
+          32,
+          32
+        ],
+        "hbm_requested_bytes": [
+          512,
+          512,
+          512,
+          512
+        ],
+        "hbm_transacted_bytes": [
+          512,
+          1024,
+          2048,
+          4096
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "B4_three_way_compute_memory_nccl_nvlink_contention_decomposition",
+      "observed": {
+        "concurrent_duration_cycles": 581,
+        "decomposition_preserved": true,
+        "hbm_bytes_by_task": [
+          0,
+          2048,
+          3072
+        ],
+        "isolated_cycles": {
+          "compute": 7,
+          "hbm_stream": 132,
+          "nccl_ring": 572
+        },
+        "nvlink_bytes_by_task": [
+          0,
+          0,
+          3072
+        ],
+        "regime": "issue-order",
+        "within_physical_interval": true
+      },
+      "passed": true
+    },
+    {
+      "id": "B5_evidence_manifest_closure_over_multi_cell_concurrent_suite",
+      "observed": {
+        "input_count": 14,
+        "inputs_precede_outputs": true,
+        "output_count": 14,
+        "total_objects": 28
+      },
+      "passed": true
+    }
+  ],
+  "record_schemas": [
+    "simllm-gpu-concurrent-input-v1",
+    "simllm-gpu-concurrent-output-v1"
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1_reordered_output_tasks_refused",
+      "passed": true
+    },
+    {
+      "id": "R2_non_monotonic_five_visit_times_refused",
+      "passed": true
+    },
+    {
+      "id": "R3_tampered_replay_cycles_bytes_or_request_counts_refused",
+      "passed": true
+    },
+    {
+      "id": "R4_float_or_embedded_record_id_or_noncanonical_json_refused",
+      "passed": true
+    },
+    {
+      "id": "R5_manifest_missing_input_or_cycle_refused",
+      "passed": true
+    },
+    {
+      "id": "R6_legacy_v2_artifact_rejected_by_comp50_typed_validator",
+      "passed": true
+    }
+  ],
+  "run_commit": "8ac9cb50c611c1e623ffb5b68d49e48e5fec7699",
+  "schema": "simllm-study-results-v1",
+  "study_id": "gpu_concurrent_records_v1",
+  "summary": {
+    "exact_oracles_passed": "4/5",
+    "fatal_guards_held": "6/6",
+    "post_specified_passed": "1/1",
+    "prospective_behavioral_passed": "5/5",
+    "refusal_controls_passed": "6/6"
+  },
+  "tasks": [
+    "COMP-13"
+  ],
+  "verdict": "NONVOID",
+  "void": false
+}
