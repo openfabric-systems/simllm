@@ -1,0 +1,720 @@
+{
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "id": "E1_disabled_v1_v2_v3_step_and_legacy_projection_byte_preservation",
+      "observed": {
+        "cells_checked": 6,
+        "failures": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "E2_surrogate_c_vs_python_and_published_60_digest_preservation",
+      "observed": {
+        "c_vs_python_failures": 0,
+        "native_accel_available": true,
+        "published_digest_failures": 0,
+        "surrogate_cells_checked": 23
+      },
+      "passed": true
+    },
+    {
+      "id": "E3_runner_kv_step_one_to_one_slot_write_and_byte_conservation",
+      "observed": {
+        "failures": 0,
+        "runner_aggregate_write_bytes_by_cell": {
+          "f1-budget16-seqs2": 1474560,
+          "f3-blocks3-seqs2": 2555904,
+          "f3-blocks5-seqs2": 1769472,
+          "f4-one-full-prefix-block": 884736,
+          "f4-several-full-prefix-blocks": 4866048,
+          "f4-zero-full-prefix-blocks": 1671168
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E4_zero_block_and_refcount_residual_against_live_block_pool",
+      "observed": {
+        "cells_checked": 6,
+        "failures": 0
+      },
+      "passed": true
+    }
+  ],
+  "expectations_freeze_commit": "7518354a83289cf98abf96beac6071997b908550",
+  "expectations_sha256": "a8e835a7089f7041e6ddebb7f5def5f2d02825779c101c628a46780bc3821e30",
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+      "observed": {
+        "allow_dirty": false,
+        "ancestor_rc": 0,
+        "clean_worktree": true,
+        "expectations_sha256": "a8e835a7089f7041e6ddebb7f5def5f2d02825779c101c628a46780bc3821e30",
+        "last_expectations_commit": "7518354a83289cf98abf96beac6071997b908550"
+      },
+      "passed": true
+    },
+    {
+      "id": "G2_preserved_surrogate_conformance_and_byte_locked_deploy_sha256",
+      "observed": {
+        "files_checked": 9,
+        "mismatches": []
+      },
+      "passed": true
+    },
+    {
+      "id": "G3_pinned_vllm_0271_scheduler_and_granite_model_config_sha256",
+      "observed": {
+        "cells_x_arms_checked": 24,
+        "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b"
+      },
+      "passed": true
+    },
+    {
+      "id": "G4_native_scheduler_output_and_causal_tuple_conserved_across_all_6_cells",
+      "observed": {
+        "cells_checked": 6,
+        "failures": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "G5_kv_lifecycle_ledger_consumes_live_v3_and_surrogate_streams_cleanly",
+      "observed": {
+        "cells_checked": 6,
+        "failures": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "G6_repeat_subprocess_v3_sidecar_and_projection_byte_determinism",
+      "observed": {
+        "repeat_cell": "f4-one-full-prefix-block"
+      },
+      "passed": true
+    }
+  ],
+  "ledger_reports_by_cell": {
+    "f1-budget16-seqs2": {
+      "live_v3": {
+        "allocated_blocks": 3,
+        "capacity_blocks": 127,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 127,
+        "freed_blocks": 3,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 0,
+        "recomputed_tokens": 0,
+        "released_references": 3,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      },
+      "surrogate": {
+        "allocated_blocks": 3,
+        "capacity_blocks": 127,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 127,
+        "freed_blocks": 3,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 0,
+        "recomputed_tokens": 0,
+        "released_references": 3,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      }
+    },
+    "f3-blocks3-seqs2": {
+      "live_v3": {
+        "allocated_blocks": 5,
+        "capacity_blocks": 2,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 2,
+        "freed_blocks": 5,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 0,
+        "recomputed_tokens": 16,
+        "released_references": 5,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      },
+      "surrogate": {
+        "allocated_blocks": 5,
+        "capacity_blocks": 2,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 2,
+        "freed_blocks": 5,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 0,
+        "recomputed_tokens": 16,
+        "released_references": 5,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      }
+    },
+    "f3-blocks5-seqs2": {
+      "live_v3": {
+        "allocated_blocks": 4,
+        "capacity_blocks": 4,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 4,
+        "freed_blocks": 4,
+        "live_blocks": 0,
+        "peak_live_blocks": 4,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 0,
+        "recomputed_tokens": 0,
+        "released_references": 4,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      },
+      "surrogate": {
+        "allocated_blocks": 4,
+        "capacity_blocks": 4,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 4,
+        "freed_blocks": 4,
+        "live_blocks": 0,
+        "peak_live_blocks": 4,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 0,
+        "recomputed_tokens": 0,
+        "released_references": 4,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      }
+    },
+    "f4-one-full-prefix-block": {
+      "live_v3": {
+        "allocated_blocks": 3,
+        "capacity_blocks": 7,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 6,
+        "freed_blocks": 2,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 1,
+        "prefix_hit_tokens": 16,
+        "read_bytes": 0,
+        "reclaimable_blocks": 1,
+        "recomputed_tokens": 0,
+        "released_references": 4,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 1,
+        "write_bytes": 0
+      },
+      "surrogate": {
+        "allocated_blocks": 3,
+        "capacity_blocks": 7,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 6,
+        "freed_blocks": 2,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 1,
+        "prefix_hit_tokens": 16,
+        "read_bytes": 0,
+        "reclaimable_blocks": 1,
+        "recomputed_tokens": 0,
+        "released_references": 4,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 1,
+        "write_bytes": 0
+      }
+    },
+    "f4-several-full-prefix-blocks": {
+      "live_v3": {
+        "allocated_blocks": 9,
+        "capacity_blocks": 4,
+        "evicted_blocks": 3,
+        "eviction_causes": [
+          [
+            "prefix-cache-capacity",
+            3
+          ]
+        ],
+        "free_blocks": 1,
+        "freed_blocks": 3,
+        "live_blocks": 0,
+        "peak_live_blocks": 4,
+        "prefix_hit_blocks": 3,
+        "prefix_hit_tokens": 48,
+        "read_bytes": 0,
+        "reclaimable_blocks": 3,
+        "recomputed_tokens": 0,
+        "released_references": 12,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 3,
+        "write_bytes": 0
+      },
+      "surrogate": {
+        "allocated_blocks": 9,
+        "capacity_blocks": 4,
+        "evicted_blocks": 3,
+        "eviction_causes": [
+          [
+            "prefix-cache-capacity",
+            3
+          ]
+        ],
+        "free_blocks": 1,
+        "freed_blocks": 3,
+        "live_blocks": 0,
+        "peak_live_blocks": 4,
+        "prefix_hit_blocks": 3,
+        "prefix_hit_tokens": 48,
+        "read_bytes": 0,
+        "reclaimable_blocks": 3,
+        "recomputed_tokens": 0,
+        "released_references": 12,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 3,
+        "write_bytes": 0
+      }
+    },
+    "f4-zero-full-prefix-blocks": {
+      "live_v3": {
+        "allocated_blocks": 4,
+        "capacity_blocks": 7,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 5,
+        "freed_blocks": 2,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 2,
+        "recomputed_tokens": 0,
+        "released_references": 4,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      },
+      "surrogate": {
+        "allocated_blocks": 4,
+        "capacity_blocks": 7,
+        "evicted_blocks": 0,
+        "eviction_causes": [],
+        "free_blocks": 5,
+        "freed_blocks": 2,
+        "live_blocks": 0,
+        "peak_live_blocks": 2,
+        "prefix_hit_blocks": 0,
+        "prefix_hit_tokens": 0,
+        "read_bytes": 0,
+        "reclaimable_blocks": 2,
+        "recomputed_tokens": 0,
+        "released_references": 4,
+        "reserved_blocks": 0,
+        "retained_blocks": 0,
+        "touched_blocks": 0,
+        "write_bytes": 0
+      }
+    }
+  },
+  "mutation_and_refusal_controls": [
+    {
+      "diagnostic": "baseline_mismatches=0, mutant_mismatches=2",
+      "id": "M1_record_num_new_tokens_corruption_transitions_pass_to_fail",
+      "passed": true
+    },
+    {
+      "diagnostic": "stream 0->2, accounting 0->5",
+      "id": "M2_kv_stream_and_accounting_corruption_transitions_pass_to_fail",
+      "passed": true
+    },
+    {
+      "diagnostic": "baseline_mismatches=0, mutant_mismatches=1",
+      "id": "M3_pricing_step_latency_corruption_transitions_pass_to_fail",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: allocation_epoch 1 slot-write schedule [('first', 17, 17)] disagrees with runner-kv-step schedule [('first', 18, 17)]",
+      "id": "R1_v3_bridge_refuses_runner_kv_step_token_mismatch",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: sidecar row 7 slot-write token_end=999 exceeds 2 active blocks of 16 tokens; ValueError: sidecar row 7 slot-write observed unowned block in (0, 0)",
+      "id": "R2_v3_bridge_refuses_slot_write_span_or_unowned_block_corruption",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: SIMLLM_VLLM_ORACLE_KV_DETAIL must be v1, v2 or v3, got 'v4'",
+      "id": "R3_oracle_kv_detail_rejects_unknown_selector",
+      "passed": true
+    }
+  ],
+  "prospective_behavioral_instances": [
+    {
+      "cell_id": "f1-budget16-seqs2",
+      "id": "B1_f6_f1_budget16_seqs2_exact_pricing_and_kv_accounting",
+      "observed": {
+        "arrival_anchored_metrics_equal": true,
+        "arrival_anchored_request_metrics": {
+          "r0": {
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 1984000,
+            "token_count": 2,
+            "tpot_ps": "1000000",
+            "ttft_ps": 984000
+          },
+          "r1": {
+            "first_token_at_ps": 1984000,
+            "first_token_queue_ps": 16000,
+            "last_token_at_ps": 2984000,
+            "token_count": 2,
+            "tpot_ps": "1000000",
+            "ttft_ps": 1984000
+          },
+          "r2": {
+            "first_token_at_ps": 2984000,
+            "first_token_queue_ps": 2000000,
+            "last_token_at_ps": 3984000,
+            "token_count": 2,
+            "tpot_ps": "1000000",
+            "ttft_ps": 2984000
+          }
+        },
+        "decision_step_count": 4,
+        "f6_clause_mismatch_count": 0,
+        "f6_clause_status": "PASS",
+        "live_kv_accounting": {
+          "action_counts": {
+            "allocate": 3,
+            "free": 3,
+            "release": 3,
+            "reserve": 3,
+            "write": 7
+          },
+          "block_visits": {
+            "allocate": 3,
+            "free": 3,
+            "release": 3,
+            "reserve": 0,
+            "write": 7
+          },
+          "token_spans": {
+            "allocate": 48,
+            "free": 48,
+            "release": 48,
+            "reserve": 48,
+            "write": 30
+          }
+        },
+        "runner_aggregate_write_bytes": 1474560,
+        "surrogate_kv_accounting": {
+          "action_counts": {
+            "allocate": 3,
+            "free": 3,
+            "release": 3,
+            "reserve": 3,
+            "write": 7
+          },
+          "block_visits": {
+            "allocate": 3,
+            "free": 3,
+            "release": 3,
+            "reserve": 0,
+            "write": 7
+          },
+          "token_spans": {
+            "allocate": 48,
+            "free": 48,
+            "release": 48,
+            "reserve": 48,
+            "write": 30
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "cell_id": "f3-blocks3-seqs2",
+      "id": "B2_f6_f3_blocks3_seqs2_exact_pricing_and_kv_accounting",
+      "observed": {
+        "arrival_anchored_metrics_equal": true,
+        "arrival_anchored_request_metrics": {
+          "a": {
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 2984000,
+            "token_count": 3,
+            "tpot_ps": "1000000",
+            "ttft_ps": 984000
+          },
+          "b": {
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 4984000,
+            "token_count": 3,
+            "tpot_ps": "2000000",
+            "ttft_ps": 984000
+          }
+        },
+        "decision_step_count": 5,
+        "f6_clause_mismatch_count": 0,
+        "f6_clause_status": "PASS",
+        "live_kv_accounting": {
+          "action_counts": {
+            "allocate": 4,
+            "free": 3,
+            "recompute": 1,
+            "release": 3,
+            "reserve": 4,
+            "write": 6
+          },
+          "block_visits": {
+            "allocate": 5,
+            "free": 5,
+            "recompute": 0,
+            "release": 5,
+            "reserve": 0,
+            "write": 10
+          },
+          "token_spans": {
+            "allocate": 80,
+            "free": 80,
+            "recompute": 16,
+            "release": 80,
+            "reserve": 80,
+            "write": 52
+          }
+        },
+        "runner_aggregate_write_bytes": 2555904,
+        "surrogate_kv_accounting": {
+          "action_counts": {
+            "allocate": 4,
+            "free": 3,
+            "recompute": 1,
+            "release": 3,
+            "reserve": 4,
+            "write": 6
+          },
+          "block_visits": {
+            "allocate": 5,
+            "free": 5,
+            "recompute": 0,
+            "release": 5,
+            "reserve": 0,
+            "write": 10
+          },
+          "token_spans": {
+            "allocate": 80,
+            "free": 80,
+            "recompute": 16,
+            "release": 80,
+            "reserve": 80,
+            "write": 52
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "cell_id": "f4-one-full-prefix-block",
+      "id": "B3_f6_f4_one_full_prefix_block_exact_pricing_and_kv_accounting",
+      "observed": {
+        "arrival_anchored_metrics_equal": true,
+        "arrival_anchored_request_metrics": {
+          "first": {
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 984000,
+            "token_count": 1,
+            "tpot_ps": null,
+            "ttft_ps": 984000
+          },
+          "repeat": {
+            "first_token_at_ps": 2984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 2984000,
+            "token_count": 1,
+            "tpot_ps": null,
+            "ttft_ps": 984000
+          }
+        },
+        "decision_step_count": 2,
+        "f6_clause_mismatch_count": 0,
+        "f6_clause_status": "PASS",
+        "live_kv_accounting": {
+          "action_counts": {
+            "allocate": 2,
+            "bind-prefix": 1,
+            "free": 2,
+            "release": 2,
+            "reserve": 2,
+            "touch": 1,
+            "write": 2
+          },
+          "block_visits": {
+            "allocate": 3,
+            "bind-prefix": 1,
+            "free": 2,
+            "release": 4,
+            "reserve": 0,
+            "touch": 1,
+            "write": 4
+          },
+          "token_spans": {
+            "allocate": 48,
+            "bind-prefix": 16,
+            "free": 32,
+            "release": 64,
+            "reserve": 48,
+            "touch": 16,
+            "write": 18
+          }
+        },
+        "runner_aggregate_write_bytes": 884736,
+        "surrogate_kv_accounting": {
+          "action_counts": {
+            "allocate": 2,
+            "bind-prefix": 1,
+            "free": 2,
+            "release": 2,
+            "reserve": 2,
+            "touch": 1,
+            "write": 2
+          },
+          "block_visits": {
+            "allocate": 3,
+            "bind-prefix": 1,
+            "free": 2,
+            "release": 4,
+            "reserve": 0,
+            "touch": 1,
+            "write": 4
+          },
+          "token_spans": {
+            "allocate": 48,
+            "bind-prefix": 16,
+            "free": 32,
+            "release": 64,
+            "reserve": 48,
+            "touch": 16,
+            "write": 18
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "B4_full_10_action_stream_bijection_and_ledger_equality_across_6_f6_f7_cells",
+      "observed": {
+        "block_bijections": {
+          "f1-budget16-seqs2": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          },
+          "f3-blocks3-seqs2": {
+            "1": "1",
+            "2": "2"
+          },
+          "f3-blocks5-seqs2": {
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          },
+          "f4-one-full-prefix-block": {
+            "1": "1",
+            "2": "2"
+          },
+          "f4-several-full-prefix-blocks": {
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4"
+          },
+          "f4-zero-full-prefix-blocks": {
+            "1": "1",
+            "2": "2",
+            "3": "3"
+          }
+        },
+        "full_alphabet_mismatch_counts": {
+          "f1-budget16-seqs2": 0,
+          "f3-blocks3-seqs2": 0,
+          "f3-blocks5-seqs2": 0,
+          "f4-one-full-prefix-block": 0,
+          "f4-several-full-prefix-blocks": 0,
+          "f4-zero-full-prefix-blocks": 0
+        },
+        "ledger_reports_equal": {
+          "f1-budget16-seqs2": true,
+          "f3-blocks3-seqs2": true,
+          "f3-blocks5-seqs2": true,
+          "f4-one-full-prefix-block": true,
+          "f4-several-full-prefix-blocks": true,
+          "f4-zero-full-prefix-blocks": true
+        }
+      },
+      "passed": true
+    }
+  ],
+  "run_commit": "b56c62aceb5cf0f58718a08ba708114eb3c2eed9",
+  "schema": "simllm-study-results-v1",
+  "study_id": "surrogate_f6_kv_accounting_v1",
+  "summary": {
+    "controls_passed": "6/6",
+    "exact_oracles_passed": "4/4",
+    "fatal_guards_held": "6/6",
+    "prospective_behavioral_passed": "4/4"
+  },
+  "tasks": [
+    "DEPLOY-20"
+  ],
+  "verdict": "PASS",
+  "void": false
+}

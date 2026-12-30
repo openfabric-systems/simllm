@@ -73,6 +73,7 @@ enum class PcieOperation : std::uint8_t {
 enum class PcieDirection : std::uint8_t {
     HostToDevice,
     DeviceToHost,
+    DeviceToDevice,
 };
 
 enum class PcieOrdering : std::uint8_t {
