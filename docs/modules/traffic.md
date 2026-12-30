@@ -1250,9 +1250,23 @@ combine bytes per rank. The isolated-engine default is unchanged. The
 existing MiniMax publication is complete only for its pinned legacy authority.
 Its EP 8 PASS holds only under that legacy authority pin; explicit successor
 binding gives quotient 0.946736591 against the MiniMax freeze's
-packet-over-external floor of 1.0 and therefore refutes the cell. The rebinding
-and superseding publication are registered in TRAF-83 rather than silently
-defaulted. TRAF-76's aggregate surface records a post-specified regression on
+packet-over-external floor of 1.0 and therefore refutes the cell. That
+rebinding and superseding publication (TRAF-83) are now closed by
+[examples/minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md)
+(NONVOID: 6/6 fatal guards, 8/8 exact-oracle rows, 5/6 unwidened prospective
+behavioral instances with F1 ledgered on B3's legacy W=8 65,536 B vs 1,048,576 B
+piecewise-BIC boundary inversion plus 1/1 post-specified PS1, and 8/8 refusal
+controls held in separate classes): `resolve_h200_collective_authority`,
+`HtsimStepSinkConfig.collective_floor_authority`,
+`compare_collective_service_to_floor`, and `--authority` require explicit
+selection among `"off"`, `h200-nccl-2.26.2-aggregate-floor-v1` and
+`h200-nccl-2.26.2-aggregate-anchor-v4` (refusing implicit aliases), preserve
+the default `"off"` path and all legacy MiniMax artifacts byte for byte, and
+republish MiniMax Family D as 0 of 3 under successor binding (`EP 8`
+`1.819675065` ms, quotient `0.946736591 < 1.0` `REFUTED`; `EP 32` and `EP 128`
+direct unfitted ranks rejected and explicit rank-8 compatibility donor
+transfers `REFUTED` at `0.435918938` and `0.847299382`; `EP 256` kept
+`UNSCORED DIAGNOSTIC` at `1.218996537`). TRAF-76's aggregate surface records a post-specified regression on
 an adaptively reused 63-cell evaluation set with training-cell-only numeric
 evaluation: all 63 H200 cells pass with 2.5010 percent median, 8.6958 percent
 p95 and 9.9262 percent maximum relative error. The matched D8 coordinate moves
@@ -1567,11 +1581,12 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   0.946736591 against the MiniMax freeze's packet-over-external requirement of
   at least 1.0 and refutes it. MiniMax Family D is 0 of 3 under
   successor binding; EP 32 and EP 128 remain refuted legacy rank-8 donor
-  transfers, and the successor rejects their unfitted ranks. TRAF-83 owns the
-  explicit rebinding and superseding publication with unchanged bands, so no
-  successor is silently defaulted. Attempt 0005 remains visible as a 46-of-63
-  refutation of the paired-operation trend ratio. TRAF-76 stays open for the
-  packet integration in TRAF-82, the MiniMax rebinding in TRAF-83 and genuinely
+  transfers, and the successor rejects their unfitted ranks.
+  [examples/minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md)
+  closes TRAF-83 with explicit authority selection across every consumer and
+  unchanged bands, so no successor is silently defaulted. Attempt 0005 remains
+  visible as a 46-of-63 refutation of the paired-operation trend ratio. TRAF-76
+  stays open for the packet integration in TRAF-82 and genuinely
   independent H200 validation in TRAF-84. TRAF-77 owns cross-node transport
   calibration, TRAF-78 owns destination geometry, TRAF-75 owns directional
   precision selection, and COMP-89 owns independent calibration of the
@@ -1593,22 +1608,8 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   timing is enabled, deterministic replay and a byte-identical identity off
   path. Until then the nonzero-fan-in packet mechanism remains an explicitly
   transferred local component and TRAF-76 stays open. This entry's packet
-  scope is unchanged; landing it alone does not close TRAF-76 while TRAF-83
-  and TRAF-84 remain open.
-- TRAF-83 (Precision; P1; M): explicitly rebind and supersede the MiniMax
-  expert-parallel scaling publication under the completed aggregate authority,
-  without changing any frozen band. Preserve the legacy publication and its
-  authority pin, then predeclare the successor binding and republish Family D.
-  The exact EP 8 coordinate uses the same operations, rank, 196,608 operation
-  bytes, 65 repeats and 1.922050 ms external arm; its successor quotient is
-  0.946736591, below the frozen packet-over-external floor of 1.0, so the
-  legacy EP 8 PASS reverses to a refutation. EP 32 and EP 128 remain refuted
-  rank-8 donor transfers under the legacy authority, while the successor
-  rejects their unfitted ranks. Acceptance makes the authority choice explicit
-  at every consumer, preserves the legacy off path byte for byte, reports
-  successor Family D as 0 of 3 unless new predeclared evidence changes a cell,
-  and publishes the superseding MiniMax result without silently changing a
-  default.
+  scope is unchanged; landing it alone does not close TRAF-76 while TRAF-84
+  remains open.
 - TRAF-84 (Precision; P1; L): independently validate the completed H200
   aggregate surface on cells never used in any fitting, model-form selection,
   branch selection, threshold selection or prior evaluation decision. Freeze
