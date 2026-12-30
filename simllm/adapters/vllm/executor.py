@@ -97,7 +97,7 @@ import os
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from numbers import Integral
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
@@ -138,6 +138,7 @@ from simllm.core import (
     step_records_to_json,
     write_step_records,
 )
+from simllm.traffic import MoeActivationPrecision
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     from vllm.config import VllmConfig
@@ -152,6 +153,7 @@ __all__ = [
     "ExpertParallelGeometry",
     "HostModelStepSink",
     "ModelDims",
+    "MoePrecisionStepSink",
     "ObservationStepSink",
     "ReplayTokenSource",
     "SimExecutor",
@@ -166,6 +168,7 @@ __all__ = [
     "fabricate_sampled_tokens",
     "latest_executor",
     "model_dims_from_vllm_config",
+    "moe_activation_precision_from_vllm_config",
     "observe_scheduler_output",
     "reset_configuration",
     "step_kernel",
@@ -214,6 +217,18 @@ class ExpertGroupStepSink(Protocol):
 
     def bind_expert_group(self, ep_ranks: Sequence[int]) -> None:
         """Bind the adapter-derived expert-parallel group before any step."""
+        ...
+
+
+@runtime_checkable
+class MoePrecisionStepSink(Protocol):
+    """A sink that accepts adapter-derived directional MoE element widths."""
+
+    def bind_moe_activation_precision(
+        self,
+        precision: MoeActivationPrecision,
+    ) -> None:
+        """Bind directional dispatch and combine widths before any step."""
         ...
 
 
@@ -325,6 +340,7 @@ class SimExecutorConfig:
     replay_run_path: str | None = None
     observed_schedule: str = OBSERVED_SCHEDULE_OFF
     pool_role: str = "single"
+    directional_moe_precision: bool = True
 
     def __post_init__(self) -> None:
         if self.mode not in ("virtual", "paced"):
@@ -344,6 +360,8 @@ class SimExecutorConfig:
             raise ValueError("SIMLLM_VLLM_KV_MEMORY_BYTES must be positive")
         if not isinstance(self.emit_sampled_request_ids, bool):
             raise TypeError("emit_sampled_request_ids must be a boolean")
+        if not isinstance(self.directional_moe_precision, bool):
+            raise TypeError("directional_moe_precision must be a boolean")
 
     def selected_precision_levels(
         self,
@@ -405,6 +423,10 @@ class SimExecutorConfig:
             pool_role=(
                 _env_str(env, "SIMLLM_VLLM_POOL_ROLE", "single") or "single"
             ).lower(),
+            directional_moe_precision=(
+                _env_bool(env, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
+                and _env_bool(env, "SIMLLM_VLLM_MOE_DIRECTIONAL_PRECISION", True)
+            ),
         )
 
     def gpu_spec(self) -> GpuSpec:
@@ -847,6 +869,7 @@ class ExpertParallelGeometry:
     all2all_backend: str = "allgather_reducescatter"
     use_all2all_kernels: bool = False
     combine_is_reducing: bool = False
+    moe_activation_precision: MoeActivationPrecision | None = None
 
     @property
     def renders_expert_combine(self) -> bool:
@@ -1055,7 +1078,10 @@ def expert_parallel_geometry(vllm_config: VllmConfig) -> ExpertParallelGeometry:
         getattr(parallel_config, "all2all_backend", "") or "allgather_reducescatter"
     )
     use_all2all_kernels = use_ep and (data_parallel > 1 or context_parallel > 1)
-    return ExpertParallelGeometry(
+    combine_is_reducing = (
+        _combine_is_reducing(backend) if use_all2all_kernels else False
+    )
+    geometry = ExpertParallelGeometry(
         flatten_tp_size=flatten_tp_size,
         use_ep=use_ep,
         ep_size=flatten_tp_size if use_ep else 1,
@@ -1064,9 +1090,224 @@ def expert_parallel_geometry(vllm_config: VllmConfig) -> ExpertParallelGeometry:
         ep_rank=ep_ranks.index(rank),
         all2all_backend=backend,
         use_all2all_kernels=use_all2all_kernels,
-        combine_is_reducing=(
-            _combine_is_reducing(backend) if use_all2all_kernels else False
-        ),
+        combine_is_reducing=combine_is_reducing,
+    )
+    return geometry
+
+
+def _dtype_bytes_from_vllm_dtype(dtype: Any, *, default: int = 2) -> int:
+    itemsize = getattr(dtype, "itemsize", None)
+    if type(itemsize) is int and itemsize > 0:
+        return itemsize
+    text = str(dtype or "").strip().lower()
+    if text in {"", "auto", "none"}:
+        return default
+    if text in {"bfloat16", "torch.bfloat16", "bf16", "float16", "torch.float16", "fp16", "half"}:
+        return 2
+    if text in {"float32", "torch.float32", "fp32", "float"}:
+        return 4
+    if text in {"fp8", "float8_e4m3fn", "torch.float8_e4m3fn", "float8_e4m3fnuz", "fp8_e4m3", "fp8_e5m2"}:
+        return 1
+    raise ValueError(f"unrecognized vLLM activation dtype {dtype!r}")
+
+
+def _vllm_is_moe_model(vllm_config: Any) -> bool:
+    model_config = getattr(vllm_config, "model_config", None)
+    if model_config is None:
+        return False
+    is_moe = getattr(model_config, "is_moe", None)
+    if is_moe is not None:
+        return bool(is_moe)
+    text_config = _safe(lambda: model_config.hf_text_config)
+    hf_config = getattr(model_config, "hf_config", None)
+    for cfg in (text_config, hf_config):
+        if cfg is None:
+            continue
+        for attr in ("num_local_experts", "num_experts", "n_routed_experts"):
+            val = getattr(cfg, attr, None)
+            if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+                return True
+    return False
+
+
+def moe_activation_precision_from_vllm_config(
+    vllm_config: VllmConfig,
+    *,
+    env: Mapping[str, str] | None = None,
+    directional_enabled: bool = True,
+) -> MoeActivationPrecision | None:
+    """Resolve separate MoE dispatch and combine element widths off a ``VllmConfig``.
+
+    Returns ``None`` when the model is dense, when the parallel configuration
+    executes no reducing all-to-all combine, or when directional precision is
+    explicitly bypassed. Under pinned vLLM ``0.27.1``
+    (``model_executor/layers/fused_moe/all2all_utils.py:173-372`` and
+    ``prepare_finalize/{deepep_ht,deepep_ll,deepep_v2,mori,nixl_ep,flashinfer_*}.py``),
+    block-quantized ``128x128`` FP8 configurations (plus dynamic per-token FP8
+    on ``mori``/``flashinfer_nvlink_two_sided`` and ``mxfp8`` on
+    ``flashinfer_nvlink_one_sided``) dispatch at ``1`` byte per element while
+    returning ordinary combine outputs in the model activation dtype (``2``
+    bytes for BF16). Sub-byte ``nvfp4``/``fp4`` and unknown quantization schemes
+    fail closed.
+    """
+
+    env_map = os.environ if env is None else env
+    if (
+        not directional_enabled
+        or not _env_bool(env_map, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
+        or not _env_bool(env_map, "SIMLLM_VLLM_MOE_DIRECTIONAL_PRECISION", True)
+    ):
+        return None
+    if not _vllm_is_moe_model(vllm_config):
+        return None
+    geometry = expert_parallel_geometry(vllm_config)
+    if not geometry.renders_expert_combine:
+        return None
+
+    model_config = vllm_config.model_config
+    model_dtype_bytes = _dtype_bytes_from_vllm_dtype(
+        getattr(model_config, "dtype", None),
+        default=2,
+    )
+    if (
+        geometry.all2all_backend == "deepep_low_latency"
+        and _env_bool(env_map, "VLLM_DEEPEPLL_NVFP4_DISPATCH", False)
+    ):
+        raise NotImplementedError(
+            "vLLM VLLM_DEEPEPLL_NVFP4_DISPATCH selects sub-byte 4-bit dispatch "
+            "that MoeActivationPrecision cannot represent as whole element bytes"
+        )
+
+    quant_config = getattr(vllm_config, "quant_config", None)
+    text_config = _safe(lambda: model_config.hf_text_config)
+    hf_config = getattr(model_config, "hf_config", None)
+    hf_quant = getattr(text_config, "quantization_config", None)
+    if hf_quant is None and hf_config is not None:
+        hf_quant = getattr(hf_config, "quantization_config", None)
+
+    method = ""
+    if quant_config is not None:
+        get_name = getattr(quant_config, "get_name", None)
+        if callable(get_name):
+            method = str(get_name() or "")
+        if not method:
+            method = str(
+                getattr(quant_config, "quant_method", None)
+                or getattr(quant_config, "quant_dtype", None)
+                or ""
+            )
+        if not method:
+            cls_name = type(quant_config).__name__.lower()
+            if "nvfp4" in cls_name or "fp4" in cls_name:
+                method = "nvfp4"
+            elif "mxfp8" in cls_name:
+                method = "mxfp8"
+            elif "fp8" in cls_name:
+                method = "fp8"
+            elif "awq" in cls_name:
+                method = "awq"
+            elif "gptq" in cls_name:
+                method = "gptq"
+            else:
+                method = cls_name
+    if not method and isinstance(hf_quant, Mapping):
+        method = str(
+            hf_quant.get("quant_method")
+            or hf_quant.get("quant_dtype")
+            or ""
+        )
+    elif not method and hf_quant is not None:
+        method = str(
+            getattr(hf_quant, "quant_method", None)
+            or getattr(hf_quant, "quant_dtype", None)
+            or ""
+        )
+    if not method:
+        method = str(getattr(model_config, "quantization", None) or "")
+    method = method.strip().lower()
+
+    if method in {"", "none"}:
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=model_dtype_bytes,
+            combine_bytes_per_element=model_dtype_bytes,
+        )
+    if method in {"nvfp4", "fp4", "mxfp4", "modelopt_fp4"}:
+        raise NotImplementedError(
+            f"vLLM sub-byte MoE quantization {method!r} cannot be represented "
+            "as whole element bytes"
+        )
+    if method in {
+        "awq",
+        "awq_marlin",
+        "gptq",
+        "gptq_marlin",
+        "marlin",
+        "bitsandbytes",
+        "gguf",
+    }:
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=model_dtype_bytes,
+            combine_bytes_per_element=model_dtype_bytes,
+        )
+    if method == "mxfp8":
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=1,
+            combine_bytes_per_element=model_dtype_bytes,
+        )
+    if method in {
+        "fp8",
+        "float8_e4m3fn",
+        "float8_e4m3fnuz",
+        "fp8_e4m3",
+        "fp8_e5m2",
+        "modelopt",
+    }:
+        block_size = getattr(quant_config, "weight_block_size", None)
+        if block_size is None:
+            block_size = getattr(quant_config, "block_shape", None)
+        if block_size is None and isinstance(hf_quant, Mapping):
+            block_size = hf_quant.get("weight_block_size")
+        elif block_size is None and hf_quant is not None:
+            block_size = getattr(hf_quant, "weight_block_size", None)
+        is_block_128 = bool(getattr(quant_config, "is_block_quantized", False))
+        if not is_block_128 and block_size is not None:
+            is_block_128 = tuple(int(dim) for dim in block_size) == (128, 128)
+
+        act_scheme = getattr(quant_config, "activation_scheme", None)
+        if act_scheme is None and isinstance(hf_quant, Mapping):
+            act_scheme = hf_quant.get("activation_scheme")
+        elif act_scheme is None and hf_quant is not None:
+            act_scheme = getattr(hf_quant, "activation_scheme", None)
+        is_per_act_token = bool(
+            getattr(quant_config, "is_per_act_token", False)
+            or getattr(quant_config, "per_act_token_quant", False)
+        ) or str(act_scheme or "").strip().lower() == "dynamic"
+
+        backend = geometry.all2all_backend
+        if backend == "flashinfer_nvlink_one_sided":
+            raise NotImplementedError(
+                "vLLM flashinfer_nvlink_one_sided supports mxfp8 or bf16 "
+                f"dispatch, not {method!r}"
+            )
+        if backend in {
+            "deepep_high_throughput",
+            "deepep_low_latency",
+            "deepep_v2",
+            "nixl_ep",
+        }:
+            use_fp8_dispatch = is_block_128
+        else:
+            use_fp8_dispatch = is_block_128 or is_per_act_token
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=(
+                1 if use_fp8_dispatch else model_dtype_bytes
+            ),
+            combine_bytes_per_element=model_dtype_bytes,
+        )
+
+    raise NotImplementedError(
+        f"vLLM MoE quantization method {method!r} has no classified directional "
+        "activation precision"
     )
 
 
@@ -1641,7 +1882,14 @@ class SimExecutor(_ExecutorBase):
             getattr(parallel_config, "world_size", 0) or self.tp_size * self.pp_size
         )
         self.dims = model_dims_from_vllm_config(self.vllm_config)
-        self.expert_parallel = expert_parallel_geometry(self.vllm_config)
+        self.moe_activation_precision = moe_activation_precision_from_vllm_config(
+            self.vllm_config,
+            directional_enabled=self.config.directional_moe_precision,
+        )
+        self.expert_parallel = replace(
+            expert_parallel_geometry(self.vllm_config),
+            moe_activation_precision=self.moe_activation_precision,
+        )
         #: the rank's expert-parallel group, or None for a dense model
         self.ep_ranks = expert_group_ranks(self.vllm_config)
         self._bind_expert_group()
@@ -1935,9 +2183,11 @@ class SimExecutor(_ExecutorBase):
         if not geometry.renders_expert_combine or self.ep_ranks is None:
             return
         sink = self.step_sink
-        if not isinstance(sink, ExpertGroupStepSink):
-            return
-        sink.bind_expert_group(self.ep_ranks)
+        if isinstance(sink, ExpertGroupStepSink):
+            sink.bind_expert_group(self.ep_ranks)
+        precision = getattr(self, "moe_activation_precision", None)
+        if precision is not None and isinstance(sink, MoePrecisionStepSink):
+            sink.bind_moe_activation_precision(precision)
 
     def _sample_output_fields(
         self,

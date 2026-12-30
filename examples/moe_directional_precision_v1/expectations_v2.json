@@ -1,0 +1,106 @@
+{
+  "behavioral_bands": {
+    "batched_decode_b24_excess_ratio_dir_1_2_over_sym_2_2_band": [
+      0.73,
+      0.8
+    ],
+    "batched_decode_b24_excess_ratio_low_1_1_over_sym_2_2_band": [
+      0.48,
+      0.58
+    ],
+    "batched_decode_b32_excess_ratio_dir_1_2_over_sym_2_2_band": [
+      0.73,
+      0.8
+    ],
+    "batched_decode_b32_excess_ratio_low_1_1_over_sym_2_2_band": [
+      0.48,
+      0.58
+    ],
+    "packet_200g_over_400g_prefill_excess_ratio_band": [
+      1.95,
+      2.05
+    ],
+    "packet_rnic_nn_400g_prefill_compute_plus_floor_ps": 145704000,
+    "packet_rnic_nn_400g_prefill_excess_ratio_dir_1_2_over_sym_2_2_band": [
+      0.735,
+      0.77
+    ],
+    "packet_rnic_nn_400g_prefill_excess_ratio_low_1_1_over_sym_2_2_band": [
+      0.49,
+      0.53
+    ]
+  },
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_vllm_and_sglang_framework_config_directional_precision_extraction_exact",
+      "E2_routed_and_uniform_directional_byte_tables_and_conservation_exact",
+      "E3_symmetric_bypass_and_explicit_2_2_preserve_baseline_graph_goal_and_packet_timings_exact",
+      "E4_coarse_device_runtime_source_and_receiver_ingress_ttft_tpot_exact",
+      "E5_htsim_rnic_nn_fluid_ttft_tpot_and_86056960_ps_phase_halving_exact",
+      "E6_observed_dbo_microbatch_routed_compute_and_sequenced_goal_lowering_exact",
+      "E7_untouched_b1_sub_mtu_decode_packet_pacer_network_time_exact"
+    ],
+    "fatal_guards": [
+      "G1_expectations_v1_and_v2_sha256_and_freeze_commit_ancestry_verified",
+      "G2_live_pinned_vllm_and_sglang_subprocesses_execute_cleanly",
+      "G3_directional_conservation_holds_across_all_captured_batched_and_single_engine_arms",
+      "G4_all_lowered_execution_graphs_and_collective_plans_validate_cleanly",
+      "G5_evidence_classes_reported_separately_and_never_summed",
+      "G6_worktree_clean_and_no_calibration_claim_asserted"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_bf16_combine_in_band",
+      "B2_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_fp8_combine_in_band",
+      "B3_untouched_multi_mtu_batched_decode_b24_and_b32_excess_ratio_fp8_dispatch_bf16_combine_in_band",
+      "B4_untouched_multi_mtu_batched_decode_b24_and_b32_excess_ratio_fp8_dispatch_fp8_combine_in_band",
+      "B5_strict_ttft_and_tpot_ordering_and_200g_400g_inverse_rate_scaling_across_chains",
+      "B6_observed_two_microbatch_dbo_overlap_reduces_decode_latency_in_all_three_precisions"
+    ],
+    "refusal_controls": [
+      "R1_invalid_moe_activation_precision_widths_and_types_rejected",
+      "R2_sub_byte_nvfp4_and_fp4_framework_moe_configs_rejected_fail_closed",
+      "R3_unknown_framework_moe_dispatch_or_combine_dtype_rejected_fail_closed",
+      "R4_directional_conservation_rejects_unscaled_1_1_combine_under_1_2_ownership",
+      "R5_directional_conservation_rejects_non_vector_multiple_dispatch_or_combine_bytes",
+      "R6_lower_step_observations_rejects_stale_symmetric_observed_pair_table_under_1_2_plan"
+    ]
+  },
+  "exact_baselines_and_oracles": {
+    "freeze_v1_commit": "8d9497f56281f9f62eb7f4d2827c3f8b7b74ce16",
+    "freeze_v1_expectations_sha256": "40fcfdb450275112e3c7954b4fbbe3dff97334324a85f3c52dfb9be60398cbae",
+    "propagation_floor_48_phases_ps": 96000000,
+    "untouched_b1_sub_mtu_decode": {
+      "batch_tokens": 1,
+      "context_len": 17,
+      "expert_rule": "(4 * k + layer) % 32 for k in 0..7",
+      "packet_400g_network_time_ps": {
+        "dir_1_2": 125491200,
+        "low_1_1": 124999680,
+        "phase_halving_delta_ps": 491520,
+        "sym_2_2": 125982720
+      }
+    },
+    "untouched_multi_mtu_batched_decode_design": {
+      "b24": {
+        "batch_tokens": 24,
+        "context_len": 17,
+        "expert_rule": "(7 * token_idx + 11 * layer + 3 * k) % 32 for k in 0..7"
+      },
+      "b32": {
+        "batch_tokens": 32,
+        "context_len": 17,
+        "dispatch_bytes_1b": 4198400,
+        "dispatch_bytes_2b": 8396800,
+        "expert_rule": "(7 * token_idx + 11 * layer + 3 * k) % 32 for k in 0..7",
+        "per_peer_vectors_each_layer": 25
+      }
+    }
+  },
+  "schema": "simllm-study-expectations-v2",
+  "study_id": "moe_directional_precision_v1",
+  "supersedes_expectations_sha256": "40fcfdb450275112e3c7954b4fbbe3dff97334324a85f3c52dfb9be60398cbae",
+  "tasks": [
+    "TRAF-75"
+  ]
+}

@@ -172,6 +172,7 @@ from simllm.traffic import (
     CollectiveRegistrationLedger,
     CollectiveRegistrationModel,
     FabricGoalProjection,
+    MoeActivationPrecision,
     RoutedMoeSupply,
     StepLocalityPlan,
     critical_collective_endpoint_bytes,
@@ -293,6 +294,8 @@ class HtsimStepSinkConfig:
     num_goal_ranks: int | None = None
     #: optional captured routing and explicit placement-epoch supply
     routed_moe_supply: RoutedMoeSupply | None = None
+    #: optional directional dispatch and combine activation element widths
+    moe_activation_precision: MoeActivationPrecision | None = None
     #: regression-only negative control; production runs must retain False
     unsafe_disable_child_lifetime_binding: bool = False
     #: optional physical-placement authority; None is exact all-remote compatibility
@@ -477,6 +480,12 @@ class HtsimStepSinkConfig:
             self.routed_moe_supply, RoutedMoeSupply
         ):
             raise TypeError("routed_moe_supply must be RoutedMoeSupply or None")
+        if self.moe_activation_precision is not None and not isinstance(
+            self.moe_activation_precision, MoeActivationPrecision
+        ):
+            raise TypeError(
+                "moe_activation_precision must be MoeActivationPrecision or None"
+            )
         if type(self.unsafe_disable_child_lifetime_binding) is not bool:
             raise TypeError("unsafe_disable_child_lifetime_binding must be a boolean")
         if self.placement_manifest is not None and not isinstance(
@@ -1791,6 +1800,47 @@ class HtsimStepSink:
 
         return self.config.host_model
 
+    def bind_expert_group(self, ep_ranks: Sequence[int]) -> None:
+        """Adopt the adapter-derived expert-parallel group before any step."""
+
+        ranks = tuple(ep_ranks)
+        if not ranks:
+            raise ValueError("ep_ranks must not be empty")
+        current = self.config.ep_ranks
+        if current is not None and tuple(current) != ranks:
+            raise RuntimeError(
+                "HtsimStepSink already declares expert-parallel group "
+                f"{tuple(current)}, which disagrees with the adapter-derived "
+                f"{ranks}"
+            )
+        if current is not None:
+            return
+        if self.outcomes:
+            raise RuntimeError("cannot bind an expert group after step execution")
+        self.config = replace(self.config, ep_ranks=ranks)
+
+    def bind_moe_activation_precision(
+        self,
+        precision: MoeActivationPrecision,
+    ) -> None:
+        """Adopt adapter-derived directional MoE widths before any step."""
+
+        if not isinstance(precision, MoeActivationPrecision):
+            raise TypeError("precision must be a MoeActivationPrecision")
+        current = self.config.moe_activation_precision
+        if current is not None and current != precision:
+            raise RuntimeError(
+                "HtsimStepSink already declares MoE activation precision "
+                f"{current}, which disagrees with the adapter-derived {precision}"
+            )
+        if current is not None:
+            return
+        if self.outcomes:
+            raise RuntimeError(
+                "cannot bind MoE activation precision after step execution"
+            )
+        self.config = replace(self.config, moe_activation_precision=precision)
+
     @property
     def collective_registration_ledger(self) -> CollectiveRegistrationLedger:
         """The one registration authority this sink charges against."""
@@ -1848,6 +1898,7 @@ class HtsimStepSink:
                 gpu=cfg.gpu,
                 host_model=cfg.host_model,
                 routed_moe_supply=cfg.routed_moe_supply,
+                moe_activation_precision=cfg.moe_activation_precision,
             )
         )
 
@@ -1986,6 +2037,7 @@ class HtsimStepSink:
                 timing.layer_calc_ns,
                 ep_ranks=cfg.ep_ranks,
                 routed_supply=cfg.routed_moe_supply,
+                activation_precision=cfg.moe_activation_precision,
                 num_goal_ranks=cfg.num_goal_ranks,
                 base_tag=cfg.base_tag,
             )

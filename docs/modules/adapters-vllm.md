@@ -116,11 +116,18 @@ resolves that shape for the config's global rank (the flattened
 `dp * pcp * tp` device set, whether expert parallelism is actually in use, the
 resulting MoE tensor-parallel size, and the rank's expert group and index), and
 `expert_group_ranks` returns the group itself, or `None` for a dense model
-because vLLM builds no expert-parallel group for one. When expert parallelism
-is in use, `SimExecutor` binds that group once, before any step, to a sink
-implementing `ExpertGroupStepSink.bind_expert_group`; with it disabled the
-executor binds nothing and the sink keeps the group its own configuration
-declared.
+because vLLM builds no expert-parallel group for one. When expert parallelism is in use, `SimExecutor` binds that group once, before
+any step, to a sink implementing `ExpertGroupStepSink.bind_expert_group`, and
+`moe_activation_precision_from_vllm_config` binds directional
+`MoeActivationPrecision` (`(1, 2)` for reducing all-to-all backends under
+`128x128` block-FP8, per-token dynamic FP8 on `mori`/`flashinfer_nvlink_two_sided`
+or `mxfp8` on `flashinfer_nvlink_one_sided`, `(2, 2)` for BF16/FP16 reducing
+backends, fail-closed rejection on sub-byte `nvfp4`, and `None` under the
+`directional_moe_precision=False` / `SIMLLM_VLLM_MOE_DIRECTIONAL_PRECISION=0`
+symmetric bypass) to a sink implementing
+`MoePrecisionStepSink.bind_moe_activation_precision`; with expert parallelism
+disabled the executor binds nothing and the sink keeps the group and precision
+its own configuration declared.
 
 Timing has two modes: `paced` (sleep the simulated latency, stock vLLM
 metrics stay meaningful) and `virtual` (return immediately, report sim-native
