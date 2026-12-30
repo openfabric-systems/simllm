@@ -1397,8 +1397,22 @@ std::string renderRefusalControlsJson() {
     scale_cfg.fabric.endpoint_id = 4004;
     scale_cfg.fabric.ordering_domain = 33;
     scale_cfg.memory.device_owner_id = 950;
-    scale_cfg.memory.allocations.front().allocation_id = 42;
-    scale_cfg.memory.allocations.front().device_owner_id = 950;
+    scale_cfg.memory.allocations = {
+        makeAllocation(
+            42,
+            950,
+            HostMemoryObjectKind::DataRegion,
+            HostMemoryOwnerKind::MemoryRegion,
+            601,
+            PcieEndpointKind::GpuMemory,
+            kGpuPathId,
+            UINT64_C(0x520000000),
+            UINT64_C(0x620000000),
+            1,
+            16,
+            kRegionBytes,
+            601),
+    };
     GpuDevice scale_up_gpu(scale_cfg, att);
 
     GpuDeviceConfig p2p_cfg =
@@ -1408,8 +1422,22 @@ std::string renderRefusalControlsJson() {
     p2p_cfg.fabric.endpoint_id = 4005;
     p2p_cfg.fabric.ordering_domain = 34;
     p2p_cfg.memory.device_owner_id = 960;
-    p2p_cfg.memory.allocations.front().allocation_id = 43;
-    p2p_cfg.memory.allocations.front().device_owner_id = 960;
+    p2p_cfg.memory.allocations = {
+        makeAllocation(
+            43,
+            960,
+            HostMemoryObjectKind::DataRegion,
+            HostMemoryOwnerKind::MemoryRegion,
+            602,
+            PcieEndpointKind::GpuMemory,
+            kGpuPathId,
+            UINT64_C(0x540000000),
+            UINT64_C(0x640000000),
+            1,
+            16,
+            kRegionBytes,
+            602),
+    };
     GpuDevice p2p_gpu(p2p_cfg, att);
 
     GpuDevice dst_granted(
@@ -1421,8 +1449,22 @@ std::string renderRefusalControlsJson() {
     ungranted_cfg.fabric.endpoint_id = 4006;
     ungranted_cfg.fabric.ordering_domain = 35;
     ungranted_cfg.memory.device_owner_id = 970;
-    ungranted_cfg.memory.allocations.front().allocation_id = 44;
-    ungranted_cfg.memory.allocations.front().device_owner_id = 970;
+    ungranted_cfg.memory.allocations = {
+        makeAllocation(
+            44,
+            970,
+            HostMemoryObjectKind::DataRegion,
+            HostMemoryOwnerKind::MemoryRegion,
+            603,
+            PcieEndpointKind::GpuMemory,
+            kGpuPathId,
+            UINT64_C(0x740000000),
+            UINT64_C(0x840000000),
+            1,
+            16,
+            kRegionBytes,
+            603),
+    };
     GpuDevice dst_ungranted(ungranted_cfg, att);
 
     // Unattributed external allocation in VirtualHostMemory (endpoint_id == 0).
