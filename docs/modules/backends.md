@@ -385,7 +385,13 @@ backend submodules.
   carries NVLink work without them is refused rather than approximated, and an
   all-remote outcome without them keeps its exact historical partition. A
   registration cost without the medium projection is refused for the same
-  reason.
+  reason. `HtsimRequestMetricReducer.decode_intervals` and
+  `compare_request_tpot_composition` additionally project each inter-token
+  decode interval's scheduled-step chain and split cross-run TPOT deltas into
+  composition-stable serialization and composition-changed co-scheduling terms
+  without altering `RequestLatencyTotals`
+  ([interval_composition_split_v1](../../examples/interval_composition_split_v1/RESULTS.md),
+  closing PLAY-15).
 - `HtsimStepSinkConfig.collective_registration` selects the one-time
   channel-and-buffer registration model of the interim collective-completion
   contract, which the traffic module states in full. `None` is the exact off

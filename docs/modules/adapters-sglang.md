@@ -82,11 +82,13 @@ bookkeeping inherited, the MLX-worker pattern) and
 
 Timing has the same two modes as the vLLM adapter: `paced` (sleep the
 simulated latency) and `virtual` (return immediately). Objects (a provider,
-a host model, a sink) go through `configure()`, which reaches the worker
-when the scheduler runs in this process. `reset_configuration()` clears every
-hook and is the boundary between independent in-process runs, with the same
-semantics as the vLLM adapter's: without it a multi-cell driver leaks one
-cell's sink, device or replay configuration into the next.
+a host model, a sink, or an explicit per-rank `ModelDims` via `dims=`) go
+through `configure()`, which reaches the worker when the scheduler runs in
+this process and refuses disagreeing `SimWorkerConfig.model_dims_override` or
+`step_sink.dims` selections before running a step. `reset_configuration()`
+clears every hook and is the boundary between independent in-process runs, with
+the same semantics as the vLLM adapter's: without it a multi-cell driver leaks
+one cell's sink, device, geometry or replay configuration into the next.
 
 Per-step host cost is chosen through `select_sglang_host_model`
 (`simllm/adapters/sglang/host.py`). It resolves a profile name (`ideal`,
@@ -176,12 +178,13 @@ be scored as a generated token. The gate reads that state through
 scheduler builds the worker before the gate runs and the worker latches
 `sample_identity` into its translator, so a later `configure` call or
 environment change never reaches it, and the hook-or-environment derivation is
-the fallback used only when no worker exists yet. Admitting chunked prefill is
-not a safety certificate: the sampled-row rule behind it is source
-transcription plus stub batches, the gate claims no live-scheduler agreement,
-which stays SGL-22, and hazards outside that rule are outside what it
-inspects. The module imports without SGLang and without torch, and
-its ordering contract is tested against a stub scheduler.
+the fallback used only when no worker exists yet. Admitting chunked prefill is not a blanket safety certificate: the sampled-row
+rule behind it is confirmed against a live in-process SGLang `Scheduler` across
+chunked prefill, `MIXED` batches, and KV-pressure decode retraction (`SGL-22`,
+[examples/sglang_live_sampled_rows_v1/RESULTS.md](../../examples/sglang_live_sampled_rows_v1/RESULTS.md)),
+while hazards outside that rule remain outside what the gate inspects. The
+module imports without SGLang and without torch, and its ordering contract is
+tested against a stub scheduler.
 
 RadixCache prefix matching, eviction and the token/request pool accounting
 are scheduler-side index bookkeeping and stay real, so radix hit rates and
@@ -268,9 +271,14 @@ metric chain in both states: all 82 scored exact-oracle rows matched to the
 picosecond and no fatal guard was violated. Without the fields a chunked
 request's reported TTFT was the completion of its first extend step, i.e. 49.9
 percent of its true TTFT with two chunks and 33.2 percent with three, and its
-token count and TPOT were inflated by the mid-prompt steps. No live SGLang
-scheduler was in that loop: the batch stubs carry the pinned attribute names,
-so observed agreement with a running scheduler is SGL-22.
+token count and TPOT were inflated by the mid-prompt steps. `SGL-22` then
+confirmed the same rule against a running in-process SGLang `Scheduler` across
+multi-chunk `EXTEND`, `MIXED` extend-plus-decode batches, and KV-pool-pressure
+`retract_decode` followed by multi-chunk re-prefill
+([examples/sglang_live_sampled_rows_v1/RESULTS.md](../../examples/sglang_live_sampled_rows_v1/RESULTS.md)),
+with `0` per-step disagreements against `Req.output_ids` growth in
+`process_batch_result` and an unchanged `sample_identity=False` compatibility
+stream.
 
 Joined pre-play token replay is implemented as `SglReplayTokenSource` with its
 fabricated-token identity off path (`PLAY-7`) and is live-qualified under an
@@ -656,17 +664,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   requires zero layer-label disagreements and byte-identical expert IDs,
   request outputs and KV events relative to the current qualified Granite
   fallback.
-- SGL-22 (Precision; P1; M): confirm the transcribed sampled-row rule against
-  a live SGLang scheduler. SGL-12 landed the rule and its exact
-  `num_sampled` and `sampled_request_ids`, but the evidence is source
-  transcription plus stub batches carrying the pinned attribute names; no
-  running scheduler has been observed agreeing with it. The identifying
-  observation is SGLang's own consumption of the worker's `next_token_ids`,
-  i.e. the per-request `output_ids` growth in `process_batch_result`.
-  Acceptance requires a live in-process run that exercises chunked prefill, a
-  MIXED batch and a decode retraction, exact per-step agreement between the
-  emitted sampled identity and the requests whose `output_ids` grew, and an
-  unchanged compatibility stream.
 - SGL-24 (Precision; P1; M): measure the per-step device-visible launch demand
   of SGLang's own model step, so the SGLang chain stops borrowing vLLM's. The
   current surrogate is the `[440, 567]` bracket enumerated statically from
@@ -695,21 +692,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   source, model, workload, backends, profiler settings, ideal control and
   launch-count acceptance. The v1 runtime remains immutable evidence and must
   never be changed in place.
-- SGL-25 (Precision; P1; S): price the end-to-end study's sink-free control
-  cell on the same model its sink cells price. The sink cells declare the
-  2-byte, 4-resident-expert per-rank geometry
-  (`examples/sglang_end_to_end_v1/run_study.py`, `_dims`), while the control
-  cell falls back to the worker's own reader, which sees the run's
-  `dtype="float32"` and, because expert parallelism is refused under SGL-18,
-  all 32 experts resident (`simllm/adapters/sglang/worker.py`,
-  `model_dims_from_sglang`). The identifying observables are the two
-  `ModelDims` the two arms actually use and their resident weight bytes:
-  553,654,272 bytes against 5,335,166,976 bytes, a 9.6x step-compute gap that
-  makes the control's scheduler-step count incomparable with the sink cells'.
-  A `dims` override hook on `configure` is the smallest candidate fix and it
-  is a new seam; the expert-residency half belongs to SGL-18. Acceptance
-  requires both arms to report identical per-rank geometry and resident bytes,
-  with the accepted sink-cell artifacts unchanged.
 - SGL-27 (Precision; P1; M): make a composed SGLang study's declared
   tensor-parallel shard equal the width the framework actually executed. The
   intra-node cell of
@@ -718,7 +700,7 @@ SGLang's own per-step launch count remains registered as SGL-24.
   heads, 1 KV head and dense intermediate 64, while SGLang itself ran
   `tp_size=1`, so every batching decision, every radix-cache outcome and the
   whole captured routing come from a width-one engine and only the pricing is
-  width eight. This is the tensor-parallel analogue of SGL-25's
+  width eight. This is the tensor-parallel analogue of the SGL-18
   expert-residency gap, and it is why that study reports its two topologies as
   two deployments rather than as one controlled locality experiment. The
   identifying observables are SGLang's own `tp_size` and the per-rank resident

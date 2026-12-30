@@ -1470,6 +1470,12 @@ class HtsimStepSink:
         ] = []
 
     @property
+    def dims(self) -> ModelDims:
+        """The per-rank model geometry declared by this sink's configuration."""
+
+        return self.config.dims
+
+    @property
     def host_model(self) -> HostInitiationModel:
         """The one host model applied by this sink's serial lowerer."""
 

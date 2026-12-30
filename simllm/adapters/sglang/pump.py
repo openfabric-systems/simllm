@@ -82,12 +82,11 @@ def chunked_prefill_refusal(
 
     ``None`` is not a safety certificate. On the default path every record does
     carry the sampled count and identity, transcribed from the pinned
-    ``process_batch_result_prefill`` rule, so a mid-prompt extend row is
-    excluded from the sampled set. That rule is source transcription checked
-    against stub batches carrying the pinned attribute names; no running
-    scheduler has been observed agreeing with it and this gate does not claim
-    one has, which is SGL-22. Chunked-prefill hazards outside the sampled-row
-    rule are outside what this gate inspects at all.
+    ``process_batch_result_prefill`` rule and confirmed against the live
+    in-process scheduler across chunked prefill, ``MIXED`` batches, and decode
+    retraction (SGL-22), so a mid-prompt extend row is excluded from the
+    sampled set. Chunked-prefill hazards outside the sampled-row rule are
+    outside what this gate inspects at all.
     """
 
     if chunked_prefill_size is None:
@@ -101,8 +100,7 @@ def chunked_prefill_refusal(
         "scheduled row is read as having produced a token, so a mid-prompt "
         "extend row would silently be scored as a generated token. Keep the "
         "sampled-identity path, or disable chunked prefill. The sampled-row "
-        "rule itself is source transcription and its live-scheduler "
-        "confirmation is SGL-22."
+        "rule was confirmed against the live scheduler in SGL-22."
     )
 
 
@@ -133,6 +131,9 @@ class PumpStepOutcome:
     #: the batch's forward mode as a string, ``None`` when no batch ran
     forward_mode: str | None
     completions: tuple[PumpCompletion, ...] = ()
+    #: ordered request IDs in ``batch.reqs`` whose ``output_ids`` grew during
+    #: ``process_batch_result`` on this step
+    output_grew_request_ids: tuple[str, ...] = ()
 
 
 class SchedulerOutputCollector:
@@ -356,9 +357,21 @@ class SglangSchedulerPump:
             scheduler.running_batch = plan.running_batch
             batch = plan.batch_to_run
             scheduler.cur_batch_for_debug = batch
+            output_grew: tuple[str, ...] = ()
             if batch:
+                reqs = list(getattr(batch, "reqs", ()) or ())
+                before_lengths = [
+                    len(getattr(req, "output_ids", ()) or ()) for req in reqs
+                ]
                 result = scheduler.run_batch(batch)
                 scheduler.process_batch_result(batch, result)
+                output_grew = tuple(
+                    str(getattr(req, "rid", index))
+                    for index, (req, before) in enumerate(
+                        zip(reqs, before_lengths, strict=True)
+                    )
+                    if len(getattr(req, "output_ids", ()) or ()) > before
+                )
             else:
                 scheduler.on_idle()
             scheduler.last_batch = batch
@@ -369,6 +382,7 @@ class SglangSchedulerPump:
             batch_size=len(getattr(batch, "reqs", ()) or ()) if batch else 0,
             forward_mode=None if not batch else str(getattr(batch, "forward_mode", None)),
             completions=completions,
+            output_grew_request_ids=output_grew,
         )
 
     def _collect(self) -> tuple[PumpCompletion, ...]:
