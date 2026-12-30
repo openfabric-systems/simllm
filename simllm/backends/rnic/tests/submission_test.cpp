@@ -26,6 +26,7 @@ using simllm::rnic::PciePathConfig;
 using simllm::rnic::PcieServiceClass;
 using simllm::rnic::Picoseconds;
 using simllm::rnic::PostStatus;
+using simllm::rnic::RnicCqConsumerTaskLink;
 using simllm::rnic::RnicCqConsumptionRecord;
 using simllm::rnic::RnicDevice;
 using simllm::rnic::RnicDeviceConfig;
@@ -922,6 +923,313 @@ void testProducerTaskLinks(TestRunner& test) {
         "host task-link rejection preserves its submission ledger");
 }
 
+RnicCqConsumerTaskLink cqConsumerTaskLink(
+    RnicProducerShape shape,
+    const std::string& task_id,
+    std::uint64_t cqe_sequence,
+    simllm::rnic::WqeId wqe_id,
+    std::uint32_t consumer_id,
+    std::uint32_t callback_instructions,
+    Picoseconds submitted_at_ps,
+    Picoseconds eligible_at_ps,
+    Picoseconds started_at_ps,
+    Picoseconds finished_at_ps,
+    Picoseconds callback_completed_at_ps,
+    Picoseconds completed_at_ps) {
+    RnicCqConsumerTaskLink link;
+    link.task_id = task_id;
+    link.cqe_sequence = cqe_sequence;
+    link.wqe_id = wqe_id;
+    link.producer_shape = shape;
+    link.consumer.kind = RnicSubmissionAgentKind::Gpu;
+    link.consumer.id = consumer_id;
+    link.callback_instructions = callback_instructions;
+    link.submitted_at_ps = submitted_at_ps;
+    link.eligible_at_ps = eligible_at_ps;
+    link.started_at_ps = started_at_ps;
+    link.finished_at_ps = finished_at_ps;
+    link.callback_completed_at_ps = callback_completed_at_ps;
+    link.completed_at_ps = completed_at_ps;
+    return link;
+}
+
+Picoseconds advanceUntilCqVisible(
+    RnicDevice& device,
+    std::size_t expected_cqes,
+    Picoseconds start_ps) {
+    Picoseconds now_ps = start_ps;
+    std::size_t iterations = 0;
+    while (device.completionQueueDepth() < expected_cqes) {
+        const std::optional<Picoseconds> next = device.nextEventTime();
+        if (!next.has_value() || *next < now_ps || ++iterations > 1000) {
+            throw std::logic_error("CQ-visibility fixture lost event progress");
+        }
+        now_ps = *next;
+        static_cast<void>(device.progress(now_ps));
+    }
+    return now_ps;
+}
+
+void testCqConsumerTaskLinks(TestRunner& test) {
+    RnicDevice gpu(submissionConfig(RnicProducerShape::GpuInitiated));
+    test.check(
+        gpu.postSend(fixtureRequest(0), 0).status == PostStatus::Accepted
+            && gpu.postSend(fixtureRequest(1), 0).status == PostStatus::Accepted
+            && gpu.ringDoorbell(0).wqe_count == 2,
+        "GPU CQ-consumer fixture posts and doorbells two WQEs");
+    const Picoseconds visible_ps = advanceUntilCqVisible(gpu, 2, 0);
+    const std::uint64_t generation = gpu.pcieFabric()->generation();
+
+    // C3: wrong GPU consumer owner ID rejected atomically.
+    const std::vector<RnicCqConsumerTaskLink> wrong_consumer{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "wrong-consumer",
+            1,
+            1,
+            9999,
+            2,
+            visible_ps,
+            visible_ps,
+            visible_ps + 1000,
+            visible_ps + 5000,
+            visible_ps + 8000,
+            visible_ps + 9000),
+    };
+    test.expectThrowAs<std::invalid_argument>(
+        [&]() {
+            static_cast<void>(
+                gpu.pollCompletionQueue(1, visible_ps + 16'000, wrong_consumer));
+        },
+        "GPU CQ consumer rejects wrong consumer owner ID");
+    test.check(
+        gpu.completionQueueDepth() == 2
+            && gpu.cqConsumptionRecords().empty()
+            && gpu.pcieFabric()->generation() == generation,
+        "wrong consumer rejection preserves CQ and ledger state");
+
+    // C4 & C5: mismatched cqe_sequence and wqe_id rejected atomically.
+    const std::vector<RnicCqConsumerTaskLink> wrong_cqe_seq{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "wrong-cqe-seq",
+            99,
+            1,
+            8103,
+            2,
+            visible_ps,
+            visible_ps,
+            visible_ps,
+            visible_ps + 4000,
+            visible_ps + 8000,
+            visible_ps + 9000),
+    };
+    test.expectThrowAs<std::invalid_argument>(
+        [&]() {
+            static_cast<void>(
+                gpu.pollCompletionQueue(1, visible_ps + 16'000, wrong_cqe_seq));
+        },
+        "GPU CQ consumer rejects mismatched cqe_sequence");
+    const std::vector<RnicCqConsumerTaskLink> wrong_wqe_id{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "wrong-wqe-id",
+            1,
+            99,
+            8103,
+            2,
+            visible_ps,
+            visible_ps,
+            visible_ps,
+            visible_ps + 4000,
+            visible_ps + 8000,
+            visible_ps + 9000),
+    };
+    test.expectThrowAs<std::invalid_argument>(
+        [&]() {
+            static_cast<void>(
+                gpu.pollCompletionQueue(1, visible_ps + 16'000, wrong_wqe_id));
+        },
+        "GPU CQ consumer rejects mismatched wqe_id");
+
+    // C6: submitted_at_ps < cqe.visible_at_ps rejected atomically.
+    const Picoseconds first_visible_ps =
+        gpu.wqe(1).timeline.cqe_visible_at_ps.value_or(0);
+    test.check(first_visible_ps > 0, "first CQE has positive visibility timestamp");
+    if (first_visible_ps > 0) {
+        const std::vector<RnicCqConsumerTaskLink> pre_visible{
+            cqConsumerTaskLink(
+                RnicProducerShape::GpuInitiated,
+                "pre-visible",
+                1,
+                1,
+                8103,
+                2,
+                first_visible_ps - 1,
+                visible_ps,
+                visible_ps,
+                visible_ps + 4000,
+                visible_ps + 8000,
+                visible_ps + 9000),
+        };
+        test.expectThrowAs<std::invalid_argument>(
+            [&]() {
+                static_cast<void>(
+                    gpu.pollCompletionQueue(1, visible_ps + 16'000, pre_visible));
+            },
+            "GPU CQ consumer rejects consumption before CQE visibility");
+    }
+
+    // C7: non-monotonic timestamps rejected atomically.
+    const std::vector<RnicCqConsumerTaskLink> non_monotonic{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "non-monotonic",
+            1,
+            1,
+            8103,
+            2,
+            visible_ps,
+            visible_ps,
+            visible_ps + 5000,
+            visible_ps + 4000,
+            visible_ps + 8000,
+            visible_ps + 9000),
+    };
+    test.expectThrowAs<std::invalid_argument>(
+        [&]() {
+            static_cast<void>(
+                gpu.pollCompletionQueue(1, visible_ps + 16'000, non_monotonic));
+        },
+        "GPU CQ consumer rejects non-monotonic timestamps");
+
+    // C9: link count mismatch against visible CQEs rejected atomically.
+    test.expectThrowAs<std::invalid_argument>(
+        [&]() {
+            static_cast<void>(
+                gpu.pollCompletionQueue(2, visible_ps + 16'000, wrong_wqe_id));
+        },
+        "GPU CQ consumer rejects link-count mismatch against visible CQEs");
+    test.check(
+        gpu.completionQueueDepth() == 2 && gpu.cqConsumptionRecords().empty(),
+        "all atomic rejections preserved both visible CQEs");
+
+    // Valid first-CQE poll, then C8 duplicate task reuse on second CQE.
+    const std::vector<RnicCqConsumerTaskLink> first_valid{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "cq-task-0",
+            1,
+            1,
+            8103,
+            6,
+            visible_ps,
+            visible_ps,
+            visible_ps + 1000,
+            visible_ps + 5000,
+            visible_ps + 12'000,
+            visible_ps + 13'000),
+    };
+    test.check(
+        gpu.pollCompletionQueue(1, visible_ps + 16'000, first_valid).size() == 1
+            && gpu.cqConsumptionRecords().size() == 1
+            && gpu.cqConsumptionRecords()[0].consumer_task.has_value(),
+        "valid GPU CQ consumer link commits first CQE");
+
+    const std::vector<RnicCqConsumerTaskLink> reused_task{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "cq-task-0",
+            2,
+            2,
+            8103,
+            6,
+            visible_ps + 16'000,
+            visible_ps + 16'000,
+            visible_ps + 17'000,
+            visible_ps + 20'000,
+            visible_ps + 25'000,
+            visible_ps + 26'000),
+    };
+    test.expectThrowAsWithMessage<std::invalid_argument>(
+        [&]() {
+            static_cast<void>(
+                gpu.pollCompletionQueue(1, visible_ps + 32'000, reused_task));
+        },
+        "RNIC CQ consumer task identity was already linked",
+        "CQ consumer task identity cannot span poll batches");
+    test.check(
+        gpu.completionQueueDepth() == 1 && gpu.cqConsumptionRecords().size() == 1,
+        "duplicate CQ consumer task rejection preserves remaining CQE");
+
+    const std::vector<RnicCqConsumerTaskLink> second_valid{
+        cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated,
+            "cq-task-1",
+            2,
+            2,
+            8103,
+            6,
+            visible_ps + 16'000,
+            visible_ps + 16'000,
+            visible_ps + 17'000,
+            visible_ps + 20'000,
+            visible_ps + 25'000,
+            visible_ps + 26'000),
+    };
+    test.check(
+        gpu.pollCompletionQueue(1, visible_ps + 32'000, second_valid).size() == 1
+            && gpu.cqConsumptionRecords().size() == 2,
+        "fresh CQ consumer task commits second CQE");
+    gpu.validateInvariants();
+
+    // Fault-inject read-only ledger to verify cross-poll-batch invariant.
+    auto& faulted = const_cast<std::vector<RnicCqConsumptionRecord>&>(
+        gpu.cqConsumptionRecords());
+    const std::string saved_id = faulted[1].consumer_task->task_id;
+    faulted[1].consumer_task->task_id = faulted[0].consumer_task->task_id;
+    test.expectThrowAsWithMessage<std::logic_error>(
+        [&]() { gpu.validateInvariants(); },
+        "RNIC CQ consumer task link spans poll batches",
+        "ledger invariant rejects CQ consumer task spanning poll batches");
+    faulted[1].consumer_task->task_id = saved_id;
+    gpu.validateInvariants();
+
+    // C1 & C2: HostCpuDriver and CpuProxy reject GPU CQ consumer links atomically.
+    for (const RnicProducerShape non_gpu_cq :
+         {RnicProducerShape::HostCpuDriver, RnicProducerShape::CpuProxy}) {
+        RnicDevice dev(submissionConfig(non_gpu_cq));
+        test.check(
+            dev.postSend(fixtureRequest(0), 0).status == PostStatus::Accepted
+                && dev.ringDoorbell(0).wqe_count == 1,
+            "non-GPU CQ fixture posts and doorbells");
+        const Picoseconds vis = advanceUntilCqVisible(dev, 1, 0);
+        const std::vector<RnicCqConsumerTaskLink> bad_link{
+            cqConsumerTaskLink(
+                non_gpu_cq,
+                "bad-non-gpu-cq",
+                1,
+                1,
+                consumerId(non_gpu_cq),
+                2,
+                vis,
+                vis,
+                vis,
+                vis,
+                vis,
+                vis),
+        };
+        test.expectThrowAs<std::invalid_argument>(
+            [&]() {
+                static_cast<void>(dev.pollCompletionQueue(1, vis + 1000, bad_link));
+            },
+            "non-GPU CQ consumer rejects GPU task link");
+        test.check(
+            dev.completionQueueDepth() == 1 && dev.cqConsumptionRecords().empty(),
+            "non-GPU CQ rejection preserves visible CQE atomically");
+    }
+}
+
 std::uint64_t parseUnsigned(const char* text, const char* name) {
     try {
         std::size_t consumed = 0;
@@ -993,6 +1301,273 @@ void printProducerLinkCsv(int argc, char** argv) {
         << ',' << actual.started_at_ps << ',' << actual.finished_at_ps
         << ',' << actual.completed_at_ps << ',' << projected.submitted_at_ps
         << ",1," << static_cast<int>(row.invariants_valid) << '\n';
+}
+
+void printCqConsumerLinkCsv(int argc, char** argv) {
+    if (argc != 14) {
+        throw std::invalid_argument(
+            "cq-consumer-link mode requires shape, cqe_count, task_id, "
+            "consumer_id, callback_insts and seven offset timestamps");
+    }
+    const RnicProducerShape shape = parseProducerShape(argv[2]);
+    const std::size_t cqe_count = static_cast<std::size_t>(
+        parseUnsigned(argv[3], "cqe_count"));
+    if (cqe_count == 0 || cqe_count > 16) {
+        throw std::invalid_argument("cqe_count must be in [1, 16]");
+    }
+    const std::string task_id(argv[4]);
+    if (task_id.empty()
+        || task_id.find_first_of(",\r\n") != std::string::npos) {
+        throw std::invalid_argument("CQ consumer task identity is not CSV-safe");
+    }
+    const std::uint64_t consumer_override =
+        parseUnsigned(argv[5], "consumer_id");
+    if (consumer_override > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::invalid_argument("consumer_id exceeds uint32");
+    }
+    const std::uint64_t callback_insts =
+        parseUnsigned(argv[6], "callback_instructions");
+    if (callback_insts > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::invalid_argument("callback_instructions exceeds uint32");
+    }
+    const Picoseconds submitted_off = parseUnsigned(argv[7], "submitted_offset");
+    const Picoseconds eligible_off = parseUnsigned(argv[8], "eligible_offset");
+    const Picoseconds started_off = parseUnsigned(argv[9], "started_offset");
+    const Picoseconds finished_off = parseUnsigned(argv[10], "finished_offset");
+    const Picoseconds cb_done_off =
+        parseUnsigned(argv[11], "callback_completed_offset");
+    const Picoseconds completed_off =
+        parseUnsigned(argv[12], "completed_offset");
+    const Picoseconds poll_off = parseUnsigned(argv[13], "poll_offset");
+
+    RnicDeviceConfig cfg = submissionConfig(shape);
+    if (consumer_override != 0) {
+        cfg.submission.cq_consumer_id =
+            static_cast<std::uint32_t>(consumer_override);
+    }
+    RnicDevice device(cfg);
+    for (std::size_t idx = 0; idx < cqe_count; ++idx) {
+        if (device.postSend(fixtureRequest(idx), 0).status
+            != PostStatus::Accepted) {
+            throw std::logic_error("cq-consumer-link post failed");
+        }
+    }
+    if (device.ringDoorbell(0).wqe_count != cqe_count) {
+        throw std::logic_error("cq-consumer-link doorbell failed");
+    }
+    const Picoseconds visible_ps = advanceUntilCqVisible(device, cqe_count, 0);
+    const Picoseconds poll_at_ps = visible_ps + poll_off;
+    std::vector<CompletionEntry> polled;
+    if (task_id == "none") {
+        polled = device.pollCompletionQueue(cqe_count, poll_at_ps);
+    } else {
+        std::vector<RnicCqConsumerTaskLink> links;
+        links.reserve(cqe_count);
+        for (std::size_t idx = 0; idx < cqe_count; ++idx) {
+            links.push_back(cqConsumerTaskLink(
+                shape,
+                task_id,
+                idx + 1U,
+                idx + 1U,
+                cfg.submission.cq_consumer_id,
+                static_cast<std::uint32_t>(callback_insts),
+                visible_ps + submitted_off,
+                visible_ps + eligible_off,
+                visible_ps + started_off,
+                visible_ps + finished_off,
+                visible_ps + cb_done_off,
+                visible_ps + completed_off));
+        }
+        polled = device.pollCompletionQueue(cqe_count, poll_at_ps, links);
+    }
+    device.validateInvariants();
+    const auto& consumptions = device.cqConsumptionRecords();
+    if (polled.size() != cqe_count || consumptions.size() != cqe_count) {
+        throw std::logic_error("cq-consumer-link poll count mismatch");
+    }
+    std::cout
+        << "producer_shape,cqe_sequence,wqe_id,poll_batch_id,consumer_kind,"
+           "consumer_id,cq_endpoint,doorbell_seen_at_ps,"
+           "network_accepted_at_ps,transport_retired_at_ps,visible_at_ps,"
+           "consumed_at_ps,linked,task_id,callback_instructions,"
+           "task_completed_at_ps,invariants_valid\n";
+    for (const RnicCqConsumptionRecord& rec : consumptions) {
+        const auto& tl = device.wqe(rec.wqe_id).timeline;
+        const bool has_link = rec.consumer_task.has_value();
+        std::cout
+            << toString(shape) << ',' << rec.cqe_sequence << ',' << rec.wqe_id
+            << ',' << rec.poll_batch_id << ',' << toString(rec.consumer.kind)
+            << ',' << rec.consumer.id << ',' << endpointName(rec.cq_endpoint)
+            << ',' << tl.doorbell_seen_at_ps.value_or(0) << ','
+            << tl.network_accepted_at_ps.value_or(0) << ','
+            << tl.transport_retired_at_ps.value_or(0) << ','
+            << rec.visible_at_ps << ',' << rec.consumed_at_ps << ','
+            << static_cast<int>(has_link) << ','
+            << (has_link ? rec.consumer_task->task_id : "none") << ','
+            << (has_link ? rec.consumer_task->callback_instructions : 0U) << ','
+            << (has_link ? rec.consumer_task->completed_at_ps : 0ULL) << ",1\n";
+    }
+}
+
+void printCqRefusalJson() {
+    auto emit_item = [](const char* id,
+                        bool held,
+                        const char* err_type,
+                        const std::string& msg,
+                        bool atomic,
+                        bool comma) {
+        std::cout << "  {\"id\":\"" << id << "\",\"held\":"
+                  << (held ? "true" : "false") << ",\"error_type\":\""
+                  << err_type << "\",\"message\":\"" << msg
+                  << "\",\"atomic_preserved\":" << (atomic ? "true" : "false")
+                  << "}" << (comma ? "," : "") << '\n';
+    };
+
+    std::cout << "[\n";
+
+    // C1 & C2: HostCpuDriver and CpuProxy reject GPU CQ consumer links.
+    for (const auto& [cid, shape] : {
+             std::pair{
+                 "C1_host_cpu_driver_rejects_gpu_cq_consumer_link_atomically",
+                 RnicProducerShape::HostCpuDriver},
+             std::pair{
+                 "C2_cpu_proxy_rejects_gpu_cq_consumer_link_atomically",
+                 RnicProducerShape::CpuProxy}}) {
+        RnicDevice dev(submissionConfig(shape));
+        static_cast<void>(dev.postSend(fixtureRequest(0), 0));
+        static_cast<void>(dev.ringDoorbell(0));
+        const Picoseconds vis = advanceUntilCqVisible(dev, 1, 0);
+        const std::vector<RnicCqConsumerTaskLink> bad{
+            cqConsumerTaskLink(
+                shape, "bad", 1, 1, consumerId(shape), 2,
+                vis, vis, vis, vis, vis, vis)};
+        bool held = false;
+        std::string msg;
+        try {
+            static_cast<void>(dev.pollCompletionQueue(1, vis + 1000, bad));
+        } catch (const std::invalid_argument& err) {
+            held = true;
+            msg = err.what();
+        }
+        const bool atomic =
+            dev.completionQueueDepth() == 1 && dev.cqConsumptionRecords().empty();
+        emit_item(cid, held && atomic, "std::invalid_argument", msg, atomic, true);
+    }
+
+    RnicDeviceConfig cfg = submissionConfig(RnicProducerShape::GpuInitiated);
+    cfg.submission.cq_consumer_id = 7303;
+    RnicDevice gpu(cfg);
+    static_cast<void>(gpu.postSend(fixtureRequest(0), 0));
+    static_cast<void>(gpu.postSend(fixtureRequest(1), 0));
+    static_cast<void>(gpu.ringDoorbell(0));
+    const Picoseconds vis2 = advanceUntilCqVisible(gpu, 2, 0);
+    const Picoseconds vis1 = gpu.wqe(1).timeline.cqe_visible_at_ps.value_or(0);
+
+    auto check_gpu_reject = [&](const char* cid,
+                                std::size_t max_entries,
+                                const std::vector<RnicCqConsumerTaskLink>& links) {
+        bool held = false;
+        std::string msg;
+        try {
+            static_cast<void>(
+                gpu.pollCompletionQueue(max_entries, vis2 + 16'000, links));
+        } catch (const std::invalid_argument& err) {
+            held = true;
+            msg = err.what();
+        }
+        const bool atomic =
+            gpu.completionQueueDepth() == 2 && gpu.cqConsumptionRecords().empty();
+        emit_item(cid, held && atomic, "std::invalid_argument", msg, atomic, true);
+    };
+
+    check_gpu_reject(
+        "C3_wrong_gpu_consumer_owner_id_rejected_atomically",
+        1,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "c3", 1, 1, 9999, 2,
+            vis1, vis1, vis1, vis1 + 4000, vis1 + 8000, vis1 + 9000)});
+    check_gpu_reject(
+        "C4_mismatched_cqe_sequence_rejected_atomically",
+        1,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "c4", 99, 1, 7303, 2,
+            vis1, vis1, vis1, vis1 + 4000, vis1 + 8000, vis1 + 9000)});
+    check_gpu_reject(
+        "C5_mismatched_wqe_id_rejected_atomically",
+        1,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "c5", 1, 99, 7303, 2,
+            vis1, vis1, vis1, vis1 + 4000, vis1 + 8000, vis1 + 9000)});
+    check_gpu_reject(
+        "C6_consumer_submitted_before_cqe_visible_rejected_atomically",
+        1,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "c6", 1, 1, 7303, 2,
+            vis1 - 1, vis1, vis1, vis1 + 4000, vis1 + 8000, vis1 + 9000)});
+    check_gpu_reject(
+        "C7_nonmonotonic_consumer_task_timestamps_rejected_atomically",
+        1,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "c7", 1, 1, 7303, 2,
+            vis1, vis1, vis1 + 5000, vis1 + 4000, vis1 + 8000, vis1 + 9000)});
+    check_gpu_reject(
+        "C9_link_count_mismatch_with_visible_cqes_rejected_atomically",
+        2,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "c9", 1, 1, 7303, 2,
+            vis1, vis1, vis1, vis1 + 4000, vis1 + 8000, vis1 + 9000)});
+
+    // C8: public duplicate across polls + fault-injected ledger invariant.
+    static_cast<void>(gpu.pollCompletionQueue(
+        1,
+        vis2 + 16'000,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "dup-task", 1, 1, 7303, 6,
+            vis1, vis1, vis1, vis1 + 12'000, vis1 + 12'000, vis1 + 13'000)}));
+    bool pub_dup = false;
+    std::string dup_msg;
+    try {
+        static_cast<void>(gpu.pollCompletionQueue(
+            1,
+            vis2 + 32'000,
+            {cqConsumerTaskLink(
+                RnicProducerShape::GpuInitiated, "dup-task", 2, 2, 7303, 6,
+                vis2 + 16'000, vis2 + 16'000, vis2 + 16'000,
+                vis2 + 28'000, vis2 + 28'000, vis2 + 29'000)}));
+    } catch (const std::invalid_argument& err) {
+        pub_dup = true;
+        dup_msg = err.what();
+    }
+    const bool dup_atomic =
+        gpu.completionQueueDepth() == 1 && gpu.cqConsumptionRecords().size() == 1;
+    static_cast<void>(gpu.pollCompletionQueue(
+        1,
+        vis2 + 32'000,
+        {cqConsumerTaskLink(
+            RnicProducerShape::GpuInitiated, "fresh-task", 2, 2, 7303, 6,
+            vis2 + 16'000, vis2 + 16'000, vis2 + 16'000,
+            vis2 + 28'000, vis2 + 28'000, vis2 + 29'000)}));
+    auto& faulted = const_cast<std::vector<RnicCqConsumptionRecord>&>(
+        gpu.cqConsumptionRecords());
+    const std::string orig_id = faulted[1].consumer_task->task_id;
+    faulted[1].consumer_task->task_id = faulted[0].consumer_task->task_id;
+    bool inv_dup = false;
+    try {
+        gpu.validateInvariants();
+    } catch (const std::logic_error&) {
+        inv_dup = true;
+    }
+    faulted[1].consumer_task->task_id = orig_id;
+    gpu.validateInvariants();
+    emit_item(
+        "C8_duplicate_task_cqe_link_across_polls_and_fault_injected_ledger_rejected",
+        pub_dup && dup_atomic && inv_dup,
+        "std::invalid_argument+std::logic_error",
+        dup_msg,
+        dup_atomic,
+        false);
+
+    std::cout << "]\n";
 }
 
 std::vector<StudyRow> studyRows() {
@@ -1068,6 +1643,16 @@ int main(int argc, char** argv) {
             printProducerLinkCsv(argc, argv);
             return 0;
         }
+        if (argc >= 2
+            && std::string(argv[1]) == "--cq-consumer-link-csv") {
+            printCqConsumerLinkCsv(argc, argv);
+            return 0;
+        }
+        if (argc == 2
+            && std::string(argv[1]) == "--cq-refusal-json") {
+            printCqRefusalJson();
+            return 0;
+        }
         const std::vector<StudyRow> rows = studyRows();
         if (argc == 2 && std::string(argv[1]) == "--study-csv") {
             printStudyCsv(rows);
@@ -1088,6 +1673,7 @@ int main(int argc, char** argv) {
         testValidationAndAtomicity(test);
         testDefaultAndSessionSchema(test);
         testProducerTaskLinks(test);
+        testCqConsumerTaskLinks(test);
         if (test.failures() != 0) {
             std::cerr << test.failures() << " submission checks failed\n";
             return 1;

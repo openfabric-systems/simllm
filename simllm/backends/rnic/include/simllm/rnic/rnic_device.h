@@ -195,6 +195,10 @@ public:
     std::vector<CompletionEntry> pollCompletionQueue(
         std::size_t max_entries,
         Picoseconds now_ps);
+    std::vector<CompletionEntry> pollCompletionQueue(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>& consumer_tasks);
     void teardownHostMemory(Picoseconds now_ps);
 
     // Standalone module probes submit through the device so the same caller

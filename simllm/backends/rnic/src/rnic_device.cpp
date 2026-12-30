@@ -1028,6 +1028,18 @@ std::vector<CompletionEntry> RnicDevice::pollCompletionQueue(
     return result;
 }
 
+std::vector<CompletionEntry> RnicDevice::pollCompletionQueue(
+    std::size_t max_entries,
+    Picoseconds now_ps,
+    const std::vector<RnicCqConsumerTaskLink>& consumer_tasks) {
+    requireHostMemoryLive();
+    validateCallerTime(now_ps);
+    std::vector<CompletionEntry> result =
+        work_queue_->pollCompletionQueue(max_entries, now_ps, consumer_tasks);
+    advanceCallerTime(now_ps);
+    return result;
+}
+
 void RnicDevice::teardownHostMemory(Picoseconds now_ps) {
     if (!config_.host_memory.enabled || !host_memory_
         || !host_memory_registered_) {

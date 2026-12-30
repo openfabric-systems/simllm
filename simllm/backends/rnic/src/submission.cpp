@@ -169,6 +169,67 @@ void validateRnicProducerTaskLink(
     }
 }
 
+void validateRnicCqConsumerTaskLink(
+    const RnicSubmissionProfile& profile,
+    std::uint64_t expected_cqe_sequence,
+    WqeId expected_wqe_id,
+    Picoseconds cqe_visible_at_ps,
+    const RnicCqConsumerTaskLink& link,
+    Picoseconds record_consumed_at_ps) {
+    if (link.version != kRnicCqConsumerTaskLinkVersion) {
+        throw std::invalid_argument(
+            "unsupported RNIC CQ consumer task-link version");
+    }
+    if (link.task_id.empty()) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task link requires a task identity");
+    }
+    if (link.producer_shape != profile.producer_shape) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task link disagrees with the producer shape");
+    }
+    switch (profile.producer_shape) {
+    case RnicProducerShape::HostCpuDriver:
+        throw std::invalid_argument(
+            "RNIC host CPU CQ consumer cannot carry a GPU task link");
+    case RnicProducerShape::CpuProxy:
+        throw std::invalid_argument(
+            "RNIC CPU proxy CQ consumer cannot carry a GPU task link");
+    case RnicProducerShape::GpuInitiated:
+        break;
+    default:
+        throw std::invalid_argument(
+            "invalid RNIC CQ consumer task-link shape");
+    }
+    if (!sameAgent(link.consumer, profile.cq_consumer)
+        || link.consumer.kind != RnicSubmissionAgentKind::Gpu) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task link names the wrong GPU consumer");
+    }
+    if (link.cqe_sequence == 0
+        || link.cqe_sequence != expected_cqe_sequence) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task link CQE sequence disagrees with visible CQE");
+    }
+    if (link.wqe_id == 0 || link.wqe_id != expected_wqe_id) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task link WQE identity disagrees with visible CQE");
+    }
+    if (link.submitted_at_ps < cqe_visible_at_ps) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task link precedes CQE visibility");
+    }
+    if (link.eligible_at_ps < link.submitted_at_ps
+        || link.started_at_ps < link.eligible_at_ps
+        || link.finished_at_ps < link.started_at_ps
+        || link.callback_completed_at_ps < link.finished_at_ps
+        || link.completed_at_ps < link.callback_completed_at_ps
+        || record_consumed_at_ps < link.completed_at_ps) {
+        throw std::invalid_argument(
+            "RNIC CQ consumer task-link timestamps are not monotonic");
+    }
+}
+
 const char* toString(RnicProducerShape shape) noexcept {
     switch (shape) {
     case RnicProducerShape::HostCpuDriver:

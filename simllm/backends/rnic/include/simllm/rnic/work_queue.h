@@ -278,6 +278,10 @@ public:
     std::vector<CompletionEntry> pollCompletionQueue(
         std::size_t max_entries,
         Picoseconds now_ps);
+    std::vector<CompletionEntry> pollCompletionQueue(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>& consumer_tasks);
 
     // Fatal queues remain physically non-quiescent but have no schedulable
     // internal event. Event loops must check fatal() when this returns empty.
