@@ -1608,6 +1608,7 @@ class _PlannedStep:
     goal_rank_mapping: str = "gpu-rank"
     collective_fixed_cost_envelope: CollectiveFixedCostEnvelope | None = None
     collective_operations: tuple[tuple[str, str, str], ...] = ()
+    source_graph: ExecutionGraph | None = None
 
 
 @dataclass(frozen=True)
@@ -1922,7 +1923,14 @@ class HtsimStepSink:
             )
         )
 
-    def _plan_step(self, record: StepRecord) -> _PlannedStep | None:
+    def _plan_step(
+        self,
+        record: StepRecord,
+        *,
+        defer_registration: bool = False,
+        capture_snapshots: bool = False,
+        force_peer_phases: bool = False,
+    ) -> _PlannedStep | None:
         """Lower and render one record without invoking either native tool."""
 
         cfg = self.config
@@ -2020,10 +2028,11 @@ class HtsimStepSink:
             base_tag=cfg.base_tag,
         )
         session_snapshots = ()
-        if cfg.flow_session is not None:
+        if cfg.flow_session is not None or capture_snapshots:
             from simllm.backends.goal_session import GoalTraceSnapshot
             session_snapshots = tuple(GoalTraceSnapshot.from_trace(artifact.trace)
                                       for artifact in projection.artifacts)
+        if cfg.flow_session is not None:
             if any(snapshot.num_ranks != cfg.flow_session.node_count for snapshot in session_snapshots):
                 raise ValueError("planned GOAL rank count disagrees with the flow session")
             for artifact, snapshot in zip(projection.artifacts, session_snapshots, strict=True):
@@ -2039,7 +2048,7 @@ class HtsimStepSink:
         compatibility_fast_path = self._rank_mapper is None or (
             locality.nvlink_bytes == 0 and self._rank_mapper.mode == "gpu-rank"
         )
-        if self._peer_runtime is not None:
+        if self._peer_runtime is not None or force_peer_phases:
             compatibility_fast_path = False
         cross_check_trace = None
         cross_check_comparison = None
@@ -2084,17 +2093,20 @@ class HtsimStepSink:
         #: artifact is built. The amount is spent on that collective's first
         #: executed artifact, so a collective split into locality phases pays
         #: exactly once.
-        registration_before = len(self._registration_ledger.events)
         registration_by_operation: dict[str, int] = {}
-        for operation in collectives:
-            registration_by_operation[operation.operation_id] = (
-                self._registration_ledger.charge_collective(
-                    operation.work,
-                    operation.operation_id,
-                    step_index=record.step_index,
+        if defer_registration:
+            registration_events = ()
+        else:
+            registration_before = len(self._registration_ledger.events)
+            for operation in collectives:
+                registration_by_operation[operation.operation_id] = (
+                    self._registration_ledger.charge_collective(
+                        operation.work,
+                        operation.operation_id,
+                        step_index=record.step_index,
+                    )
                 )
-            )
-        registration_events = self._registration_ledger.events[registration_before:]
+            registration_events = self._registration_ledger.events[registration_before:]
         operation_by_id = {
             operation.operation_id: operation for operation in graph.operations
         }
@@ -2305,7 +2317,7 @@ class HtsimStepSink:
                 planned_artifacts.append(
                     _PlannedExecutionArtifact(
                         artifact_id=phase.phase.phase_id,
-                        operation_ids=((operation_id,) if self._peer_runtime is not None
+                        operation_ids=((operation_id,) if (self._peer_runtime is not None or force_peer_phases)
                                        else artifact.operation_ids),
                         goal_path=(
                             trace.write(cfg.workdir / f"{stem}.goal")
@@ -2357,8 +2369,8 @@ class HtsimStepSink:
                             else 0
                         ),
                         goal_snapshot=(GoalTraceSnapshot.from_trace(trace)
-                                       if self._peer_runtime is not None and trace is not None else None),
-                        peer_phase=(phase if self._peer_runtime is not None else None),
+                                       if (self._peer_runtime is not None or capture_snapshots) and trace is not None else None),
+                        peer_phase=(phase if (self._peer_runtime is not None or force_peer_phases) else None),
                         fabric_projection_rows=(
                             ()
                             if phase_step_index is None
@@ -2511,6 +2523,7 @@ class HtsimStepSink:
                 )
                 for operation in collectives
             ),
+            source_graph=graph,
         )
 
     def _run_goal(
@@ -3147,7 +3160,11 @@ class HtsimStepSink:
             simulation.session_evidence.validate_result(result)
         if simulation.peer_evidence is not None:
             simulation.peer_evidence.validate_result(result)
-        if result is not None and self._request_metric_reducer is not None:
+        if (
+            result is not None
+            and self._request_metric_reducer is not None
+            and (record is None or bool(record.scheduled))
+        ):
             if record is None:
                 raise ValueError("request metric reduction requires the consumed StepRecord")
             metrics = self._request_metric_reducer.consume(
@@ -3218,8 +3235,14 @@ class HtsimStepSink:
         provider = self.config.provider
         if not hasattr(provider, "__dict__"):
             raise TypeError("deferred compute provider requires explicit value state")
-        return (config_values, type(provider).__module__, type(provider).__qualname__,
-                vars(provider), vars(self._rank_mapper), vars(self._registration_ledger))
+        return (
+            config_values,
+            type(provider).__module__,
+            type(provider).__qualname__,
+            vars(provider),
+            None if self._rank_mapper is None else vars(self._rank_mapper),
+            vars(self._registration_ledger),
+        )
 
     def _deferred_state(self) -> tuple:
         from simllm.core.value_snapshot import value_snapshot
@@ -3307,6 +3330,781 @@ class HtsimStepSink:
     def close_peer_packets(self) -> tuple[dict, ...]:
         """Drain retained physical tails after the final consumed logical step."""
         return () if self._peer_runtime is None else self._peer_runtime.close()
+
+    def validate_independent_composition(
+        self,
+        composition: object,
+        *,
+        shared_fabric: object = None,
+        shared_peer: object = None,
+        shared_registration: object = None,
+    ) -> None:
+        """Validate opted-in CORE-70 sink capabilities before native scheduling."""
+        from simllm.backends.shared_collective_session import (
+            SharedCollectiveFabricRuntime,
+            SharedCollectiveRegistrationAuthority,
+            SharedPeerPacketRuntime,
+        )
+        from simllm.core.engine_steps import IndependentCompositionPolicy
+
+        if composition is None:
+            if (
+                shared_fabric is not None
+                or shared_peer is not None
+                or shared_registration is not None
+            ):
+                raise NotImplementedError(
+                    "independent engine service requires an isolated declared local collective sink; "
+                    "shared deployment composition remains CORE-70"
+                )
+            self.validate_deferred_mode()
+            return
+        if not isinstance(composition, IndependentCompositionPolicy):
+            raise TypeError("composition must be IndependentCompositionPolicy or None")
+        cfg = self.config
+        if type(self) is not HtsimStepSink:
+            raise NotImplementedError(
+                "independent engine service requires HtsimStepSink (CORE-70)"
+            )
+        if cfg.dependency_cross_check is not None or cfg.emit_bottleneck_report:
+            raise NotImplementedError(
+                "independent engine service excludes diagnostic cross-checks and bottleneck sidecars (CORE-70)"
+            )
+        if cfg.flow_session is not None:
+            raise NotImplementedError(
+                "per-step isolated flow_session is excluded in independent mode; "
+                "use SharedCollectiveFabricRuntime (CORE-70)"
+            )
+        if shared_fabric is not None:
+            if not composition.allow_shared_collective_fabric:
+                raise NotImplementedError(
+                    "shared collective fabric requires allow_shared_collective_fabric=True (CORE-70)"
+                )
+            if not isinstance(shared_fabric, SharedCollectiveFabricRuntime):
+                raise TypeError(
+                    "shared_fabric must be SharedCollectiveFabricRuntime"
+                )
+            if (
+                cfg.profile != shared_fabric.config.profile
+                or cfg.linkspeed_bps != shared_fabric.config.link_rate_bps
+            ):
+                raise ValueError(
+                    "sink profile or linkspeed disagrees with SharedCollectiveFabricRuntime"
+                )
+        if shared_peer is not None or self._peer_runtime is not None:
+            if not composition.allow_peer_packet:
+                raise NotImplementedError(
+                    "peer-packet composition requires allow_peer_packet=True (CORE-70)"
+                )
+            if shared_peer is not None and not isinstance(
+                shared_peer, SharedPeerPacketRuntime
+            ):
+                raise TypeError("shared_peer must be SharedPeerPacketRuntime")
+            if shared_peer is not None and self._peer_runtime is not None:
+                raise ValueError(
+                    "cannot enable both private sink peer_packet and SharedPeerPacketRuntime"
+                )
+        if (
+            shared_registration is not None
+            or cfg.resolved_collective_registration is not None
+        ):
+            if not composition.allow_collective_registration:
+                raise NotImplementedError(
+                    "collective registration requires allow_collective_registration=True (CORE-70)"
+                )
+            if shared_registration is not None and not isinstance(
+                shared_registration, SharedCollectiveRegistrationAuthority
+            ):
+                raise TypeError(
+                    "shared_registration must be SharedCollectiveRegistrationAuthority"
+                )
+        if (
+            self._request_metric_reducer is not None or cfg.emit_packet_breakdown
+        ) and not composition.allow_request_metric_reducer:
+            raise NotImplementedError(
+                "request-metric sink reducer requires allow_request_metric_reducer=True (CORE-70)"
+            )
+        if (
+            shared_fabric is None
+            and shared_peer is None
+            and self._peer_runtime is None
+            and cfg.profile != "rnic-nn-fluid"
+        ):
+            raise NotImplementedError(
+                "packet collective profile in independent mode requires SharedCollectiveFabricRuntime (CORE-70)"
+            )
+
+    def _reducer_state_snapshot(self) -> tuple:
+        from simllm.core.value_snapshot import value_snapshot
+
+        if self._request_metric_reducer is None:
+            return ()
+        red = self._request_metric_reducer
+        return value_snapshot(
+            (
+                dict(red._arrivals),
+                sorted(red._consumed_step_indices),
+                red._breakdown_enabled,
+                tuple((k, v.accounted_through_ps, v.token_count) for k, v in red._requests.items()),
+            )
+        )
+
+    def dynamic_publication(self, dynamic_step: DynamicDeferredStep):
+        """Freeze sink configuration, publications, and reducer state until due."""
+        from simllm.core.engine_steps import PublicationBinding
+
+        if not isinstance(dynamic_step, DynamicDeferredStep) or dynamic_step.sink is not self:
+            raise ValueError("dynamic deferred step belongs to another sink")
+        dynamic_step.validate()
+        state_reader = HtsimStepSink._deferred_state_values
+        publication_reader = HtsimStepSink._deferred_publication_values
+        reducer_reader = HtsimStepSink._reducer_state_snapshot
+
+        def actual_values(payload: DynamicDeferredStep) -> tuple:
+            sink = payload.sink
+            return (
+                state_reader(sink),
+                publication_reader(sink),
+                reducer_reader(sink),
+                id(sink),
+                id(sink.config),
+                id(sink.config.provider),
+                payload.record,
+            )
+
+        return PublicationBinding(self, dynamic_step, actual_values)
+
+    def prepare_dynamic_independent(
+        self,
+        record: StepRecord,
+        *,
+        engine_id: str,
+        composition: object,
+        shared_fabric: object = None,
+        shared_peer: object = None,
+        shared_registration: object = None,
+        allow_connector_release_drain: bool = False,
+    ) -> DynamicDeferredStep:
+        """Prepare an incremental shared-resource step without prepricing contention."""
+        from simllm.core.value_snapshot import value_snapshot
+
+        self.validate_independent_composition(
+            composition,
+            shared_fabric=shared_fabric,
+            shared_peer=shared_peer,
+            shared_registration=shared_registration,
+        )
+        if shared_fabric is not None:
+            shared_fabric.validate_engine(engine_id, self.config.tp_ranks)
+        if shared_peer is not None:
+            shared_peer.validate_engine(engine_id, self.config.tp_ranks)
+        state = self._deferred_state()
+        publications = self._deferred_publications()
+        reducer_state = self._reducer_state_snapshot()
+        record_state = value_snapshot(record)
+        bindings = self._deferred_bindings()
+        plan = self._plan_step(
+            record,
+            defer_registration=True,
+            capture_snapshots=shared_fabric is not None,
+            force_peer_phases=shared_peer is not None,
+        )
+        if (
+            plan is None
+            and not record.scheduled
+            and not (
+                record.finished_request_ids
+                or record.preempted_request_ids
+                or allow_connector_release_drain
+            )
+        ):
+            raise ValueError(
+                "deferred empty step requires a genuine native completion"
+            )
+        noncollective_ps = (
+            self.noncollective_step_latency_ps(record)
+            if (plan is None and bool(record.scheduled))
+            else 0
+        )
+        step = DynamicDeferredStep(
+            sink=self,
+            engine_id=engine_id,
+            composition=composition,
+            record=record,
+            plan=plan,
+            noncollective_latency_ps=noncollective_ps,
+            shared_fabric=shared_fabric,
+            shared_peer=shared_peer,
+            shared_registration=shared_registration,
+            state=state,
+            publications=publications,
+            reducer_state=reducer_state,
+            record_state=record_state,
+            bindings=bindings,
+        )
+        step.validate()
+        return step
+
+    def publish_dynamic_independent(
+        self, dynamic_step: DynamicDeferredStep, runtime: object, receipt: object
+    ) -> StepResult:
+        """Publish realized outcomes and critical-path request metrics at due retirement."""
+        try:
+            if (
+                not isinstance(dynamic_step, DynamicDeferredStep)
+                or dynamic_step.sink is not self
+            ):
+                raise ValueError("dynamic deferred step belongs to another sink")
+            dynamic_step.validate()
+            expected_result, simulation = dynamic_step.realized_simulation()
+            runtime.claim_publication(
+                receipt,
+                publisher=self,
+                payload=dynamic_step,
+                record=dynamic_step.record,
+                result=expected_result,
+            )
+            dynamic_step.commit_local_registration()
+            published = self._publish(simulation, dynamic_step.record)
+            if published != expected_result:
+                raise RuntimeError(
+                    "dynamic deferred sink changed its owned result during publication"
+                )
+            return published
+        except Exception as error:
+            runtime.invalidate(str(error))
+            raise
+
+
+class DynamicDeferredStep:
+    """Incremental artifact-by-artifact execution of one independent engine step."""
+
+    def __init__(
+        self,
+        *,
+        sink: HtsimStepSink,
+        engine_id: str,
+        composition: object,
+        record: StepRecord,
+        plan: _PlannedStep | None,
+        noncollective_latency_ps: int,
+        shared_fabric: object,
+        shared_peer: object,
+        shared_registration: object,
+        state: tuple,
+        publications: tuple,
+        reducer_state: tuple,
+        record_state: tuple,
+        bindings: tuple,
+    ) -> None:
+        self.sink = sink
+        self.config = sink.config
+        self.provider = sink.config.provider
+        self.engine_id = engine_id
+        self.composition = composition
+        self.record = record
+        self.plan = plan
+        self.noncollective_latency_ps = noncollective_latency_ps
+        self.shared_fabric = shared_fabric
+        self.shared_peer = shared_peer
+        self.shared_registration = shared_registration
+        self._state = state
+        self._publications = publications
+        self._reducer_state = reducer_state
+        self._record_state = record_state
+        self._bindings = bindings
+        self._working_ledger = (
+            copy.deepcopy(sink._registration_ledger)
+            if shared_registration is None
+            else None
+        )
+        self._op_by_id = (
+            {}
+            if (plan is None or plan.source_graph is None)
+            else {op.operation_id: op for op in plan.source_graph.operations}
+        )
+        self._registered_ops: set[str] = set()
+        self._registration_events: list[CollectiveRegistrationEvent] = []
+        self._artifact_reg_wait_ps: list[int] = []
+        self._artifact_reg_charged_ps: list[int] = []
+        self._fabric_starts: list[int] = []
+        self._fabric_finishes: list[int] = []
+        self._fabric_services: list[int] = []
+        self._local_services: list[int] = []
+        self._composed_services: list[int] = []
+        self._num_flows = 0
+        self._backend_runs = 0
+        self._started = False
+        self._finished = False
+        self._submitted_at_ps = record.virtual_time_ps
+        self._completed_at_ps: int | None = None
+        self._artifact_index = 0
+        self._phase_state = "idle"
+        self._artifact_started_at_ps = 0
+        self._artifact_fixed_ps = 0
+        self._artifact_release_ps = 0
+        self._local_timer_ps: int | None = None
+        self._waiting_fabric = False
+        self._waiting_peer = False
+        self._current_local_ps = 0
+        self._current_fabric_ps = 0
+        self._current_first_start_ps = 0
+        self._current_last_finish_ps = 0
+        self._cached_realized: tuple[StepResult, _SimulatedStep] | None = None
+
+    @property
+    def is_finished(self) -> bool:
+        return self._finished
+
+    def validate(self) -> None:
+        from simllm.core.value_snapshot import value_snapshot
+
+        if (
+            self.sink.config is not self.config
+            or self.config.provider is not self.provider
+        ):
+            raise RuntimeError("deferred sink configuration or provider was replaced")
+        if self.sink._deferred_bindings() != self._bindings:
+            raise RuntimeError("deferred sink source binding changed")
+        self.sink.validate_independent_composition(
+            self.composition,
+            shared_fabric=self.shared_fabric,
+            shared_peer=self.shared_peer,
+            shared_registration=self.shared_registration,
+        )
+        if self.sink._deferred_state() != self._state:
+            raise RuntimeError("deferred sink configuration values changed")
+        if value_snapshot(self.record) != self._record_state:
+            raise RuntimeError("deferred sink input changed")
+        if self.sink._deferred_publications() != self._publications:
+            raise RuntimeError(
+                "deferred sink published or changed outcomes before completion"
+            )
+        if self.sink._reducer_state_snapshot() != self._reducer_state:
+            raise RuntimeError(
+                "deferred sink request-metric reducer mutated before completion"
+            )
+
+    def start(self, at_ps: int) -> None:
+        if self._started:
+            raise RuntimeError("dynamic deferred step was started twice")
+        self._started = True
+        self._submitted_at_ps = at_ps
+        if self.plan is None:
+            if not self.record.scheduled:
+                self._finished = True
+                self._completed_at_ps = at_ps
+                return
+            self._phase_state = "noncollective"
+            self._local_timer_ps = at_ps + self.noncollective_latency_ps
+            self.on_time_reached(at_ps)
+            return
+        self._begin_artifact(at_ps)
+
+    def next_local_event_ps(self) -> int | None:
+        if self._finished:
+            return None
+        return self._local_timer_ps
+
+    def _begin_artifact(self, now_ps: int) -> None:
+        assert self.plan is not None
+        while self._artifact_index < len(self.plan.artifacts):
+            artifact = self.plan.artifacts[self._artifact_index]
+            self._artifact_started_at_ps = now_ps
+            reg_wait_ps = 0
+            reg_charged_ps = 0
+            op_id = artifact.collective_operation_id
+            if op_id is not None and op_id not in self._registered_ops:
+                self._registered_ops.add(op_id)
+                operation = self._op_by_id.get(op_id)
+                if operation is not None and isinstance(operation.work, CollectiveWork):
+                    if self.shared_registration is not None:
+                        reg_wait_ps, reg_charged_ps, events = (
+                            self.shared_registration.reserve_collective(
+                                operation.work,
+                                op_id,
+                                step_index=self.record.step_index,
+                                at_ps=now_ps,
+                            )
+                        )
+                        self._registration_events.extend(events)
+                    elif (
+                        self._working_ledger is not None
+                        and self.plan.collective_registration is not None
+                    ):
+                        before = len(self._working_ledger.events)
+                        reg_wait_ps = self._working_ledger.charge_collective(
+                            operation.work,
+                            op_id,
+                            step_index=self.record.step_index,
+                        )
+                        reg_charged_ps = reg_wait_ps
+                        self._registration_events.extend(
+                            self._working_ledger.events[before:]
+                        )
+            self._artifact_reg_wait_ps.append(reg_wait_ps)
+            self._artifact_reg_charged_ps.append(reg_charged_ps)
+            self._artifact_fixed_ps = (
+                reg_wait_ps
+                + artifact.collective_base_latency_ps
+                + artifact.aggregate_collective_floor_ps
+            )
+            self._artifact_release_ps = now_ps + self._artifact_fixed_ps
+            if self._artifact_release_ps > now_ps:
+                self._phase_state = "await_release"
+                self._local_timer_ps = self._artifact_release_ps
+                return
+            if not self._release_artifact_media(now_ps):
+                return
+            now_ps = self._artifact_started_at_ps + self._composed_services[-1]
+        self._finished = True
+        self._completed_at_ps = now_ps
+        self._local_timer_ps = None
+
+    def _release_artifact_media(self, now_ps: int) -> bool:
+        """Launch media at ``now_ps == release_ps``; return True if finished at ``now_ps``."""
+        assert self.plan is not None
+        artifact = self.plan.artifacts[self._artifact_index]
+        self._phase_state = "running_media"
+        self._waiting_fabric = False
+        self._waiting_peer = False
+        self._current_local_ps = artifact.local_service_ps
+        self._current_fabric_ps = 0
+        self._current_first_start_ps = 0
+        self._current_last_finish_ps = 0
+        self._local_timer_ps = None
+
+        has_shared_peer = (
+            self.shared_peer is not None and artifact.peer_phase is not None
+        )
+        has_private_peer = (
+            self.shared_peer is None
+            and self.sink._peer_runtime is not None
+            and artifact.peer_phase is not None
+        )
+        if has_shared_peer:
+            self._waiting_peer = True
+
+            def _on_peer(res, *, _idx=self._artifact_index) -> None:
+                if self._artifact_index != _idx or not self._waiting_peer:
+                    return
+                self._waiting_peer = False
+                self._current_local_ps = res.service_ps
+
+            self.shared_peer.start_phase(
+                engine_id=self.engine_id,
+                tp_ranks=self.config.tp_ranks,
+                execution_id=f"step-{self.plan.step_index}",
+                phase=artifact.peer_phase,
+                released_at_ps=now_ps,
+                on_completed=_on_peer,
+            )
+        elif has_private_peer:
+            assert self.plan.peer_graph is not None
+            peer_res = self.sink._peer_runtime.run_phase(
+                self.plan.peer_graph.execution_id, artifact.peer_phase, now_ps
+            )
+            self._current_local_ps = peer_res.service_ps
+            if self._current_local_ps > 0:
+                self._local_timer_ps = now_ps + self._current_local_ps
+        elif self._current_local_ps > 0:
+            self._local_timer_ps = now_ps + self._current_local_ps
+
+        if artifact.goal_path is not None:
+            if self.shared_fabric is not None:
+                if artifact.goal_snapshot is None:
+                    raise ValueError(
+                        "shared fabric artifact lacks GoalTraceSnapshot"
+                    )
+                self._waiting_fabric = True
+
+                def _on_fabric(goal_res, rnic_run, *, _idx=self._artifact_index) -> None:
+                    if self._artifact_index != _idx or not self._waiting_fabric:
+                        return
+                    self._waiting_fabric = False
+                    self._current_fabric_ps = rnic_run.job_completion_time_ps()
+                    if rnic_run.flows:
+                        self._current_first_start_ps = min(
+                            f.start_time_ps for f in rnic_run.flows
+                        )
+                        self._current_last_finish_ps = max(
+                            f.completion_time_ps for f in rnic_run.flows
+                        )
+                    self._num_flows += len(rnic_run.flows)
+                    self._backend_runs += 1
+
+                self.shared_fabric.start_artifact(
+                    engine_id=self.engine_id,
+                    tp_ranks=self.config.tp_ranks,
+                    execution_id=f"step-{self.plan.step_index}",
+                    artifact_id=artifact.artifact_id,
+                    snapshot=artifact.goal_snapshot,
+                    released_at_ps=now_ps,
+                    on_completed=_on_fabric,
+                )
+            else:
+                run = self.sink._run_goal(
+                    self.plan, artifact.goal_path, artifact.completion_csv
+                )
+                self._current_fabric_ps = run.job_completion_time_ps()
+                if run.flows:
+                    self._current_first_start_ps = min(
+                        f.start_time_ps for f in run.flows
+                    )
+                    self._current_last_finish_ps = max(
+                        f.completion_time_ps for f in run.flows
+                    )
+                self._num_flows += len(run.flows)
+                self._backend_runs += 1
+                if self._current_fabric_ps > 0:
+                    target = now_ps + self._current_fabric_ps
+                    self._local_timer_ps = (
+                        target
+                        if self._local_timer_ps is None
+                        else max(self._local_timer_ps, target)
+                    )
+
+        return self._try_complete_current_artifact(now_ps)
+
+    def _try_complete_current_artifact(self, now_ps: int) -> bool:
+        if self._waiting_fabric or self._waiting_peer:
+            return False
+        if self._local_timer_ps is not None and now_ps < self._local_timer_ps:
+            return False
+        self._local_timer_ps = None
+        realized_ps = max(self._current_local_ps, self._current_fabric_ps)
+        composed_ps = self._artifact_fixed_ps + realized_ps
+        expected_finish = self._artifact_started_at_ps + composed_ps
+        if now_ps < expected_finish:
+            self._local_timer_ps = expected_finish
+            return False
+        self._fabric_starts.append(self._current_first_start_ps)
+        self._fabric_finishes.append(self._current_last_finish_ps)
+        self._fabric_services.append(self._current_fabric_ps)
+        self._local_services.append(self._current_local_ps)
+        self._composed_services.append(composed_ps)
+        self._artifact_index += 1
+        self._phase_state = "idle"
+        return True
+
+    def on_time_reached(self, at_ps: int) -> None:
+        if self._finished:
+            return
+        if self._phase_state == "noncollective":
+            if self._local_timer_ps is not None and at_ps >= self._local_timer_ps:
+                self._local_timer_ps = None
+                self._finished = True
+                self._completed_at_ps = at_ps
+            return
+        if self._phase_state == "await_release":
+            if at_ps >= self._artifact_release_ps:
+                self._local_timer_ps = None
+                if self._release_artifact_media(at_ps):
+                    self._begin_artifact(at_ps)
+            return
+        if (
+            self._phase_state == "running_media"
+            and self._try_complete_current_artifact(at_ps)
+        ):
+            self._begin_artifact(at_ps)
+
+    def build_result(self, completed_at_ps: int) -> StepResult:
+        res, _ = self.realized_simulation(completed_at_ps)
+        return res
+
+    def commit_local_registration(self) -> None:
+        if self._working_ledger is not None:
+            self.sink._registration_ledger = self._working_ledger
+
+    def realized_simulation(
+        self, completed_at_ps: int | None = None
+    ) -> tuple[StepResult, _SimulatedStep]:
+        if self._cached_realized is not None:
+            return self._cached_realized
+        if not self._finished:
+            raise RuntimeError("dynamic deferred step has not finished")
+        finish_ps = (
+            self._completed_at_ps if completed_at_ps is None else completed_at_ps
+        )
+        assert finish_ps is not None
+        makespan_ps = finish_ps - self._submitted_at_ps
+        raw_result = StepResult(
+            step_index=self.record.step_index,
+            step_latency_ps=makespan_ps,
+            completed_at_ps=finish_ps,
+        )
+        if self.plan is None:
+            sim = _SimulatedStep(
+                result=raw_result,
+                outcome=None,
+                locality_outcome=None,
+                collective_timing_outcome=None,
+                collective_floor_timing_outcome=None,
+                dependency_cross_check_report=None,
+            )
+        else:
+            plan = replace(
+                self.plan,
+                registration_events=tuple(self._registration_events),
+                artifacts=tuple(
+                    replace(art, registration_cost_ps=reg_ps)
+                    for art, reg_ps in zip(
+                        self.plan.artifacts, self._artifact_reg_wait_ps, strict=True
+                    )
+                ),
+            )
+            fabric_phase_service_ps = tuple(self._fabric_services)
+            composed_phase_service_ps = tuple(self._composed_services)
+            local_services = tuple(self._local_services)
+            backend_runs = (
+                1
+                if (self.shared_fabric is not None and self._backend_runs > 0)
+                else self._backend_runs
+            )
+            outcome = StepNetworkOutcome(
+                step_index=plan.step_index,
+                compute_estimate_ps=plan.compute_estimate_ps,
+                num_sampled=plan.num_sampled,
+                sample_count_exact=plan.sample_count_exact,
+                per_layer_calc_ns=plan.per_layer_calc_ns,
+                layer_calc_ns=plan.layer_calc_ns,
+                makespan_ps=makespan_ps,
+                num_flows=self._num_flows,
+                quiescent=True,
+                routing_mode=plan.routing_mode,
+                placement_epoch=plan.placement_epoch,
+                host_profile=plan.host_profile,
+                host_launch_class=plan.host_launch_class,
+                host_launch_count=plan.host_launch_count,
+                provider_compute_ps=plan.provider_compute_ps,
+                host_launch_floor_ps=plan.host_launch_floor_ps,
+                host_launch_floor_lower_ps=plan.host_launch_floor_lower_ps,
+                host_launch_floor_upper_ps=plan.host_launch_floor_upper_ps,
+                host_empirical_lower_ps=plan.host_empirical_lower_ps,
+                host_empirical_upper_ps=plan.host_empirical_upper_ps,
+                exposed_host_ps=plan.exposed_host_ps,
+                represented_bound=plan.represented_bound,
+            )
+            reg_model = (
+                self.shared_registration.model
+                if self.shared_registration is not None
+                else plan.collective_registration
+            )
+            locality = plan.locality
+            locality_outcome = StepLocalityOutcome(
+                step_index=plan.step_index,
+                authority=locality.authority,
+                compatibility_fast_path=plan.compatibility_fast_path,
+                total_directed_bytes=locality.total_directed_bytes,
+                fabric_directed_bytes=locality.fabric_bytes,
+                nvlink_directed_bytes=locality.nvlink_bytes,
+                fabric_segments=locality.fabric_segments,
+                nvlink_segments=locality.nvlink_segments,
+                phase_count=len(locality.phases),
+                backend_runs=backend_runs,
+                compute_service_ps=plan.compute_service_ps,
+                nvlink_service_ps=sum(
+                    loc
+                    for art, loc in zip(plan.artifacts, local_services, strict=True)
+                    if art.collective_operation_id is not None
+                ),
+                nvlink_bandwidth_bytes_per_second=(
+                    locality.nvlink_bandwidth_bytes_per_second
+                ),
+                fabric_phase_service_ps=fabric_phase_service_ps,
+                composed_phase_service_ps=composed_phase_service_ps,
+                local_phase_service_ps=local_services,
+                base_phase_latency_ps=tuple(
+                    art.collective_base_latency_ps for art in plan.artifacts
+                ),
+                collective_floor_phase_ps=(
+                    tuple(
+                        art.aggregate_collective_floor_ps for art in plan.artifacts
+                    )
+                    if plan.collective_floor_calibration is not None
+                    else ()
+                ),
+                registration_phase_cost_ps=(
+                    tuple(art.registration_cost_ps for art in plan.artifacts)
+                    if reg_model is not None
+                    else ()
+                ),
+                local_phase_medium=tuple(
+                    NVLINK_MEDIUM
+                    if art.collective_operation_id is not None
+                    else GPU_COMPUTE_MEDIUM
+                    for art in plan.artifacts
+                ),
+                ordering_authority="execution-graph",
+                graph_execution_id=locality.graph_execution_id,
+                effective_dependency_edge_count=plan.effective_dependency_edge_count,
+                artifact_count=len(plan.artifacts),
+                graph_artifact_count=plan.graph_artifact_count,
+                boundary_edge_count=plan.boundary_edge_count,
+                serialized_edge_count=plan.serialized_edge_count,
+                artifact_operation_ids=tuple(
+                    art.operation_ids for art in plan.artifacts
+                ),
+            )
+            registration_outcome = None
+            if reg_model is not None:
+                registration_outcome = StepCollectiveRegistrationOutcome(
+                    step_index=plan.step_index,
+                    model_id=reg_model.model_id,
+                    cost_id=reg_model.cost.cost_id,
+                    evidence_class=reg_model.cost.evidence_class,
+                    registration_cost_ps=reg_model.cost.registration_cost_ps,
+                    channels_per_communicator=reg_model.channels_per_communicator,
+                    charged_ps=sum(
+                        ev.cost_ps for ev in plan.registration_events
+                    ),
+                    events=plan.registration_events,
+                    artifact_registration_ps=tuple(self._artifact_reg_charged_ps),
+                )
+            packet_breakdown = None
+            if plan.emit_packet_breakdown:
+                from simllm.backends.packet_breakdown import build_packet_breakdown
+
+                use_local_override = (
+                    self.shared_peer is not None
+                    or self.sink._peer_runtime is not None
+                )
+                packet_breakdown = build_packet_breakdown(
+                    plan,
+                    list(fabric_phase_service_ps),
+                    list(self._fabric_starts),
+                    list(self._fabric_finishes),
+                    local_services=list(local_services)
+                    if use_local_override
+                    else None,
+                )
+                packet_breakdown.validate_result(raw_result)
+            sim = _SimulatedStep(
+                result=raw_result,
+                outcome=outcome,
+                locality_outcome=locality_outcome,
+                collective_timing_outcome=None,
+                collective_floor_timing_outcome=None,
+                dependency_cross_check_report=None,
+                collective_registration_outcome=registration_outcome,
+                packet_breakdown=packet_breakdown,
+            )
+        expected = raw_result
+        if (
+            self.sink._request_metric_reducer is not None
+            and bool(self.record.scheduled)
+        ):
+            preview_reducer = copy.deepcopy(self.sink._request_metric_reducer)
+            metrics = preview_reducer.consume(
+                self.record,
+                raw_result,
+                sim.locality_outcome,
+                packet_breakdown=sim.packet_breakdown,
+                bottleneck_report=sim.bottleneck_report,
+            )
+            expected = replace(raw_result, request_metrics=metrics)
+        self._cached_realized = (expected, sim)
+        return self._cached_realized
 
 
 class HtsimPersistentStepSink(HtsimStepSink):

@@ -10,7 +10,7 @@ event.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -37,6 +37,7 @@ from simllm.core import (
     KV_HANDOFF_AUTHORITY,
     DeclaredKvHandoffPolicy,
     DisaggregatedRequestTimeline,
+    IndependentCompositionPolicy,
     KvHandoffEvent,
     KvHandoffGeometry,
     KvHandoffJoin,
@@ -116,6 +117,18 @@ class VllmPdSessionConfig:
     gpu: GpuSpec = GPU_ENVELOPES["b100"]
     host_model: HostInitiationModel = field(default_factory=HostInitiationModel.ideal)
     engine_timing: str = "serialized"
+    composition: IndependentCompositionPolicy | None = None
+    prefill_num_gpu_blocks_override: int | None = None
+    executor_mode: str = "virtual"
+    replay_run_paths: Mapping[str, str] | None = None
+    shared_collective_fabric: Any = None
+    shared_peer_packet: Any = None
+    shared_registration: Any = None
+    collective_registration: Any = None
+    enable_request_metric_reducer: bool = False
+    emit_packet_breakdown: bool = False
+    sink_profile: str = "rnic-nn-fluid"
+    sink_linkspeed_bps: int = 400_000_000_000
 
     def __post_init__(self) -> None:
         if not isinstance(self.model, str) or not self.model.strip():
@@ -154,11 +167,103 @@ class VllmPdSessionConfig:
         self.host_model.validate_device(self.gpu)
         if self.engine_timing not in ("serialized", "independent"):
             raise ValueError("engine_timing must be serialized or independent")
-        if (self.engine_timing == "independent"
-                and (self.max_num_seqs != 1 or (type(self.handoff_policy) is not DeclaredKvHandoffPolicy and not shared))):
-            raise NotImplementedError(
-                "independent sessions require one sequence per engine and declared handoff (CORE-70)"
+        if self.composition is not None and not isinstance(
+            self.composition, IndependentCompositionPolicy
+        ):
+            raise TypeError(
+                "composition must be IndependentCompositionPolicy or None"
             )
+        if self.prefill_num_gpu_blocks_override is not None:
+            _positive_int(
+                "prefill_num_gpu_blocks_override",
+                self.prefill_num_gpu_blocks_override,
+            )
+        if self.executor_mode not in ("virtual", "paced"):
+            raise ValueError("executor_mode must be virtual or paced")
+        if type(self.enable_request_metric_reducer) is not bool or type(
+            self.emit_packet_breakdown
+        ) is not bool:
+            raise TypeError("reducer and packet-breakdown flags must be booleans")
+        if self.composition is None:
+            if (
+                self.executor_mode != "virtual"
+                or self.replay_run_paths is not None
+                or self.shared_collective_fabric is not None
+                or self.shared_peer_packet is not None
+                or self.shared_registration is not None
+                or self.collective_registration is not None
+                or self.enable_request_metric_reducer
+                or self.emit_packet_breakdown
+                or self.sink_profile != "rnic-nn-fluid"
+            ):
+                raise NotImplementedError(
+                    "independent shared composition options require IndependentCompositionPolicy (CORE-70)"
+                )
+            if self.engine_timing == "independent" and (
+                self.max_num_seqs != 1
+                or (
+                    type(self.handoff_policy) is not DeclaredKvHandoffPolicy
+                    and not shared
+                )
+            ):
+                raise NotImplementedError(
+                    "independent sessions require one sequence per engine and declared handoff (CORE-70)"
+                )
+        else:
+            if self.engine_timing != "independent":
+                raise ValueError(
+                    "IndependentCompositionPolicy requires engine_timing='independent'"
+                )
+            if self.max_num_seqs != 1 and not self.composition.allow_multi_sequence:
+                raise NotImplementedError(
+                    "independent sessions require one sequence per engine unless allow_multi_sequence=True (CORE-70)"
+                )
+            if (
+                type(self.handoff_policy) is not DeclaredKvHandoffPolicy
+                and not shared
+            ):
+                raise NotImplementedError(
+                    "independent sessions require declared or shared pending handoff (CORE-70)"
+                )
+            if self.composition.retain_producer_kv_blocks and not shared:
+                raise NotImplementedError(
+                    "native producer-buffer retention requires a shared PendingKvHandoffPolicy (CORE-70)"
+                )
+            if self.executor_mode == "paced" and not self.composition.allow_paced:
+                raise NotImplementedError(
+                    "independent paced mode requires allow_paced=True (CORE-70)"
+                )
+            if self.replay_run_paths is not None and not self.composition.allow_replay:
+                raise NotImplementedError(
+                    "independent replay mode requires allow_replay=True (CORE-70)"
+                )
+            if (
+                self.shared_collective_fabric is not None
+                and not self.composition.allow_shared_collective_fabric
+            ):
+                raise NotImplementedError(
+                    "shared collective fabric requires allow_shared_collective_fabric=True (CORE-70)"
+                )
+            if (
+                self.shared_peer_packet is not None
+                and not self.composition.allow_peer_packet
+            ):
+                raise NotImplementedError(
+                    "shared peer-packet service requires allow_peer_packet=True (CORE-70)"
+                )
+            if (
+                self.shared_registration is not None
+                or self.collective_registration is not None
+            ) and not self.composition.allow_collective_registration:
+                raise NotImplementedError(
+                    "collective registration requires allow_collective_registration=True (CORE-70)"
+                )
+            if (
+                self.enable_request_metric_reducer or self.emit_packet_breakdown
+            ) and not self.composition.allow_request_metric_reducer:
+                raise NotImplementedError(
+                    "request-metric sink reducer requires allow_request_metric_reducer=True (CORE-70)"
+                )
         if shared:
             if self.engine_timing != "independent":
                 raise NotImplementedError("shared packet handoff requires independent engine timing (CORE-71)")
@@ -501,19 +606,57 @@ class VllmDisaggregatedSession:
         self._closed = False
         self.engine_runtime = None
         self._completion_bridges = {}
+        self.request_metric_reducers: dict[str, Any] = {}
+        self._producer_retentions: dict[str, Any] = {}
+        self._registered_producer_engines: set[str] = set()
         if self.config.engine_timing == "independent":
             from simllm.core.engine_steps import EngineStepRuntime
 
             # Reserve the sole clock authority before allocating native pools.
-            self.engine_runtime = EngineStepRuntime(self.clock)
+            self.engine_runtime = EngineStepRuntime(
+                self.clock,
+                composition=self.config.composition,
+                paced=(self.config.executor_mode == "paced"),
+            )
+            if self.config.composition is not None:
+                try:
+                    for authority in (
+                        self.config.shared_registration,
+                        self.config.shared_collective_fabric,
+                        self.config.shared_peer_packet,
+                    ):
+                        if authority is not None:
+                            self.engine_runtime.register_shared_authority(authority)
+                except BaseException:
+                    self._shutdown_after_failure()
+                    raise
         self._build_pools()
         if self.engine_runtime is not None:
             from simllm.adapters.vllm.independent import NativeEngineCompletion
 
             try:
                 for engine in (*self.prefill_engines, *self.decode_engines):
+                    tp_ranks = engine.placement.group_ranks(0, "tp")
+                    if self.config.shared_collective_fabric is not None:
+                        self.config.shared_collective_fabric.validate_engine(
+                            engine.engine_id, tp_ranks
+                        )
+                    if self.config.shared_peer_packet is not None:
+                        self.config.shared_peer_packet.validate_engine(
+                            engine.engine_id, tp_ranks
+                        )
                     self._completion_bridges[engine.engine_id] = NativeEngineCompletion(
-                        engine, self.engine_runtime, observer=completion_observer)
+                        engine,
+                        self.engine_runtime,
+                        observer=completion_observer,
+                        composition=self.config.composition,
+                        shared_fabric=self.config.shared_collective_fabric,
+                        shared_peer=self.config.shared_peer_packet,
+                        shared_registration=self.config.shared_registration,
+                        producer_retention=self._producer_retentions.get(
+                            engine.engine_id
+                        ),
+                    )
                 if self._shared_handoff is not None:
                     self._shared_handoff.bind(self.clock, {
                         engine.engine_id: tuple(rank.local_rank for rank in engine.placement.ranks)
@@ -523,15 +666,32 @@ class VllmDisaggregatedSession:
                 self._shutdown_after_failure()
                 raise
 
+    def _unregister_all_producer_retentions(self) -> None:
+        registered = getattr(self, "_registered_producer_engines", None)
+        if not registered:
+            return
+        from simllm.adapters.vllm.pd_connector import unregister_producer_retention
+
+        for engine_id in tuple(registered):
+            unregister_producer_retention(engine_id)
+            registered.discard(engine_id)
+
     def _shutdown_after_failure(self) -> None:
-        if self._shared_handoff is None:
+        self._unregister_all_producer_retentions()
+        if self._shared_handoff is None and self.engine_runtime is None:
             self.shutdown()
             return
         failures = []
-        try:
-            self._shared_handoff.abort()
-        except BaseException as error:  # noqa: BLE001, preserve the original failure.
-            failures.append(str(error))
+        if self._shared_handoff is not None:
+            try:
+                self._shared_handoff.abort()
+            except BaseException as error:  # noqa: BLE001, preserve the original failure.
+                failures.append(str(error))
+        if self.engine_runtime is not None:
+            try:
+                self.engine_runtime.invalidate("session setup or execution failed")
+            except BaseException as error:  # noqa: BLE001
+                failures.append(str(error))
         try:
             self.shutdown()
         except BaseException as error:  # noqa: BLE001, retain cleanup failure without replacing the original.
@@ -585,27 +745,100 @@ class VllmDisaggregatedSession:
             role, self.config.tensor_parallel_size
         )
         engine_workdir = self.config.workdir / engine_id
-        sink = HtsimStepSink(
-            HtsimStepSinkConfig(
-                profile="rnic-nn-fluid",
-                tp_ranks=placement.group_ranks(0, "tp"),
-                dims=self.config.dims,
-                workdir=engine_workdir / "steps",
-                provider=provider,
-                gpu=self.config.gpu,
-                host_model=self.config.host_model,
-                placement_manifest=placement,
-                collective_fixed_cost_envelope="intra-node-fixed-cost-v1",
-                collective_fixed_cost_arm="lower",
+        blocks_override = (
+            self.config.prefill_num_gpu_blocks_override
+            if (
+                role is ServingPoolRole.PREFILL
+                and self.config.prefill_num_gpu_blocks_override is not None
             )
+            else self.config.num_gpu_blocks_override
         )
-        executor_config = SimExecutorConfig(
-            mode="virtual",
-            gpu=self.config.gpu.name,
-            token_id=self.config.token_id,
-            step_records_path=(engine_workdir / "step-records.jsonl").as_posix(),
-            pool_role=role.value,
-        )
+        if self.config.composition is None:
+            sink = HtsimStepSink(
+                HtsimStepSinkConfig(
+                    profile="rnic-nn-fluid",
+                    tp_ranks=placement.group_ranks(0, "tp"),
+                    dims=self.config.dims,
+                    workdir=engine_workdir / "steps",
+                    provider=provider,
+                    gpu=self.config.gpu,
+                    host_model=self.config.host_model,
+                    placement_manifest=placement,
+                    collective_fixed_cost_envelope="intra-node-fixed-cost-v1",
+                    collective_fixed_cost_arm="lower",
+                )
+            )
+            executor_config = SimExecutorConfig(
+                mode="virtual",
+                gpu=self.config.gpu.name,
+                token_id=self.config.token_id,
+                step_records_path=(engine_workdir / "step-records.jsonl").as_posix(),
+                pool_role=role.value,
+            )
+        else:
+            reducer = None
+            if self.config.enable_request_metric_reducer:
+                from simllm.backends.step_attribution import HtsimRequestMetricReducer
+
+                reducer = HtsimRequestMetricReducer({})
+                self.request_metric_reducers[engine_id] = reducer
+            use_shared_fabric = self.config.shared_collective_fabric is not None
+            use_shared_peer = self.config.shared_peer_packet is not None
+            use_fluid_envelope = (
+                self.config.sink_profile == "rnic-nn-fluid"
+                and not use_shared_fabric
+                and not use_shared_peer
+            )
+            sink = HtsimStepSink(
+                HtsimStepSinkConfig(
+                    profile=self.config.sink_profile,
+                    linkspeed_bps=self.config.sink_linkspeed_bps,
+                    tp_ranks=placement.group_ranks(0, "tp"),
+                    dims=self.config.dims,
+                    workdir=engine_workdir / "steps",
+                    provider=provider,
+                    gpu=self.config.gpu,
+                    host_model=self.config.host_model,
+                    placement_manifest=(None if use_shared_fabric else placement),
+                    collective_fixed_cost_envelope=(
+                        "intra-node-fixed-cost-v1" if use_fluid_envelope else None
+                    ),
+                    collective_fixed_cost_arm=(
+                        "lower" if use_fluid_envelope else "off"
+                    ),
+                    collective_registration=self.config.collective_registration,
+                    emit_packet_breakdown=self.config.emit_packet_breakdown,
+                ),
+                request_metric_reducer=reducer,
+            )
+            replay_path = (
+                None
+                if self.config.replay_run_paths is None
+                else self.config.replay_run_paths.get(engine_id)
+            )
+            executor_config = SimExecutorConfig(
+                mode=self.config.executor_mode,
+                gpu=self.config.gpu.name,
+                token_id=self.config.token_id,
+                replay_run_path=replay_path,
+                step_records_path=(engine_workdir / "step-records.jsonl").as_posix(),
+                pool_role=role.value,
+            )
+            if (
+                role is ServingPoolRole.PREFILL
+                and self.config.composition.retain_producer_kv_blocks
+            ):
+                from simllm.adapters.vllm.pd_connector import (
+                    SimPdProducerRetentionHandle,
+                    register_producer_retention,
+                )
+
+                handle = SimPdProducerRetentionHandle(
+                    engine_id, lambda: self.clock.now_ps
+                )
+                register_producer_retention(engine_id, handle)
+                self._registered_producer_engines.add(engine_id)
+                self._producer_retentions[engine_id] = handle
         configure(
             step_sink=sink,
             compute_provider=provider,
@@ -630,7 +863,7 @@ class VllmDisaggregatedSession:
             ),
             "max_model_len": self.config.max_model_len,
             "max_num_seqs": self.config.max_num_seqs,
-            "num_gpu_blocks_override": self.config.num_gpu_blocks_override,
+            "num_gpu_blocks_override": blocks_override,
             "disable_log_stats": True,
             "enable_chunked_prefill": False,
             "enable_prefix_caching": False,
@@ -799,6 +1032,11 @@ class VllmDisaggregatedSession:
         )
         if not isinstance(internal_id, str) or not internal_id:
             raise RuntimeError("prefill scheduler did not assign an internal identity")
+        reducers = getattr(self, "request_metric_reducers", {})
+        if state.prefill.engine_id in reducers:
+            reducers[state.prefill.engine_id].register_arrival(
+                internal_id, request.admitted_at_ps
+            )
         state.prefill_internal_id = internal_id
 
     def _finish_prefill(
@@ -885,6 +1123,11 @@ class VllmDisaggregatedSession:
                     or join.submission.destination_engine_id != state.decode.engine_id):
                 raise RuntimeError("shared handoff join changed engine binding or completion visibility")
             state.pending_handoff = None
+            retentions = getattr(self, "_producer_retentions", {})
+            if state.prefill.engine_id in retentions:
+                retentions[state.prefill.engine_id].mark_handoff_completed(
+                    join.request_id, self.clock.now_ps
+                )
             self._publish_handoff(state, join)
 
     def _admit_decode(self, state: _ConcurrentRequestState) -> None:
@@ -908,6 +1151,11 @@ class VllmDisaggregatedSession:
             raise RuntimeError("decode scheduler did not assign an internal identity")
         if internal_id == state.prefill_internal_id:
             raise RuntimeError("separate pools reused one internal request identity")
+        reducers = getattr(self, "request_metric_reducers", {})
+        if state.decode.engine_id in reducers:
+            reducers[state.decode.engine_id].register_arrival(
+                internal_id, state.handoff.completed_at_ps
+            )
         state.decode_internal_id = internal_id
 
     def _step_concurrent_engine(
@@ -979,12 +1227,23 @@ class VllmDisaggregatedSession:
         driver_order = (*self.prefill_engines, *self.decode_engines)
         try:
             while True:
+                if runtime.composition is not None:
+                    runtime.progress_shared()
                 runtime.complete_due()
                 self._complete_handoffs(states)
                 if all(state.decode_record_stop is not None for state in states):
-                    if runtime.next_completion_ps is not None:
+                    if runtime.has_pending_work:
                         raise RuntimeError("completed requests leave unexplained pending engine service")
                     if not any(bridge.has_work for bridge in self._completion_bridges.values()):
+                        if any(
+                            handle.has_unreleased_blocks
+                            for handle in getattr(
+                                self, "_producer_retentions", {}
+                            ).values()
+                        ):
+                            raise RuntimeError(
+                                "completed requests leave unreleased retained producer KV blocks"
+                            )
                         return
                 # Existing completions at this timestamp have all retired.
                 for state in states:
@@ -1013,9 +1272,21 @@ class VllmDisaggregatedSession:
                 due = runtime.next_completion_ps
                 if due == self.clock.now_ps:
                     continue
-                candidates = list(self._ready_time_candidates(states, self.clock.now_ps))
-                if due is not None:
-                    candidates.append(due)
+                ready = list(self._ready_time_candidates(states, self.clock.now_ps))
+                if runtime.composition is not None:
+                    ext_deadline = min(ready) if ready else None
+                    shared_due = runtime.progress_shared(
+                        external_deadline_ps=ext_deadline
+                    )
+                    if shared_due == self.clock.now_ps:
+                        continue
+                    candidates = list(ready)
+                    if shared_due is not None:
+                        candidates.append(shared_due)
+                else:
+                    candidates = list(ready)
+                    if due is not None:
+                        candidates.append(due)
                 local = min(candidates) if candidates else None
                 if self._shared_handoff is not None:
                     pending = self._pending_handoffs(states)
@@ -1377,21 +1648,32 @@ class VllmDisaggregatedSession:
             failures = []
             interrupt = None
             try:
-                if self.engine_runtime.next_completion_ps is not None:
-                    raise RuntimeError("cannot close a shared session with pending engine work")
+                if self.engine_runtime is not None and self.engine_runtime.has_pending_work:
+                    raise RuntimeError(
+                        "cannot close a shared session with pending engine work (CORE-69)"
+                    )
+                if any(
+                    handle.has_unreleased_blocks
+                    for handle in getattr(self, "_producer_retentions", {}).values()
+                ):
+                    raise RuntimeError(
+                        "cannot close a shared session with retained producer KV send blocks (CORE-69)"
+                    )
                 self._shared_handoff.close()
             except BaseException as error:  # noqa: BLE001, a failed owner still must reap its child.
                 failures.append(str(error))
                 if not isinstance(error, Exception):
                     interrupt = error
-                self.engine_runtime.invalidate(str(error))
-            try:
-                self.engine_runtime.close()
-            except BaseException as error:  # noqa: BLE001, release an empty poisoned clock owner independently.
-                failures.append(str(error))
-                if interrupt is None and not isinstance(error, Exception):
-                    interrupt = error
-                self.engine_runtime.invalidate(str(error))
+                if self.engine_runtime is not None:
+                    self.engine_runtime.invalidate(str(error))
+            if self.engine_runtime is not None:
+                try:
+                    self.engine_runtime.close()
+                except BaseException as error:  # noqa: BLE001, release an empty poisoned clock owner independently.
+                    failures.append(str(error))
+                    if interrupt is None and not isinstance(error, Exception):
+                        interrupt = error
+                    self.engine_runtime.invalidate(str(error))
             if failures:
                 try:
                     self._shared_handoff.abort()
@@ -1406,6 +1688,7 @@ class VllmDisaggregatedSession:
                     failures.append(str(error))
                     if interrupt is None and not isinstance(error, Exception):
                         interrupt = error
+            self._unregister_all_producer_retentions()
             self._closed = True
             for engine in (*self.prefill_engines, *self.decode_engines):
                 try:
@@ -1421,14 +1704,29 @@ class VllmDisaggregatedSession:
                 raise RuntimeError("shared session cleanup failed: " + "; ".join(failures))
             return
         if self.engine_runtime is not None:
-            # Pending work rejects before any native teardown mutates state.
-            self.engine_runtime.close()
+            try:
+                if any(
+                    handle.has_unreleased_blocks
+                    for handle in getattr(self, "_producer_retentions", {}).values()
+                ):
+                    self.engine_runtime.invalidate(
+                        "retained producer KV send blocks remain active"
+                    )
+                    raise RuntimeError(
+                        "cannot close an independent session with retained producer KV send blocks (CORE-69)"
+                    )
+                # Pending work rejects before any native teardown mutates state.
+                self.engine_runtime.close()
+            finally:
+                if self.engine_runtime.failure is not None:
+                    self._unregister_all_producer_retentions()
             failures = []
             for bridge in self._completion_bridges.values():
                 try:
                     bridge.close()
                 except Exception as error:  # noqa: BLE001, complete cleanup before reporting collected errors.
                     failures.append(str(error))
+            self._unregister_all_producer_retentions()
             self._closed = True
             for engine in (*self.prefill_engines, *self.decode_engines):
                 try:
@@ -1439,6 +1737,7 @@ class VllmDisaggregatedSession:
             if failures:
                 raise RuntimeError("independent session cleanup failed: " + "; ".join(failures))
             return
+        self._unregister_all_producer_retentions()
         self._closed = True
         for engine in (*self.prefill_engines, *self.decode_engines):
             engine.llm.llm_engine.engine_core.shutdown()

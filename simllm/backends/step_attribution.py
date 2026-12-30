@@ -1052,6 +1052,19 @@ class HtsimRequestMetricReducer:
         self._bottleneck_enabled = None
         self.bottleneck_reports = self._bottleneck_history.reports
 
+    def register_arrival(self, request_id: str, arrived_at_ps: int) -> None:
+        """Declare a live framework request's internal ID and arrival before scheduling."""
+        if not isinstance(request_id, str) or not request_id.strip():
+            raise ValueError("arrival keys must be nonblank request identities")
+        if isinstance(arrived_at_ps, bool) or type(arrived_at_ps) is not int:
+            raise TypeError(f"arrival {request_id!r} must be an integer")
+        if arrived_at_ps < 0:
+            raise ValueError(f"arrival {request_id!r} must be nonnegative")
+        existing = self._arrivals.get(request_id)
+        if existing is not None and existing != arrived_at_ps:
+            raise ValueError(f"arrival {request_id!r} was already declared at {existing}")
+        self._arrivals[request_id] = arrived_at_ps
+
     @property
     def latest_request_metrics(self) -> tuple[RequestMetric, ...]:
         """The most recent completed metric for each observed request."""
