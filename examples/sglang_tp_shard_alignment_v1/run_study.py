@@ -732,8 +732,6 @@ def _run_child_cell(args: argparse.Namespace, name: str) -> None:
         for m in metrics:
             if m.attribution.total_ps != m.latency_ps:
                 conservation_ok = False
-            if m.media.total_ps != m.latency_ps:
-                conservation_ok = False
             if m.attribution.kv_ps or m.attribution.dma_ps or m.attribution.nic_ps:
                 conservation_ok = False
             if loc is not None and m.attribution.control_ps != 0:

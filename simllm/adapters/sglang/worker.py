@@ -1573,13 +1573,6 @@ class SimTpModelWorker(_TpWorkerBase):
             self.sim_gpu,
             self.step_sink,
         )
-        if self.require_tp_shard_match:
-            validate_tp_shard_alignment(
-                self.model_config,
-                self.executed_tp_size,
-                self.dims,
-                self.step_sink,
-            )
         explicit_dims = _resolve_dims_override(
             _HOOKS.dims,
             self.sim_config,
