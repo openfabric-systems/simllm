@@ -170,6 +170,8 @@ def test_split_goal_emits_zero_calc0_gates_and_conserves_messages() -> None:
         assert sum(m.payload_bytes for m in trace.messages) == sum(
             m.payload_bytes for m in base_trace.messages
         )
+    assert "calc 8000 cpu 1\n" in overlap_trace.render()
+    assert " cpu 1\n" not in split_trace.render()
 
 
 def test_two_site_tp4_ep2_moves_mlp_allreduce_after_combine_and_projects_cleanly() -> None:

@@ -2132,6 +2132,7 @@ def render_step_goal(
                 for rank in ep_participants:
                     s_calc = trace.rank(rank).calc(
                         shared_ns,
+                        cpu=1,
                         operation_id=f"{_compute_operation_id(record, layer, rank)}:shared-expert",
                     )
                     for pred in fork_frontiers.get(rank, ()):
