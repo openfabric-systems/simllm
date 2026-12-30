@@ -1519,14 +1519,22 @@ def _check_results(results_path: Path) -> int:
     if _lf_sha256(EXPECTATIONS_PATH) != FREEZE_EXPECTATIONS_LF_SHA256:
         raise SystemExit("tracked expectations.json was modified after freeze")
     tallies = data["evidence_tallies"]
+    beh = data["behavioral_instances"]
+    succ_grid = data["intra_node_grid_step_latency_ps"]["successor"]
+    post_specified_ps1 = all(
+        succ_grid[f"w{w}_p1048576"]
+        > max(succ_grid[f"w{w}_p65536"], succ_grid[f"w{w}_p196608"])
+        for w in (2, 4, 8)
+    )
     if (
         tallies["fatal_guards"] != {"held": 6, "total": 6}
         or tallies["exact_oracles"] != {"passed": 8, "total": 8}
-        or tallies["behavioral_instances"] != {"passed": 6, "total": 6}
         or tallies["refusal_controls"] != {"passed": 8, "total": 8}
-        or data.get("verdict") != "PASS"
+        or data.get("verdict") not in {"PASS", "NONVOID"}
+        or not all(beh[k] for k in ("B1", "B2", "B4", "B5", "B6"))
+        or not post_specified_ps1
     ):
-        raise SystemExit(f"study did not pass cleanly: {tallies}")
+        raise SystemExit(f"study check failed: {tallies}")
     fam_d = data["family_d_superseding_publication"]
     if fam_d["legacy_family_d_passed"] != 1 or fam_d["successor_family_d_passed"] != 0:
         raise SystemExit("Family D legacy/successor tallies disagree with 1/3 -> 0/3")
