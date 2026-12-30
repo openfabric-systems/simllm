@@ -3721,6 +3721,24 @@ class CoarseDeviceRuntime:
                     ),
                 ),
             )
+            if path[-1].completed_at_ps < completed:
+                node, gpu = self.profile.node_gpu(rank)
+                gate_visit = QueueVisit(
+                    execution_id=graph.execution_id,
+                    operation_id=operation.operation_id,
+                    resource=ResourceRef(
+                        ResourceKind.NCCL_CHANNEL,
+                        f"node-{node}:gpu-{gpu}:nccl:{plan.channel_id}",
+                    ),
+                    submitted_at_ps=launch.completed_at_ps,
+                    eligible_at_ps=completed,
+                    started_at_ps=completed,
+                    finished_at_ps=completed,
+                    completed_at_ps=completed,
+                    service_bytes=0,
+                )
+                visits.append(gate_visit)
+                path = [*path, gate_visit]
             participant_completed[rank] = completed
             participant_witnesses[rank] = witness
             participant_paths[rank] = path

@@ -299,6 +299,42 @@ def test_zero_payload_any_communicator_operation_projects_zero_ps(
     assert sink.outcomes[0].runtime_report.wqes == ()
 
 
+def test_singleton_and_zero_payload_after_compute_predecessor_conserve_projection() -> None:
+    for ranks, payload in (((0,), 4_096), ((0, 1, 2, 3), 0)):
+        clock = VirtualClock(0)
+        coord = SglSimGroupCoordinator(
+            group_name="tp",
+            ranks=ranks,
+            rank=0,
+            local_rank=0,
+            clock=clock,
+            stack_config=NcclStackConfig(
+                channel_count=1,
+                chunk_bytes=max(1, payload // len(ranks)),
+                fifo_slots_per_channel=2,
+            ),
+        )
+        coord.all_reduce(
+            ShapeTensor((payload // 4,), dtype=FLOAT32, element_size_bytes=4)
+        )
+        sink = CommunicatorRuntimeStepSink(
+            runtime=CoarseDeviceRuntime(
+                CoarseDeviceProfile(nvlink_rate_bps=800_000_000_000)
+            )
+        )
+        sink.bind_clock(clock)
+        rec = _single_request_record(step_index=0, now_ps=0)
+        obs = observations_from_coordinator_events(
+            rec,
+            coord.events,
+            step_compute_ps=125_000,
+            participant_ranks=ranks,
+        )
+        res = sink(rec, obs)
+        assert res.step_latency_ps == 125_000
+        assert res.request_metrics[0].ttft_ps == 125_000
+
+
 def test_broadcast_root_channel_hint_routes_cross_node_hop_accurately() -> None:
     # Ranks (0, 1, 8): root:0 crosses node boundary once (0->1 local, 1->8 remote);
     # root:1 crosses twice (1->8 remote, 8->0 remote).
