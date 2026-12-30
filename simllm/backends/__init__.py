@@ -176,6 +176,7 @@ from simllm.backends.nic_profile import (
     scale_profile,
 )
 from simllm.backends.rnic_records import (
+    RNIC_BOOKKEEPING_V2_SCHEMA,
     BypassArtifactComparison,
     BypassArtifactPaths,
     BypassArtifacts,
@@ -183,6 +184,7 @@ from simllm.backends.rnic_records import (
     RnicBookkeepingProjection,
     RnicCompletionProjection,
     RnicHardwareMode,
+    RnicRxMatchProjection,
     RnicSessionConfigRecord,
     RnicSessionResultRecord,
     RnicWqeAuthority,
@@ -292,6 +294,7 @@ __all__ = [
     "NVLINK_SCORED_PROFILE_STATUS",
     "PROFILES",
     "RECOVERY_MODES",
+    "RNIC_BOOKKEEPING_V2_SCHEMA",
     "RNIC_PROFILES",
     "SCALED_FIELDS",
     "TIER_A_DMA_OBSERVATION_SCHEMA",
@@ -405,6 +408,7 @@ __all__ = [
     "RnicCompletionProjection",
     "RnicHardwareMode",
     "RnicRunResult",
+    "RnicRxMatchProjection",
     "RnicSessionConfigRecord",
     "RnicSessionResultRecord",
     "RnicWqeAuthority",

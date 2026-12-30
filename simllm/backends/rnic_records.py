@@ -32,6 +32,7 @@ RNIC_EFFECTIVE_HARDWARE_SUBMISSION_SCHEMA = "simllm-rnic-effective-hardware-v3"
 RNIC_SESSION_CONFIG_SCHEMA = "simllm-rnic-session-config-v1"
 RNIC_SESSION_RESULT_SCHEMA = "simllm-rnic-session-result-v1"
 RNIC_BOOKKEEPING_SCHEMA = "simllm-rnic-bookkeeping-v1"
+RNIC_BOOKKEEPING_V2_SCHEMA = "simllm-rnic-bookkeeping-v2"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 _INT64_MAX = (1 << 63) - 1
@@ -75,6 +76,40 @@ _WQE_TIMELINE_FIELDS = {
     "transport_retired_at_ps",
     "wqe_fetch_begin_at_ps",
     "wqe_fetch_end_at_ps",
+}
+_WQE_TIMELINE_V2_FIELDS = _WQE_TIMELINE_FIELDS | {
+    "derived_start_latency_ps",
+    "ibverbs_entry_at_ps",
+    "matched_at_ps",
+    "reclaimed_at_ps",
+}
+_WQE_V2_OPCODES = {
+    "atomic_cmp_and_swp",
+    "atomic_fetch_and_add",
+    "rdma_read",
+    "rdma_write",
+    "recv",
+    "send",
+    "send_with_imm",
+}
+_WQE_V2_ONE_SIDED_OPCODES = {
+    "atomic_cmp_and_swp",
+    "atomic_fetch_and_add",
+    "rdma_read",
+    "rdma_write",
+}
+_WQE_V2_STATUSES = {
+    "flush_error",
+    "network_rejected",
+    "rnr_retry_exceeded",
+    "success",
+    "transport_error",
+}
+_WQE_V2_RECLAIM_REASONS = {
+    "later_signaled_cq_poll",
+    "modeled_drain",
+    "qp_teardown",
+    "signaled_cq_poll",
 }
 _COMPLETION_CSV_HEADER = (
     "profile",
@@ -263,6 +298,10 @@ class RnicWqeTimeline:
     cqe_visible_at_ps: int | None
     polled_at_ps: int | None
     sq_reclaimed_at_ps: int | None
+    ibverbs_entry_at_ps: int | None = None
+    matched_at_ps: int | None = None
+    reclaimed_at_ps: int | None = None
+    derived_start_latency_ps: int | None = None
 
 
 @dataclass(frozen=True)
@@ -287,6 +326,20 @@ class RnicWqeProjectionRecord:
     cq_consume_sequence: int | None
     transport_kind: str
     transport_object_id: int
+    fence: bool = False
+    inline_data: bool = False
+    wqebb_count: int = 1
+    sq_reclaim_reason: str | None = None
+    reclaimed_by_post_sequence: int | None = None
+
+
+@dataclass(frozen=True)
+class RnicRxMatchProjection:
+    send_key: RnicWqeProjectionKey
+    receive_key: RnicWqeProjectionKey
+    matched_at_ps: int
+    matched_qpn: int
+    matched_bytes: int
 
 
 @dataclass(frozen=True)
@@ -332,6 +385,8 @@ class RnicBookkeepingProjection:
     authority: RnicWqeAuthority
     hardware_config_sha256: str | None
     wqes: tuple[RnicWqeProjectionRecord, ...]
+    rx_matches: tuple[RnicRxMatchProjection, ...] = ()
+    schema: str = RNIC_BOOKKEEPING_SCHEMA
 
 
 @dataclass(frozen=True)
@@ -2234,11 +2289,363 @@ def rnic_session_result_from_json(value: Any) -> RnicSessionResultRecord:
     )
 
 
+def _timeline_v2(value: Any, path: str, *, wq_kind: str) -> RnicWqeTimeline:
+    obj = _object(value, path)
+    _fields(obj, path, required=_WQE_TIMELINE_V2_FIELDS)
+    values = {
+        name: _optional_integer(obj[name], f"{path}.{name}", nonnegative=True)
+        for name in _WQE_TIMELINE_V2_FIELDS - {"posted_at_ps"}
+    }
+    values["posted_at_ps"] = _integer(
+        obj["posted_at_ps"], f"{path}.posted_at_ps", nonnegative=True
+    )
+    timeline = RnicWqeTimeline(**values)
+    if (
+        timeline.ibverbs_entry_at_ps is not None
+        and timeline.ibverbs_entry_at_ps > timeline.posted_at_ps
+    ):
+        raise ValueError(f"{path}: ibverbs_entry_at_ps cannot postdate posted_at_ps")
+    ordered = (
+        timeline.doorbelled_at_ps,
+        timeline.doorbell_seen_at_ps,
+        timeline.wqe_fetch_begin_at_ps,
+        timeline.wqe_fetch_end_at_ps,
+        timeline.qpc_ready_at_ps,
+        timeline.admitted_at_ps,
+        timeline.network_accepted_at_ps,
+        timeline.first_packet_at_ps,
+        timeline.last_packet_at_ps,
+        timeline.network_outcome_at_ps,
+        timeline.matched_at_ps,
+        timeline.transport_retired_at_ps,
+        timeline.cqe_visible_at_ps,
+        timeline.polled_at_ps,
+        timeline.reclaimed_at_ps,
+        timeline.sq_reclaimed_at_ps,
+    )
+    previous = timeline.posted_at_ps
+    for timestamp in ordered:
+        if timestamp is None:
+            continue
+        if timestamp < previous:
+            raise ValueError(f"{path}: timestamps must be monotonic")
+        previous = timestamp
+    if (timeline.first_packet_at_ps is None) != (timeline.last_packet_at_ps is None):
+        raise ValueError(f"{path}: first and last packet timestamps must appear together")
+    if timeline.first_packet_at_ps is not None and timeline.network_accepted_at_ps is None:
+        raise ValueError(f"{path}: packet timestamps require network acceptance")
+    if timeline.first_packet_at_ps is None:
+        if timeline.derived_start_latency_ps is not None:
+            raise ValueError(
+                f"{path}: derived_start_latency_ps requires first_packet_at_ps"
+            )
+    else:
+        base = (
+            timeline.ibverbs_entry_at_ps
+            if timeline.ibverbs_entry_at_ps is not None
+            else timeline.posted_at_ps
+        )
+        if timeline.derived_start_latency_ps != timeline.first_packet_at_ps - base:
+            raise ValueError(
+                f"{path}: derived_start_latency_ps disagrees with first_packet_at_ps"
+            )
+    if timeline.reclaimed_at_ps is None:
+        raise ValueError(f"{path}: quiescent v2 WQE requires reclaimed_at_ps")
+    if wq_kind == "send":
+        if timeline.sq_reclaimed_at_ps != timeline.reclaimed_at_ps:
+            raise ValueError(
+                f"{path}: send WQE sq_reclaimed_at_ps must equal reclaimed_at_ps"
+            )
+    elif timeline.sq_reclaimed_at_ps is not None:
+        raise ValueError(f"{path}: receive WQE cannot carry sq_reclaimed_at_ps")
+    return timeline
+
+
+def _wqe_v2(value: Any, path: str) -> RnicWqeProjectionRecord:
+    obj = _object(value, path)
+    names = {
+        "completion_status",
+        "cq_consume_sequence",
+        "cq_id",
+        "cq_producer_index",
+        "cqe_sequence",
+        "destination",
+        "fence",
+        "flow_id",
+        "flow_tag",
+        "inline_data",
+        "key",
+        "opcode",
+        "payload_bytes",
+        "qpn",
+        "reclaimed_by_post_sequence",
+        "signaled",
+        "source",
+        "sq_reclaim_reason",
+        "state",
+        "timeline",
+        "transport_kind",
+        "transport_object_id",
+        "wqe_id",
+        "wqebb_count",
+        "wr_id",
+    }
+    _fields(obj, path, required=names)
+    key = _wqe_key(obj["key"], f"{path}.key")
+    completion_status = _choice(
+        obj["completion_status"], _WQE_V2_STATUSES, f"{path}.completion_status"
+    )
+    reclaim_reason = _optional_string(
+        obj["sq_reclaim_reason"], f"{path}.sq_reclaim_reason"
+    )
+    if reclaim_reason is not None:
+        reclaim_reason = _choice(
+            reclaim_reason, _WQE_V2_RECLAIM_REASONS, f"{path}.sq_reclaim_reason"
+        )
+    record = RnicWqeProjectionRecord(
+        key=key,
+        wqe_id=_integer(obj["wqe_id"], f"{path}.wqe_id", minimum=1),
+        wr_id=_optional_integer(obj["wr_id"], f"{path}.wr_id", nonnegative=True),
+        flow_id=_integer(obj["flow_id"], f"{path}.flow_id", nonnegative=True),
+        flow_tag=_integer(obj["flow_tag"], f"{path}.flow_tag", nonnegative=True),
+        source=_integer(obj["source"], f"{path}.source", nonnegative=True),
+        destination=_integer(
+            obj["destination"], f"{path}.destination", nonnegative=True
+        ),
+        payload_bytes=_integer(
+            obj["payload_bytes"], f"{path}.payload_bytes", nonnegative=True
+        ),
+        qpn=_optional_integer(obj["qpn"], f"{path}.qpn", minimum=1),
+        signaled=_boolean(obj["signaled"], f"{path}.signaled"),
+        opcode=_choice(obj["opcode"], _WQE_V2_OPCODES, f"{path}.opcode"),
+        timeline=_timeline_v2(
+            obj["timeline"], f"{path}.timeline", wq_kind=key.wq_kind
+        ),
+        state=_choice(
+            obj["state"],
+            {
+                "posted",
+                "doorbelled",
+                "awaiting_fence",
+                "in_flight",
+                "awaiting_ordered_retirement",
+                "retired_unsignaled",
+                "completion_pending",
+                "cqe_visible",
+                "reclaimed",
+                "completed",
+                "error",
+            },
+            f"{path}.state",
+        ),
+        completion_status=completion_status,
+        cq_id=_integer(obj["cq_id"], f"{path}.cq_id", minimum=1),
+        cqe_sequence=_optional_integer(
+            obj["cqe_sequence"], f"{path}.cqe_sequence", minimum=1
+        ),
+        cq_producer_index=_optional_integer(
+            obj["cq_producer_index"], f"{path}.cq_producer_index", nonnegative=True
+        ),
+        cq_consume_sequence=_optional_integer(
+            obj["cq_consume_sequence"], f"{path}.cq_consume_sequence", minimum=1
+        ),
+        transport_kind=_string(obj["transport_kind"], f"{path}.transport_kind"),
+        transport_object_id=_integer(
+            obj["transport_object_id"], f"{path}.transport_object_id", nonnegative=True
+        ),
+        fence=_boolean(obj["fence"], f"{path}.fence"),
+        inline_data=_boolean(obj["inline_data"], f"{path}.inline_data"),
+        wqebb_count=_integer(obj["wqebb_count"], f"{path}.wqebb_count", minimum=1),
+        sq_reclaim_reason=reclaim_reason,
+        reclaimed_by_post_sequence=_optional_integer(
+            obj["reclaimed_by_post_sequence"],
+            f"{path}.reclaimed_by_post_sequence",
+            minimum=1,
+        ),
+    )
+    if record.key.session_id.strip() == "" or record.key.endpoint != record.source:
+        raise ValueError(f"{path}.key: stable key disagrees with WQE fields")
+    if (record.transport_kind == "none") != (record.transport_object_id == 0):
+        raise ValueError(f"{path}: transport kind none must match object ID zero")
+    if record.key.wq_kind == "send":
+        if record.opcode == "recv":
+            raise ValueError(f"{path}.opcode: send queue cannot carry recv opcode")
+        if record.qpn is None:
+            raise ValueError(f"{path}.qpn: send WQE requires a QPN")
+        if record.sq_reclaim_reason is None:
+            raise ValueError(f"{path}.sq_reclaim_reason: send WQE requires reclaim reason")
+    else:
+        if record.opcode != "recv" or not record.signaled:
+            raise ValueError(
+                f"{path}: receive WQE must be signaled with recv opcode"
+            )
+        if record.sq_reclaim_reason is not None or (
+            record.reclaimed_by_post_sequence is not None
+        ):
+            raise ValueError(
+                f"{path}: receive WQE cannot carry SQ reclaim provenance"
+            )
+        if record.key.wq_kind == "shared_receive":
+            if record.qpn is not None or record.transport_kind != "none":
+                raise ValueError(
+                    f"{path}: SRQ receive WQE cannot pre-bind QPN or transport"
+                )
+        elif record.qpn is None:
+            raise ValueError(f"{path}.qpn: RQ receive WQE requires a QPN")
+    cqe_presence = {
+        record.cqe_sequence is not None,
+        record.cq_producer_index is not None,
+        record.cq_consume_sequence is not None,
+    }
+    if len(cqe_presence) != 1:
+        raise ValueError(f"{path}: CQ sequence fields must be present together")
+    has_cqe = record.cqe_sequence is not None
+    requires_cqe = record.signaled or record.completion_status != "success"
+    if has_cqe != requires_cqe:
+        raise ValueError(f"{path}: signaling and status must match CQ sequence presence")
+    if (record.timeline.cqe_visible_at_ps is not None) != requires_cqe or (
+        record.timeline.polled_at_ps is not None
+    ) != requires_cqe:
+        raise ValueError(f"{path}: signaling and status must match the CQ timeline")
+    if has_cqe and record.cq_consume_sequence != (record.cq_producer_index or 0) + 1:
+        raise ValueError(f"{path}: CQ producer index and consume sequence disagree")
+    if (
+        record.timeline.network_outcome_at_ps is None
+        or record.timeline.transport_retired_at_ps is None
+    ):
+        raise ValueError(f"{path}: terminal WQE requires outcome and retirement")
+    return record
+
+
+def _rx_match_v2(value: Any, path: str) -> RnicRxMatchProjection:
+    obj = _object(value, path)
+    _fields(
+        obj,
+        path,
+        required={
+            "matched_at_ps",
+            "matched_bytes",
+            "matched_qpn",
+            "receive_key",
+            "send_key",
+        },
+    )
+    return RnicRxMatchProjection(
+        send_key=_wqe_key(obj["send_key"], f"{path}.send_key"),
+        receive_key=_wqe_key(obj["receive_key"], f"{path}.receive_key"),
+        matched_at_ps=_integer(
+            obj["matched_at_ps"], f"{path}.matched_at_ps", nonnegative=True
+        ),
+        matched_qpn=_integer(obj["matched_qpn"], f"{path}.matched_qpn", minimum=1),
+        matched_bytes=_integer(
+            obj["matched_bytes"], f"{path}.matched_bytes", nonnegative=True
+        ),
+    )
+
+
+def _rnic_bookkeeping_v2_from_obj(
+    obj: Mapping[str, Any], path: str
+) -> RnicBookkeepingProjection:
+    _fields(
+        obj,
+        path,
+        required={
+            "authority",
+            "hardware_config_sha256",
+            "hardware_mode",
+            "rx_matches",
+            "schema",
+            "session_id",
+            "wqes",
+        },
+    )
+    shim = dict(obj)
+    shim["transport_policy"] = "bookkeeping-projection-v2"
+    session_id, mode, authority, _, digest = _config_identity(shim, path)
+    if mode is not RnicHardwareMode.STRUCTURAL:
+        raise ValueError(f"{path}.hardware_mode: v2 bookkeeping requires structural mode")
+    wqes = tuple(
+        _wqe_v2(item, f"{path}.wqes[{index}]")
+        for index, item in enumerate(_array(obj["wqes"], f"{path}.wqes"))
+    )
+    rx_matches = tuple(
+        _rx_match_v2(item, f"{path}.rx_matches[{index}]")
+        for index, item in enumerate(_array(obj["rx_matches"], f"{path}.rx_matches"))
+    )
+    keys = [wqe.key for wqe in wqes]
+    ids = [wqe.wqe_id for wqe in wqes]
+    if len(keys) != len(set(keys)) or len(ids) != len(set(ids)):
+        raise ValueError(f"{path}.wqes: duplicate stable key or WQE ID")
+    if any(wqe.key.session_id != session_id for wqe in wqes):
+        raise ValueError(f"{path}.wqes: key does not belong to the session")
+    if any(
+        (
+            (wqe.signaled or wqe.completion_status != "success")
+            and wqe.state != "completed"
+        )
+        or (
+            not wqe.signaled
+            and wqe.completion_status == "success"
+            and wqe.state != "reclaimed"
+        )
+        for wqe in wqes
+    ):
+        raise ValueError(f"{path}.wqes: result contains a nonterminal WQE state")
+    cqe_sequences = [
+        (wqe.key.endpoint, wqe.cq_id, wqe.cqe_sequence)
+        for wqe in wqes
+        if wqe.cqe_sequence is not None
+    ]
+    if len(cqe_sequences) != len(set(cqe_sequences)):
+        raise ValueError(f"{path}.wqes: duplicate CQE sequence")
+    by_key = {wqe.key: wqe for wqe in wqes}
+    seen_sends: set[RnicWqeProjectionKey] = set()
+    seen_recvs: set[RnicWqeProjectionKey] = set()
+    for idx, match in enumerate(rx_matches):
+        mpath = f"{path}.rx_matches[{idx}]"
+        if match.send_key not in by_key or match.receive_key not in by_key:
+            raise ValueError(f"{mpath}: RX match references unknown WQE key")
+        if match.send_key in seen_sends or match.receive_key in seen_recvs:
+            raise ValueError(f"{mpath}: duplicate RX match participation")
+        seen_sends.add(match.send_key)
+        seen_recvs.add(match.receive_key)
+        send_wqe = by_key[match.send_key]
+        recv_wqe = by_key[match.receive_key]
+        if (
+            send_wqe.key.wq_kind != "send"
+            or send_wqe.opcode in _WQE_V2_ONE_SIDED_OPCODES
+        ):
+            raise ValueError(f"{mpath}.send_key: invalid two-sided send WQE")
+        if recv_wqe.key.wq_kind not in {"receive", "shared_receive"}:
+            raise ValueError(f"{mpath}.receive_key: invalid receive WQE")
+        if (
+            match.matched_bytes != send_wqe.payload_bytes
+            or recv_wqe.payload_bytes < match.matched_bytes
+        ):
+            raise ValueError(f"{mpath}.matched_bytes: payload length mismatch")
+        if (
+            send_wqe.timeline.matched_at_ps != match.matched_at_ps
+            or recv_wqe.timeline.matched_at_ps != match.matched_at_ps
+        ):
+            raise ValueError(f"{mpath}.matched_at_ps: timeline match mismatch")
+    return RnicBookkeepingProjection(
+        session_id=session_id,
+        hardware_mode=mode,
+        authority=authority,
+        hardware_config_sha256=digest,
+        wqes=wqes,
+        rx_matches=rx_matches,
+        schema=RNIC_BOOKKEEPING_V2_SCHEMA,
+    )
+
+
 def rnic_bookkeeping_projection_from_json(value: Any) -> RnicBookkeepingProjection:
     """Parse the read-only WQE bookkeeping projection of a session result."""
 
     path = "rnic_bookkeeping"
     obj = _object(value, path)
+    if "schema" in obj and obj["schema"] == RNIC_BOOKKEEPING_V2_SCHEMA:
+        return _rnic_bookkeeping_v2_from_obj(obj, path)
     _fields(
         obj,
         path,
@@ -2919,6 +3326,7 @@ def project_rnic_bookkeeping_to_ledger(
         RequestBookkeeper,
         SqReclaimReason,
         StructuralCompletionStatus,
+        StructuralRxMatchRecord,
         StructuralWqeAliases,
         StructuralWqeEventKind,
         StructuralWqeKey,
@@ -3109,11 +3517,47 @@ def project_rnic_bookkeeping_to_ledger(
     for group_list in polled_senders_by_sq.values():
         group_list.sort(key=lambda item: item[0])
 
-    lifecycle_events: list[tuple[int, int, int, StructuralWqeLifecycleRecord]] = []
+    lifecycle_events: list[tuple[int, int, int, BookkeepingFact]] = []
+    matched_bytes_by_recv_key: dict[StructuralWqeKey, int] = {}
+    if isinstance(projection, RnicBookkeepingProjection):
+        for match_index, rx_match in enumerate(projection.rx_matches):
+            send_struct_kind, _ = queue_kind_map[rx_match.send_key.wq_kind]
+            recv_struct_kind, _ = queue_kind_map[rx_match.receive_key.wq_kind]
+            core_send_key = StructuralWqeKey(
+                session_id=rx_match.send_key.session_id,
+                endpoint=rx_match.send_key.endpoint,
+                wq_kind=send_struct_kind,
+                wq_id=rx_match.send_key.wq_id,
+                post_sequence=rx_match.send_key.post_sequence,
+            )
+            core_recv_key = StructuralWqeKey(
+                session_id=rx_match.receive_key.session_id,
+                endpoint=rx_match.receive_key.endpoint,
+                wq_kind=recv_struct_kind,
+                wq_id=rx_match.receive_key.wq_id,
+                post_sequence=rx_match.receive_key.post_sequence,
+            )
+            matched_bytes_by_recv_key[core_recv_key] = rx_match.matched_bytes
+            lifecycle_events.append(
+                (
+                    rx_match.matched_at_ps,
+                    -1,
+                    match_index,
+                    StructuralRxMatchRecord(
+                        send_key=core_send_key,
+                        receive_key=core_recv_key,
+                        matched_at_ps=rx_match.matched_at_ps,
+                        matched_qpn=rx_match.matched_qpn,
+                        matched_bytes=rx_match.matched_bytes,
+                    ),
+                )
+            )
+
     for index, (wqe, core_key) in enumerate(zip(projection.wqes, core_keys)):
         cq_ref = cq_refs[(wqe.key.endpoint, wqe.cq_id)]
         assert wqe.completion_status is not None
         status = StructuralCompletionStatus(wqe.completion_status)
+        done_bytes = matched_bytes_by_recv_key.get(core_key, wqe.payload_bytes)
         if wqe.timeline.transport_retired_at_ps is not None:
             lifecycle_events.append(
                 (
@@ -3125,7 +3569,7 @@ def project_rnic_bookkeeping_to_ledger(
                         event_kind=StructuralWqeEventKind.TRANSPORT_RETIRED,
                         timestamp_ps=wqe.timeline.transport_retired_at_ps,
                         completion_status=status,
-                        completed_bytes=wqe.payload_bytes,
+                        completed_bytes=done_bytes,
                     ),
                 )
             )
@@ -3145,7 +3589,7 @@ def project_rnic_bookkeeping_to_ledger(
                         completion_queue_ref=cq_ref,
                         cqe_sequence=wqe.cqe_sequence,
                         cq_producer_index=wqe.cq_producer_index,
-                        completed_bytes=wqe.payload_bytes,
+                        completed_bytes=done_bytes,
                     ),
                 )
             )
@@ -3170,7 +3614,20 @@ def project_rnic_bookkeeping_to_ledger(
             and wqe.timeline.sq_reclaimed_at_ps is not None
         ):
             reclaim_ts = wqe.timeline.sq_reclaimed_at_ps
-            if wqe.timeline.polled_at_ps is not None:
+            if wqe.sq_reclaim_reason is not None:
+                reason = SqReclaimReason(wqe.sq_reclaim_reason)
+                reclaimed_by = (
+                    StructuralWqeKey(
+                        session_id=core_key.session_id,
+                        endpoint=core_key.endpoint,
+                        wq_kind=StructuralWqKind.SEND,
+                        wq_id=core_key.wq_id,
+                        post_sequence=wqe.reclaimed_by_post_sequence,
+                    )
+                    if wqe.reclaimed_by_post_sequence is not None
+                    else None
+                )
+            elif wqe.timeline.polled_at_ps is not None:
                 reason = SqReclaimReason.SIGNALED_CQ_POLL
                 reclaimed_by = None
             else:
