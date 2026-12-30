@@ -9,6 +9,7 @@
 
 #include "simllm/rnic/host_memory.h"
 #include "simllm/rnic/network_port.h"
+#include "simllm/rnic/rnic_subsystem_bus.h"
 #include "simllm/rnic/submission.h"
 
 namespace simllm::rnic {
@@ -317,7 +318,9 @@ private:
         std::optional<WorkQueueHostMemoryBinding> host_memory_binding,
         HostMemoryDeviceOwnerId host_memory_device_owner_id,
         PcieEndpointId fabric_endpoint_id,
-        std::optional<RnicSubmissionProfile> submission_profile);
+        std::optional<RnicSubmissionProfile> submission_profile,
+        RnicSubsystemBus* subsystem_bus = nullptr,
+        std::optional<RnicDeviceBusEndpoints> bus_endpoints = std::nullopt);
 
     class Impl;
     std::unique_ptr<Impl> impl_;
