@@ -214,7 +214,7 @@ def run_study(out_dir: Path) -> dict[str, Any]:
         core62_candidates = tuple(
             scan_mod._candidate(cfg) for cfg in core62_configs
         )
-        batches = tuple(frozen_frontier["sweep"]["batches_per_gpu"])
+        batches = tuple(scan_mod.BATCHES)
         static_decode = {
             "decode": frozen_frontier["model_inventory"]["static_logical_hbm_bytes"]
         }
@@ -240,10 +240,11 @@ def run_study(out_dir: Path) -> dict[str, Any]:
             validated_manifest_count += 1
 
         # Exact oracle E2: all 18 CORE-62 analytic step_ps values across 3 configs.
-        pub_by_cfg = {
-            row["id"]: {pt["batch_per_gpu"]: pt["analytical_step_ps"] for pt in row["points"]}
-            for row in published_frontier["configurations"]
-        }
+        pub_by_cfg: dict[str, dict[int, int]] = {}
+        for row in published_frontier["points"]:
+            pub_by_cfg.setdefault(row["configuration_id"], {})[
+                row["batch_per_gpu"]
+            ] = row["analytical_step_ps"]
         for c_front in rec_on.candidates:
             ok = all(
                 pt.step_ps == pub_by_cfg[c_front.configuration_id][pt.batch_per_gpu]
