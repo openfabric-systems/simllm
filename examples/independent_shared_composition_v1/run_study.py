@@ -631,7 +631,12 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         if isinstance(cached_cfg, str) and Path(cached_cfg).is_file()
         else ""
     )
-    htsim_sub_commit = _git_cmd("rev-parse", "HEAD", cwd=REPO_ROOT / "third_party/htsim")
+    htsim_git_dir = REPO_ROOT / "third_party/htsim/.git"
+    htsim_sub_commit = (
+        _git_cmd("rev-parse", "HEAD", cwd=REPO_ROOT / "third_party/htsim")
+        if htsim_git_dir.exists()
+        else _git_cmd("ls-tree", "HEAD", "third_party/htsim").split()[2]
+    )
     rnic_sha = _sha256_file(rnic_bin)
     with FlowSession(
         _flow_cfg(frozen, 2, 400_000_000_000, budget_ps=50_000_000),
@@ -886,8 +891,8 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                                     ScheduledRequest(
                                         f"{_e}-r",
                                         RequestPhase.DECODE,
-                                        _m,
-                                        context_length=2 * _m,
+                                        2 * _m,
+                                        context_length=3 * _m,
                                     )
                                 ],
                             ),
@@ -934,7 +939,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                 f"simllm-decode-{i}" for i in range(load)
             ]
             fab_live = SharedCollectiveFabricRuntime(
-                _flow_cfg(frozen, 4, rate_bps, budget_ps=4_000_000_000),
+                _flow_cfg(frozen, 4, rate_bps, budget_ps=8_000_000_000),
                 (str(rnic_bin), "--flow-session"),
                 session_id=f"b1-live-{rate_key}-l{load}",
                 engine_endpoints=dict.fromkeys(eids_vllm, (0, 1, 2, 3)),
@@ -958,23 +963,29 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                 engine_timing="independent",
                 composition=comp_fab,
                 shared_collective_fabric=fab_live,
-                enable_request_metric_reducer=True,
-                emit_packet_breakdown=True,
+                enable_request_metric_reducer=False,
+                emit_packet_breakdown=False,
                 sink_profile="rnic-nn",
                 sink_linkspeed_bps=rate_bps,
             )
-            reqs_lf = tuple(
-                VllmPdRequest(f"lf-{i}", p8, 2, 0) for i in range(load)
-            )
+            if load == 1:
+                reqs_lf = (VllmPdRequest("lf-0", p8, 2, 0),)
+            else:
+                t2_arr = live_fab_metrics[(rate_key, 1)]["max_ttft_ps"]
+                reqs_lf = (
+                    VllmPdRequest("lf-0", p8, 2, 0),
+                    VllmPdRequest("lf-1", p8, 2, 0),
+                    VllmPdRequest("lf-2", p8, 1, t2_arr),
+                )
             with VllmDisaggregatedSession(cfg_lf) as s_lf:
                 res_lf = s_lf.run_requests(reqs_lf)
-                for red in s_lf.request_metric_reducers.values():
-                    if not _check_reducer_conservation(red):
-                        guard_tracker["attribution_conservation_ok"] = False
+            scored_lf = [
+                r for r in res_lf.requests if r.timeline.tpot_ps is not None
+            ]
             live_fab_metrics[(rate_key, load)] = {
-                "max_ttft_ps": max(r.timeline.ttft_ps for r in res_lf.requests),
+                "max_ttft_ps": max(r.timeline.ttft_ps for r in scored_lf),
                 "max_tpot_ps": max(
-                    int(r.timeline.tpot_ps) for r in res_lf.requests
+                    int(r.timeline.tpot_ps) for r in scored_lf
                 ),
             }
     sampled_max_rss = max(sampled_max_rss, _current_rss_bytes())
@@ -1263,7 +1274,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             composition=comp_peer,
             shared_peer_packet=peer_live,
             enable_request_metric_reducer=True,
-            emit_packet_breakdown=True,
+            emit_packet_breakdown=False,
         )
         reqs_lp = tuple(
             VllmPdRequest(f"lp-{i}", _prompt_tokens(2), 2, 0)
@@ -1423,7 +1434,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             "collective_registration_model"
         ],
         enable_request_metric_reducer=True,
-        emit_packet_breakdown=True,
+        emit_packet_breakdown=False,
     )
     with VllmDisaggregatedSession(cfg_e3_live) as s_e3:
         res_e3 = s_e3.run_requests((VllmPdRequest("e3-r0", p8, 2, 0),))

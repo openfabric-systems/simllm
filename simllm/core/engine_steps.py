@@ -286,6 +286,9 @@ class EngineStepRuntime:
     def next_local_deadline_ps(self) -> int | None:
         """Earliest scheduled completion or local dynamic phase timer."""
         self._check_live()
+        return self._next_local_deadline_unchecked()
+
+    def _next_local_deadline_unchecked(self) -> int | None:
         candidates: list[int] = []
         due = self.clock.peek_next_time()
         if due is not None:
@@ -673,7 +676,7 @@ class EngineStepRuntime:
             if self.clock.peek_next_time() == self._now_ps:
                 return self._now_ps
             candidates: list[int] = []
-            local = self.next_local_deadline_ps
+            local = self._next_local_deadline_unchecked()
             if local is not None:
                 if local == self._now_ps:
                     return self._now_ps
@@ -705,7 +708,7 @@ class EngineStepRuntime:
     def advance_to(self, at_ps: int) -> None:
         """Advance to an arrival or deadline, never beyond unfinished work."""
         self._check_action()
-        due = self.next_local_deadline_ps
+        due = self._next_local_deadline_unchecked()
         if (
             type(at_ps) is not int
             or at_ps < self._now_ps

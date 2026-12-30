@@ -1227,8 +1227,6 @@ class VllmDisaggregatedSession:
         driver_order = (*self.prefill_engines, *self.decode_engines)
         try:
             while True:
-                if runtime.composition is not None:
-                    runtime.progress_shared()
                 runtime.complete_due()
                 self._complete_handoffs(states)
                 if all(state.decode_record_stop is not None for state in states):

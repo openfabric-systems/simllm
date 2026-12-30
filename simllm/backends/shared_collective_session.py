@@ -434,7 +434,7 @@ class SharedCollectiveFabricRuntime:
     """One persistent native ``FlowSession`` shared across overlapping engines."""
 
     authority = SHARED_COLLECTIVE_FABRIC_AUTHORITY
-    _EPOCH_MAX_FLOWS = 1_000
+    _EPOCH_MAX_FLOWS = 500
 
     def __init__(
         self,
@@ -862,6 +862,9 @@ class SharedPeerPacketRuntime:
         self._engine_ranks = mapped
         self._clock: VirtualClock | None = None
         self._active_phases = 0
+        self._staged_phase_completions: list[
+            tuple[int, Callable[[PeerPacketPhaseResult], None], PeerPacketPhaseResult]
+        ] = []
         self._evidence: tuple[dict, ...] = ()
         self._closed = False
         self._poisoned = False
@@ -958,11 +961,14 @@ class SharedPeerPacketRuntime:
             def _cb() -> None:
                 remaining.discard(ext_id)
                 if not remaining:
-                    self._active_phases -= 1
                     vis_ps = self._sessions[dom].now_ps
-                    on_completed(
-                        PeerPacketPhaseResult(
-                            phase, released_at_ps, vis_ps, tuple(extents)
+                    self._staged_phase_completions.append(
+                        (
+                            vis_ps,
+                            on_completed,
+                            PeerPacketPhaseResult(
+                                phase, released_at_ps, vis_ps, tuple(extents)
+                            ),
                         )
                     )
 
@@ -982,22 +988,54 @@ class SharedPeerPacketRuntime:
                 candidates.append(heap[0][0])
         return min(candidates) if candidates else None
 
+    def _deliver_staged(self, through_ps: int) -> None:
+        if not self._staged_phase_completions:
+            return
+        pending: list[
+            tuple[int, Callable[[PeerPacketPhaseResult], None], PeerPacketPhaseResult]
+        ] = []
+        ready: list[
+            tuple[int, Callable[[PeerPacketPhaseResult], None], PeerPacketPhaseResult]
+        ] = []
+        for item in self._staged_phase_completions:
+            if item[0] <= through_ps:
+                ready.append(item)
+            else:
+                pending.append(item)
+        self._staged_phase_completions = pending
+        for _, cb, res in ready:
+            self._active_phases -= 1
+            cb(res)
+
     def progress(self, *, through_ps: int | None) -> int | None:
         self._require_live()
         if self._clock is None:
             return None
-        nxt = self._next_event_ps()
-        if nxt is None:
+        now_ps = self._clock.now_ps
+        self._deliver_staged(now_ps)
+        while not self._staged_phase_completions:
+            nxt = self._next_event_ps()
+            if nxt is None:
+                return None
+            if through_ps is not None and nxt > through_ps:
+                return None
+            step_ps = max(nxt, now_ps)
+            for session in self._sessions.values():
+                if session.now_ps <= step_ps:
+                    session.advance_to(step_ps)
+            if step_ps <= now_ps and self._staged_phase_completions:
+                self._deliver_staged(now_ps)
+        earliest_vis = min(item[0] for item in self._staged_phase_completions)
+        if through_ps is not None and earliest_vis > through_ps:
             return None
-        if through_ps is not None and nxt > through_ps:
-            return None
-        return max(nxt, self._clock.now_ps)
+        return max(earliest_vis, now_ps)
 
     def on_time_reached(self, at_ps: int) -> None:
         self._require_live()
         for session in self._sessions.values():
             if session.now_ps <= at_ps:
                 session.advance_to(at_ps)
+        self._deliver_staged(at_ps)
 
     @property
     def domain_sessions(self) -> tuple[GpuPeerPacketSession, ...]:
