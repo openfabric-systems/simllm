@@ -509,11 +509,11 @@ def _run_htsim_chain(
         reducer.consume(step, res, locality)
         step_lats.append(res.step_latency_ps)
         now_ps += res.step_latency_ps
-    totals = reducer.totals()
+    totals_by_id = {row.request_id: row for row in reducer.totals()}
     tpot_mean_ps = sum(step_lats[1:]) / len(step_lats[1:])
     return {
         "step_latencies_ps": step_lats,
-        "ttft_ps": totals["req-0"].ttft_ps,
+        "ttft_ps": totals_by_id["req-0"].ttft_ps,
         "tpot_mean_ps": (
             int(tpot_mean_ps) if tpot_mean_ps.is_integer() else tpot_mean_ps
         ),
@@ -522,7 +522,7 @@ def _run_htsim_chain(
                 "ttft_ps": tot.ttft_ps,
                 "tpot_ps": float(tot.tpot_ps) if tot.tpot_ps is not None else None,
             }
-            for rid, tot in sorted(totals.items())
+            for rid, tot in sorted(totals_by_id.items())
         },
     }
 
