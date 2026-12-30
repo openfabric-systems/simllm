@@ -407,10 +407,16 @@ every capture is additionally compared against the replaced model-order
 surrogate and a disagreement is fatal; the audit is off by default and adds no
 sidecar row when off.
 
-The SGL-16 replacement is frozen by expectations-only commit `f786510` and
-reported in
-[examples/sglang_layer_id_v1/RESULTS.md](../../examples/sglang_layer_id_v1/RESULTS.md).
-Two prompt shapes and one real decode-retraction cell ran twice on a live CPU
+The initial SGL-16 Granite replacement was frozen by expectations-only commit
+`f786510` and reported in
+[examples/sglang_layer_id_v1/RESULTS.md](../../examples/sglang_layer_id_v1/RESULTS.md),
+and full SGL-16 closure across the live closed-loop metric chain, a second
+`sibling.layer_id` architecture (`MixtralForCausalLM`), and a strict-subset
+decoder-layer MoE architecture (`Glm4MoeForCausalLM`, `first_k_dense_replace=2`,
+`moe_layer_indices=(2, 3)`) is frozen by expectations-only refreeze
+`4eaf06a9` and reported in
+[examples/sglang_layer_id_metric_v2/RESULTS.md](../../examples/sglang_layer_id_metric_v2/RESULTS.md).
+In the Granite phase, two prompt shapes and one real decode-retraction cell ran twice on a live CPU
 engine at the pinned commit, once with the surrogate and once with the
 framework identity. All nine frozen relation instances passed, of which 3 of 9
 are genuine-risk behavioral evidence; the run is not void, every frozen fatal
@@ -466,9 +472,14 @@ The honest summary is that SGLang is now a real frontend whose decisions reach
 the reported metric on one supported path, the in-process pump, and a real
 frontend whose decisions are only observed and recorded on every other path.
 The routing authority the SGL-8 run consumed is the SGL-16 framework-layer-id
-trace, so the live-reachability precondition SGL-16 recorded is met by that
-run. SGL-16 is not closed here: this study registered no SGL-16 acceptance
-clause and a demo cannot close a precision task by association.
+trace, and
+[examples/sglang_layer_id_metric_v2/RESULTS.md](../../examples/sglang_layer_id_metric_v2/RESULTS.md)
+subsequently closed SGL-16 end to end from `PlacementManifest` through GOAL
+emission, `htsim_rnic`, `PacketStepBreakdown` `CompletionEvent` projection,
+`StepResult`, and `HtsimRequestMetricReducer` request TTFT and TPOT across
+Granite and Mixtral, alongside live strict-subset `Glm4MoeForCausalLM` layer
+auditing against the resolved MoE sequence registered at
+`RoutedExpertsCapturer.create`.
 
 ### Native COMP communicator entries (SGL-14)
 
@@ -646,15 +657,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   one model and group size, require modeled median and p95 call cost within a
   pre-registered band, then verify the signed TTFT/TPOT effect and exact
   zero-cost bypass.
-- SGL-16 (Precision; P1; M): replace the framework-oracle fallback's Granite
-  model-order layer inference with stable layer IDs supplied by SGLang. The
-  current surrogate cycles missing capture labels through the model's 24 MoE
-  modules in execution order; the identifying observable is an explicit
-  framework layer ID at the post-selection capturer. Freeze at least two
-  prompt shapes and a preemption resume before changing it. Acceptance
-  requires zero layer-label disagreements and byte-identical expert IDs,
-  request outputs and KV events relative to the current qualified Granite
-  fallback.
 - SGL-24 (Precision; P1; M): measure the per-step device-visible launch demand
   of SGLang's own model step, so the SGLang chain stops borrowing vLLM's. The
   current surrogate is the `[440, 567]` bracket enumerated statically from
