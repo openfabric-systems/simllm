@@ -1,0 +1,338 @@
+{
+  "behavioral_measurements": {
+    "closed_loop_ep8": {
+      "dedup_lower": {
+        "conserved": true,
+        "mean_tpot_ps": 253445928,
+        "mean_ttft_ps": 648399480
+      },
+      "dedup_tpot_envelope_width": 6.327153616766729,
+      "dedup_ttft_envelope_width": 6.205685050826999,
+      "dedup_upper": {
+        "conserved": true,
+        "mean_tpot_ps": 1603591320,
+        "mean_ttft_ps": 4023762960
+      },
+      "v1_lower": {
+        "conserved": true,
+        "mean_tpot_ps": 253445928,
+        "mean_ttft_ps": 648399480
+      },
+      "v1_tpot_envelope_width": 6.7059326358559606,
+      "v1_ttft_envelope_width": 6.575827235395068,
+      "v1_upper": {
+        "conserved": true,
+        "mean_tpot_ps": 1699591320,
+        "mean_ttft_ps": 4263762960
+      }
+    },
+    "link_rate_sensitivity_decode": {
+      "delta_200g_minus_400g_dedup_ps": 13762560,
+      "delta_200g_minus_400g_off_ps": 13762560,
+      "delta_200g_minus_400g_v1_ps": 13762560,
+      "ratio_200g_over_400g_dedup": 1.0088287414455401,
+      "ratio_200g_over_400g_off": 1.0659471939436775,
+      "ratio_200g_over_400g_v1": 1.0083165703429222
+    },
+    "live_heldout_4kib": {
+      "2": {
+        "allowed_error_ps": 1052000,
+        "dedup_composed_ps": 10804032,
+        "dedup_error_ps": 284032,
+        "dedup_overcount_fraction": 0.0,
+        "endpoint_bytes": 4096,
+        "observed_capture_ps": 10520000,
+        "uncorrected_composed_ps": 12804032,
+        "uncorrected_error_ps": 2284032,
+        "uncorrected_overcount_fraction": 0.18653041490333247
+      },
+      "4": {
+        "allowed_error_ps": 1618000,
+        "dedup_composed_ps": 15868048,
+        "dedup_error_ps": 311952,
+        "dedup_overcount_fraction": 0.0,
+        "endpoint_bytes": 6144,
+        "observed_capture_ps": 16180000,
+        "uncorrected_composed_ps": 17868048,
+        "uncorrected_error_ps": 1688048,
+        "uncorrected_overcount_fraction": 0.12702310493118302
+      },
+      "8": {
+        "allowed_error_ps": 3031000,
+        "dedup_composed_ps": 30271390,
+        "dedup_error_ps": 38610,
+        "dedup_overcount_fraction": 0.0,
+        "endpoint_bytes": 7168,
+        "observed_capture_ps": 30310000,
+        "uncorrected_composed_ps": 32271390,
+        "uncorrected_error_ps": 1961390,
+        "uncorrected_overcount_fraction": 0.06638336679774173
+      }
+    },
+    "partial_vs_full_deduction_per_collective_ps": {
+      "2": 1250000,
+      "4": 2000000
+    },
+    "topology_deduplicated_savings_ladder_ps": [
+      0,
+      96000000,
+      144000000
+    ]
+  },
+  "calibration_claim": false,
+  "class_ledger": {
+    "exact_oracles": {
+      "passed": 8,
+      "rows": {
+        "E1_source_transport_decomposition_and_conditional_deduction_exact": true,
+        "E2_deduplicated_intra_and_cross_node_realized_brackets_exact": true,
+        "E3_analytic_fabric_composed_4kib_heldout_predictions_match_capture_model_exact": true,
+        "E4_all_remote_ep8_48_collectives_save_exact_96000000_ps_on_upper_with_zero_lower_shift": true,
+        "E5_all_intra_node_nvlink_72_collectives_deduct_zero_ps_and_match_v1_exact": true,
+        "E6_mixed_2node_aabb_deducts_only_48_fabric_collectives_and_preserves_24_local_exact": true,
+        "E7_uncorrected_v1_profiles_envelopes_and_accepted_studies_byte_identical": true,
+        "E8_named_dedup_selectors_and_sink_config_flag_produce_identical_outcomes": true
+      },
+      "total": 8
+    },
+    "fatal_guards": {
+      "passed": 6,
+      "rows": {
+        "G1_expectations_sha256_and_freeze_commit_ancestry_verified": true,
+        "G2_real_txt2bin_and_htsim_rnic_invocations_match_locality_fabric_counts": true,
+        "G3_per_collective_ledger_conserves_surcharge_propagation_and_realized_fixed_cost": true,
+        "G4_step_collective_timing_outcome_dataclass_fields_and_asdict_preserved": true,
+        "G5_closed_loop_request_ttft_and_tpot_attribution_conserved_at_0_ps": true,
+        "G6_worktree_clean_and_no_calibration_claim_asserted": true
+      },
+      "total": 6
+    },
+    "prospective_behavioral_instances": {
+      "passed": 6,
+      "rows": {
+        "B1_live_htsim_4kib_fabric_heldout_completions_pass_bar_and_beat_uncorrected_at_all_widths": true,
+        "B2_overcount_fraction_drops_from_18_7_12_7_6_6_percent_to_zero_with_monotone_width_order": true,
+        "B3_topology_stepping_0_48_72_fabric_collectives_scales_deduplicated_savings_monotonically": true,
+        "B4_closed_loop_ep8_ttft_and_tpot_drop_on_upper_and_narrow_arm_ratio_envelope_width": true,
+        "B5_link_rate_400g_to_200g_serialization_delta_invariant_and_ratio_bracketed_between_off_and_uncorrected": true,
+        "B6_partial_source_transport_below_propagation_reference_subtracts_only_transport_share": true
+      },
+      "total": 6
+    },
+    "refusal_controls": {
+      "passed": 6,
+      "rows": {
+        "R1_source_transport_exceeding_participant_latency_or_negative_rejected": true,
+        "R2_source_transport_width_mismatch_or_unsorted_widths_rejected": true,
+        "R3_deduplicate_backend_propagation_without_declared_source_transport_rejected": true,
+        "R4_envelope_mixing_deduplicated_and_uncorrected_arms_rejected": true,
+        "R5_non_bool_deduplicate_or_crosses_fabric_arguments_rejected": true,
+        "R6_step_outcome_rejects_local_deduction_or_over_deducted_collective_charge": true
+      },
+      "total": 6
+    }
+  },
+  "evaluated_commit": "ccabbc9e17e0bb82173058f0266242f9d472005a",
+  "exact_measurements": {
+    "all_intra_nvlink_dedup": {
+      "fabric_runs": [
+        0,
+        0
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        0,
+        0
+      ],
+      "realized_fixed_sums_ps": [
+        2169218088,
+        2169218088
+      ],
+      "step_latencies_ps": [
+        2356850088,
+        2279330088
+      ],
+      "surcharge_sums_ps": [
+        2169218088,
+        2169218088
+      ]
+    },
+    "all_intra_nvlink_v1": {
+      "fabric_runs": [
+        0,
+        0
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        0,
+        0
+      ],
+      "realized_fixed_sums_ps": [
+        2169218088,
+        2169218088
+      ],
+      "step_latencies_ps": [
+        2356850088,
+        2279330088
+      ],
+      "surcharge_sums_ps": [
+        2169218088,
+        2169218088
+      ]
+    },
+    "all_remote_ep8_dedup_upper": {
+      "fabric_runs": [
+        48,
+        48
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        96000000,
+        96000000
+      ],
+      "realized_fixed_sums_ps": [
+        1446145392,
+        1446145392
+      ],
+      "step_latencies_ps": [
+        1655173920,
+        1558836000
+      ],
+      "surcharge_sums_ps": [
+        1350145392,
+        1350145392
+      ]
+    },
+    "all_remote_ep8_v1_upper": {
+      "fabric_runs": [
+        48,
+        48
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        96000000,
+        96000000
+      ],
+      "realized_fixed_sums_ps": [
+        1542145392,
+        1542145392
+      ],
+      "step_latencies_ps": [
+        1751173920,
+        1654836000
+      ],
+      "surcharge_sums_ps": [
+        1446145392,
+        1446145392
+      ]
+    },
+    "analytic_4kib_dedup_ps": {
+      "2": 10780604,
+      "4": 15832905,
+      "8": 30230390
+    },
+    "analytic_4kib_uncorrected_fabric_ps": {
+      "2": 12780604,
+      "4": 17832905,
+      "8": 32230390
+    },
+    "cross_2node_tp4_ep4_dedup": {
+      "fabric_runs": [
+        192,
+        192
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        144000000,
+        144000000
+      ],
+      "realized_fixed_sums_ps": [
+        1133652024,
+        1133652024
+      ],
+      "step_latencies_ps": [
+        1601219064,
+        1535846904
+      ],
+      "surcharge_sums_ps": [
+        989652024,
+        989652024
+      ]
+    },
+    "cross_2node_tp4_ep4_v1": {
+      "fabric_runs": [
+        192,
+        192
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        144000000,
+        144000000
+      ],
+      "realized_fixed_sums_ps": [
+        1277652024,
+        1277652024
+      ],
+      "step_latencies_ps": [
+        1745219064,
+        1679846904
+      ],
+      "surcharge_sums_ps": [
+        1133652024,
+        1133652024
+      ]
+    },
+    "mixed_2node_aabb_dedup": {
+      "fabric_runs": [
+        168
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        96000000
+      ],
+      "realized_fixed_sums_ps": [
+        1133652024
+      ],
+      "step_latencies_ps": [
+        1517026744
+      ],
+      "surcharge_sums_ps": [
+        1037652024
+      ]
+    },
+    "mixed_2node_aabb_v1": {
+      "fabric_runs": [
+        168
+      ],
+      "fields_ok": true,
+      "ledger_ok": true,
+      "prop_sums_ps": [
+        96000000
+      ],
+      "realized_fixed_sums_ps": [
+        1229652024
+      ],
+      "step_latencies_ps": [
+        1613026744
+      ],
+      "surcharge_sums_ps": [
+        1133652024
+      ]
+    }
+  },
+  "expectations_sha256": "34aa0695cfe63201b9cf06e30b25b89af7dc317389222e678eb85383760b1fd8",
+  "freeze_commit": "e4c86b4cde9ea9ccae320516b8ecfe42a64a4a93",
+  "schema": "simllm-study-results-v1",
+  "study_id": "collective_propagation_dedup_v1",
+  "tasks": [
+    "TRAF-37"
+  ],
+  "verdict": "PASS"
+}
