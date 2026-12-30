@@ -830,13 +830,17 @@ def _evaluate_study(output_dir: Path) -> dict[str, Any]:
     alu_op = arch.pipeline(PipelineKind.ALU).opcodes[0]
     sm_model = SmSchedulerModel(arch)
     launch = KernelLaunch(
-        kernel_id="legacy-trace-k0",
+        implementation_id="legacy-trace-k0",
+        trace_id="trace-0",
         grid_blocks=4,
         threads_per_block=32,
         registers_per_thread=32,
-        shared_memory_bytes=0,
+        static_shared_memory_bytes=0,
+        dynamic_shared_memory_bytes=0,
         cta_traces=(
             CtaTrace(
+                trace_class_id="cta-0",
+                block_ids=(0, 1, 2, 3),
                 warp_traces=(
                     SassWarpTrace(
                         warp_id=0,
@@ -937,8 +941,11 @@ def _evaluate_study(output_dir: Path) -> dict[str, Any]:
                 None,
             )
             decode_jsons.append(_step_wire(dec_res))
-            if dec_res.request_metrics and dec_res.request_metrics[0].tpot_ps:
-                tpot_ps_list.extend(dec_res.request_metrics[0].tpot_ps)
+            if (
+                dec_res.request_metrics
+                and dec_res.request_metrics[0].tpot_ps is not None
+            ):
+                tpot_ps_list.append(int(dec_res.request_metrics[0].tpot_ps))
         return {
             "ttft_ps": prefill_res.request_metrics[0].ttft_ps,
             "tpot_ps": tpot_ps_list,
@@ -948,7 +955,8 @@ def _evaluate_study(output_dir: Path) -> dict[str, Any]:
 
     batch_64_tp1 = _run_step_sink_cell("batch", (0,), 64)
     g2_pass = (
-        scalar_json["step_duration_ps"] == 8_000_000
+        scalar_res.step_latency_ps == 8_000_000
+        and isinstance(scalar_json, dict)
         and legacy_json["completed_at_ps"] > 0
         and batch_64_tp1["ttft_ps"] == 10_400_000
         and batch_64_tp1["tpot_ps"] == [3_700_000, 3_700_000, 3_700_000]
