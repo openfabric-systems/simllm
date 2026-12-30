@@ -11,6 +11,8 @@ from importlib import import_module
 from typing import Any
 
 __all__ = [
+    "GPU_CONCURRENT_INPUT_SCHEMA",
+    "GPU_CONCURRENT_OUTPUT_SCHEMA",
     "IMPLEMENTATION_SELECTOR_SCHEMA",
     "KERNEL_CYCLE_INPUT_SCHEMA",
     "KERNEL_CYCLE_LUT_SCHEMA",
@@ -34,6 +36,9 @@ __all__ = [
     "ExternalPassResult",
     "ExternalQwen32BPassModel",
     "ExternalSourceIdentity",
+    "GpuConcurrentInputRecord",
+    "GpuConcurrentOutputRecord",
+    "GpuConcurrentTaskVisitRecord",
     "HardwareCollector",
     "ImplementationSelector",
     "ImplementationSelectorRule",
@@ -58,11 +63,13 @@ __all__ = [
     "external_artifact_licensing_findings",
     "import_external_database",
     "interpolate_batch_service_ps",
+    "record_concurrent_replay",
     "resolve_registry_root",
     "resolve_suite_root",
     "run_local_shard_capture",
     "synthetic_input_sha256",
     "synthetic_token_rows",
+    "validate_concurrent_replay",
     "validate_kernel_cycle_lut",
     "validate_local_shard_request",
     "validate_local_shard_result",
@@ -70,6 +77,34 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "GPU_CONCURRENT_INPUT_SCHEMA": (
+        "simllm.compute.concurrent_records",
+        "GPU_CONCURRENT_INPUT_SCHEMA",
+    ),
+    "GPU_CONCURRENT_OUTPUT_SCHEMA": (
+        "simllm.compute.concurrent_records",
+        "GPU_CONCURRENT_OUTPUT_SCHEMA",
+    ),
+    "GpuConcurrentInputRecord": (
+        "simllm.compute.concurrent_records",
+        "GpuConcurrentInputRecord",
+    ),
+    "GpuConcurrentOutputRecord": (
+        "simllm.compute.concurrent_records",
+        "GpuConcurrentOutputRecord",
+    ),
+    "GpuConcurrentTaskVisitRecord": (
+        "simllm.compute.concurrent_records",
+        "GpuConcurrentTaskVisitRecord",
+    ),
+    "record_concurrent_replay": (
+        "simllm.compute.concurrent_records",
+        "record_concurrent_replay",
+    ),
+    "validate_concurrent_replay": (
+        "simllm.compute.concurrent_records",
+        "validate_concurrent_replay",
+    ),
     "LOCAL_SHARD_REQUEST_SCHEMA": (
         "simllm.calibration.local_shard",
         "LOCAL_SHARD_REQUEST_SCHEMA",

@@ -1,0 +1,290 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "Swapping task order [memory, network] vs [network, memory] on the (4, 4) G1 fixture produces distinct input_record_sha256 and output_record_sha256 digests and shifts duration_cycles by +1 cycle (329 vs 328), proving task order is preserved as an ordered array rather than canonical-sorted.",
+      "expected": {
+        "distinct_input_sha256": true,
+        "distinct_output_sha256": true,
+        "memory_first_cycles": 329,
+        "network_first_cycles": 328
+      },
+      "id": "B1_task_order_sensitivity_on_g1_issue_tie_and_distinct_sha256"
+    },
+    {
+      "description": "On saturated rnic_gpu_producer_v1 cells (cpu_proxy and gpu_initiated), producer-last order [background, producer] starts the producer at cycle 32 (+20 and +23 cycle submission delays, finished at 36 and 39), whereas producer-first order [producer, background] starts the producer at cycle 0 (finished at 4 and 7, 0 submission delay), and cross-validating producer-first output against producer-last input is rejected.",
+      "expected": {
+        "cross_order_rejected": true,
+        "producer_first_finished_cycles": {
+          "cpu_proxy": 4,
+          "gpu_initiated": 7
+        },
+        "producer_first_started_cycle": 0,
+        "producer_last_finished_cycles": {
+          "cpu_proxy": 36,
+          "gpu_initiated": 39
+        },
+        "producer_last_started_cycle": 32
+      },
+      "id": "B2_producer_last_vs_producer_first_order_reverses_saturated_delay"
+    },
+    {
+      "description": "Varying memory sector transacted_bytes across [16, 32, 64, 128] B at fixed requested_bytes=16 B per warp load (8 blocks x 4 loads = 32 request instructions) holds hbm_requested_bytes fixed at 512 B and hbm_request_instructions fixed at 32 while hbm_transacted_bytes scales [512, 1024, 2048, 4096] B and concurrent duration_cycles grows monotonically.",
+      "expected": {
+        "fixed_hbm_request_instructions": 32,
+        "fixed_hbm_requested_bytes": 512,
+        "monotone_nondecreasing_duration": true,
+        "sector_widths_bytes": [
+          16,
+          32,
+          64,
+          128
+        ],
+        "strictly_greater_end_to_end": true,
+        "transacted_bytes_ladder": [
+          512,
+          1024,
+          2048,
+          4096
+        ]
+      },
+      "id": "B3_coalesced_vs_uncoalesced_requested_vs_transacted_byte_separation"
+    },
+    {
+      "description": "Three-way concurrent [compute, hbm_stream, nccl_ring] replay stays inside [max(isolated), sum(isolated)], attributes all NVLink bytes and request instructions exclusively to nccl_ring, sums HBM bytes and request instructions across hbm_stream + nccl_ring, and preserves MixedMakespanForm decomposition identically across ObjectStore round-trip.",
+      "expected": {
+        "compute_hbm_bytes": 0,
+        "compute_nvlink_bytes": 0,
+        "decomposition_preserved": true,
+        "hbm_stream_nvlink_bytes": 0,
+        "within_physical_interval": true
+      },
+      "id": "B4_three_way_compute_memory_nccl_nvlink_contention_decomposition"
+    },
+    {
+      "description": "Writing all 14 concurrent input/output pairs (28 canonical RecordObjects) into ObjectStore and validating an ObjectManifest(intent=EVIDENCE, roots=14 outputs) succeeds with every input record ordered strictly before its dependent output record in dependency_order.",
+      "expected": {
+        "input_count": 14,
+        "inputs_precede_outputs": true,
+        "output_count": 14,
+        "total_objects": 28
+      },
+      "id": "B5_evidence_manifest_closure_over_multi_cell_concurrent_suite"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "All 5 frozen mixed_makespan_v1 G1 issue-order matrix cells round-trip through simllm-gpu-concurrent-input-v1 and simllm-gpu-concurrent-output-v1 with exact duration_cycles [329, 329, 329, 328, 328], duration_ps [329000, 329000, 329000, 328000, 328000], HBM 2048 B / 32 requests, NVLink 2048 B / 32 requests, and started_cycle == 0 on both tasks.",
+      "expected": {
+        "duration_cycles": [
+          329,
+          329,
+          329,
+          328,
+          328
+        ],
+        "duration_ps": [
+          329000,
+          329000,
+          329000,
+          328000,
+          328000
+        ],
+        "hbm_request_instructions": 32,
+        "hbm_requested_bytes": 2048,
+        "hbm_transacted_bytes": 2048,
+        "nvlink_request_instructions": 32,
+        "nvlink_requested_bytes": 2048,
+        "nvlink_transacted_bytes": 2048
+      },
+      "id": "E1_g1_issue_order_matrix_five_cells_exact"
+    },
+    {
+      "description": "Frozen mixed_makespan_v1 G2 half-SM (32,768 B shared memory) and zero-shared cells preserve exact five-visit tuples: G2_half compute (0, 0, 0, 14, 14) and memory (0, 0, 14, 243, 243) (duration 243 cycles); G2_zero compute (0, 0, 0, 7, 7) and memory (0, 0, 0, 133, 133) (duration 133 cycles).",
+      "expected": {
+        "g2_half_compute_visits": [
+          0,
+          0,
+          0,
+          14,
+          14
+        ],
+        "g2_half_duration_cycles": 243,
+        "g2_half_memory_visits": [
+          0,
+          0,
+          14,
+          243,
+          243
+        ],
+        "g2_zero_compute_visits": [
+          0,
+          0,
+          0,
+          7,
+          7
+        ],
+        "g2_zero_duration_cycles": 133,
+        "g2_zero_memory_visits": [
+          0,
+          0,
+          0,
+          133,
+          133
+        ]
+      },
+      "id": "E2_g2_residency_serialization_and_backfill_exact"
+    },
+    {
+      "description": "All 6 active rnic_gpu_producer_v1 cells ({cpu_proxy, gpu_initiated} x {idle, half, saturated}) preserve exact producer five-visit tuples and submission delays (0, 0, +20 for cpu_proxy; 0, 0, +23 for gpu_initiated against baseline cycle 16).",
+      "expected": {
+        "cells": {
+          "cpu_proxy:half": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              5,
+              5
+            ]
+          },
+          "cpu_proxy:idle": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              4,
+              4
+            ]
+          },
+          "cpu_proxy:saturated": {
+            "delay_cycles": 20,
+            "visits": [
+              0,
+              0,
+              32,
+              36,
+              36
+            ]
+          },
+          "gpu_initiated:half": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              8,
+              8
+            ]
+          },
+          "gpu_initiated:idle": {
+            "delay_cycles": 0,
+            "visits": [
+              0,
+              0,
+              0,
+              7,
+              7
+            ]
+          },
+          "gpu_initiated:saturated": {
+            "delay_cycles": 23,
+            "visits": [
+              0,
+              0,
+              32,
+              39,
+              39
+            ]
+          }
+        }
+      },
+      "id": "E3_rnic_producer_coupling_five_visit_projection_exact"
+    },
+    {
+      "description": "A staggered 2-task cell (full-SM background 0..32 plus gpu_initiated producer with submitted_cycle=4, eligible_cycle=10, started_cycle=32, finished_cycle=39, completed_cycle=45) preserves all five strictly distinct queue-visit timestamps (4 < 10 < 32 < 39 < 45) across canonical byte serialization and replay validation.",
+      "expected": {
+        "producer_visits": [
+          4,
+          10,
+          32,
+          39,
+          45
+        ],
+        "strictly_increasing": true
+      },
+      "id": "E4_distinct_five_visit_epochs_nonzero_submitted_eligible_and_completed"
+    },
+    {
+      "description": "Concurrent [compute, memory, nccl_ring] tasks on built-in a100_sxm_80gb_seed_profile and h100_sxm_80gb_seed_profile (non-integer HBM bytes/cycle rationals) round-trip losslessly through integer-only canonical JSON with decoded_architecture == original_architecture and 0-cycle / 0-ps replay agreement.",
+      "expected": {
+        "a100_architecture_equal": true,
+        "a100_estimate_equal": true,
+        "h100_architecture_equal": true,
+        "h100_estimate_equal": true
+      },
+      "id": "E5_seed_a100_and_h100_nccl_ring_concurrent_roundtrip_exact"
+    }
+  ],
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree"
+    },
+    {
+      "id": "G2_canonical_bytes_zero_float_and_external_record_id"
+    },
+    {
+      "id": "G3_five_visit_monotonicity_and_byte_request_conservation"
+    },
+    {
+      "expected_gpu_model_io_lf_sha256": "0d6f00a766240cab4944e87c1f636e297349f2fa21ed1b4eea796b7f69cb4a8b",
+      "id": "G4_legacy_gpu_model_artifact_v2_import_only_and_untouched"
+    },
+    {
+      "expected_lf_sha256": {
+        "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+        "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+        "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2",
+        "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611",
+        "examples/rnic_gpu_producer_v1/results.csv": "5b397094ec9e942ab01915223dc6e80884ef62e67486ad1823d874ed2f2bf277"
+      },
+      "id": "G5_accepted_legacy_csv_and_json_artifacts_byte_identical"
+    },
+    {
+      "id": "G6_cross_process_canonical_determinism"
+    }
+  ],
+  "refusal_controls": [
+    {
+      "description": "Reordering output.tasks relative to input.tasks fails validate_concurrent_replay even when every numeric total and per-task field is otherwise valid.",
+      "id": "R1_reordered_output_tasks_refused"
+    },
+    {
+      "description": "Violating any of the four inequalities in submitted_cycle <= eligible_cycle <= started_cycle <= finished_cycle <= completed_cycle fails typed record decoding.",
+      "id": "R2_non_monotonic_five_visit_times_refused"
+    },
+    {
+      "description": "Tampering with duration_cycles, started_cycle, hbm_transacted_bytes, nvlink_request_instructions, or input_record_sha256 fails validate_concurrent_replay.",
+      "id": "R3_tampered_replay_cycles_bytes_or_request_counts_refused"
+    },
+    {
+      "description": "Floating-point tokens, embedded record_id fields, unreduced ExactRate fractions, or non-canonical whitespace/key ordering fail RecordObject.from_bytes and validate_path.",
+      "id": "R4_float_or_embedded_record_id_or_noncanonical_json_refused"
+    },
+    {
+      "description": "An ObjectManifest whose output record references an input_record_sha256 missing from the manifest or ObjectStore fails validate_manifest_closure.",
+      "id": "R5_manifest_missing_input_or_cycle_refused"
+    },
+    {
+      "description": "Passing a simllm-gpu-model-artifact-v2 JSON file to simllm.calibration.validation.validate_path raises CalibrationValidationError, keeping v2 import-only outside COMP-50 bundles.",
+      "id": "R6_legacy_v2_artifact_rejected_by_comp50_typed_validator"
+    }
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "gpu_concurrent_records_v1",
+  "tasks": [
+    "COMP-13"
+  ]
+}

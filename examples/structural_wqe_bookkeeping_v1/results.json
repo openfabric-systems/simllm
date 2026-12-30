@@ -1,0 +1,288 @@
+{
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracle_rows": {
+      "passed": 16,
+      "rows": [
+        {
+          "id": "E1_send_rq_post_and_match",
+          "matched_at_ps": 150,
+          "passed": true
+        },
+        {
+          "id": "E1_shared_cq_multi_wq",
+          "passed": true,
+          "shared_cq_sequences": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "E2_srq_post_unbound_and_match",
+          "matched_qpn": 77,
+          "passed": true
+        },
+        {
+          "id": "E2_srq_two_senders_consume_distinct_posts",
+          "matched_qpns": [
+            77,
+            78
+          ],
+          "passed": true
+        },
+        {
+          "id": "E3_one_sided_rdma_write",
+          "passed": true,
+          "payload_bytes": 4096
+        },
+        {
+          "id": "E3_one_sided_rdma_read",
+          "passed": true,
+          "payload_bytes": 8192
+        },
+        {
+          "id": "E4_unsignaled_later_signaled_reclaim",
+          "passed": true,
+          "reclaimed_at_ps": 210
+        },
+        {
+          "id": "E4_unsignaled_tail_modeled_drain",
+          "passed": true,
+          "reclaimed_at_ps": 300
+        },
+        {
+          "error_cqe_sequence": 2,
+          "id": "E4_unsignaled_transport_error_emits_mandatory_cqe",
+          "passed": true
+        },
+        {
+          "conserved_wqes": 4,
+          "id": "E5_reused_wr_id_distinct_post_sequence",
+          "passed": true
+        },
+        {
+          "id": "E5_alias_invariance_on_key_projection",
+          "keys": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "passed": true
+        },
+        {
+          "entry_count": 17,
+          "id": "E5_v3_with_registered_device_resource",
+          "passed": true
+        },
+        {
+          "id": "E6_native_probe_counters",
+          "measured_counters": {
+            "cqes": 2,
+            "delivered": 8,
+            "doorbells": 2,
+            "jct_ps": 2040,
+            "network_busy": 0,
+            "posted": 8,
+            "reclaimed": 8
+          },
+          "passed": true
+        },
+        {
+          "id": "E6_native_to_v3_key_conservation",
+          "passed": true,
+          "receive_queue_objects": 0,
+          "structural_wqes": 8
+        },
+        {
+          "id": "E6_native_unsignaled_zero_cqe_facts",
+          "passed": true,
+          "unsignaled_count": 6
+        },
+        {
+          "id": "E6_native_signaled_cqe_and_v3_roundtrip",
+          "passed": true,
+          "signaled_polled_at_ps": {
+            "4": 1040,
+            "8": 2040
+          }
+        }
+      ],
+      "total": 16
+    },
+    "fatal_guards": {
+      "guards": [
+        {
+          "expectations_sha256": "9b6da18ff1c6d821288f5d24b21a723784a3d9ffa095f26bb05fd37c6284efd0",
+          "id": "G1_provenance_and_external_out_dir",
+          "outside_repo": true,
+          "passed": true
+        },
+        {
+          "id": "G2_closed_structural_vocabularies",
+          "observed": {
+            "completion_statuses": [
+              "flush_error",
+              "network_rejected",
+              "rnr_retry_exceeded",
+              "success",
+              "transport_error"
+            ],
+            "event_kinds": [
+              "cq-polled",
+              "cqe-visible",
+              "sq-reclaimed",
+              "transport-retired"
+            ],
+            "one_sided_opcodes": [
+              "atomic_cmp_and_swp",
+              "atomic_fetch_and_add",
+              "rdma_read",
+              "rdma_write"
+            ],
+            "opcodes": [
+              "atomic_cmp_and_swp",
+              "atomic_fetch_and_add",
+              "rdma_read",
+              "rdma_write",
+              "recv",
+              "send",
+              "send_with_imm"
+            ],
+            "reclaim_reasons": [
+              "later_signaled_cq_poll",
+              "modeled_drain",
+              "qp_teardown",
+              "signaled_cq_poll"
+            ],
+            "wq_kinds": [
+              "receive",
+              "send",
+              "shared_receive"
+            ]
+          },
+          "passed": true
+        },
+        {
+          "byte_length": 3780,
+          "id": "G3_v1_canonical_byte_identity",
+          "passed": true,
+          "sha256": "8810852433dd535348734ec6ce9ef2af0c35362828e0b365d89aa6778f3f02e0"
+        },
+        {
+          "byte_length": 4244,
+          "id": "G4_v2_canonical_byte_identity",
+          "passed": true,
+          "sha256": "564184b8a6631d8960e5708e5da3e06efe4e1f6a11ac7f51c9da1d4a2000e425"
+        },
+        {
+          "ctest_total_tests": 11,
+          "id": "G5_native_rnic_build_and_ctest",
+          "passed": true
+        }
+      ],
+      "passed": 5,
+      "total": 5
+    },
+    "scored_refusal_controls": {
+      "families": {
+        "R_CONSERVATION_KEY_AUTHORITY": [
+          {
+            "diagnostic": "ledger.entries[7].fact.key: duplicate structural WQE conservation key",
+            "id": "R_DUPLICATE_STRUCTURAL_KEY",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[7].fact.key: unknown structural WQE key",
+            "id": "R_UNKNOWN_KEY_DESPITE_WR_ID_ALIAS",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[7].fact.work_queue_ref: conservation-key prefix ('s', 0, <StructuralWqKind.SEND: 'send'>, 1) is already bound to CreatedObjectRef(kind=<CreatedObjectKind.SEND_QUEUE: 'send-queue'>, object_id='sq:0')",
+            "id": "R_CONFLICTING_WQ_REF_FOR_KEY_PREFIX",
+            "passed": true
+          }
+        ],
+        "R_QUEUE_AND_MATCH_CARDINALITY": [
+          {
+            "diagnostic": "ledger.entries[6].fact.work_queue_ref: wq_kind='send' requires 'send-queue', got 'receive-queue'",
+            "id": "R_QUEUE_SEND_WITH_RQ",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[6].fact: SRQ receive WQE cannot pre-bind a QP transport or QPN before RX matching",
+            "id": "R_QUEUE_SRQ_WITH_PREBOUND_TRANSPORT",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[8].fact.send_key: one-sided opcode 'rdma_write' cannot match or consume a receive WQE",
+            "id": "R_MATCH_ONE_SIDED_WQE",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[10].fact.receive_key: receive WQE is already consumed",
+            "id": "R_MATCH_DUPLICATE_CONSUME",
+            "passed": true
+          }
+        ],
+        "R_SCHEMA_BOUNDARY": [
+          {
+            "diagnostic": "ledger.fact.ref: shared-receive-queue requires simllm-request-bookkeeping-v3",
+            "id": "R_V1_WRITER_REJECTS_STRUCTURAL",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[3].fact.ref: shared-receive-queue requires simllm-request-bookkeeping-v3",
+            "id": "R_V2_WRITER_REJECTS_STRUCTURAL",
+            "passed": true
+          },
+          {
+            "diagnostic": "all v1/v2 reader rejections verified",
+            "id": "R_V1_V2_READERS_REJECT_V3_AND_SRQ",
+            "passed": true
+          },
+          {
+            "diagnostic": "all v3 reader rejections verified",
+            "id": "R_V3_READER_REJECTS_V1_V2_AND_UNKNOWN_FIELDS",
+            "passed": true
+          }
+        ],
+        "R_UNSIGNALED_AND_LIFECYCLE_ORDER": [
+          {
+            "diagnostic": "ledger.entries[8].fact: unsignaled successful WQE cannot emit cqe-visible",
+            "id": "R_UNSIG_SUCCESS_CQE_VISIBLE",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[7].fact: unsignaled structural WQE cannot emit a completion-queue CompletionEvent",
+            "id": "R_UNSIG_COMPLETION_EVENT_ON_CQ",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[8].fact: cq-polled requires prior cqe-visible fact",
+            "id": "R_POLL_WITHOUT_CQE_VISIBLE",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[10].fact: receive WQE cannot emit sq-reclaimed",
+            "id": "R_RECV_SQ_RECLAIMED",
+            "passed": true
+          },
+          {
+            "diagnostic": "ledger.entries[9].fact.reclaimed_by_key: reclaiming WQE has not yet been polled",
+            "id": "R_LATER_SIGNALED_UNPOLLED_OR_EARLIER",
+            "passed": true
+          }
+        ]
+      },
+      "passed": 16,
+      "total": 16
+    }
+  },
+  "expectations_sha256": "9b6da18ff1c6d821288f5d24b21a723784a3d9ffa095f26bb05fd37c6284efd0",
+  "outcome": "PASS",
+  "pre_registered": true,
+  "schema": "simllm-structural-wqe-bookkeeping-results-v1",
+  "study_id": "structural_wqe_bookkeeping_v1",
+  "task_id": "CORE-9"
+}

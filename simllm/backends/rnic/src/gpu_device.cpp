@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace simllm::rnic {
@@ -56,12 +57,21 @@ void validateIdentity(const GpuDeviceIdentity& identity, bool fabric_enabled) {
     }
 }
 
+void validatePeerRoute(GpuPeerFabricRoute route) {
+    if (std::string_view(toString(route)) == "invalid") {
+        throw std::invalid_argument("invalid GPU peer fabric route");
+    }
+}
+
 void validateFabricConfig(const GpuFabricConfig& fabric) {
     if (fabric.version != kGpuFabricConfigVersion) {
         throw std::invalid_argument("unsupported GPU fabric config version");
     }
+    validatePeerRoute(fabric.peer_route);
     if (!fabric.enabled) {
-        if (fabric.endpoint_id != 0 || fabric.ordering_domain != 0) {
+        if (fabric.endpoint_id != 0
+            || fabric.ordering_domain != 0
+            || fabric.peer_route != GpuPeerFabricRoute::Disabled) {
             throw std::invalid_argument(
                 "fabric-disabled GPU rejects active fabric fields");
         }
@@ -324,22 +334,42 @@ GpuFabricTransferRecord GpuDevice::transfer(
         throw std::invalid_argument(
             "GPU region endpoint disagrees with its PCIe path");
     }
-    // A transfer must actually reach the link. Device-local memory does not:
-    // this device's own GPU memory is behind its own port, and another device's
-    // device-local memory is a peer-to-peer leg this model does not carry
-    // (BACK-51). Both fail closed rather than charging a host-link traversal
-    // that never happened.
+    PcieDirection request_direction = PcieDirection::DeviceToHost;
+    PcieEndpointId completer = fabric_config.host_endpoint_id;
     if (deviceLocalEndpoint(target.endpoint)) {
         if (peer == 0) {
             throw std::invalid_argument(
                 "GPU fabric transfer into this device's own device-local "
                 "memory crosses no fabric link");
         }
-        throw std::invalid_argument(
-            "GPU peer-to-peer device-local transfer is not modeled");
-    }
-    const PcieEndpointId completer = fabric_config.host_endpoint_id;
-    if (completer == 0 || completer == config_.fabric.endpoint_id) {
+        if (config_.fabric.peer_route == GpuPeerFabricRoute::Disabled) {
+            throw std::invalid_argument(
+                "GPU peer-to-peer device-local transfer is not modeled");
+        }
+        if (config_.fabric.peer_route
+            == GpuPeerFabricRoute::DedicatedScaleUpPort) {
+            throw std::invalid_argument(
+                "GPU peer-to-peer transfer belongs on dedicated scale-up peer "
+                "port (COMP-34/COMP-35), not PCIe fabric");
+        }
+        completer = memory_->deviceOwnerEndpointId(peer).value_or(0);
+        if (completer == 0
+            || completer == fabric_config.host_endpoint_id
+            || completer == config_.fabric.endpoint_id) {
+            throw std::invalid_argument(
+                "GPU peer-to-peer transfer completer has no distinct attached "
+                "device endpoint identity");
+        }
+        const std::optional<PcieDeviceKind> attached_kind =
+            pcie_fabric_->attachedEndpointKind(completer);
+        if (!attached_kind.has_value()
+            || *attached_kind == PcieDeviceKind::Host) {
+            throw std::invalid_argument(
+                "GPU peer-to-peer transfer names an unattached or host "
+                "completer endpoint");
+        }
+        request_direction = PcieDirection::DeviceToDevice;
+    } else if (completer == 0 || completer == config_.fabric.endpoint_id) {
         throw std::invalid_argument(
             "GPU fabric transfer completer has no distinct fabric endpoint "
             "identity");
@@ -363,7 +393,7 @@ GpuFabricTransferRecord GpuDevice::transfer(
     access.client_token = request.client_token;
     access.service_class = request.service_class;
     access.operation = request.operation;
-    access.request_direction = PcieDirection::DeviceToHost;
+    access.request_direction = request_direction;
     access.ordering = request.ordering;
     access.path_id = target.path_id;
     access.ordering_domain = config_.fabric.ordering_domain;
@@ -382,6 +412,7 @@ GpuFabricTransferRecord GpuDevice::transfer(
     record.sequence = next_transfer_sequence_;
     record.allocation_id = target.allocation_id;
     record.service_class = request.service_class;
+    record.request_direction = result.request_direction;
     record.requester_endpoint_id = config_.fabric.endpoint_id;
     record.completer_endpoint_id = completer;
     record.completer_kind =
@@ -392,9 +423,11 @@ GpuFabricTransferRecord GpuDevice::transfer(
     record.modeled_link_bytes = checkedAdd(
         result.host_to_device.modeled_link_bytes,
         result.device_to_host.modeled_link_bytes);
+    record.outstanding_read_wait_ps = result.waits.outstanding_read_ps;
     record.credit_wait_ps = result.waits.credit_ps;
     record.link_queue_wait_ps = result.waits.link_queue_ps;
     record.submitted_at_ps = request.submitted_at_ps;
+    record.completion_ready_at_ps = result.completion_ready_at_ps;
     record.completed_at_ps = result.completed_at_ps;
     transfer_records_.push_back(record);
     ++next_transfer_sequence_;
@@ -507,6 +540,19 @@ void GpuDevice::validateInvariants() const {
     }
     if (sequence != next_transfer_sequence_ || bytes != transferred_bytes_) {
         throw std::logic_error("GPU fabric transfer conservation failed");
+    }
+}
+
+const char* toString(GpuPeerFabricRoute route) noexcept {
+    switch (route) {
+    case GpuPeerFabricRoute::Disabled:
+        return "disabled";
+    case GpuPeerFabricRoute::PcieSwitchP2p:
+        return "pcie_switch_p2p";
+    case GpuPeerFabricRoute::DedicatedScaleUpPort:
+        return "dedicated_scale_up_port";
+    default:
+        return "invalid";
     }
 }
 
