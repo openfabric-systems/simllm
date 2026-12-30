@@ -28,6 +28,7 @@ from simllm.compute.device_model import DEVICE_MODEL_SCHEMA
 from simllm.compute.device_model_io import device_model_from_obj
 from simllm.core import (
     EXECUTION_GRAPH_SOURCE_SCHEMA,
+    BookkeepingLedger,
     CoarseDeviceRuntime,
     CollectiveWork,
     CompletionReducer,
@@ -38,6 +39,7 @@ from simllm.core import (
     PrecisionConfig,
     ProvenanceAcceptanceStatus,
     ProvenanceTargetBasis,
+    RequestMetric,
     RunProvenanceRef,
     RunProvenanceV2,
     RuntimeReport,
@@ -298,11 +300,14 @@ class DeviceRuntimeStepSink:
         | None = None,
         on_published_batch: Callable[[PublishedProvenanceStepBatch], None]
         | None = None,
+        bookkeeping: BookkeepingLedger | None = None,
     ) -> None:
         if not isinstance(config, SerialStepLowererConfig):
             raise TypeError("config must be a SerialStepLowererConfig")
         if runtime is not None and not isinstance(runtime, CoarseDeviceRuntime):
             raise TypeError("runtime must be a CoarseDeviceRuntime")
+        if bookkeeping is not None and not isinstance(bookkeeping, BookkeepingLedger):
+            raise TypeError("bookkeeping must be a BookkeepingLedger or None")
         if type(emit_bottleneck_report) is not bool:
             raise TypeError("emit_bottleneck_report must be boolean")
         if provenance_binder is not None and not callable(provenance_binder):
@@ -314,11 +319,18 @@ class DeviceRuntimeStepSink:
         self.bottleneck_reports = []
         self.provenance_binder = provenance_binder
         self.on_published_batch = on_published_batch
+        self._bookkeeping = bookkeeping
         self.lowerer = ObservedStepLowerer(config)
         self.runtime = runtime or CoarseDeviceRuntime()
         self._clock: VirtualClock | None = None
         self._reducer: CompletionReducer | None = None
         self._outcomes: list[DeviceStepOutcome] = []
+
+    @property
+    def latest_request_metrics(self) -> tuple[RequestMetric, ...]:
+        """Latest completed request metrics reduced across executed steps."""
+
+        return () if self._reducer is None else self._reducer.latest_request_metrics
 
     @property
     def clock(self) -> VirtualClock | None:
@@ -350,7 +362,11 @@ class DeviceRuntimeStepSink:
         if self._outcomes:
             raise RuntimeError("cannot bind a clock after step execution")
         self._clock = clock
-        self._reducer = CompletionReducer(clock, emit_bottleneck_report=self.emit_bottleneck_report)
+        self._reducer = CompletionReducer(
+            clock,
+            bookkeeping=self._bookkeeping,
+            emit_bottleneck_report=self.emit_bottleneck_report,
+        )
         self.bottleneck_reports = self._reducer.bottleneck_reports
 
     def bind_expert_group(self, ep_ranks: Sequence[int]) -> None:
