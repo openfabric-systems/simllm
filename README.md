@@ -464,7 +464,9 @@ fidelity plan).
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including
       GPU-initiated rings, shape-dependent second-device effective-hardware
-      snapshots (BACK-50), the flagged vLLM model-runner skeleton, the
+      snapshots, retired PCIe ordering-domain lifecycles, and DMA-mode two-arm
+      GPU-direct versus host-bounce projection to `TTFT` and `TPOT` (BACK-46,
+      BACK-49, BACK-50, BACK-52), the flagged vLLM model-runner skeleton, the
       zero-time vLLM and SGLang communicators wired to native operation-specific
       NCCL collective and point-to-point entries with opt-in single-authority
       metric-live runtime projection to `TTFT` and `TPOT` (VLLM-19, VLLM-20,

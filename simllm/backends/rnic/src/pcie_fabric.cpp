@@ -6,6 +6,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -2090,6 +2091,13 @@ private:
         return row;
     }
 
+public:
+    void retireOrderingDomain(std::uint64_t ordering_domain) noexcept {
+        ordering_cursors_.erase(ordering_domain);
+    }
+
+private:
+
     PcieFabricConfig config_;
     std::array<DirectionResources, 2> directions_;
     std::array<CapacityPool, 2> outstanding_reads_;
@@ -2150,6 +2158,12 @@ public:
             throw std::invalid_argument(
                 "shared RNIC PCIe ordering domain is already claimed");
         }
+        if (released_.count(submission_domain) != 0
+            || released_.count(completion_domain) != 0) {
+            throw std::invalid_argument(
+                "shared RNIC PCIe ordering domain was released by an earlier "
+                "device and cannot be reused");
+        }
         std::map<std::uint64_t, PcieEndpointOwnerToken> candidate = domains_;
         candidate.emplace(submission_domain, owner);
         candidate.emplace(completion_domain, owner);
@@ -2167,15 +2181,12 @@ public:
             throw std::invalid_argument(
                 "shared RNIC PCIe ordering domain is already claimed");
         }
+        if (released_.count(ordering_domain) != 0) {
+            throw std::invalid_argument(
+                "shared RNIC PCIe ordering domain was released by an earlier "
+                "device and cannot be reused");
+        }
         domains_.emplace(ordering_domain, owner);
-    }
-
-    void release(
-        PcieEndpointOwnerToken owner,
-        std::uint64_t submission_domain,
-        std::uint64_t completion_domain) noexcept {
-        releaseOne(owner, submission_domain);
-        releaseOne(owner, completion_domain);
     }
 
     bool claimedByOther(
@@ -2185,7 +2196,31 @@ public:
         return found != domains_.end() && found->second != owner;
     }
 
-    void releaseOne(
+    bool releaseOne(
+        PcieEndpointOwnerToken owner,
+        std::uint64_t ordering_domain) noexcept {
+        const auto found = domains_.find(ordering_domain);
+        if (found == domains_.end() || found->second != owner) {
+            return false;
+        }
+        try {
+            released_.insert(ordering_domain);
+        } catch (...) {
+            std::terminate();
+        }
+        domains_.erase(found);
+        return true;
+    }
+
+    void rollback(
+        PcieEndpointOwnerToken owner,
+        std::uint64_t submission_domain,
+        std::uint64_t completion_domain) noexcept {
+        rollbackOne(owner, submission_domain);
+        rollbackOne(owner, completion_domain);
+    }
+
+    void rollbackOne(
         PcieEndpointOwnerToken owner,
         std::uint64_t ordering_domain) noexcept {
         const auto found = domains_.find(ordering_domain);
@@ -2194,8 +2229,28 @@ public:
         }
     }
 
+    void validateInvariants() const {
+        for (const auto& item : domains_) {
+            if (item.first == 0 || item.second == nullptr) {
+                throw std::logic_error(
+                    "RNIC PCIe ordering-domain claim invariant failed");
+            }
+            if (released_.count(item.first) != 0) {
+                throw std::logic_error(
+                    "RNIC PCIe ordering domain is attached and released");
+            }
+        }
+        for (const std::uint64_t domain : released_) {
+            if (domain == 0) {
+                throw std::logic_error(
+                    "RNIC PCIe released ordering-domain invariant failed");
+            }
+        }
+    }
+
 private:
     std::map<std::uint64_t, PcieEndpointOwnerToken> domains_;
+    std::set<std::uint64_t> released_;
 };
 
 // Endpoint identities live outside the transaction state because they belong to
@@ -2595,6 +2650,7 @@ std::uint64_t PcieFabric::attributedTransferredBytes() const noexcept {
 
 void PcieFabric::validateInvariants() const {
     impl_->validateInvariants();
+    ordering_domain_claims_->validateInvariants();
     endpoint_claims_->validateInvariants(impl_->config().host_endpoint_id);
     // Every charged identity must still be one this fabric handed out, so a
     // row can never outlive the record of which device owned it.
@@ -2629,7 +2685,15 @@ void PcieFabric::releaseOrderingDomains(
     PcieEndpointOwnerToken owner,
     std::uint64_t submission_domain,
     std::uint64_t completion_domain) noexcept {
-    ordering_domain_claims_->release(
+    releaseOrderingDomain(owner, submission_domain);
+    releaseOrderingDomain(owner, completion_domain);
+}
+
+void PcieFabric::rollbackOrderingDomains(
+    PcieEndpointOwnerToken owner,
+    std::uint64_t submission_domain,
+    std::uint64_t completion_domain) noexcept {
+    ordering_domain_claims_->rollback(
         owner, submission_domain, completion_domain);
 }
 
@@ -2642,7 +2706,15 @@ void PcieFabric::claimOrderingDomain(
 void PcieFabric::releaseOrderingDomain(
     PcieEndpointOwnerToken owner,
     std::uint64_t ordering_domain) noexcept {
-    ordering_domain_claims_->releaseOne(owner, ordering_domain);
+    if (ordering_domain_claims_->releaseOne(owner, ordering_domain)) {
+        impl_->retireOrderingDomain(ordering_domain);
+    }
+}
+
+void PcieFabric::rollbackOrderingDomain(
+    PcieEndpointOwnerToken owner,
+    std::uint64_t ordering_domain) noexcept {
+    ordering_domain_claims_->rollbackOne(owner, ordering_domain);
 }
 
 bool PcieFabric::orderingDomainClaimedByOther(

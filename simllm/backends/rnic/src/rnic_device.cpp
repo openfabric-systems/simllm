@@ -683,7 +683,7 @@ RnicDevice::RnicDevice(
             claimed_fabric_endpoint_ = false;
         }
         if (claimed_ordering_domains_) {
-            pcie_fabric_->releaseOrderingDomains(
+            pcie_fabric_->rollbackOrderingDomains(
                 this,
                 claimed_submission_domain_,
                 claimed_completion_domain_);

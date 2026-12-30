@@ -475,4 +475,29 @@ if(SIMLLM_RNIC_BUILD_TOOLS)
                 simllm_rnic_cmodel_dpi_replay_probe PRIVATE /WX)
         endif()
     endif()
+
+    add_executable(simllm_rnic_dma_gpu_projection_probe
+        tools/dma_gpu_projection_probe.cpp
+    )
+    target_link_libraries(simllm_rnic_dma_gpu_projection_probe PRIVATE simllm::rnic)
+    target_include_directories(simllm_rnic_dma_gpu_projection_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    )
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_dma_gpu_projection_probe PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_dma_gpu_projection_probe PRIVATE -Werror)
+        endif()
+    elseif(MSVC)
+        target_compile_options(simllm_rnic_dma_gpu_projection_probe PRIVATE /W4)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_dma_gpu_projection_probe PRIVATE /WX)
+        endif()
+    endif()
 endif()

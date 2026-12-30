@@ -426,10 +426,17 @@ private:
         PcieEndpointOwnerToken owner,
         std::uint64_t submission_domain,
         std::uint64_t completion_domain) noexcept;
+    void rollbackOrderingDomains(
+        PcieEndpointOwnerToken owner,
+        std::uint64_t submission_domain,
+        std::uint64_t completion_domain) noexcept;
     void claimOrderingDomain(
         PcieEndpointOwnerToken owner,
         std::uint64_t ordering_domain);
     void releaseOrderingDomain(
+        PcieEndpointOwnerToken owner,
+        std::uint64_t ordering_domain) noexcept;
+    void rollbackOrderingDomain(
         PcieEndpointOwnerToken owner,
         std::uint64_t ordering_domain) noexcept;
     bool orderingDomainClaimedByOther(
