@@ -1674,6 +1674,23 @@ cycles of its own egress bound. Finding F3 is a constraint on how a freeze is
 written: entailment has to be checked per parameterized instance, because a
 relation can be unlosable in some of its cells and genuinely at risk in others.
 
+`simllm.compute.crossbar.XpuStreamingCrossbar` reifies the xPU device's
+inter-subsystem communication as contention-free point-to-point streaming FIFO
+lanes across `hardware_scheduler`, `hbm`, `copy_engine`, `pcie_host_port`, and
+`scale_up_port`, closing COMP-49. Producers push typed HBM, peer-store,
+copy-segment, or resource-vector descriptors into dedicated `(source ->
+destination)` lanes, destinations consume them in strict FIFO order with paired
+`push` and `consume` records (`simllm-xpu-crossbar-event-v1`) or zero-retention
+lane summaries, and the crossbar owns zero calibration coefficients, resource
+registries, or service-model fits while adding zero cycles and zero picoseconds.
+The pre-registered
+[xPU streaming crossbar study](../../examples/xpu_streaming_crossbar_v1/RESULTS.md)
+passes `6/6` fatal guards, `6/6` exact-oracle rows (including `78,872` active
+crossbar events emitted across byte-identical `gpu_service_model` and
+`gpu_task_mix` CSV baselines), `6/6` prospective behavioral instances, and
+`10/10` refusal controls in separate evidence classes. BACK-53 retains the RNIC
+NoC-like signal-slot event-bus counterpart.
+
 The
 [A100 environment qualification](../../examples/a100_environment_qualification_v1/RESULTS.md)
 is `QUALIFIED` at SimLLM commit
@@ -2872,21 +2889,6 @@ semantic comparison remains DEPLOY-12's scope.
   comparison against the current kernel on the identical grid; and the off path
   reproducing the published constants of this study exactly. This is P2 while
   no study consumes a decode attention constant and becomes P1 when one does.
-- COMP-49 (Completeness; P1; M): reify the xPU's inter-subsystem
-  communication as a streaming crossbar behind the common interface. The
-  README states the device as pluggable subsystems, the hardware scheduler,
-  HBM, the copy engines, the PCIe host port and the scale-up ports,
-  communicating over one common interface. Today the service model couples
-  them through direct cursor and budget references with no reified
-  interconnect object. Add a crossbar of point-to-point streaming lanes: a
-  subsystem pushes work descriptors down a lane and consumes them from the
-  far end, with no shared bus, since the model deliberately has no NoC on
-  the GPU; the crossbar is contention-free by design and every crossing
-  emits an observability event. The default composition must preserve every
-  accepted baseline byte for byte. It may transport typed resource-vector
-  descriptors, but it owns no calibration coefficients, resource registry or
-  service-model fit. BACK-53 owns the RNIC counterpart, a
-  NoC-like signal-slot bus whose contention is a registered future upgrade.
 - COMP-50 (Completeness; P1; L): deliver the vendor-neutral offline calibration
   package and compact device-model contract. Own
   `simllm-device-calibration-bundle-v1`, `simllm-device-model-v1`, canonical

@@ -311,9 +311,10 @@ interface, [COMP-35](docs/modules/compute.md#open-tasks)).
     (no NoC on the GPU: point-to-point, contention-free by design)
 ```
 
-Subsystems stream work to each other over a crossbar rather than a
-shared bus; reifying that crossbar as the common interface is
-[COMP-49](docs/modules/compute.md#open-tasks), and the ports' packet
+Subsystems stream work to each other over a point-to-point streaming
+crossbar rather than a shared bus
+([xPU crossbar study](examples/xpu_streaming_crossbar_v1/RESULTS.md)),
+and the ports' packet
 emission and measured ceilings are
 [COMP-40 and COMP-41](docs/modules/compute.md#open-tasks). Kernel
 service times are deterministic constants; latency tails come from the
@@ -381,7 +382,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/core` | Virtual clock, scheduler-step records, execution graphs, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
 | `simllm/deploy` | The planning rung: declared deployment candidates, structural host-packing feasibility and placement/fabric rendering, closed-form capacity estimates, Pareto frontier scans, and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time) in sub-millisecond runs, with every number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
-| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe/NVLink device ports, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
+| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe/NVLink device ports, point-to-point xPU streaming crossbar, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan`, locality and switched NVLink packet domains, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
