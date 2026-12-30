@@ -670,6 +670,7 @@ def _run_sglang_live_submode(out_path: Path, run_dir: Path) -> None:
         tokenized_generate_request,
     )
     from simllm.adapters.sglang.communicator import coordinator_event_to_json
+    from simllm.adapters.sglang.pump import _cleanup_sglang_distributed
     from simllm.backends import CommunicatorRuntimeStepSink
     from simllm.core import (
         CoarseDeviceProfile,
@@ -821,6 +822,7 @@ def _run_sglang_live_submode(out_path: Path, run_dir: Path) -> None:
                 "verified_outcomes": 0 if sink is None else len(sink.outcomes),
             }
         finally:
+            _cleanup_sglang_distributed()
             reset_configuration()
 
     # Refusal C2 on real in-process SGLang SimTpModelWorker construction
@@ -851,6 +853,7 @@ def _run_sglang_live_submode(out_path: Path, run_dir: Path) -> None:
                 "message": str(exc),
             }
     finally:
+        _cleanup_sglang_distributed()
         reset_configuration()
 
     cells: dict[str, Any] = {}
