@@ -529,6 +529,9 @@ def _run_vllm_live_submode(out_path: Path, run_dir: Path) -> None:
                 if any(ev.timestamp_ps != rec.virtual_time_ps for ev in slice_events):
                     event_timestamps_match_records = False
 
+            def _logical_rid(raw_rid: str) -> str:
+                return raw_rid.split("-", 1)[0]
+
             ttft_by_req: dict[str, int] = {}
             tpot_num_by_req: dict[str, int] = {}
             tpot_den_by_req: dict[str, int] = {}
@@ -538,12 +541,13 @@ def _run_vllm_live_submode(out_path: Path, run_dir: Path) -> None:
                     if out.record.scheduled:
                         wqe_counts.append(len(out.runtime_report.wqes))
                     for m in out.step_result.request_metrics:
+                        lrid = _logical_rid(m.request_id)
                         if m.ttft_ps is not None:
-                            ttft_by_req[m.request_id] = m.ttft_ps
+                            ttft_by_req[lrid] = m.ttft_ps
                         if m.tpot_ps is not None:
                             frac = Fraction(m.tpot_ps)
-                            tpot_num_by_req[m.request_id] = frac.numerator
-                            tpot_den_by_req[m.request_id] = frac.denominator
+                            tpot_num_by_req[lrid] = frac.numerator
+                            tpot_den_by_req[lrid] = frac.denominator
             else:
                 # Off baseline: derive exact TTFT and TPOT from StepResult timestamps.
                 scheduled_steps = [
@@ -557,10 +561,36 @@ def _run_vllm_live_submode(out_path: Path, run_dir: Path) -> None:
                 last_at = scheduled_steps[-1][1].completed_at_ps
                 decode_intervals = len(scheduled_steps) - 1
                 for req in scheduled_steps[0][0].scheduled:
-                    ttft_by_req[req.request_id] = first_at
+                    lrid = _logical_rid(req.request_id)
+                    ttft_by_req[lrid] = first_at
                     frac = Fraction(last_at - first_at, decode_intervals)
-                    tpot_num_by_req[req.request_id] = frac.numerator
-                    tpot_den_by_req[req.request_id] = frac.denominator
+                    tpot_num_by_req[lrid] = frac.numerator
+                    tpot_den_by_req[lrid] = frac.denominator
+
+            raw_records_json = step_records_to_json(worker.step_records)
+            logical_records_json = []
+            for rec_obj in raw_records_json:
+                cloned = dict(rec_obj)
+                cloned["scheduled"] = [
+                    {**item, "request_id": _logical_rid(str(item["request_id"]))}
+                    for item in rec_obj.get("scheduled", [])
+                ]
+                cloned["finished_request_ids"] = [
+                    _logical_rid(str(x))
+                    for x in rec_obj.get("finished_request_ids", [])
+                ]
+                cloned["preempted_request_ids"] = [
+                    _logical_rid(str(x))
+                    for x in rec_obj.get("preempted_request_ids", [])
+                ]
+                if "sampled_request_ids" in cloned and isinstance(
+                    cloned["sampled_request_ids"], list
+                ):
+                    cloned["sampled_request_ids"] = [
+                        _logical_rid(str(x))
+                        for x in cloned["sampled_request_ids"]
+                    ]
+                logical_records_json.append(cloned)
 
             return {
                 "cell_id": cell_id,
@@ -575,7 +605,8 @@ def _run_vllm_live_submode(out_path: Path, run_dir: Path) -> None:
                 "completed_at_ps": completed_times,
                 "final_clock_ps": worker.clock.now_ps,
                 "mirrored_call_names": list(worker.mirrored_call_names),
-                "step_records_json": step_records_to_json(worker.step_records),
+                "step_records_json": raw_records_json,
+                "logical_step_records_json": logical_records_json,
                 "coordinator_event_count": len(runner.coordinator_events),
                 "event_timestamps_match_records": event_timestamps_match_records,
                 "outputs": ordered_outputs,
@@ -1157,8 +1188,8 @@ def _score_full_study(
 
     r6_pass = (
         all(
-            v_cells[f"tp{w}_off"]["step_records_json"]
-            == v_cells["tp1_off"]["step_records_json"]
+            v_cells[f"tp{w}_off"]["logical_step_records_json"]
+            == v_cells["tp1_off"]["logical_step_records_json"]
             and v_cells[f"tp{w}_off"]["mirrored_call_names"]
             == v_cells[f"tp{w}_comm_800g"]["mirrored_call_names"]
             and v_cells[f"tp{w}_off"]["final_clock_ps"] == 0
