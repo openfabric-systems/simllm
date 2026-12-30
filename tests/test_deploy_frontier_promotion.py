@@ -455,3 +455,45 @@ def test_surrogate_loop_promotion_and_refusal_controls() -> None:
     wire["simulations"][0]["step_result_sha256"] = "0" * 64
     with pytest.raises(ValueError, match="digest disagrees"):
         promotion_record_from_json(wire)
+
+
+def test_ps1_strict_pareto_pruning_at_100g() -> None:
+    c_tp8_100 = _candidate(
+        "tp8-100g",
+        (PoolSpec("decode", 1, 8, 8, 1, 1, 1, "h200"),),
+        inter_bps=100_000_000_000,
+    )
+    c_tp16_100 = _candidate(
+        "tp16-100g",
+        (PoolSpec("decode", 1, 16, 16, 1, 1, 1, "h200"),),
+        inter_bps=100_000_000_000,
+    )
+    inputs = _scan_inputs()
+    _, prom_all = scan_with_promotion(
+        (c_tp8_100, c_tp16_100),
+        (1, 8, 32),
+        inputs,
+        promote=True,
+        pareto_only=False,
+        runner=_coarse_runner,
+    )
+    _, prom_par = scan_with_promotion(
+        (c_tp8_100, c_tp16_100),
+        (1, 8, 32),
+        inputs,
+        promote=True,
+        pareto_only=True,
+        runner=_coarse_runner,
+    )
+    assert len(prom_all) == 6
+    assert len(prom_par) == 5
+    sha_all = {
+        (p.candidate_key, p.frontier_point.batch_per_gpu): promotion_record_sha256(p)
+        for p in prom_all
+    }
+    for p in prom_par:
+        assert (
+            promotion_record_sha256(p)
+            == sha_all[(p.candidate_key, p.frontier_point.batch_per_gpu)]
+        )
+
