@@ -61,6 +61,9 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "SchedulerOutputCollector": ("pump", "SchedulerOutputCollector"),
     "SglangHostSelection": ("host", "SglangHostSelection"),
     "SglangSchedulerPump": ("pump", "SglangSchedulerPump"),
+    "SglangTpCohortPump": ("pump", "SglangTpCohortPump"),
+    "TpRankSnapshot": ("pump", "TpRankSnapshot"),
+    "TpStepConsensus": ("pump", "TpStepConsensus"),
     "active_sample_identity": ("worker", "active_sample_identity"),
     "build_in_process_scheduler": ("pump", "build_in_process_scheduler"),
     "chunked_prefill_refusal": ("pump", "chunked_prefill_refusal"),
@@ -103,6 +106,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "observe_schedule_batch": ("worker", "observe_schedule_batch"),
     "reset_configuration": ("worker", "reset_configuration"),
     "sglang_is_available": ("worker", "sglang_is_available"),
+    "validate_tp_shard_alignment": ("worker", "validate_tp_shard_alignment"),
     "install": ("plugin", "install"),
     "register": ("plugin", "register"),
 }
@@ -141,12 +145,15 @@ __all__ = [
     "SglangPdRequestResult",
     "SglangPdSessionConfig",
     "SglangSchedulerPump",
+    "SglangTpCohortPump",
     "ShapeDType",
     "ShapeTensor",
     "SimGroupCoordinator",
     "SimTpModelWorker",
     "SimWorkerConfig",
     "SimWorkerHooks",
+    "TpRankSnapshot",
+    "TpStepConsensus",
     "active_sample_identity",
     "build_in_process_scheduler",
     "chunked_prefill_refusal",
@@ -166,6 +173,7 @@ __all__ = [
     "sglang_is_available",
     "token_completion_times_from_sglang_chunks",
     "tokenized_generate_request",
+    "validate_tp_shard_alignment",
 ]
 
 

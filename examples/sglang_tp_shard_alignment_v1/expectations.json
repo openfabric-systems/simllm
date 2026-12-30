@@ -1,0 +1,188 @@
+{
+  "behavioral_expectations": [
+    {
+      "family": "BF1_aligned_tp_shard_width_and_byte_scaling",
+      "id": "B1",
+      "metric": "step0_prefill8_resident_and_kv_bytes_and_compute_ps_ladder",
+      "rule": "across live gloo-joined shard-aligned intra-node MoE cohorts (require_tp_shard_match=True) at (tp_size, ep_size) in {(8,8), (4,4), (2,2), (1,1)}, step-0 8-token prefill priced bytes (421582848 < 742496256 < 1384323072 < 2667976704) and ideal-host step-0 compute_ps strictly increase as shard width narrows, while pure-TP8 (tp_size=8, ep_size=1, 2535512064 bytes) sits strictly below single-rank (tp_size=1, ep_size=1, 2667976704 bytes) by exact 132464640 bytes"
+    },
+    {
+      "family": "BF1_aligned_tp_shard_width_and_byte_scaling",
+      "id": "B2",
+      "metric": "aligned_tp8_ep8_vs_tp1_ep8_step0_compute_and_ttft_delta",
+      "rule": "on an 8-token prefill with ep_world=8, moving from unsharded-TP width 1 (554047488 bytes, cross400_tp1_ep8_off_ideal) to shard-aligned TP width 8 (421582848 bytes, intra_tp8_ep8_off_ideal) reduces step-0 priced bytes by exact 132464640 bytes (132120576 TP attention weight + 344064 KV), reduces step-0 kernel_ps on ideal B100 (0.7 efficiency) from 98937000 ps to 75283000 ps (-23654000 ps), and yields strictly lower p0 TTFT and summed TTFT on intra_tp8_ep8_off_ideal than cross400_tp1_ep8_off_ideal"
+    },
+    {
+      "family": "BF2_live_multirank_closed_loop_arm_and_host_feedback",
+      "id": "B3",
+      "metric": "live_8rank_cohort_fixed_cost_arm_batching_feedback",
+      "rule": "within both live 8-rank gloo-joined intra-node families (ideal and turing-cuda-graph hosts, tp_size=8, ep_size=8, require_tp_shard_match=True), scheduler step_count is non-increasing across off -> lower -> upper with upper < off strictly, max co-scheduled batch size is non-decreasing and reaches 4 at upper, and summed TTFT strictly increases off < lower < upper"
+    },
+    {
+      "family": "BF2_live_multirank_closed_loop_arm_and_host_feedback",
+      "id": "B4",
+      "metric": "live_8rank_cohort_host_floor_feedback",
+      "rule": "for each collective arm (off, lower, upper) on the live 8-rank gloo-joined intra-node cohort (tp_size=8, ep_size=8), selecting turing-cuda-graph (440 launches, 356095000 ps enclosed compute floor) takes no more scheduler steps than ideal (strictly fewer on off and lower) and strictly increases step-0 kernel_ps and summed TTFT"
+    },
+    {
+      "family": "BF3_multirank_consensus_and_constant_matched_locality_bracket",
+      "id": "B5",
+      "metric": "all_cohort_ranks_schedule_identical_batches_tokens_and_virtual_clocks",
+      "rule": "across all multi-rank live SGLang cohorts (tp_size in {2, 4, 8}), every follower rank (1 .. tp_size - 1) observes the exact same step_count, per-step scheduled request IDs, forward modes, sampled token IDs, RadixCache cached_tokens, and final virtual clock timestamp (0 ps skew) as rank 0"
+    },
+    {
+      "family": "BF3_multirank_consensus_and_constant_matched_locality_bracket",
+      "id": "B6",
+      "metric": "shard_aligned_intra_tp8_vs_cross400_tp1_constant_matched_ttft_bracket",
+      "rule": "comparing live shard-aligned 8-rank intra_tp8_ep8 (tp_size=8, 72 collectives/step) against live shard-aligned cross400_tp1_ep8 (tp_size=1, 48 collectives/step) on ideal host, the constant-matched summed-TTFT ratio (0 ps surcharge off/off vs 30128029 ps surcharge intra-upper/cross400-lower) still brackets 1.0 (below 1.0 at 0 ps surcharge, above 1.0 at 30128029 ps surcharge)"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "expected_attn_weight_diff_bytes": 132120576,
+      "expected_kv_diff_bytes": 344064,
+      "expected_total_diff_bytes": 132464640,
+      "expected_tp1_ep8_bytes": 554047488,
+      "expected_tp8_ep8_bytes": 421582848,
+      "id": "E1",
+      "rule": "step-0 8-token prefill priced bytes equal 421582848 at (tp_size=8, ep_world=8) and 554047488 at (tp_size=1, ep_world=8), differing by exact 132120576 TP attention weight bytes plus 344064 KV bytes"
+    },
+    {
+      "expected_step0_bytes": {
+        "intra_tp2_ep2_off_ideal": 1384323072,
+        "intra_tp4_ep4_off_ideal": 742496256,
+        "intra_tp8_ep8_off_ideal": 421582848,
+        "intra_tp8_pure_off_ideal": 2535512064,
+        "single_tp1_ep1_off_ideal": 2667976704
+      },
+      "id": "E2",
+      "rule": "exact step-0 8-token prefill bytes across every live shard-aligned cohort width"
+    },
+    {
+      "cell_ids": [
+        "intra_tp8_ep8_off_ideal",
+        "intra_tp8_ep8_lower_ideal",
+        "intra_tp8_ep8_upper_ideal",
+        "intra_tp8_ep8_off_turing",
+        "intra_tp8_ep8_lower_turing",
+        "intra_tp8_ep8_upper_turing",
+        "intra_tp4_ep4_off_ideal",
+        "intra_tp4_ep4_upper_ideal",
+        "intra_tp2_ep2_off_ideal",
+        "intra_tp2_ep2_upper_ideal",
+        "intra_tp8_pure_off_ideal",
+        "cross400_tp1_ep8_off_ideal",
+        "cross400_tp1_ep8_lower_ideal",
+        "single_tp1_ep1_off_ideal"
+      ],
+      "id": "E3",
+      "rule": "on every shard-aligned cell, live SGLang ps.tp_size == ps.attn_tp_size == server_args.tp_size == tp_group.world_size == len(sink.config.tp_ranks), and all tp_size live ranks report tp_ranks 0 .. tp_size - 1"
+    },
+    {
+      "aligned_cell": "cross400_tp1_ep8_off_ideal",
+      "compat_cell": "compat_cross400_tp1_ep8_off_ideal",
+      "id": "E4",
+      "rule": "single-rank cross400_tp1_ep8_off_ideal (require_tp_shard_match=True) produces byte-identical steps.jsonl, GOAL text, GOAL binary, htsim CSV, and 0 ps TTFT/TPOT parity against compat_cross400_tp1_ep8_off_ideal (require_tp_shard_match=False, build_in_process_scheduler) and matches accepted sglang_end_to_end_v1 ep8-400g to 0.01 us"
+    },
+    {
+      "aligned_cell": "single_tp1_ep1_off_ideal",
+      "compat_cell": "compat_single_tp1_ep1_off_ideal",
+      "id": "E5",
+      "rule": "single-rank collective-free single_tp1_ep1_off_ideal (require_tp_shard_match=True) produces byte-identical steps.jsonl and 0 ps per-step and per-request TTFT/TPOT parity against compat_single_tp1_ep1_off_ideal (require_tp_shard_match=False)"
+    },
+    {
+      "expected_allreduces": 24,
+      "expected_alltoalls": 48,
+      "expected_artifacts": 408,
+      "expected_routed_bytes": 87994368,
+      "expected_upper_surcharge_ps": 2169218088,
+      "id": "E6",
+      "rule": "every live 8-rank intra_tp8_ep8_* cell executes 24 TP allreduces + 48 MoE all-to-alls = 408 serial artifacts per step, 0 fabric backend runs, 87994368 total directed NVLink bytes across the 4 requests, and 2169218088 ps per-step surcharge on upper (24 calibrated = 723072696 ps + 48 transferred-at-use = 1446145392 ps)"
+    },
+    {
+      "expected_allreduces_tp2": 24,
+      "expected_allreduces_tp4": 24,
+      "expected_allreduces_tp8_pure": 48,
+      "expected_alltoalls_tp2": 48,
+      "expected_alltoalls_tp4": 48,
+      "expected_alltoalls_tp8_pure": 0,
+      "id": "E7",
+      "rule": "live 4-rank intra_tp4_ep4 renders 24 TP allreduces (6 ring phases each) + 48 MoE all-to-alls = 216 artifacts/step, live 2-rank intra_tp2_ep2 renders 24 TP allreduces (2 ring phases each) + 48 MoE all-to-alls = 120 artifacts/step, and live 8-rank pure-TP8 intra_tp8_pure renders 48 TP allreduces (attention + mlp, 14 ring phases each) + 0 MoE all-to-alls = 696 artifacts/step"
+    },
+    {
+      "id": "E8",
+      "rule": "independent standard-library recomputation of per-request TTFT, TPOT, and MediumAttribution buckets from per-step records and declared arrivals matches HtsimRequestMetricReducer at 0 ps residual across all 16 live cells"
+    },
+    {
+      "aligned_family": [
+        "intra_tp8_ep8_off_ideal",
+        "intra_tp8_ep8_lower_ideal",
+        "intra_tp8_ep8_upper_ideal",
+        "intra_tp8_ep8_off_turing",
+        "intra_tp8_ep8_lower_turing",
+        "intra_tp8_ep8_upper_turing"
+      ],
+      "id": "E9",
+      "rule": "because all 8 live SGLang Scheduler ranks receive identical arrival-gated admissions over tp_cpu_group and replay deterministic token sequences, the live 8-rank intra_tp8_ep8_* cohort reproduces the exact step counts (48, 46, 14 ideal; 21, 20, 14 turing) and 0 ps step latencies of the width-8-priced unaligned tp_size=1 comparator while eliminating the framework shard discrepancy"
+    },
+    {
+      "expected_pure_tp8_diff_bytes": 132464640,
+      "id": "E10",
+      "rule": "pure-TP8 (tp_size=8, ep_size=1, 2535512064 bytes) vs single-rank (tp_size=1, ep_size=1, 2667976704 bytes) isolates the exact same 132464640-byte reduction (132120576 TP attention weight + 344064 KV) with MLP expert bytes invariant at 2415919104"
+    }
+  ],
+  "fatal_guards": [
+    "G1_frozen_expectations_sha256_and_ancestor_verified",
+    "G2_pinned_sglang_bfeae4e_and_granite_ffec3c35_and_routing_fixture_sha256_verified",
+    "G3_real_multirank_gloo_process_groups_and_stock_schedulers_verified_on_all_ranks",
+    "G4_zero_ps_step_and_request_ttft_tpot_medium_conservation_across_all_cells",
+    "G5_all_intra_cells_invoke_zero_fabric_runs_and_cross400_cells_invoke_real_htsim_rnic",
+    "G6_clean_worktree_and_no_writes_outside_output_dir"
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1",
+      "name": "R1_require_tp_shard_match_rejects_tp_size_1_with_tp_ranks_8_at_worker_init"
+    },
+    {
+      "id": "R2",
+      "name": "R2_require_tp_shard_match_rejects_tp_size_8_with_tp_ranks_1_or_4"
+    },
+    {
+      "id": "R3",
+      "name": "R3_require_tp_shard_match_rejects_unsharded_tp1_dims_554047488_on_tp_size_8_worker"
+    },
+    {
+      "id": "R4",
+      "name": "R4_non_bool_require_tp_shard_match_or_invalid_cohort_tp_ep_divisibility_rejected"
+    },
+    {
+      "id": "R5",
+      "name": "R5_back44_mismatched_tp2_ep4_serial_graph_still_fails_closed"
+    }
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "sglang_tp_shard_alignment_v1",
+  "swept_parameters": {
+    "collective_and_host_arms": [
+      "off_ideal",
+      "lower_ideal",
+      "upper_ideal",
+      "off_turing",
+      "lower_turing",
+      "upper_turing"
+    ],
+    "shard_topologies": [
+      "intra_tp8_ep8_aligned",
+      "intra_tp4_ep4_aligned",
+      "intra_tp2_ep2_aligned",
+      "intra_tp8_pure_aligned",
+      "cross400_tp1_ep8_aligned",
+      "single_tp1_ep1_aligned"
+    ]
+  },
+  "tasks": [
+    "SGL-27"
+  ]
+}
