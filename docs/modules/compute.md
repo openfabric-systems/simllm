@@ -139,6 +139,18 @@ tensor-parallel width; it never picks a format itself.
   once at construction, then serves O(1) cached estimates behind the existing
   `ComputeProvider` interface. `gpu_model_artifact_to_profile_table` compiles
   validated replays into the smaller immutable online table artifact.
+- `GpuConcurrentInputRecord` + `GpuConcurrentOutputRecord` +
+  `GpuConcurrentTaskVisitRecord` (`simllm.compute.concurrent_records`,
+  `simllm-gpu-concurrent-input-v1` and `simllm-gpu-concurrent-output-v1`):
+  narrow, floating-point-free, content-addressed `COMP-50` input and output
+  records for ordered `GpuTask` tuples and `GpuConcurrentEstimate` replays,
+  preserving exact caller submission order, all five queue-visit cycles
+  (`submitted`, `eligible`, `started`, `finished`, `completed`), requested and
+  transacted HBM and NVLink bytes and request instruction counts, and
+  deterministic replay verification (`record_concurrent_replay`,
+  `validate_concurrent_replay`) while keeping `simllm-gpu-model-artifact-v2`
+  import-only ([concurrent records study](../../examples/gpu_concurrent_records_v1/RESULTS.md),
+  closing COMP-13).
 - `ModelDims`: per-rank transformer geometry, dense or MoE. MoE fields
   (`num_experts`, `top_k`, `moe_intermediate_size`, `local_num_experts`)
   default to the dense model; when declared, per-token MLP flops count
@@ -803,8 +815,10 @@ uses task index to break admission and issue ties. Producer-last order lets the
 frozen residency-saturated background claim the full SM before the producer,
 which creates the registered +20 and +23 cycle submission delays. Reversing
 that order admits the producer first and does not preserve those rows. The
-COMP-13 concurrent artifact must therefore serialize and validate the exact
-task order rather than reconstruct it from task kind or identity.
+landed `COMP-13` concurrent records (`simllm-gpu-concurrent-input-v1` and
+`simllm-gpu-concurrent-output-v1`) serialize and validate that exact task order
+rather than reconstructing it from task kind or identity
+([`examples/gpu_concurrent_records_v1`](../../examples/gpu_concurrent_records_v1/RESULTS.md)).
 
 NCCL collectives enter through `simllm.compute.nccl`, which builds the
 per-GPU egress kernel of a ring all-reduce: `2 * (W - 1) * P / W` bytes
@@ -2721,15 +2735,6 @@ semantic comparison remains DEPLOY-12's scope.
   unsupported opcodes and launch forms to reject, and preserve every accepted
   synchronous record and timestamp exactly. SimLLM replay remains distinct
   from the external Accel-Sim sidecar and never patches or substitutes for it.
-- COMP-13 (Completeness; P1; M): add narrow content-addressed COMP-50
-  concurrent input and output records for `GpuTask` and
-  `GpuConcurrentEstimate`. Preserve exact task order and the five queue-visit
-  times (submitted, eligible, started, finished and completed), requested and
-  transacted HBM/NVLink bytes, request counts and deterministic replay
-  validation. `simllm-gpu-model-artifact-v2` remains import-only and every
-  accepted legacy artifact stays byte-identical. Until the new records land,
-  concurrent demo CSVs are reviewed evidence but are not calibration-bundle
-  records.
 - COMP-14 (Completeness; P1; L): add optional NCCL algorithm builders for
   tree all-reduce, all-to-all, reduce-scatter and all-gather behind an
   explicit algorithm selection. The ring builder remains the identity
