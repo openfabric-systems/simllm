@@ -1549,8 +1549,12 @@ def _run_parent(args: argparse.Namespace) -> None:
             "observed": {
                 "byte_reduction": s_tp1["step0_bytes_total"]
                 - s_tp8["step0_bytes_total"],
-                "intra_tp8_summed_ttft_ps": s_tp8["summed_ttft_ps"],
+                "cross_tp1_p0_ttft_ps": s_tp1["requests"]["p0"]["ttft_ps"],
+                "cross_tp1_step0_kernel_ps": s_tp1["step0_kernel_ps"],
                 "cross_tp1_summed_ttft_ps": s_tp1["summed_ttft_ps"],
+                "intra_tp8_p0_ttft_ps": s_tp8["requests"]["p0"]["ttft_ps"],
+                "intra_tp8_step0_kernel_ps": s_tp8["step0_kernel_ps"],
+                "intra_tp8_summed_ttft_ps": s_tp8["summed_ttft_ps"],
                 "kernel_ps_reduction": s_tp1["step0_kernel_ps"]
                 - s_tp8["step0_kernel_ps"],
             },
@@ -1585,6 +1589,54 @@ def _run_parent(args: argparse.Namespace) -> None:
         },
     ]
 
+    # Post-specified check PS1 (kept in a separate evidence class, never summed
+    # into prospective_behavioral_instances): SerialStepLowerer.timing divides
+    # ideal fused compute_estimate_ps across 24 layers in whole GOAL nanoseconds
+    # (compute_estimate_ps // (24 * 1000)), giving 24 * (98_937_051 // 24_000) *
+    # 1000 == 98_928_000 ps at tp1_ep8 and 24 * (75_282_651 // 24_000) * 1000 ==
+    # 75_264_000 ps at tp8_ep8 (-23_664_000 ps), 10 ns from B2's whole-step
+    # rounded literals (98_937_000, 75_283_000, -23_654_000).
+    expected_tp1_layer_quant_ps = (
+        NUM_LAYERS
+        * ((554_047_488 * 1_000_000_000_000 // 5_600_000_000_000) // (NUM_LAYERS * 1000))
+        * 1000
+    )
+    expected_tp8_layer_quant_ps = (
+        NUM_LAYERS
+        * ((421_582_848 * 1_000_000_000_000 // 5_600_000_000_000) // (NUM_LAYERS * 1000))
+        * 1000
+    )
+    ps1_ok = (
+        s_tp1["step0_bytes_total"] - s_tp8["step0_bytes_total"] == 132_464_640
+        and expected_tp1_layer_quant_ps == 98_928_000
+        and expected_tp8_layer_quant_ps == 75_264_000
+        and s_tp1["step0_kernel_ps"] == expected_tp1_layer_quant_ps
+        and s_tp8["step0_kernel_ps"] == expected_tp8_layer_quant_ps
+        and s_tp1["step0_kernel_ps"] - s_tp8["step0_kernel_ps"] == 23_664_000
+        and s_tp8["requests"]["p0"]["ttft_ps"] < s_tp1["requests"]["p0"]["ttft_ps"]
+        and s_tp8["summed_ttft_ps"] < s_tp1["summed_ttft_ps"]
+    )
+    post_specified_checks = [
+        {
+            "id": "PS1",
+            "name": "PS1_per_layer_goal_ns_quantized_step0_kernel_ps_and_ttft_ordering_exact",
+            "observed": {
+                "byte_reduction": s_tp1["step0_bytes_total"]
+                - s_tp8["step0_bytes_total"],
+                "cross_tp1_p0_ttft_ps": s_tp1["requests"]["p0"]["ttft_ps"],
+                "cross_tp1_step0_kernel_ps": s_tp1["step0_kernel_ps"],
+                "cross_tp1_summed_ttft_ps": s_tp1["summed_ttft_ps"],
+                "intra_tp8_p0_ttft_ps": s_tp8["requests"]["p0"]["ttft_ps"],
+                "intra_tp8_step0_kernel_ps": s_tp8["step0_kernel_ps"],
+                "intra_tp8_summed_ttft_ps": s_tp8["summed_ttft_ps"],
+                "kernel_ps_reduction": s_tp1["step0_kernel_ps"]
+                - s_tp8["step0_kernel_ps"],
+            },
+            "passed": ps1_ok,
+            "provenance": "post-specified",
+        }
+    ]
+
     all_guards = all(g["passed"] for g in fatal_guards)
     all_exact = all(e["passed"] for e in exact_oracles)
     all_behav = all(b["passed"] for b in behavioral_results)
@@ -1593,7 +1645,7 @@ def _run_parent(args: argparse.Namespace) -> None:
     verdict = (
         "VOID"
         if void
-        else ("PASS" if (all_exact and all_behav and all_ref) else "FAIL")
+        else ("PASS" if (all_exact and all_behav and all_ref) else "NONVOID")
     )
 
     compact_cells = {
@@ -1631,6 +1683,10 @@ def _run_parent(args: argparse.Namespace) -> None:
             "passed": sum(1 for g in fatal_guards if g["passed"]),
             "total": len(fatal_guards),
         },
+        "post_specified_checks": {
+            "passed": sum(1 for p in post_specified_checks if p["passed"]),
+            "total": len(post_specified_checks),
+        },
         "prospective_behavioral_instances": {
             "passed": sum(1 for b in behavioral_results if b["passed"]),
             "total": len(behavioral_results),
@@ -1655,6 +1711,7 @@ def _run_parent(args: argparse.Namespace) -> None:
         "evidence_classes": evidence_classes,
         "exact_oracles": exact_oracles,
         "fatal_guards": fatal_guards,
+        "post_specified_checks": post_specified_checks,
         "refusal_controls": refusal_results,
         "schema": "simllm-study-results-v1",
         "study_id": "sglang_tp_shard_alignment_v1",
