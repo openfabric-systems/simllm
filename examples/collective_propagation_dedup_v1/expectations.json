@@ -1,0 +1,205 @@
+{
+  "behavioral_expectations": {
+    "fabric_heldout_4kib_allowed_error_ps": {
+      "2": 1052000,
+      "4": 1618000,
+      "8": 3031000
+    },
+    "fabric_heldout_4kib_observed_capture_ps": {
+      "2": 10520000,
+      "4": 16180000,
+      "8": 30310000
+    },
+    "mixed_topology_deduplicated_savings_ladder_ps": [
+      0,
+      96000000,
+      144000000
+    ],
+    "partial_vs_full_deduction_per_collective_ps": {
+      "width_2_partial": 1250000,
+      "width_4_capped_at_propagation": 2000000
+    },
+    "uncorrected_overcount_fractions_descending": {
+      "2": 0.18653041490333248,
+      "4": 0.127023104931183,
+      "8": 0.06638336680105758
+    }
+  },
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_source_transport_decomposition_and_conditional_deduction_exact",
+      "E2_deduplicated_intra_and_cross_node_realized_brackets_exact",
+      "E3_analytic_fabric_composed_4kib_heldout_predictions_match_capture_model_exact",
+      "E4_all_remote_ep8_48_collectives_save_exact_96000000_ps_on_upper_with_zero_lower_shift",
+      "E5_all_intra_node_nvlink_72_collectives_deduct_zero_ps_and_match_v1_exact",
+      "E6_mixed_2node_aabb_deducts_only_48_fabric_collectives_and_preserves_24_local_exact",
+      "E7_uncorrected_v1_profiles_envelopes_and_accepted_studies_byte_identical",
+      "E8_named_dedup_selectors_and_sink_config_flag_produce_identical_outcomes"
+    ],
+    "fatal_guards": [
+      "G1_expectations_sha256_and_freeze_commit_ancestry_verified",
+      "G2_real_txt2bin_and_htsim_rnic_invocations_match_locality_fabric_counts",
+      "G3_per_collective_ledger_conserves_surcharge_propagation_and_realized_fixed_cost",
+      "G4_step_collective_timing_outcome_dataclass_fields_and_asdict_preserved",
+      "G5_closed_loop_request_ttft_and_tpot_attribution_conserved_at_0_ps",
+      "G6_worktree_clean_and_no_calibration_claim_asserted"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_live_htsim_4kib_fabric_heldout_completions_pass_bar_and_beat_uncorrected_at_all_widths",
+      "B2_overcount_fraction_drops_from_18_7_12_7_6_6_percent_to_zero_with_monotone_width_order",
+      "B3_topology_stepping_0_48_72_fabric_collectives_scales_deduplicated_savings_monotonically",
+      "B4_closed_loop_ep8_ttft_and_tpot_drop_on_upper_and_narrow_arm_ratio_envelope_width",
+      "B5_link_rate_400g_to_200g_serialization_delta_invariant_and_ratio_bracketed_between_off_and_uncorrected",
+      "B6_partial_source_transport_below_propagation_reference_subtracts_only_transport_share"
+    ],
+    "refusal_controls": [
+      "R1_source_transport_exceeding_participant_latency_or_negative_rejected",
+      "R2_source_transport_width_mismatch_or_unsorted_widths_rejected",
+      "R3_deduplicate_backend_propagation_without_declared_source_transport_rejected",
+      "R4_envelope_mixing_deduplicated_and_uncorrected_arms_rejected",
+      "R5_non_bool_deduplicate_or_crosses_fabric_arguments_rejected",
+      "R6_step_outcome_rejects_local_deduction_or_over_deducted_collective_charge"
+    ]
+  },
+  "exact_baselines_and_oracles": {
+    "a100_socket_w2": {
+      "dedup_fabric_realized_ps": 40140799,
+      "dedup_fabric_surcharge_ps": 38140799,
+      "intercept_ps": 40140799,
+      "source_transport_ps": 37580800,
+      "uncorrected_fabric_realized_ps": 42140799
+    },
+    "all_remote_ep8_step_delta_ps": 96000000,
+    "b200_cross_provisional": {
+      "dedup_fabric_realized_ps": {
+        "2": 13487792,
+        "4": 24042207,
+        "8": 49487789
+      },
+      "dedup_fabric_surcharge_ps": {
+        "2": 11487792,
+        "4": 22042207,
+        "8": 47487789
+      },
+      "intercept_ps": {
+        "2": 13487792,
+        "4": 24042207,
+        "8": 49487789
+      },
+      "source_transport_ps": {
+        "2": 6000000,
+        "4": 18000000,
+        "8": 42000000
+      },
+      "uncorrected_fabric_realized_ps": {
+        "2": 15487792,
+        "4": 26042207,
+        "8": 51487789
+      }
+    },
+    "b200_local": {
+      "dedup_fabric_realized_ps": {
+        "2": 10722112,
+        "4": 15745167,
+        "8": 30128029
+      },
+      "dedup_fabric_surcharge_ps": {
+        "2": 8722112,
+        "4": 13745167,
+        "8": 28128029
+      },
+      "heldout_4kib_analytic_dedup_ps": {
+        "2": 10780604,
+        "4": 15832905,
+        "8": 30230390
+      },
+      "heldout_4kib_analytic_uncorrected_fabric_ps": {
+        "2": 12780604,
+        "4": 17832905,
+        "8": 32230390
+      },
+      "heldout_4kib_endpoint_bytes": {
+        "2": 4096,
+        "4": 6144,
+        "8": 7168
+      },
+      "intercept_ps": {
+        "2": 10722112,
+        "4": 15745167,
+        "8": 30128029
+      },
+      "source_transport_ps": {
+        "2": 3234320,
+        "4": 9702960,
+        "8": 22640240
+      },
+      "uncorrected_fabric_realized_ps": {
+        "2": 12722112,
+        "4": 17745167,
+        "8": 32128029
+      }
+    },
+    "cross_dedup_realized_bracket_fabric_ps": {
+      "2": [
+        10722112,
+        13487792
+      ],
+      "4": [
+        15745167,
+        24042207
+      ],
+      "8": [
+        30128029,
+        49487789
+      ]
+    },
+    "floor_profile_source_transport_ps": {
+      "2": 0,
+      "4": 0,
+      "8": 0
+    },
+    "intra_dedup_realized_bracket_fabric_ps": {
+      "2": [
+        2000000,
+        10722112
+      ],
+      "4": [
+        2000000,
+        15745167
+      ],
+      "8": [
+        2000000,
+        30128029
+      ]
+    },
+    "intra_dedup_realized_bracket_local_ps": {
+      "2": [
+        0,
+        10722112
+      ],
+      "4": [
+        0,
+        15745167
+      ],
+      "8": [
+        0,
+        30128029
+      ]
+    },
+    "mixed_2node_aabb_local_and_fabric_surcharge_ps": {
+      "dedup_fabric_48_surcharge_ps": 659768016,
+      "dedup_local_24_surcharge_ps": 377884008,
+      "dedup_total_realized_fixed_ps": 1133652024,
+      "dedup_total_surcharge_ps": 1037652024,
+      "uncorrected_total_realized_fixed_ps": 1229652024,
+      "uncorrected_total_surcharge_ps": 1133652024
+    },
+    "propagation_reference_ps": 2000000
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "collective_propagation_dedup_v1",
+  "tasks": [
+    "TRAF-37"
+  ]
+}

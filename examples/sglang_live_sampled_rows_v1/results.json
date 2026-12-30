@@ -1,0 +1,947 @@
+{
+  "behavioral": {
+    "evaluated": 4,
+    "passed": 4,
+    "rows": [
+      {
+        "family": "B1",
+        "instance_id": "B1_C1_chunked_prefill_extend_ttft_lands_on_final_prefill_chunk",
+        "passed": true
+      },
+      {
+        "family": "B1",
+        "instance_id": "B1_C2_mixed_extend_and_decode_ttft_lands_on_final_prefill_chunk",
+        "passed": true
+      },
+      {
+        "family": "B2",
+        "instance_id": "B2_retracted_request_completes_after_survivor",
+        "passed": true,
+        "retracted_last_token_ps": 3971349926,
+        "survivor_last_token_ps": 3673810270
+      },
+      {
+        "family": "B2",
+        "instance_id": "B2_retracted_request_tpot_exceeds_survivor",
+        "passed": true,
+        "retracted_tpot_ps": {
+          "denominator": 35,
+          "numerator": 3773475824
+        },
+        "survivor_tpot_ps": {
+          "denominator": 35,
+          "numerator": 3574873219
+        }
+      }
+    ]
+  },
+  "cells": {
+    "C1_chunked_prefill_extend": {
+      "batch_runs": 11,
+      "cell_id": "C1_chunked_prefill_extend",
+      "conservation": {
+        "inactive_component_violations": 0,
+        "interval_conservation_failures": 0,
+        "intervals": 12
+      },
+      "cumulative_count_mismatches": 0,
+      "in_memory_none_fields_ok": true,
+      "jsonl_absent_fields_ok": false,
+      "makespan_ps": 1089167720,
+      "mid_prompt_unsampled_rows": 4,
+      "mixed_batch_steps": 0,
+      "mixed_partial_sample_steps": 0,
+      "post_retraction_unsampled_chunks": 0,
+      "record_count": 11,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 6,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 495562969,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 296793598,
+            "total_ps": 792356567
+          },
+          "final_req_output_ids_len": 6,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 296811153,
+          "first_scheduled_completed_at_ps": 98901942,
+          "first_token_at_ps": 296811153,
+          "last_token_at_ps": 1089167720,
+          "output_token_count": 6,
+          "reducer_token_count": 6,
+          "request_id": "c0",
+          "retraction_count": 0,
+          "sampled_step_count": 6,
+          "streamed_token_count": 6,
+          "tpot_ps": {
+            "denominator": 5,
+            "numerator": 792356567
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 296811153,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 296811153
+          },
+          "ttft_ps": 296811153
+        },
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 6,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 495562969,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 495562969
+          },
+          "final_req_output_ids_len": 6,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 593604751,
+          "first_scheduled_completed_at_ps": 395713095,
+          "first_token_at_ps": 593604751,
+          "last_token_at_ps": 1089167720,
+          "output_token_count": 6,
+          "reducer_token_count": 6,
+          "request_id": "c1",
+          "retraction_count": 0,
+          "sampled_step_count": 6,
+          "streamed_token_count": 6,
+          "tpot_ps": {
+            "denominator": 5,
+            "numerator": 495562969
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 296793598,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 296811153,
+            "total_ps": 593604751
+          },
+          "ttft_ps": 593604751
+        }
+      ],
+      "result_count": 11,
+      "sample_identity": true,
+      "stdlib_metric_mismatches": 0,
+      "step_mismatches": 0,
+      "steps_jsonl_sha256": "7a404403e65d8ca15b8bf3253db75ba9368999c9d83d84c005bb37595b463b22",
+      "total_retraction_count": 0,
+      "tree_cache_class": "UnifiedRadixCache",
+      "wall_seconds": 1.307,
+      "worker_class": "SimTpModelWorker",
+      "zero_sampled_steps": 4
+    },
+    "C2_mixed_extend_and_decode": {
+      "batch_runs": 17,
+      "cell_id": "C2_mixed_extend_and_decode",
+      "conservation": {
+        "inactive_component_violations": 0,
+        "interval_conservation_failures": 0,
+        "intervals": 26
+      },
+      "cumulative_count_mismatches": 0,
+      "in_memory_none_fields_ok": true,
+      "jsonl_absent_fields_ok": false,
+      "makespan_ps": 1684273364,
+      "mid_prompt_unsampled_rows": 8,
+      "mixed_batch_steps": 9,
+      "mixed_partial_sample_steps": 7,
+      "post_retraction_unsampled_chunks": 0,
+      "record_count": 17,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 12,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 1090326304,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 1090326304
+          },
+          "final_req_output_ids_len": 12,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 197838993,
+          "first_scheduled_completed_at_ps": 98901942,
+          "first_token_at_ps": 197838993,
+          "last_token_at_ps": 1288165297,
+          "output_token_count": 12,
+          "reducer_token_count": 12,
+          "request_id": "m0",
+          "retraction_count": 0,
+          "sampled_step_count": 12,
+          "streamed_token_count": 12,
+          "tpot_ps": {
+            "denominator": 11,
+            "numerator": 1090326304
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 197838993,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 197838993
+          },
+          "ttft_ps": 197838993
+        },
+        {
+          "arrival_ps": 250000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694385003,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 694385003
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 692919219,
+          "first_scheduled_completed_at_ps": 395765758,
+          "first_token_at_ps": 692919219,
+          "last_token_at_ps": 1387304222,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "m1",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 694385003
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 396134398,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 46784821,
+            "total_ps": 442919219
+          },
+          "ttft_ps": 442919219
+        },
+        {
+          "arrival_ps": 650000000,
+          "declared_max_new_tokens": 6,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 495396204,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 495396204
+          },
+          "final_req_output_ids_len": 6,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 1188877160,
+          "first_scheduled_completed_at_ps": 792040590,
+          "first_token_at_ps": 1188877160,
+          "last_token_at_ps": 1684273364,
+          "output_token_count": 6,
+          "reducer_token_count": 6,
+          "request_id": "m2",
+          "retraction_count": 0,
+          "sampled_step_count": 6,
+          "streamed_token_count": 6,
+          "tpot_ps": {
+            "denominator": 5,
+            "numerator": 495396204
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 495957941,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 42919219,
+            "total_ps": 538877160
+          },
+          "ttft_ps": 538877160
+        }
+      ],
+      "result_count": 17,
+      "sample_identity": true,
+      "stdlib_metric_mismatches": 0,
+      "step_mismatches": 0,
+      "steps_jsonl_sha256": "9ff6953508fa6071b627549a7f08bee5790adb26a1870cacfa7ea3dc3c77659b",
+      "total_retraction_count": 0,
+      "tree_cache_class": "UnifiedRadixCache",
+      "wall_seconds": 1.658,
+      "worker_class": "SimTpModelWorker",
+      "zero_sampled_steps": 1
+    },
+    "C3_decode_retraction_and_reprefill": {
+      "batch_runs": 40,
+      "cell_id": "C3_decode_retraction_and_reprefill",
+      "conservation": {
+        "inactive_component_violations": 0,
+        "interval_conservation_failures": 0,
+        "intervals": 72
+      },
+      "cumulative_count_mismatches": 0,
+      "in_memory_none_fields_ok": true,
+      "jsonl_absent_fields_ok": false,
+      "makespan_ps": 3971349926,
+      "mid_prompt_unsampled_rows": 2,
+      "mixed_batch_steps": 0,
+      "mixed_partial_sample_steps": 0,
+      "post_retraction_unsampled_chunks": 2,
+      "record_count": 40,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 36,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 3475936168,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 98937051,
+            "total_ps": 3574873219
+          },
+          "final_req_output_ids_len": 36,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 98937051,
+          "first_scheduled_completed_at_ps": 98937051,
+          "first_token_at_ps": 98937051,
+          "last_token_at_ps": 3673810270,
+          "output_token_count": 36,
+          "reducer_token_count": 36,
+          "request_id": "r0",
+          "retraction_count": 0,
+          "sampled_step_count": 36,
+          "streamed_token_count": 36,
+          "tpot_ps": {
+            "denominator": 35,
+            "numerator": 3574873219
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 98937051
+          },
+          "ttft_ps": 98937051
+        },
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 36,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 3674231573,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 99244251,
+            "total_ps": 3773475824
+          },
+          "final_req_output_ids_len": 36,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 197874102,
+          "first_scheduled_completed_at_ps": 197874102,
+          "first_token_at_ps": 197874102,
+          "last_token_at_ps": 3971349926,
+          "output_token_count": 36,
+          "reducer_token_count": 36,
+          "request_id": "r1",
+          "retraction_count": 1,
+          "sampled_step_count": 36,
+          "streamed_token_count": 36,
+          "tpot_ps": {
+            "denominator": 35,
+            "numerator": 3773475824
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 98937051,
+            "total_ps": 197874102
+          },
+          "ttft_ps": 197874102
+        }
+      ],
+      "result_count": 40,
+      "sample_identity": true,
+      "stdlib_metric_mismatches": 0,
+      "step_mismatches": 0,
+      "steps_jsonl_sha256": "6630be235b4c44dc54391c64e0bb5e8bdb1b001d685de8d20822b38b4f29774f",
+      "total_retraction_count": 1,
+      "tree_cache_class": "UnifiedRadixCache",
+      "wall_seconds": 1.73,
+      "worker_class": "SimTpModelWorker",
+      "zero_sampled_steps": 2
+    },
+    "C4a_unchunked_sampled_on": {
+      "batch_runs": 16,
+      "cell_id": "C4a_unchunked_sampled_on",
+      "conservation": {
+        "inactive_component_violations": 0,
+        "interval_conservation_failures": 0,
+        "intervals": 32
+      },
+      "cumulative_count_mismatches": 0,
+      "in_memory_none_fields_ok": true,
+      "jsonl_absent_fields_ok": false,
+      "makespan_ps": 1585099331,
+      "mid_prompt_unsampled_rows": 0,
+      "mixed_batch_steps": 0,
+      "mixed_partial_sample_steps": 0,
+      "post_retraction_unsampled_chunks": 0,
+      "record_count": 16,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 693717940,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 296811153,
+            "total_ps": 990529093
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 98937051,
+          "first_scheduled_completed_at_ps": 98937051,
+          "first_token_at_ps": 98937051,
+          "last_token_at_ps": 1089466144,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u0",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 990529093
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 98937051
+          },
+          "ttft_ps": 98937051
+        },
+        {
+          "arrival_ps": 250000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694227015,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 197874102,
+            "total_ps": 892101117
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 395774535,
+          "first_scheduled_completed_at_ps": 395774535,
+          "first_token_at_ps": 395774535,
+          "last_token_at_ps": 1287875652,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u1",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 892101117
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 46837484,
+            "total_ps": 145774535
+          },
+          "ttft_ps": 145774535
+        },
+        {
+          "arrival_ps": 500000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694349895,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 98937051,
+            "total_ps": 793286946
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 692813894,
+          "first_scheduled_completed_at_ps": 692813894,
+          "first_token_at_ps": 692813894,
+          "last_token_at_ps": 1486100840,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u2",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 793286946
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 93876843,
+            "total_ps": 192813894
+          },
+          "ttft_ps": 192813894
+        },
+        {
+          "arrival_ps": 750000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694191906,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 694191906
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 890907425,
+          "first_scheduled_completed_at_ps": 890907425,
+          "first_token_at_ps": 890907425,
+          "last_token_at_ps": 1585099331,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u3",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 694191906
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 41970374,
+            "total_ps": 140907425
+          },
+          "ttft_ps": 140907425
+        }
+      ],
+      "result_count": 16,
+      "sample_identity": true,
+      "stdlib_metric_mismatches": 0,
+      "step_mismatches": 0,
+      "steps_jsonl_sha256": "0bb34c22760a3c45322335ab7f9155e868697aba25b91e4880db84e000193a30",
+      "total_retraction_count": 0,
+      "tree_cache_class": "UnifiedRadixCache",
+      "wall_seconds": 1.569,
+      "worker_class": "SimTpModelWorker",
+      "zero_sampled_steps": 0
+    },
+    "C4b_unchunked_compat_off": {
+      "batch_runs": 16,
+      "cell_id": "C4b_unchunked_compat_off",
+      "conservation": {
+        "inactive_component_violations": 0,
+        "interval_conservation_failures": 0,
+        "intervals": 32
+      },
+      "cumulative_count_mismatches": 0,
+      "in_memory_none_fields_ok": true,
+      "jsonl_absent_fields_ok": true,
+      "makespan_ps": 1585099331,
+      "mid_prompt_unsampled_rows": 0,
+      "mixed_batch_steps": 0,
+      "mixed_partial_sample_steps": 0,
+      "post_retraction_unsampled_chunks": 0,
+      "record_count": 16,
+      "requests": [
+        {
+          "arrival_ps": 0,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 693717940,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 296811153,
+            "total_ps": 990529093
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 98937051,
+          "first_scheduled_completed_at_ps": 98937051,
+          "first_token_at_ps": 98937051,
+          "last_token_at_ps": 1089466144,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u0",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 990529093
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 98937051
+          },
+          "ttft_ps": 98937051
+        },
+        {
+          "arrival_ps": 250000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694227015,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 197874102,
+            "total_ps": 892101117
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 395774535,
+          "first_scheduled_completed_at_ps": 395774535,
+          "first_token_at_ps": 395774535,
+          "last_token_at_ps": 1287875652,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u1",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 892101117
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 46837484,
+            "total_ps": 145774535
+          },
+          "ttft_ps": 145774535
+        },
+        {
+          "arrival_ps": 500000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694349895,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 98937051,
+            "total_ps": 793286946
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 692813894,
+          "first_scheduled_completed_at_ps": 692813894,
+          "first_token_at_ps": 692813894,
+          "last_token_at_ps": 1486100840,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u2",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 793286946
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 93876843,
+            "total_ps": 192813894
+          },
+          "ttft_ps": 192813894
+        },
+        {
+          "arrival_ps": 750000000,
+          "declared_max_new_tokens": 8,
+          "decode_attribution": {
+            "collective_ps": 0,
+            "control_ps": 694191906,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 694191906
+          },
+          "final_req_output_ids_len": 8,
+          "finish_reason": "length",
+          "first_sampled_prefill_completed_at_ps": 890907425,
+          "first_scheduled_completed_at_ps": 890907425,
+          "first_token_at_ps": 890907425,
+          "last_token_at_ps": 1585099331,
+          "output_token_count": 8,
+          "reducer_token_count": 8,
+          "request_id": "u3",
+          "retraction_count": 0,
+          "sampled_step_count": 8,
+          "streamed_token_count": 8,
+          "tpot_ps": {
+            "denominator": 7,
+            "numerator": 694191906
+          },
+          "ttft_attribution": {
+            "collective_ps": 0,
+            "control_ps": 98937051,
+            "dma_ps": 0,
+            "kernel_ps": 0,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 41970374,
+            "total_ps": 140907425
+          },
+          "ttft_ps": 140907425
+        }
+      ],
+      "result_count": 16,
+      "sample_identity": false,
+      "stdlib_metric_mismatches": 0,
+      "step_mismatches": 0,
+      "steps_jsonl_sha256": "ba5a2248498d7060bafc6183ba99f477dc011bbcb1efd2cc7671c72098a23ce3",
+      "total_retraction_count": 0,
+      "tree_cache_class": "UnifiedRadixCache",
+      "wall_seconds": 1.762,
+      "worker_class": "SimTpModelWorker",
+      "zero_sampled_steps": 0
+    }
+  },
+  "exact_oracle": {
+    "evaluated": 12,
+    "passed": 12,
+    "rows": [
+      {
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_C1_chunked_prefill_extend_per_step_output_ids_growth_exact",
+        "step_mismatches": 0,
+        "steps_checked": 11
+      },
+      {
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_C2_mixed_extend_and_decode_per_step_output_ids_growth_exact",
+        "step_mismatches": 0,
+        "steps_checked": 17
+      },
+      {
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_C3_decode_retraction_and_reprefill_per_step_output_ids_growth_exact",
+        "step_mismatches": 0,
+        "steps_checked": 40
+      },
+      {
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_C4a_unchunked_sampled_on_per_step_output_ids_growth_exact",
+        "step_mismatches": 0,
+        "steps_checked": 16
+      },
+      {
+        "cumulative_count_mismatches": 0,
+        "family": "E2",
+        "passed": true,
+        "row_id": "E2_C1_chunked_prefill_extend_cumulative_tokens_and_stdlib_metrics_exact",
+        "stdlib_metric_mismatches": 0
+      },
+      {
+        "cumulative_count_mismatches": 0,
+        "family": "E2",
+        "passed": true,
+        "row_id": "E2_C2_mixed_extend_and_decode_cumulative_tokens_and_stdlib_metrics_exact",
+        "stdlib_metric_mismatches": 0
+      },
+      {
+        "cumulative_count_mismatches": 0,
+        "family": "E2",
+        "passed": true,
+        "row_id": "E2_C3_decode_retraction_and_reprefill_cumulative_tokens_and_stdlib_metrics_exact",
+        "stdlib_metric_mismatches": 0
+      },
+      {
+        "cumulative_count_mismatches": 0,
+        "family": "E2",
+        "passed": true,
+        "row_id": "E2_C4a_unchunked_sampled_on_cumulative_tokens_and_stdlib_metrics_exact",
+        "stdlib_metric_mismatches": 0
+      },
+      {
+        "family": "E3",
+        "passed": true,
+        "row_id": "E3_compat_fields_absent_in_jsonl_and_memory"
+      },
+      {
+        "family": "E3",
+        "passed": true,
+        "row_id": "E3_compat_wire_projection_exact",
+        "steps_compared": 16
+      },
+      {
+        "family": "E3",
+        "passed": true,
+        "row_id": "E3_compat_step_results_exact"
+      },
+      {
+        "family": "E3",
+        "passed": true,
+        "row_id": "E3_compat_request_metrics_exact"
+      }
+    ]
+  },
+  "fatal_guards": {
+    "evaluated": 5,
+    "passed": 5,
+    "rows": [
+      {
+        "guard_id": "G1_provenance",
+        "passed": true
+      },
+      {
+        "guard_id": "G2_in_process_authority",
+        "passed": true
+      },
+      {
+        "guard_id": "G3_regime_reachability",
+        "passed": true
+      },
+      {
+        "guard_id": "G4_completion_discipline",
+        "passed": true
+      },
+      {
+        "guard_id": "G5_attribution_conservation_174_intervals",
+        "passed": true
+      }
+    ]
+  },
+  "provenance": {
+    "expectations_sha256": "637dd1e50a5e6430632274f3d1aff7a0392962894e4c46d69f9b4d390d993f21",
+    "freeze_commit": "65d9f3eddc6b30b388806a49ac034bbd73f06e19",
+    "head_commit": "d7424951d5de819e90059faa60b5e0758f99c170",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "sglang_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3",
+    "sglang_python_version": "3.10.18",
+    "sglang_version": "0.5.19.dev345+gbfeae4e79"
+  },
+  "refusal_controls": {
+    "evaluated": 3,
+    "passed": 3,
+    "rows": [
+      {
+        "control_id": "R1_compat_off_refuses_chunked_prefill",
+        "diagnostic": "chunked prefill is enabled while SIMLLM_SGLANG_SAMPLE_IDENTITY=0 selects the compatibility record stream, in which StepRecord.num_sampled and sampled_request_ids stay absent and every scheduled row is read as having produced a token, so a mid-prompt extend row would silently be scored as a generated token. Keep the sampled-identity path, or disable chunked prefill. The sampled-row rule was confirmed against the live scheduler in SGL-22.",
+        "passed": true
+      },
+      {
+        "control_id": "R2_non_bool_sample_identity_refused",
+        "diagnostic": "sample_identity must be a bool",
+        "passed": true
+      },
+      {
+        "control_id": "R3_ambiguous_partial_num_sampled_without_ids_refused",
+        "diagnostic": "partial sampled-request identity is ambiguous; provide StepRecord.sampled_request_ids (CORE-17)",
+        "passed": true
+      }
+    ]
+  },
+  "schema": "simllm-sglang-live-sampled-rows-result-v1",
+  "task_id": "SGL-22",
+  "verdict": "PASS"
+}

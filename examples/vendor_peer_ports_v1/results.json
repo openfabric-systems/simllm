@@ -1,0 +1,487 @@
+{
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "id": "E1_declared_xgmi_and_ualink_unidirectional_payload_ceilings_exact",
+      "observed": {
+        "ualink": {
+          "ualink_8x4_pod": {
+            "bytes_per_cycle": 800.0,
+            "bytes_per_second": 800000000000.0
+          },
+          "ualink_x1": {
+            "bytes_per_cycle": 25.0,
+            "bytes_per_second": 25000000000.0
+          },
+          "ualink_x2": {
+            "bytes_per_cycle": 50.0,
+            "bytes_per_second": 50000000000.0
+          },
+          "ualink_x4": {
+            "bytes_per_cycle": 100.0,
+            "bytes_per_second": 100000000000.0
+          }
+        },
+        "xgmi": {
+          "mi250x_gcd": {
+            "bytes_per_cycle": 200.0,
+            "bytes_per_second": 200000000000.0
+          },
+          "mi300x": {
+            "bytes_per_cycle": 448.0,
+            "bytes_per_second": 448000000000.0
+          },
+          "mi355x": {
+            "bytes_per_cycle": 537.6,
+            "bytes_per_second": 537600000000.0
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E2_sm_peer_store_replay_cycles_on_nvlink_free_base_architecture_exact",
+      "observed": {
+        "ualink": {
+          "128_16.0": 456,
+          "128_4.0": 1224,
+          "128_8.0": 712,
+          "64_16.0": 328,
+          "64_4.0": 712,
+          "64_8.0": 456
+        },
+        "xgmi": {
+          "128_16.0": 456,
+          "128_4.0": 1224,
+          "128_8.0": 712,
+          "64_16.0": 328,
+          "64_4.0": 712,
+          "64_8.0": 456
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E3_host_pcie_dma_direction_isolation_under_vendor_p2p_override_exact",
+      "observed": {
+        "ualink_ualink_8x4_pod": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        },
+        "ualink_ualink_x1": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        },
+        "ualink_ualink_x2": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        },
+        "ualink_ualink_x4": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        },
+        "xgmi_mi250x_gcd": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        },
+        "xgmi_mi300x": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        },
+        "xgmi_mi355x": {
+          "d2h_16384": 276000,
+          "d2h_4096": 84000,
+          "h2d_16384": 276000,
+          "h2d_4096": 84000
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E4_accepted_nvidia_task_mix_and_service_model_artifacts_byte_identical",
+      "observed": {
+        "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+        "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+        "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2",
+        "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611"
+      },
+      "passed": true
+    },
+    {
+      "id": "E5_rescoped_uncertainty_created_and_reference_propagation_exact",
+      "observed": {
+        "ualink_references": [
+          "base-reference",
+          "docs/design/packet-device-model.md"
+        ],
+        "ualink_uncertainty": 0.3,
+        "xgmi_references": [
+          "base-reference",
+          "docs/papers/amd-gpu-fabric.md"
+        ],
+        "xgmi_uncertainty": 0.25
+      },
+      "passed": true
+    }
+  ],
+  "expectations_freeze_commit": "4b5140289a684f00c04549247edb88faaed5dbd8",
+  "expectations_sha256": "3f8314d3bd4a779d134b31dbb183cdba1f1641b78fd56dcdf5996cae24ae2360",
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "observed": {
+        "ancestor_rc": 0,
+        "expectations_sha256": "3f8314d3bd4a779d134b31dbb183cdba1f1641b78fd56dcdf5996cae24ae2360"
+      },
+      "passed": true
+    },
+    {
+      "id": "G2_gpu_device_ports_v1_and_nvidia_baselines_reproduce_byte_for_byte",
+      "observed": {
+        "baseline_checks": {
+          "examples/gpu_service_model/results.csv": true,
+          "examples/gpu_task_mix/diagnostics.csv": true,
+          "examples/gpu_task_mix/nccl_convergence.csv": true,
+          "examples/gpu_task_mix/results.csv": true
+        },
+        "gpu_device_ports_rc": 0,
+        "mixed_makespan_equal": true,
+        "port_report_field_count": 21
+      },
+      "passed": true
+    },
+    {
+      "id": "G3_default_nvidia_device_preserves_architecture_object_identity_and_nccl",
+      "observed": {
+        "architectures_checked": 4
+      },
+      "passed": true
+    },
+    {
+      "id": "G4_xgmi_rccl_and_ualink_devices_instantiate_on_nvlink_free_architecture",
+      "observed": {
+        "ualink_nccl_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16+ualink-peer-store@100.0bpc",
+        "ualink_rccl_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16+ualink-peer-store@100.0bpc",
+        "xgmi_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16+xgmi-peer-store@448.0bpc"
+      },
+      "passed": true
+    },
+    {
+      "id": "G5_disabled_vendor_peer_ports_stay_inert_and_reject_capability_requests",
+      "observed": {
+        "disabled_ualink_rejected": true,
+        "disabled_xgmi_rejected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G6_clean_worktree_and_no_writes_outside_output_dir",
+      "observed": {
+        "allow_dirty": false,
+        "git_status_clean": true
+      },
+      "passed": true
+    }
+  ],
+  "prospective_behavioral_instances": [
+    {
+      "id": "B1_amd_cdna_xgmi_tier_ladder_strictly_reduces_peer_store_cycles",
+      "observed": {
+        "mi250x_gcd": 872,
+        "mi300x": 520,
+        "mi355x": 456
+      },
+      "passed": true
+    },
+    {
+      "id": "B2_ualink_1_0_lane_width_ladder_strictly_reduces_peer_store_cycles",
+      "observed": {
+        "ualink_8x4_pod": 392,
+        "ualink_x1": 5448,
+        "ualink_x2": 2824,
+        "ualink_x4": 1512
+      },
+      "passed": true
+    },
+    {
+      "id": "B3_vendor_p2p_copy_ceiling_ladder_reduces_dma_jct_with_zero_host_drift",
+      "observed": {
+        "ualink": {
+          "262144": [
+            10506000,
+            5263000,
+            2642000,
+            348000
+          ],
+          "65536": [
+            2642000,
+            1331000,
+            676000,
+            102000
+          ]
+        },
+        "xgmi": {
+          "262144": [
+            1331000,
+            606000,
+            508000
+          ],
+          "65536": [
+            348000,
+            167000,
+            142000
+          ]
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "B4_halved_xgmi_and_ualink_peer_ceilings_enter_frozen_ring_band",
+      "observed": {
+        "ring_band": [
+          8392,
+          8493
+        ],
+        "ualink_8bpc_cycles": 8493,
+        "xgmi_8bpc_cycles": 8493
+      },
+      "passed": true
+    },
+    {
+      "id": "B5_vendor_peer_ports_never_borrow_underlying_nvlink_profile_rate",
+      "observed": {
+        "fast_nvlink_control_cycles": 165,
+        "ualink_on_fast_nvlink": 1512,
+        "ualink_on_nvlink_none": 1512,
+        "xgmi_on_fast_nvlink": 520,
+        "xgmi_on_nvlink_none": 520
+      },
+      "passed": true
+    },
+    {
+      "id": "B6_collective_producer_binding_distinguishes_rccl_xgmi_nccl_nvlink_and_ualink",
+      "observed": {
+        "bindings": [
+          [
+            "nvlink",
+            "nccl"
+          ],
+          [
+            "xgmi",
+            "rccl"
+          ],
+          [
+            "ualink",
+            "nccl"
+          ],
+          [
+            "ualink",
+            "rccl"
+          ]
+        ]
+      },
+      "passed": true
+    }
+  ],
+  "refusal_controls": [
+    {
+      "diagnostic": "port 'xgmi-undeclared' declares the xGMI protocol, which has no first-party or declared profile in this repository; vendor port instantiation is COMP-35 and must supply a declared xGMI ceiling with its own provenance before an AMD cell may run",
+      "id": "R01_undeclared_xgmi_port_fails_closed_naming_port_and_comp35",
+      "passed": true
+    },
+    {
+      "diagnostic": "port 'ualink-undeclared' declares the UALink protocol, which has no first-party or declared profile in this repository; vendor port instantiation is COMP-35 and must supply a declared UALink ceiling with its own provenance before a UALink cell may run",
+      "id": "R02_undeclared_ualink_port_fails_closed_naming_port_and_comp35",
+      "passed": true
+    },
+    {
+      "diagnostic": "port 'xgmi-measured-claim' claims first-party measured provenance on xGMI, which has no first-party measurement in this repository; declare vendor_nameplate or model_configuration provenance with an explicit validity window",
+      "id": "R03_xgmi_claiming_first_party_measured_provenance_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "port 'ualink-measured-claim' claims first-party measured provenance on UALink, which has no first-party measurement in this repository; declare vendor_nameplate or model_configuration provenance with an explicit validity window",
+      "id": "R04_ualink_claiming_first_party_measured_provenance_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "port 'ualink-no-window' declares a UALink ceiling without a validity_window; COMP-35 requires an explicit validity window on every declared UALink profile",
+      "id": "R05_vendor_peer_port_without_validity_window_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "xGMI ceiling directions must be 1 (unidirectional payload rate), got 2; AMD spec-sheet bidirectional sums (directions=2) overstate one-way serialization bandwidth by 2x",
+      "id": "R06_xgmi_bidirectional_sum_directions_2_trap_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "UALink data_rate_gtps_per_lane=212.5 is the UALink 200G 1.0 raw layer-1/FEC signalling rate (212.5 GT/s); pass the 200.0 GT/s payload data rate so signalling overhead is not priced as payload",
+      "id": "R07_ualink_212_5_gtps_raw_signaling_rate_trap_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "device 'task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16-xgmi-device' declares AMD xGMI port(s) (xgmi-peer-store) and must set collective_producer=GpuCollectiveProducer.RCCL",
+      "id": "R08_xgmi_device_without_rccl_collective_producer_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "device 'task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16-device' declares NVIDIA NVLink port(s) and cannot set collective_producer=GpuCollectiveProducer.RCCL",
+      "id": "R09_nvlink_device_claiming_rccl_collective_producer_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "device 'ualink-no-producer' declares UALink port(s) (ualink-peer-store) and must explicitly declare collective_producer (NCCL or RCCL)",
+      "id": "R10_ualink_device_omitting_explicit_collective_producer_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "port 'ualink-on-host' declares protocol 'ualink' on role 'host_link', which carries only: pcie, nvlink_c2c",
+      "id": "R11_xgmi_or_ualink_on_host_link_role_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "port 'xgmi-peer-store' declares an unmeasured ceiling with relative uncertainty 0.02 on a calibration claiming 0.05; an unmeasured rescope must publish a strictly wider uncertainty than the calibration it replaces a parameter of",
+      "id": "R12_unmeasured_vendor_ceiling_narrowing_measured_uncertainty_rejected",
+      "passed": true
+    }
+  ],
+  "run_commit": "8fa6030b5160c4f824259113b16847a84c69be3f",
+  "schema": "simllm-study-results-v1",
+  "study_id": "vendor_peer_ports_v1",
+  "summary": {
+    "exact_oracles_passed": "5/5",
+    "fatal_guards_held": "6/6",
+    "prospective_behavioral_passed": "6/6",
+    "refusal_controls_passed": "12/12"
+  },
+  "tasks": [
+    "COMP-35"
+  ],
+  "vendor_port_reports": [
+    {
+      "applicability": "applicable",
+      "architecture_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16",
+      "architecture_relative_uncertainty": 0.0,
+      "capabilities": [
+        "peer_store_egress"
+      ],
+      "ceiling_bytes_per_cycle": 16.0,
+      "ceiling_bytes_per_second": 16000000000.0,
+      "ceiling_clock_hz": 1000000000,
+      "ceiling_created": "2026-08-06",
+      "ceiling_provenance": "calibration_derived",
+      "ceiling_reference": "",
+      "ceiling_relative_uncertainty": 0.0,
+      "ceiling_source": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16/task-mix-calibration-sms1-sched4-ls4-alui1-hbm64-nv16",
+      "ceiling_validity_window": "",
+      "collective_producer": "nccl",
+      "copy_directions": [],
+      "copy_engine_id": "",
+      "device_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16-device",
+      "device_implementation": "simllm-gpu-device-v1",
+      "direction": "egress",
+      "enabled": true,
+      "port_id": "nvlink-peer-store",
+      "protocol": "nvlink",
+      "role": "peer_link"
+    },
+    {
+      "applicability": "applicable",
+      "architecture_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16+xgmi-peer-store@448.0bpc",
+      "architecture_relative_uncertainty": 0.25,
+      "capabilities": [
+        "peer_store_egress",
+        "ceiling_override"
+      ],
+      "ceiling_bytes_per_cycle": 448.0,
+      "ceiling_bytes_per_second": 448000000000.0,
+      "ceiling_clock_hz": 1000000000,
+      "ceiling_created": "2026-12-30",
+      "ceiling_provenance": "vendor_nameplate",
+      "ceiling_reference": "docs/papers/amd-gpu-fabric.md",
+      "ceiling_relative_uncertainty": 0.25,
+      "ceiling_source": "AMD mi300x unidirectional xGMI nameplate declaration",
+      "ceiling_validity_window": "AMD CDNA2/CDNA3/CDNA4 unidirectional xGMI 16-lane peer-link nameplate ceiling; no first-party silicon calibration claimed (COMP-35)",
+      "collective_producer": "rccl",
+      "copy_directions": [],
+      "copy_engine_id": "",
+      "device_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16-xgmi-device",
+      "device_implementation": "simllm-gpu-device-v1",
+      "direction": "egress",
+      "enabled": true,
+      "port_id": "xgmi-peer-store",
+      "protocol": "xgmi",
+      "role": "peer_link"
+    },
+    {
+      "applicability": "applicable",
+      "architecture_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16+ualink-peer-store@100.0bpc",
+      "architecture_relative_uncertainty": 0.3,
+      "capabilities": [
+        "peer_store_egress",
+        "ceiling_override"
+      ],
+      "ceiling_bytes_per_cycle": 100.0,
+      "ceiling_bytes_per_second": 100000000000.0,
+      "ceiling_clock_hz": 1000000000,
+      "ceiling_created": "2026-12-30",
+      "ceiling_provenance": "vendor_nameplate",
+      "ceiling_reference": "docs/design/packet-device-model.md",
+      "ceiling_relative_uncertainty": 0.3,
+      "ceiling_source": "UALink 200G 1.0 ualink_x4 unidirectional payload ceiling",
+      "ceiling_validity_window": "UALink 200G 1.0 unidirectional 200.0 GT/s payload data-rate ceiling (excluding 212.5 GT/s layer-1/FEC signalling overhead); no silicon claim (COMP-35)",
+      "collective_producer": "nccl",
+      "copy_directions": [],
+      "copy_engine_id": "",
+      "device_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16-ualink-device",
+      "device_implementation": "simllm-gpu-device-v1",
+      "direction": "egress",
+      "enabled": true,
+      "port_id": "ualink-peer-store",
+      "protocol": "ualink",
+      "role": "peer_link"
+    },
+    {
+      "applicability": "applicable",
+      "architecture_profile_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16+ualink-peer-store@100.0bpc",
+      "architecture_relative_uncertainty": 0.3,
+      "capabilities": [
+        "peer_store_egress",
+        "ceiling_override"
+      ],
+      "ceiling_bytes_per_cycle": 100.0,
+      "ceiling_bytes_per_second": 100000000000.0,
+      "ceiling_clock_hz": 1000000000,
+      "ceiling_created": "2026-12-30",
+      "ceiling_provenance": "vendor_nameplate",
+      "ceiling_reference": "docs/design/packet-device-model.md",
+      "ceiling_relative_uncertainty": 0.3,
+      "ceiling_source": "UALink 200G 1.0 ualink_x4 unidirectional payload ceiling",
+      "ceiling_validity_window": "UALink 200G 1.0 unidirectional 200.0 GT/s payload data-rate ceiling (excluding 212.5 GT/s layer-1/FEC signalling overhead); no silicon claim (COMP-35)",
+      "collective_producer": "rccl",
+      "copy_directions": [],
+      "copy_engine_id": "",
+      "device_id": "task-mix-profile-sms1-sched4-ls4-alui1-hbm64-nv16-ualink-device",
+      "device_implementation": "simllm-gpu-device-v1",
+      "direction": "egress",
+      "enabled": true,
+      "port_id": "ualink-peer-store",
+      "protocol": "ualink",
+      "role": "peer_link"
+    }
+  ],
+  "verdict": "PASS",
+  "void": false
+}

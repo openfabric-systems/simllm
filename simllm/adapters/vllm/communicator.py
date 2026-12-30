@@ -31,8 +31,12 @@ from simllm.compute.nccl_stack import (
     NcclStack,
     NcclStackConfig,
     NcclStackEvent,
+    ncclAllGather,
     ncclAllReduce,
+    ncclBroadcast,
     ncclCommInitRank,
+    ncclRecv,
+    ncclSend,
 )
 from simllm.core import CollectiveWork, VirtualClock
 
@@ -263,6 +267,7 @@ class SimGroupCoordinator:
         route: NcclRoute = NcclRoute.INTRA_NODE,
         stack_config: NcclStackConfig | None = None,
         tensor_factory: TensorFactory | None = None,
+        native_stack_entries: bool = True,
     ) -> None:
         if not isinstance(group_name, str) or not group_name:
             raise ValueError("group_name must be a nonempty string")
@@ -270,6 +275,8 @@ class SimGroupCoordinator:
             raise TypeError("clock must be a simllm.core.VirtualClock")
         if not isinstance(route, NcclRoute):
             raise TypeError("route must be a simllm.compute.NcclRoute")
+        if not isinstance(native_stack_entries, bool):
+            raise TypeError("native_stack_entries must be a boolean")
         resolved_ranks = list(ranks)
         if not resolved_ranks:
             raise ValueError("ranks must not be empty")
@@ -295,6 +302,7 @@ class SimGroupCoordinator:
         self.clock = clock
         self.observer = observer or GroupCoordinatorObserver(clock)
         self.route = route
+        self.native_stack_entries = native_stack_entries
         self.device = "cpu"
         self.cpu_group = self
         self.device_group = self
@@ -363,30 +371,108 @@ class SimGroupCoordinator:
             raise ValueError(f"invalid {name} rank {peer} for group size {self.world_size}")
         return peer
 
-    def _observe(self, operation: str, payload_bytes: int) -> GroupCoordinatorEvent:
+    def _observe(
+        self,
+        operation: str,
+        payload_bytes: int,
+        *,
+        peer: int | None = None,
+    ) -> GroupCoordinatorEvent:
         timestamp_ps = self.clock.now_ps
         collective = operation.replace("_", "-")
-        work = CollectiveWork(
-            collective,
-            tuple(self.ranks),
-            payload_bytes,
-            "ring",
-        )
         operation_id = f"{self.group_name}:{operation}:{self._operation_count}"
         stack_events: tuple[NcclStackEvent, ...] = ()
-        if payload_bytes == 0:
-            stack_disposition = "zero_payload_bypass"
-        elif self._communicator is None:
-            stack_disposition = "singleton_bypass"
-        else:
-            result = ncclAllReduce(
-                self._communicator,
-                payload_bytes=payload_bytes,
-                operation_id=operation_id,
-                route=self.route,
+
+        if not self.native_stack_entries or operation == "all_reduce":
+            work = CollectiveWork(
+                collective,
+                tuple(self.ranks),
+                payload_bytes,
+                "ring",
             )
-            stack_events = result.events
-            stack_disposition = "entered"
+            if payload_bytes == 0:
+                stack_disposition = "zero_payload_bypass"
+            elif self._communicator is None:
+                stack_disposition = "singleton_bypass"
+            else:
+                result = ncclAllReduce(
+                    self._communicator,
+                    payload_bytes=payload_bytes,
+                    operation_id=operation_id,
+                    route=self.route,
+                )
+                stack_events = result.events
+                stack_disposition = "entered"
+        else:
+            if operation in ("send", "recv"):
+                assert peer is not None
+                peer_global = self.ranks[peer]
+                if peer_global == self.rank:
+                    participants = (self.rank,)
+                elif operation == "send":
+                    participants = (self.rank, peer_global)
+                else:
+                    participants = (peer_global, self.rank)
+                work = CollectiveWork(
+                    collective,
+                    participants,
+                    payload_bytes,
+                    "p2p",
+                )
+            else:
+                work = CollectiveWork(
+                    collective,
+                    tuple(self.ranks),
+                    payload_bytes,
+                    "ring",
+                )
+            if self._communicator is None:
+                stack_disposition = "singleton_bypass"
+            elif operation == "all_gather":
+                result = ncclAllGather(
+                    self._communicator,
+                    payload_bytes=payload_bytes,
+                    operation_id=operation_id,
+                    route=self.route,
+                )
+                stack_events = result.events
+                stack_disposition = "entered"
+            elif operation == "broadcast":
+                assert peer is not None
+                result = ncclBroadcast(
+                    self._communicator,
+                    payload_bytes=payload_bytes,
+                    root=peer,
+                    operation_id=operation_id,
+                    route=self.route,
+                )
+                stack_events = result.events
+                stack_disposition = "entered"
+            elif operation == "send":
+                assert peer is not None
+                result = ncclSend(
+                    self._communicator,
+                    payload_bytes=payload_bytes,
+                    peer=peer,
+                    operation_id=operation_id,
+                    route=self.route,
+                )
+                stack_events = result.events
+                stack_disposition = "entered"
+            elif operation == "recv":
+                assert peer is not None
+                result = ncclRecv(
+                    self._communicator,
+                    payload_bytes=payload_bytes,
+                    peer=peer,
+                    operation_id=operation_id,
+                    route=self.route,
+                )
+                stack_events = result.events
+                stack_disposition = "entered"
+            else:
+                raise ValueError(f"unsupported coordinator operation {operation!r}")
+
         event = self.observer.record(
             timestamp_ps=timestamp_ps,
             operation_id=operation_id,
@@ -432,15 +518,15 @@ class SimGroupCoordinator:
     def broadcast(self, input_: torch.Tensor, src: int = 0):
         """Return the input unchanged after recording a broadcast boundary."""
 
-        self._validate_local_peer("src", src)
-        self._observe("broadcast", _payload_bytes(input_))
+        resolved_src = self._validate_local_peer("src", src)
+        self._observe("broadcast", _payload_bytes(input_), peer=resolved_src)
         return input_
 
     def send(self, tensor: torch.Tensor, dst: int | None = None) -> None:
         """Record a blocking send boundary without moving tensor contents."""
 
-        self._validate_local_peer("dst", dst)
-        self._observe("send", _payload_bytes(tensor))
+        resolved_dst = self._validate_local_peer("dst", dst)
+        self._observe("send", _payload_bytes(tensor), peer=resolved_dst)
 
     def recv(
         self,
@@ -450,9 +536,9 @@ class SimGroupCoordinator:
     ) -> torch.Tensor:
         """Return an empty tensor with the requested receive shape and dtype."""
 
-        self._validate_local_peer("src", src)
+        resolved_src = self._validate_local_peer("src", src)
         output = self._tensor_factory(tuple(size), dtype)
-        self._observe("recv", _payload_bytes(output))
+        self._observe("recv", _payload_bytes(output), peer=resolved_src)
         return output
 
 

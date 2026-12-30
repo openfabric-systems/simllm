@@ -1,0 +1,87 @@
+{
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_effective_hardware_second_device_v1",
+  "tasks": [
+    "BACK-50"
+  ],
+  "calibration_claim": false,
+  "frozen_unattributed_digests": {
+    "v1_structural_effective_sha256": "a9732c130d2ed0075668c7ee1f77c742492ca059f1c50b1ca35c078799deaa9c",
+    "v1_structural_config_sha256": "69f20997fede3a9a00b386a5a0412f948dba5bc1b6eb0c7e93d6d6dd85e01d0c",
+    "bypass_config_sha256": "c750be3ba90023987478e6ecd111ee70ad90c02f669470e547ef252e047afc2b",
+    "v2_effective_sha256": "4a94c6ec23c0af9a18524d33dbb3127dd1d4cde4dcfced7e972fdb1dda5dfebf",
+    "v3_host_effective_sha256": "4ffabebbb9c6f5aace706f241af030b95c286c607a6e4f9e39a146e5065dfa17",
+    "v3_proxy_effective_sha256": "a9cc2fa1df269f75d6c8d48ba27bff81dd5c65f086ea9c4fe3f3eaadb264cee3",
+    "v3_gpu_effective_sha256": "cd4da0c3635006ce3a02f1a19b1ecd1700ca92fa6758ee87a77bccca6f15c4ad",
+    "rnic_records_v3_rejection_corpus_count": 100,
+    "rnic_gpu_endpoint_results_csv_sha256": "fdd37c933d079aa945b9b626d21545af4acb0852ca2c203b921cc0c780a8eb9e",
+    "rnic_session_records_results_json_sha256": "d83575d1c873d3375bc24819c4d6eca0b85ea3a414fe8578f30262268a39fdf6"
+  },
+  "shape_dependent_schema_contract": {
+    "dma.fabric.host_endpoint_id": "omitted when host_endpoint_id == 0; positive uint64 otherwise",
+    "dma.fabric_endpoint_id": "omitted when fabric_endpoint_id == 0; positive uint64 != dma.fabric.host_endpoint_id (which must be present) otherwise",
+    "host_memory.peer_read_grants": "omitted when empty; strictly ascending unique positive uint64 array excluding host_memory.device_owner_id otherwise",
+    "dma.gpu_devices": "omitted when no GpuDevice shares the RNIC PCIe fabric; strictly ascending endpoint_id non-empty array of attached GpuDevice projections when dma.fabric_scope == 'shared' and dma.fabric.host_endpoint_id is present"
+  },
+  "fatal_guards": [
+    "G1_expectations_sha256_and_ancestor_verified",
+    "G2_unattributed_v1_v2_v3_and_bypass_digests_byte_identical",
+    "G3_existing_100_row_rnic_records_v3_rejection_corpus_preserved",
+    "G4_valid_attributed_and_shared_gpu_fixtures_accepted_and_recursively_frozen_in_both_readers",
+    "G5_native_ctest_and_rnic_gpu_endpoint_check_pass",
+    "G6_clean_worktree_and_no_writes_outside_output_dir"
+  ],
+  "behavioral_families": {
+    "BF1_endpoint_identity_hash_discrimination": [
+      "B1_host_endpoint_id_mutation_changes_sha256",
+      "B2_rnic_fabric_endpoint_id_mutation_and_presence_change_sha256",
+      "B3_shared_gpu_endpoint_id_mutation_changes_sha256"
+    ],
+    "BF2_peer_grant_legality_hash_discrimination_and_canonical_order": [
+      "B4_gpu_peer_read_grants_legality_toggle_changes_sha256_for_back46_cells",
+      "B5_rnic_and_gpu_peer_read_grants_target_mutation_changes_sha256_while_input_permutation_is_invariant"
+    ],
+    "BF3_shared_fabric_gpu_composition_and_lifecycle_sensitivity": [
+      "B6_all_gpu_device_config_axes_change_sha256_when_mutated",
+      "B7_multi_gpu_attachment_order_is_canonical_and_gpu_teardown_detaches_projection"
+    ]
+  },
+  "exact_oracles": [
+    "E1_six_frozen_unattributed_v1_v2_v3_and_bypass_hashes_exact",
+    "E2_100_of_100_rnic_records_v3_rejection_rows_exact_zero_diff",
+    "E3_eight_valid_second_device_and_attributed_fixtures_round_trip_native_to_python_exact",
+    "E4_back46_host_bounce_and_gpu_direct_granted_vs_ungranted_projections_exact"
+  ],
+  "prospective_rejection_mutations": [
+    "M01_host_endpoint_id_zero_present",
+    "M02_host_endpoint_id_non_integer_or_overflow",
+    "M03_rnic_fabric_endpoint_id_zero_present",
+    "M04_rnic_fabric_endpoint_id_without_host_endpoint_id",
+    "M05_rnic_fabric_endpoint_id_collides_with_host_endpoint_id",
+    "M06_attributed_rnic_owns_gpu_memory_allocation",
+    "M07_rnic_peer_read_grants_empty_array_present",
+    "M08_rnic_peer_read_grants_contains_zero",
+    "M09_rnic_peer_read_grants_self_grant",
+    "M10_rnic_peer_read_grants_unsorted_or_duplicate",
+    "M11_dma_gpu_devices_empty_array_present",
+    "M12_dma_gpu_devices_on_owned_fabric_scope",
+    "M13_dma_gpu_devices_without_host_endpoint_id",
+    "M14_gpu_device_object_extra_or_missing_field",
+    "M15_gpu_device_gpu_id_zero",
+    "M16_gpu_device_requester_id_zero_or_above_uint32",
+    "M17_gpu_device_endpoint_id_collides_with_host_or_rnic",
+    "M18_gpu_devices_unsorted_or_duplicate_endpoint_id",
+    "M19_gpu_device_ordering_domain_zero_or_collides_with_rnic_or_peer_gpu",
+    "M20_gpu_memory_disabled_with_active_fields",
+    "M21_gpu_memory_invalid_scope_or_shared_without_rnic_host_memory",
+    "M22_gpu_memory_shared_registry_mismatch_with_rnic",
+    "M23_gpu_memory_shared_device_owner_id_collides_with_rnic_or_peer_gpu",
+    "M24_gpu_memory_shared_allocation_id_collides_with_rnic_or_peer_gpu",
+    "M25_gpu_memory_allocations_empty_or_non_data_region_queue_object",
+    "M26_gpu_memory_allocation_foreign_device_owner_or_owner_id_mismatch_mkey",
+    "M27_gpu_memory_allocation_incompatible_or_disabled_path",
+    "M28_gpu_memory_peer_read_grants_empty_zero_self_or_unsorted",
+    "M29_gpu_memory_allocation_unaligned_or_duplicate_physical_pages",
+    "M30_stale_hardware_config_sha256_after_peer_grant_mutation"
+  ]
+}

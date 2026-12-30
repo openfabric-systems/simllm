@@ -39,7 +39,7 @@ class RequestPhase(enum.Enum):
     DECODE = "decode"
 
 
-@dataclass
+@dataclass(slots=True)
 class ScheduledRequest:
     """One request's share of a scheduler step."""
 
@@ -160,7 +160,7 @@ class CollectiveServiceCapture:
             raise ValueError("collective invocation sequence must be contiguous from zero")
 
 
-@dataclass
+@dataclass(slots=True)
 class StepRecord:
     """What the frontend scheduler decided to run in one engine step."""
 
@@ -393,17 +393,33 @@ class StepResult:
     run_provenance_ref: ClassVar[RunProvenanceRef | None] = None
 
     def __post_init__(self) -> None:
-        for name in ("step_index", "step_latency_ps", "completed_at_ps"):
-            _require_nonnegative_int(name, getattr(self, name))
-        if not isinstance(self.request_metrics, tuple):
+        si = self.step_index
+        sl = self.step_latency_ps
+        ca = self.completed_at_ps
+        if (
+            type(si) is not int
+            or type(sl) is not int
+            or type(ca) is not int
+            or si < 0
+            or sl < 0
+            or ca < 0
+        ):
+            _require_nonnegative_int("step_index", si)
+            _require_nonnegative_int("step_latency_ps", sl)
+            _require_nonnegative_int("completed_at_ps", ca)
+        rm = self.request_metrics
+        if rm:
+            if not isinstance(rm, tuple):
+                raise TypeError("request_metrics must be a tuple")
+            if any(not isinstance(metric, RequestMetric) for metric in rm):
+                raise TypeError("request_metrics must contain RequestMetric records")
+            request_ids = [metric.request_id for metric in rm]
+            if len(request_ids) != len(set(request_ids)):
+                raise ValueError("request_metrics must contain at most one row per request")
+            if any(metric.completed_at_ps > ca for metric in rm):
+                raise ValueError("request metric completes after its StepResult")
+        elif type(rm) is not tuple and not isinstance(rm, tuple):
             raise TypeError("request_metrics must be a tuple")
-        if any(not isinstance(metric, RequestMetric) for metric in self.request_metrics):
-            raise TypeError("request_metrics must contain RequestMetric records")
-        request_ids = [metric.request_id for metric in self.request_metrics]
-        if len(request_ids) != len(set(request_ids)):
-            raise ValueError("request_metrics must contain at most one row per request")
-        if any(metric.completed_at_ps > self.completed_at_ps for metric in self.request_metrics):
-            raise ValueError("request metric completes after its StepResult")
         if self.additive_visit_totals is not None and not isinstance(
             self.additive_visit_totals,
             AdditiveVisitTotals,

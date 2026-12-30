@@ -251,18 +251,16 @@ constexpr RnicHwProfile connectX5_100G() {
     // is already 100 Gb/s of wire, and at 4 KiB the link binds first at 2.98
     // Mpps, so no 100 GbE probe can push one queue pair past it.
     profile.rx_pps_per_qp_ud = 5510000;
-    // Kept at the measured multi-queue aggregate. No P6 wire point contradicts
-    // it, because none could reach it: 9.65 Mpps needs payloads near 1 KiB to
-    // fit a 100 GbE port at all, and the campaign's aggregate row is exactly
-    // that size. It shares its instrument with the re-attributed per-QP row,
-    // so it is retained as an unconfirmed ceiling and re-measuring it on the
-    // wire is BACK-56's multi-QP clause.
+    // Kept at the multi-queue aggregate figure from the same instrument whose
+    // per-QP figure P6 re-attributed. No P6 wire point could reach 9.65 Mpps
+    // at the payload sizes a 100 GbE port allows, so the value is retained and
+    // restated as declared rather than confirmed on the wire.
     profile.rx_pps_per_nic = 9650000;
     profile.evidence.tx_pps_per_qp = EvidenceClass::CalibratedOpaque;
     profile.evidence.tx_pps_per_nic = EvidenceClass::CalibratedOpaque;
     profile.evidence.rx_pps_per_qp_rc = EvidenceClass::Declared;
     profile.evidence.rx_pps_per_qp_ud = EvidenceClass::CalibratedOpaque;
-    profile.evidence.rx_pps_per_nic = EvidenceClass::CalibratedOpaque;
+    profile.evidence.rx_pps_per_nic = EvidenceClass::Declared;
 
     profile.rx_ingress_bytes = 262016;
     // Fitted by the slice-C study against the two measured drain-window

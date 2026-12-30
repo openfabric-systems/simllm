@@ -1,0 +1,3173 @@
+{
+  "behavioral_results": [
+    {
+      "family": "BF1_layer_id_metric_sensitivity",
+      "id": "B1",
+      "observed": {
+        "p0_ttft_ps": [
+          271523248,
+          272833968,
+          275455408
+        ],
+        "routed_bytes": [
+          25030656,
+          25448448,
+          25739264
+        ],
+        "summed_ttft_ps": [
+          1451412646,
+          1468206316,
+          1486556368
+        ]
+      },
+      "passed": true
+    },
+    {
+      "family": "BF1_layer_id_metric_sensitivity",
+      "id": "B2",
+      "observed": {
+        "cyclic_rev_p0_ttft_ps": 284379520,
+        "cyclic_rev_summed_ttft_ps": 1415825920,
+        "cyclic_true_p0_ttft_ps": 280803200,
+        "cyclic_true_summed_ttft_ps": 1377807360
+      },
+      "passed": true
+    },
+    {
+      "family": "BF2_packet_and_closed_loop_feedback",
+      "id": "B3",
+      "observed": {
+        "fluid_step0_fabric_ps": 172595248,
+        "packet_over_fluid_ratio": 1.053767,
+        "packet_step0_fabric_ps": 181875200
+      },
+      "passed": true
+    },
+    {
+      "family": "BF2_packet_and_closed_loop_feedback",
+      "id": "B4",
+      "observed": {
+        "step0_serialization_ratio_100g_over_400g": 4.0,
+        "steps_100g": 14,
+        "steps_400g": 19
+      },
+      "passed": true
+    },
+    {
+      "family": "BF2_packet_and_closed_loop_feedback",
+      "id": "B5",
+      "observed": {
+        "mixtral_100g_packet_mean_tpot_ps": 20659168.0,
+        "mixtral_100g_packet_steps": 24,
+        "mixtral_400g_fluid_mean_tpot_ps": 16840672.0,
+        "mixtral_400g_fluid_steps": 24
+      },
+      "passed": true
+    },
+    {
+      "family": "BF3_multi_architecture_and_strict_subset_audit",
+      "id": "B6",
+      "observed": {
+        "glm4_subset_long": 1.0,
+        "granite_long": 1.0,
+        "mixtral_long": 1.0
+      },
+      "passed": true
+    },
+    {
+      "family": "BF3_multi_architecture_and_strict_subset_audit",
+      "id": "B7",
+      "observed": {
+        "audit_count": 1464,
+        "audit_disagreements": 0,
+        "preemption_events": 1,
+        "request_preemptions": {
+          "p0": 0,
+          "p1": 0,
+          "p2": 0,
+          "p3": 1,
+          "p4": 0,
+          "p5": 0,
+          "p6": 0,
+          "p7": 0
+        }
+      },
+      "passed": true
+    },
+    {
+      "family": "BF3_multi_architecture_and_strict_subset_audit",
+      "id": "B8",
+      "observed": {
+        "batch_audits": {
+          "glm4_subset_long": 8,
+          "glm4_subset_short": 8,
+          "mixtral_long": 16,
+          "mixtral_short": 16
+        },
+        "token_layer_dispatches": {
+          "glm4_subset_long": 70,
+          "glm4_subset_short": 22,
+          "mixtral_long": 140,
+          "mixtral_short": 44
+        }
+      },
+      "passed": true
+    }
+  ],
+  "calibration_claim": false,
+  "captures": {
+    "glm4_subset_long": {
+      "audit_count": 8,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        2,
+        3
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "Glm4MoeForCausalLM",
+      "moe_layer_indices": [
+        2,
+        3
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "gl0": [
+          40192,
+          30226,
+          17627,
+          38680
+        ]
+      },
+      "request_preemptions": {
+        "gl0": 0
+      },
+      "source": [
+        "topk.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 70,
+      "worker_qualified": true
+    },
+    "glm4_subset_short": {
+      "audit_count": 8,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        2,
+        3
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "Glm4MoeForCausalLM",
+      "moe_layer_indices": [
+        2,
+        3
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "gs0": [
+          35053,
+          48136,
+          25054,
+          26632
+        ]
+      },
+      "request_preemptions": {
+        "gs0": 0
+      },
+      "source": [
+        "topk.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 22,
+      "worker_qualified": true
+    },
+    "granite_long": {
+      "audit_count": 192,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "GraniteMoeForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "l0": [
+          320,
+          1595,
+          301,
+          2736,
+          434,
+          225,
+          35,
+          32
+        ]
+      },
+      "request_preemptions": {
+        "l0": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 2472,
+      "worker_qualified": true
+    },
+    "granite_preempt": {
+      "audit_count": 1464,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "GraniteMoeForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "preemption_events": 1,
+      "request_outputs": {
+        "p0": [
+          32,
+          858,
+          26,
+          1001,
+          1002,
+          1003,
+          1004,
+          1005,
+          1006,
+          1007,
+          32,
+          858,
+          26,
+          1001,
+          1002,
+          1003,
+          1004,
+          1005,
+          1006,
+          1007
+        ],
+        "p1": [
+          367,
+          44,
+          203,
+          203,
+          914,
+          203,
+          681,
+          44,
+          330,
+          1102,
+          1103,
+          1104,
+          25,
+          203,
+          203,
+          4642,
+          44,
+          334,
+          429,
+          636
+        ],
+        "p2": [
+          203,
+          203,
+          862,
+          1202,
+          1203,
+          1204,
+          1205,
+          1206,
+          1207,
+          203,
+          203,
+          1318,
+          2702,
+          1340,
+          20085,
+          438,
+          328,
+          4865,
+          461,
+          561
+        ],
+        "p3": [
+          203,
+          203,
+          59,
+          3464,
+          17636,
+          436,
+          1346,
+          25365,
+          30,
+          1273,
+          561,
+          6236,
+          2124,
+          2017,
+          4796,
+          526,
+          312,
+          31830,
+          556,
+          312
+        ],
+        "p4": [
+          88,
+          322,
+          225,
+          35,
+          43,
+          349,
+          9334,
+          14338,
+          32,
+          203,
+          203,
+          1318,
+          1932,
+          8967,
+          793,
+          432,
+          322,
+          5615,
+          313,
+          1405
+        ],
+        "p5": [
+          203,
+          203,
+          10921,
+          1182,
+          312,
+          4281,
+          4736,
+          432,
+          322,
+          529,
+          1500,
+          1501,
+          82,
+          667,
+          328,
+          4865,
+          44,
+          203,
+          203,
+          914
+        ],
+        "p6": [
+          733,
+          328,
+          322,
+          2432,
+          1603,
+          619,
+          322,
+          1509,
+          32,
+          203,
+          203,
+          10921,
+          1182,
+          312,
+          4865,
+          667,
+          688,
+          4575,
+          458,
+          44
+        ],
+        "p7": [
+          35,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34,
+          34
+        ]
+      },
+      "request_preemptions": {
+        "p0": 0,
+        "p1": 0,
+        "p2": 0,
+        "p3": 1,
+        "p4": 0,
+        "p5": 0,
+        "p6": 0,
+        "p7": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 5184,
+      "worker_qualified": true
+    },
+    "granite_short": {
+      "audit_count": 96,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "GraniteMoeForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "s0": [
+          32,
+          858,
+          26,
+          1001
+        ]
+      },
+      "request_preemptions": {
+        "s0": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 264,
+      "worker_qualified": true
+    },
+    "granite_short_audit_off": {
+      "audit_count": 0,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "GraniteMoeForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "s0": [
+          32,
+          858,
+          26,
+          1001
+        ]
+      },
+      "request_preemptions": {
+        "s0": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 264,
+      "worker_qualified": true
+    },
+    "mixtral_closed_loop": {
+      "audit_count": 24,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "MixtralForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "m0": [
+          30287,
+          24029,
+          34533,
+          43,
+          27879,
+          17926
+        ],
+        "m1": [
+          27357,
+          33066,
+          6364,
+          38349,
+          18060,
+          27357
+        ],
+        "m2": [
+          4634,
+          21105,
+          34817,
+          21105,
+          34817,
+          21105
+        ],
+        "m3": [
+          2228,
+          18108,
+          15568,
+          46937,
+          10142,
+          37701
+        ]
+      },
+      "request_preemptions": {
+        "m0": 0,
+        "m1": 0,
+        "m2": 0,
+        "m3": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 208,
+      "worker_qualified": true
+    },
+    "mixtral_long": {
+      "audit_count": 16,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "MixtralForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "ml0": [
+          17194,
+          7325,
+          14608,
+          47153
+        ]
+      },
+      "request_preemptions": {
+        "ml0": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 140,
+      "worker_qualified": true
+    },
+    "mixtral_short": {
+      "audit_count": 16,
+      "audit_disagreements": 0,
+      "layer_ids": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mapping": "framework-layer-id",
+      "model_class": "MixtralForCausalLM",
+      "moe_layer_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preemption_events": 0,
+      "request_outputs": {
+        "ms0": [
+          30287,
+          24029,
+          34533,
+          43
+        ]
+      },
+      "request_preemptions": {
+        "ms0": 0
+      },
+      "source": [
+        "sibling.layer_id"
+      ],
+      "storage_unpinned_cpu": true,
+      "token_layer_dispatches": 44,
+      "worker_qualified": true
+    }
+  },
+  "chronology": {
+    "expectations_freeze_commit": "4eaf06a984b323c82cca6f0b747beef21cde9295",
+    "expectations_sha256": "d10189595d11d0df080a40af6f6023d3b5b35ff89395f5e5eab208de4eed9b44",
+    "freeze_is_ancestor": true,
+    "initial_expectations_freeze_commit": "25f409428e318a5dcf2b41e0e8982ea181f73db0",
+    "run_commit": "b8279691f919f701ad9bbafc838f5869ba0b771f",
+    "sglang_observed_commit": "bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3"
+  },
+  "evidence_classes": {
+    "exact_oracles": {
+      "passed": 11,
+      "total": 12
+    },
+    "fatal_guards": {
+      "passed": 7,
+      "total": 7
+    },
+    "prospective_behavioral_instances": {
+      "passed": 8,
+      "total": 8
+    },
+    "refusal_controls": {
+      "passed": 5,
+      "total": 5
+    }
+  },
+  "exact_oracles": [
+    {
+      "cell_id": "granite_linear_fluid_400g",
+      "expected": {
+        "routed_bytes": 25337856,
+        "step0_fabric_ps": 173250608,
+        "step0_routed_bytes": 3862528
+      },
+      "id": "E1",
+      "observed": {
+        "goal_send_bytes": 25337856,
+        "planned_routed_bytes": 25337856,
+        "step0_fabric_ps": 173250608,
+        "step0_routed_bytes": 3862528
+      },
+      "passed": true
+    },
+    {
+      "cell_id": "granite_cyclic_true_fluid_400g",
+      "expected": {
+        "routed_bytes": 25030656,
+        "step0_fabric_ps": 172595248,
+        "step0_routed_bytes": 3829760
+      },
+      "id": "E2",
+      "observed": {
+        "goal_send_bytes": 25030656,
+        "planned_routed_bytes": 25030656,
+        "step0_fabric_ps": 172595248,
+        "step0_routed_bytes": 3829760
+      },
+      "passed": true
+    },
+    {
+      "cell_id": "granite_cyclic_shift1_fluid_400g",
+      "expected": {
+        "routed_bytes": 25448448,
+        "step0_fabric_ps": 173905968,
+        "step0_routed_bytes": 3895296
+      },
+      "id": "E3",
+      "observed": {
+        "goal_send_bytes": 25448448,
+        "planned_routed_bytes": 25448448,
+        "step0_fabric_ps": 173905968,
+        "step0_routed_bytes": 3895296
+      },
+      "passed": true
+    },
+    {
+      "cell_id": "granite_cyclic_rev_fluid_400g",
+      "expected": {
+        "routed_bytes": 25739264,
+        "step0_fabric_ps": 176527408,
+        "step0_routed_bytes": 4026368
+      },
+      "id": "E4",
+      "observed": {
+        "goal_send_bytes": 25739264,
+        "planned_routed_bytes": 25739264,
+        "step0_fabric_ps": 176527408,
+        "step0_routed_bytes": 4026368
+      },
+      "passed": true
+    },
+    {
+      "cell_id": "granite_cyclic_true_packet_400g",
+      "id": "E5",
+      "observed_goal_send_bytes": 25030656,
+      "passed": true
+    },
+    {
+      "cell_id": "granite_cyclic_true_packet_100g",
+      "id": "E6",
+      "observed_goal_send_bytes": 25030656,
+      "passed": true
+    },
+    {
+      "cell_id": "mixtral_linear_fluid_400g",
+      "id": "E7",
+      "observed_goal_send_bytes": 75264,
+      "passed": false
+    },
+    {
+      "cell_id": "mixtral_linear_packet_100g",
+      "id": "E8",
+      "observed_goal_send_bytes": 75264,
+      "passed": true
+    },
+    {
+      "capture_group": "granite_live_captures",
+      "id": "E9",
+      "observed": {
+        "audit_counts": {
+          "granite_long": 192,
+          "granite_preempt": 1464,
+          "granite_short": 96
+        },
+        "layer_ids": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "model_class": "GraniteMoeForCausalLM",
+        "source": [
+          "sibling.layer_id"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "capture_group": "mixtral_live_captures",
+      "id": "E10",
+      "observed": {
+        "audit_counts": {
+          "mixtral_closed_loop": 24,
+          "mixtral_long": 16,
+          "mixtral_short": 16
+        },
+        "layer_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "model_class": "MixtralForCausalLM",
+        "source": [
+          "sibling.layer_id"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "capture_group": "glm4_subset_live_captures",
+      "id": "E11",
+      "observed": {
+        "audit_counts": {
+          "glm4_subset_long": 8,
+          "glm4_subset_short": 8
+        },
+        "layer_ids": [
+          2,
+          3
+        ],
+        "model_class": "Glm4MoeForCausalLM",
+        "moe_layer_indices": [
+          2,
+          3
+        ],
+        "source": [
+          "topk.layer_id"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "E12",
+      "observed": {
+        "owner_count": 16,
+        "snapshot_layers": [
+          2,
+          3
+        ]
+      },
+      "passed": true
+    }
+  ],
+  "fatal_guards": [
+    {
+      "id": "G1",
+      "name": "G1_pinned_sglang_source_and_cpu_worker_qualified",
+      "passed": true
+    },
+    {
+      "id": "G2",
+      "name": "G2_zero_layer_audit_disagreements_across_all_three_architectures",
+      "passed": true
+    },
+    {
+      "id": "G3",
+      "name": "G3_real_decode_retraction_and_resume_in_granite_preempt",
+      "passed": true
+    },
+    {
+      "id": "G4",
+      "name": "G4_dense_layers_untouched_zeros_and_audit_off_byte_identity",
+      "passed": true
+    },
+    {
+      "id": "G5",
+      "name": "G5_live_sglang_closed_loop_completion_events_and_replay_tokens",
+      "passed": true
+    },
+    {
+      "id": "G6",
+      "name": "G6_zero_ps_completion_event_step_result_ttft_tpot_conservation",
+      "passed": true
+    },
+    {
+      "id": "G7",
+      "name": "G7_no_writes_outside_output_dir",
+      "passed": true
+    }
+  ],
+  "metric_cells": {
+    "granite_cyclic_rev_fluid_400g": {
+      "cell_id": "granite_cyclic_rev_fluid_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25739264,
+      "planned_routed_bytes": 25739264,
+      "requests": {
+        "p0": {
+          "first_token_ps": 275455408,
+          "last_token_ps": 1583250742,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 261559066.8,
+          "tpot_ps_num": 1307795334,
+          "ttft_ps": 275455408
+        },
+        "p1": {
+          "first_token_ps": 1368378060,
+          "last_token_ps": 2686615352,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 263647458.4,
+          "tpot_ps_num": 1318237292,
+          "ttft_ps": 368378060
+        },
+        "p2": {
+          "first_token_ps": 2471988436,
+          "last_token_ps": 3800397914,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 265681895.6,
+          "tpot_ps_num": 1328409478,
+          "ttft_ps": 471988436
+        },
+        "p3": {
+          "first_token_ps": 3370734464,
+          "last_token_ps": 4414113800,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 208675867.2,
+          "tpot_ps_num": 1043379336,
+          "ttft_ps": 370734464
+        }
+      },
+      "step_count": 20,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 176527408,
+          "kernel_ps": 98928000,
+          "routed_bytes": 4026368,
+          "step_index": 0,
+          "step_latency_ps": 275455408,
+          "terminal_completion_event_ps": 275455408
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830418,
+          "kernel_ps": 98928000,
+          "routed_bytes": 491520,
+          "step_index": 1,
+          "step_latency_ps": 204758418,
+          "terminal_completion_event_ps": 480213826
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105994248,
+          "kernel_ps": 98952000,
+          "routed_bytes": 499712,
+          "step_index": 2,
+          "step_latency_ps": 204946248,
+          "terminal_completion_event_ps": 685160074
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584650,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 3,
+          "step_latency_ps": 204536650,
+          "terminal_completion_event_ps": 889696724
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830408,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 4,
+          "step_latency_ps": 204782408,
+          "terminal_completion_event_ps": 1094479132
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 174970928,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3948544,
+          "step_index": 5,
+          "step_latency_ps": 273898928,
+          "terminal_completion_event_ps": 1368378060
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115824682,
+          "kernel_ps": 99048000,
+          "routed_bytes": 991232,
+          "step_index": 6,
+          "step_latency_ps": 214872682,
+          "terminal_completion_event_ps": 1583250742
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830412,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 7,
+          "step_latency_ps": 204782412,
+          "terminal_completion_event_ps": 1788033154
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 106076178,
+          "kernel_ps": 98952000,
+          "routed_bytes": 503808,
+          "step_index": 8,
+          "step_latency_ps": 205028178,
+          "terminal_completion_event_ps": 1993061332
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105912336,
+          "kernel_ps": 98952000,
+          "routed_bytes": 495616,
+          "step_index": 9,
+          "step_latency_ps": 204864336,
+          "terminal_completion_event_ps": 2197925668
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 175134768,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3956736,
+          "step_index": 10,
+          "step_latency_ps": 274062768,
+          "terminal_completion_event_ps": 2471988436
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115578916,
+          "kernel_ps": 99048000,
+          "routed_bytes": 978944,
+          "step_index": 11,
+          "step_latency_ps": 214626916,
+          "terminal_completion_event_ps": 2686615352
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 106158094,
+          "kernel_ps": 98952000,
+          "routed_bytes": 507904,
+          "step_index": 12,
+          "step_latency_ps": 205110094,
+          "terminal_completion_event_ps": 2891725446
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830410,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 13,
+          "step_latency_ps": 204782410,
+          "terminal_completion_event_ps": 3096507856
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 175298608,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3964928,
+          "step_index": 14,
+          "step_latency_ps": 274226608,
+          "terminal_completion_event_ps": 3370734464
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115251246,
+          "kernel_ps": 99048000,
+          "routed_bytes": 962560,
+          "step_index": 15,
+          "step_latency_ps": 214299246,
+          "terminal_completion_event_ps": 3585033710
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 116316204,
+          "kernel_ps": 99048000,
+          "routed_bytes": 1015808,
+          "step_index": 16,
+          "step_latency_ps": 215364204,
+          "terminal_completion_event_ps": 3800397914
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584656,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 17,
+          "step_latency_ps": 204536656,
+          "terminal_completion_event_ps": 4004934570
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105502734,
+          "kernel_ps": 98952000,
+          "routed_bytes": 475136,
+          "step_index": 18,
+          "step_latency_ps": 204454734,
+          "terminal_completion_event_ps": 4209389304
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748496,
+          "kernel_ps": 98976000,
+          "routed_bytes": 487424,
+          "step_index": 19,
+          "step_latency_ps": 204724496,
+          "terminal_completion_event_ps": 4414113800
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 14400,
+      "total_served_tokens": 24
+    },
+    "granite_cyclic_rev_packet_400g": {
+      "cell_id": "granite_cyclic_rev_packet_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25739264,
+      "planned_routed_bytes": 25739264,
+      "requests": {
+        "p0": {
+          "first_token_ps": 284379520,
+          "last_token_ps": 1657877120,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 274699520.0,
+          "tpot_ps_num": 274699520,
+          "ttft_ps": 284379520
+        },
+        "p1": {
+          "first_token_ps": 1435698240,
+          "last_token_ps": 2818848000,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 276629952.0,
+          "tpot_ps_num": 276629952,
+          "ttft_ps": 435698240
+        },
+        "p2": {
+          "first_token_ps": 2375739520,
+          "last_token_ps": 3769450560,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 278742208.0,
+          "tpot_ps_num": 278742208,
+          "ttft_ps": 375739520
+        },
+        "p3": {
+          "first_token_ps": 3320008640,
+          "last_token_ps": 4418985920,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 219795456.0,
+          "tpot_ps_num": 219795456,
+          "ttft_ps": 320008640
+        }
+      },
+      "step_count": 19,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 185451520,
+          "kernel_ps": 98928000,
+          "routed_bytes": 4026368,
+          "step_index": 0,
+          "step_latency_ps": 284379520,
+          "terminal_completion_event_ps": 284379520
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117995520,
+          "kernel_ps": 98928000,
+          "routed_bytes": 491520,
+          "step_index": 1,
+          "step_latency_ps": 216923520,
+          "terminal_completion_event_ps": 501303040
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 118328320,
+          "kernel_ps": 98952000,
+          "routed_bytes": 499712,
+          "step_index": 2,
+          "step_latency_ps": 217280320,
+          "terminal_completion_event_ps": 718583360
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117496320,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 3,
+          "step_latency_ps": 216448320,
+          "terminal_completion_event_ps": 935031680
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117995520,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 4,
+          "step_latency_ps": 216947520,
+          "terminal_completion_event_ps": 1151979200
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 184791040,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3948544,
+          "step_index": 5,
+          "step_latency_ps": 283719040,
+          "terminal_completion_event_ps": 1435698240
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 123130880,
+          "kernel_ps": 99048000,
+          "routed_bytes": 991232,
+          "step_index": 6,
+          "step_latency_ps": 222178880,
+          "terminal_completion_event_ps": 1657877120
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117995520,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 7,
+          "step_latency_ps": 216947520,
+          "terminal_completion_event_ps": 1874824640
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 118494720,
+          "kernel_ps": 98952000,
+          "routed_bytes": 503808,
+          "step_index": 8,
+          "step_latency_ps": 217446720,
+          "terminal_completion_event_ps": 2092271360
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 184540160,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3956736,
+          "step_index": 9,
+          "step_latency_ps": 283468160,
+          "terminal_completion_event_ps": 2375739520
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 122045440,
+          "kernel_ps": 99048000,
+          "routed_bytes": 995328,
+          "step_index": 10,
+          "step_latency_ps": 221093440,
+          "terminal_completion_event_ps": 2596832960
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 122967040,
+          "kernel_ps": 99048000,
+          "routed_bytes": 987136,
+          "step_index": 11,
+          "step_latency_ps": 222015040,
+          "terminal_completion_event_ps": 2818848000
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117995520,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 12,
+          "step_latency_ps": 216947520,
+          "terminal_completion_event_ps": 3035795520
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 185285120,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3964928,
+          "step_index": 13,
+          "step_latency_ps": 284213120,
+          "terminal_completion_event_ps": 3320008640
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 125465600,
+          "kernel_ps": 99048000,
+          "routed_bytes": 962560,
+          "step_index": 14,
+          "step_latency_ps": 224513600,
+          "terminal_completion_event_ps": 3544522240
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 125880320,
+          "kernel_ps": 99048000,
+          "routed_bytes": 1015808,
+          "step_index": 15,
+          "step_latency_ps": 224928320,
+          "terminal_completion_event_ps": 3769450560
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117496320,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 16,
+          "step_latency_ps": 216448320,
+          "terminal_completion_event_ps": 3985898880
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117329920,
+          "kernel_ps": 98952000,
+          "routed_bytes": 475136,
+          "step_index": 17,
+          "step_latency_ps": 216281920,
+          "terminal_completion_event_ps": 4202180800
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117829120,
+          "kernel_ps": 98976000,
+          "routed_bytes": 487424,
+          "step_index": 18,
+          "step_latency_ps": 216805120,
+          "terminal_completion_event_ps": 4418985920
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 13680,
+      "total_served_tokens": 24
+    },
+    "granite_cyclic_shift1_fluid_400g": {
+      "cell_id": "granite_cyclic_shift1_fluid_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25448448,
+      "planned_routed_bytes": 25448448,
+      "requests": {
+        "p0": {
+          "first_token_ps": 272833968,
+          "last_token_ps": 1578417462,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 261116698.8,
+          "tpot_ps_num": 1305583494,
+          "ttft_ps": 272833968
+        },
+        "p1": {
+          "first_token_ps": 1364445906,
+          "last_token_ps": 2681126726,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 263336164.0,
+          "tpot_ps_num": 263336164,
+          "ttft_ps": 364445906
+        },
+        "p2": {
+          "first_token_ps": 2466254044,
+          "last_token_ps": 3794499692,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 265649129.6,
+          "tpot_ps_num": 1328245648,
+          "ttft_ps": 466254044
+        },
+        "p3": {
+          "first_token_ps": 3364672398,
+          "last_token_ps": 4408297502,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 208725020.8,
+          "tpot_ps_num": 1043625104,
+          "ttft_ps": 364672398
+        }
+      },
+      "step_count": 20,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173905968,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3895296,
+          "step_index": 0,
+          "step_latency_ps": 272833968,
+          "terminal_completion_event_ps": 272833968
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748492,
+          "kernel_ps": 98928000,
+          "routed_bytes": 487424,
+          "step_index": 1,
+          "step_latency_ps": 204676492,
+          "terminal_completion_event_ps": 477510460
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584648,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 2,
+          "step_latency_ps": 204536648,
+          "terminal_completion_event_ps": 682047108
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584654,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 3,
+          "step_latency_ps": 204536654,
+          "terminal_completion_event_ps": 886583762
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105994256,
+          "kernel_ps": 98952000,
+          "routed_bytes": 499712,
+          "step_index": 4,
+          "step_latency_ps": 204946256,
+          "terminal_completion_event_ps": 1091530018
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173987888,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3899392,
+          "step_index": 5,
+          "step_latency_ps": 272915888,
+          "terminal_completion_event_ps": 1364445906
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 114923556,
+          "kernel_ps": 99048000,
+          "routed_bytes": 946176,
+          "step_index": 6,
+          "step_latency_ps": 213971556,
+          "terminal_completion_event_ps": 1578417462
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105912338,
+          "kernel_ps": 98952000,
+          "routed_bytes": 495616,
+          "step_index": 7,
+          "step_latency_ps": 204864338,
+          "terminal_completion_event_ps": 1783281800
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 106158100,
+          "kernel_ps": 98952000,
+          "routed_bytes": 507904,
+          "step_index": 8,
+          "step_latency_ps": 205110100,
+          "terminal_completion_event_ps": 1988391900
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105994256,
+          "kernel_ps": 98952000,
+          "routed_bytes": 499712,
+          "step_index": 9,
+          "step_latency_ps": 204946256,
+          "terminal_completion_event_ps": 2193338156
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173987888,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3899392,
+          "step_index": 10,
+          "step_latency_ps": 272915888,
+          "terminal_completion_event_ps": 2466254044
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115824682,
+          "kernel_ps": 99048000,
+          "routed_bytes": 991232,
+          "step_index": 11,
+          "step_latency_ps": 214872682,
+          "terminal_completion_event_ps": 2681126726
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 106076174,
+          "kernel_ps": 98952000,
+          "routed_bytes": 503808,
+          "step_index": 12,
+          "step_latency_ps": 205028174,
+          "terminal_completion_event_ps": 2886154900
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584650,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 13,
+          "step_latency_ps": 204536650,
+          "terminal_completion_event_ps": 3090691550
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 175052848,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3952640,
+          "step_index": 14,
+          "step_latency_ps": 273980848,
+          "terminal_completion_event_ps": 3364672398
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115415086,
+          "kernel_ps": 99048000,
+          "routed_bytes": 970752,
+          "step_index": 15,
+          "step_latency_ps": 214463086,
+          "terminal_completion_event_ps": 3579135484
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 116316208,
+          "kernel_ps": 99048000,
+          "routed_bytes": 1015808,
+          "step_index": 16,
+          "step_latency_ps": 215364208,
+          "terminal_completion_event_ps": 3794499692
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105666574,
+          "kernel_ps": 98952000,
+          "routed_bytes": 483328,
+          "step_index": 17,
+          "step_latency_ps": 204618574,
+          "terminal_completion_event_ps": 3999118266
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105666580,
+          "kernel_ps": 98952000,
+          "routed_bytes": 483328,
+          "step_index": 18,
+          "step_latency_ps": 204618580,
+          "terminal_completion_event_ps": 4203736846
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584656,
+          "kernel_ps": 98976000,
+          "routed_bytes": 479232,
+          "step_index": 19,
+          "step_latency_ps": 204560656,
+          "terminal_completion_event_ps": 4408297502
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 14400,
+      "total_served_tokens": 24
+    },
+    "granite_cyclic_true_fluid_400g": {
+      "cell_id": "granite_cyclic_true_fluid_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25030656,
+      "planned_routed_bytes": 25030656,
+      "requests": {
+        "p0": {
+          "first_token_ps": 271523248,
+          "last_token_ps": 1574403370,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 260576024.4,
+          "tpot_ps_num": 1302880122,
+          "ttft_ps": 271523248
+        },
+        "p1": {
+          "first_token_ps": 1360431814,
+          "last_token_ps": 2676047658,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 263123168.8,
+          "tpot_ps_num": 1315615844,
+          "ttft_ps": 360431814
+        },
+        "p2": {
+          "first_token_ps": 2461666498,
+          "last_token_ps": 3786225734,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 264911847.2,
+          "tpot_ps_num": 1324559236,
+          "ttft_ps": 461666498
+        },
+        "p3": {
+          "first_token_ps": 3357791086,
+          "last_token_ps": 4399941614,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 208430105.6,
+          "tpot_ps_num": 1042150528,
+          "ttft_ps": 357791086
+        }
+      },
+      "step_count": 20,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 172595248,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3829760,
+          "step_index": 0,
+          "step_latency_ps": 271523248,
+          "terminal_completion_event_ps": 271523248
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105502732,
+          "kernel_ps": 98928000,
+          "routed_bytes": 475136,
+          "step_index": 1,
+          "step_latency_ps": 204430732,
+          "terminal_completion_event_ps": 475953980
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105420806,
+          "kernel_ps": 98952000,
+          "routed_bytes": 471040,
+          "step_index": 2,
+          "step_latency_ps": 204372806,
+          "terminal_completion_event_ps": 680326786
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105420810,
+          "kernel_ps": 98952000,
+          "routed_bytes": 471040,
+          "step_index": 3,
+          "step_latency_ps": 204372810,
+          "terminal_completion_event_ps": 884699596
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584650,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 4,
+          "step_latency_ps": 204536650,
+          "terminal_completion_event_ps": 1089236246
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 172267568,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3813376,
+          "step_index": 5,
+          "step_latency_ps": 271195568,
+          "terminal_completion_event_ps": 1360431814
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 114923556,
+          "kernel_ps": 99048000,
+          "routed_bytes": 946176,
+          "step_index": 6,
+          "step_latency_ps": 213971556,
+          "terminal_completion_event_ps": 1574403370
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105912336,
+          "kernel_ps": 98952000,
+          "routed_bytes": 495616,
+          "step_index": 7,
+          "step_latency_ps": 204864336,
+          "terminal_completion_event_ps": 1779267706
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748494,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 8,
+          "step_latency_ps": 204700494,
+          "terminal_completion_event_ps": 1983968200
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748490,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 9,
+          "step_latency_ps": 204700490,
+          "terminal_completion_event_ps": 2188668690
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 174069808,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3903488,
+          "step_index": 10,
+          "step_latency_ps": 272997808,
+          "terminal_completion_event_ps": 2461666498
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115333160,
+          "kernel_ps": 99048000,
+          "routed_bytes": 966656,
+          "step_index": 11,
+          "step_latency_ps": 214381160,
+          "terminal_completion_event_ps": 2676047658
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105912328,
+          "kernel_ps": 98952000,
+          "routed_bytes": 495616,
+          "step_index": 12,
+          "step_latency_ps": 204864328,
+          "terminal_completion_event_ps": 2880911986
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748492,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 13,
+          "step_latency_ps": 204700492,
+          "terminal_completion_event_ps": 3085612478
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173250608,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3862528,
+          "step_index": 14,
+          "step_latency_ps": 272178608,
+          "terminal_completion_event_ps": 3357791086
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 114841646,
+          "kernel_ps": 99048000,
+          "routed_bytes": 942080,
+          "step_index": 15,
+          "step_latency_ps": 213889646,
+          "terminal_completion_event_ps": 3571680732
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115497002,
+          "kernel_ps": 99048000,
+          "routed_bytes": 974848,
+          "step_index": 16,
+          "step_latency_ps": 214545002,
+          "terminal_completion_event_ps": 3786225734
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105584648,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 17,
+          "step_latency_ps": 204536648,
+          "terminal_completion_event_ps": 3990762382
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105502732,
+          "kernel_ps": 98952000,
+          "routed_bytes": 475136,
+          "step_index": 18,
+          "step_latency_ps": 204454732,
+          "terminal_completion_event_ps": 4195217114
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748500,
+          "kernel_ps": 98976000,
+          "routed_bytes": 487424,
+          "step_index": 19,
+          "step_latency_ps": 204724500,
+          "terminal_completion_event_ps": 4399941614
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 14400,
+      "total_served_tokens": 24
+    },
+    "granite_cyclic_true_packet_100g": {
+      "cell_id": "granite_cyclic_true_packet_100g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25030656,
+      "planned_routed_bytes": 25030656,
+      "requests": {
+        "p0": {
+          "first_token_ps": 538428800,
+          "last_token_ps": 3163300160,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 524974272.0,
+          "tpot_ps_num": 524974272,
+          "ttft_ps": 538428800
+        },
+        "p1": {
+          "first_token_ps": 1638390720,
+          "last_token_ps": 4426369920,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 557595840.0,
+          "tpot_ps_num": 557595840,
+          "ttft_ps": 638390720
+        },
+        "p2": {
+          "first_token_ps": 2802964480,
+          "last_token_ps": 5042271680,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 447861440.0,
+          "tpot_ps_num": 447861440,
+          "ttft_ps": 802964480
+        },
+        "p3": {
+          "first_token_ps": 3706388160,
+          "last_token_ps": 5324564160,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 323635200.0,
+          "tpot_ps_num": 323635200,
+          "ttft_ps": 706388160
+        }
+      },
+      "step_count": 14,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 439500800,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3829760,
+          "step_index": 0,
+          "step_latency_ps": 538428800,
+          "terminal_completion_event_ps": 538428800
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 181319680,
+          "kernel_ps": 98928000,
+          "routed_bytes": 475136,
+          "step_index": 1,
+          "step_latency_ps": 280247680,
+          "terminal_completion_event_ps": 818676480
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 180654080,
+          "kernel_ps": 98952000,
+          "routed_bytes": 471040,
+          "step_index": 2,
+          "step_latency_ps": 279606080,
+          "terminal_completion_event_ps": 1098282560
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 441180160,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3813376,
+          "step_index": 3,
+          "step_latency_ps": 540108160,
+          "terminal_completion_event_ps": 1638390720
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 207564800,
+          "kernel_ps": 99024000,
+          "routed_bytes": 929792,
+          "step_index": 4,
+          "step_latency_ps": 306588800,
+          "terminal_completion_event_ps": 1944979520
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 212869120,
+          "kernel_ps": 99048000,
+          "routed_bytes": 974848,
+          "step_index": 5,
+          "step_latency_ps": 311917120,
+          "terminal_completion_event_ps": 2256896640
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 447139840,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3903488,
+          "step_index": 6,
+          "step_latency_ps": 546067840,
+          "terminal_completion_event_ps": 2802964480
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 261191680,
+          "kernel_ps": 99144000,
+          "routed_bytes": 1466368,
+          "step_index": 7,
+          "step_latency_ps": 360335680,
+          "terminal_completion_event_ps": 3163300160
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 444160000,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3862528,
+          "step_index": 8,
+          "step_latency_ps": 543088000,
+          "terminal_completion_event_ps": 3706388160
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 263188480,
+          "kernel_ps": 99120000,
+          "routed_bytes": 1470464,
+          "step_index": 9,
+          "step_latency_ps": 362308480,
+          "terminal_completion_event_ps": 4068696640
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 258529280,
+          "kernel_ps": 99144000,
+          "routed_bytes": 1454080,
+          "step_index": 10,
+          "step_latency_ps": 357673280,
+          "terminal_completion_event_ps": 4426369920
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 207892480,
+          "kernel_ps": 99048000,
+          "routed_bytes": 933888,
+          "step_index": 11,
+          "step_latency_ps": 306940480,
+          "terminal_completion_event_ps": 4733310400
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 209889280,
+          "kernel_ps": 99072000,
+          "routed_bytes": 958464,
+          "step_index": 12,
+          "step_latency_ps": 308961280,
+          "terminal_completion_event_ps": 5042271680
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 183316480,
+          "kernel_ps": 98976000,
+          "routed_bytes": 487424,
+          "step_index": 13,
+          "step_latency_ps": 282292480,
+          "terminal_completion_event_ps": 5324564160
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 10080,
+      "total_served_tokens": 24
+    },
+    "granite_cyclic_true_packet_400g": {
+      "cell_id": "granite_cyclic_true_packet_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25030656,
+      "planned_routed_bytes": 25030656,
+      "requests": {
+        "p0": {
+          "first_token_ps": 280803200,
+          "last_token_ps": 1647898240,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 273419008.0,
+          "tpot_ps_num": 273419008,
+          "ttft_ps": 280803200
+        },
+        "p1": {
+          "first_token_ps": 1426963520,
+          "last_token_ps": 2806785280,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 275964352.0,
+          "tpot_ps_num": 275964352,
+          "ttft_ps": 426963520
+        },
+        "p2": {
+          "first_token_ps": 2364506240,
+          "last_token_ps": 3753570880,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 277812928.0,
+          "tpot_ps_num": 277812928,
+          "ttft_ps": 364506240
+        },
+        "p3": {
+          "first_token_ps": 3305534400,
+          "last_token_ps": 4403106240,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 219514368.0,
+          "tpot_ps_num": 219514368,
+          "ttft_ps": 305534400
+        }
+      },
+      "step_count": 19,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 181875200,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3829760,
+          "step_index": 0,
+          "step_latency_ps": 280803200,
+          "terminal_completion_event_ps": 280803200
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117329920,
+          "kernel_ps": 98928000,
+          "routed_bytes": 475136,
+          "step_index": 1,
+          "step_latency_ps": 216257920,
+          "terminal_completion_event_ps": 497061120
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117163520,
+          "kernel_ps": 98952000,
+          "routed_bytes": 471040,
+          "step_index": 2,
+          "step_latency_ps": 216115520,
+          "terminal_completion_event_ps": 713176640
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117163520,
+          "kernel_ps": 98952000,
+          "routed_bytes": 471040,
+          "step_index": 3,
+          "step_latency_ps": 216115520,
+          "terminal_completion_event_ps": 929292160
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117496320,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 4,
+          "step_latency_ps": 216448320,
+          "terminal_completion_event_ps": 1145740480
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 182295040,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3813376,
+          "step_index": 5,
+          "step_latency_ps": 281223040,
+          "terminal_completion_event_ps": 1426963520
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 121886720,
+          "kernel_ps": 99048000,
+          "routed_bytes": 946176,
+          "step_index": 6,
+          "step_latency_ps": 220934720,
+          "terminal_completion_event_ps": 1647898240
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 118161920,
+          "kernel_ps": 98952000,
+          "routed_bytes": 495616,
+          "step_index": 7,
+          "step_latency_ps": 217113920,
+          "terminal_completion_event_ps": 1865012160
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117829120,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 8,
+          "step_latency_ps": 216781120,
+          "terminal_completion_event_ps": 2081793280
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 183784960,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3903488,
+          "step_index": 9,
+          "step_latency_ps": 282712960,
+          "terminal_completion_event_ps": 2364506240
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 121466880,
+          "kernel_ps": 99048000,
+          "routed_bytes": 978944,
+          "step_index": 10,
+          "step_latency_ps": 220514880,
+          "terminal_completion_event_ps": 2585021120
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 122716160,
+          "kernel_ps": 99048000,
+          "routed_bytes": 970752,
+          "step_index": 11,
+          "step_latency_ps": 221764160,
+          "terminal_completion_event_ps": 2806785280
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117829120,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 12,
+          "step_latency_ps": 216781120,
+          "terminal_completion_event_ps": 3023566400
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 183040000,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3862528,
+          "step_index": 13,
+          "step_latency_ps": 281968000,
+          "terminal_completion_event_ps": 3305534400
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 124971520,
+          "kernel_ps": 99048000,
+          "routed_bytes": 942080,
+          "step_index": 14,
+          "step_latency_ps": 224019520,
+          "terminal_completion_event_ps": 3529553920
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 124968960,
+          "kernel_ps": 99048000,
+          "routed_bytes": 974848,
+          "step_index": 15,
+          "step_latency_ps": 224016960,
+          "terminal_completion_event_ps": 3753570880
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117496320,
+          "kernel_ps": 98952000,
+          "routed_bytes": 479232,
+          "step_index": 16,
+          "step_latency_ps": 216448320,
+          "terminal_completion_event_ps": 3970019200
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117329920,
+          "kernel_ps": 98952000,
+          "routed_bytes": 475136,
+          "step_index": 17,
+          "step_latency_ps": 216281920,
+          "terminal_completion_event_ps": 4186301120
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 117829120,
+          "kernel_ps": 98976000,
+          "routed_bytes": 487424,
+          "step_index": 18,
+          "step_latency_ps": 216805120,
+          "terminal_completion_event_ps": 4403106240
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 13680,
+      "total_served_tokens": 24
+    },
+    "granite_linear_fluid_400g": {
+      "cell_id": "granite_linear_fluid_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 25337856,
+      "planned_routed_bytes": 25337856,
+      "requests": {
+        "p0": {
+          "first_token_ps": 272178608,
+          "last_token_ps": 1577188660,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 261002010.4,
+          "tpot_ps_num": 1305010052,
+          "ttft_ps": 272178608
+        },
+        "p1": {
+          "first_token_ps": 1363217104,
+          "last_token_ps": 2680143670,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 263385313.2,
+          "tpot_ps_num": 1316926566,
+          "ttft_ps": 363217104
+        },
+        "p2": {
+          "first_token_ps": 2465025236,
+          "last_token_ps": 3791714396,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 265337832.0,
+          "tpot_ps_num": 265337832,
+          "ttft_ps": 465025236
+        },
+        "p3": {
+          "first_token_ps": 3362132866,
+          "last_token_ps": 4406085648,
+          "output_tokens": 6,
+          "tpot_ps_den": 5,
+          "tpot_ps_float": 208790556.4,
+          "tpot_ps_num": 1043952782,
+          "ttft_ps": 362132866
+        }
+      },
+      "step_count": 20,
+      "steps": [
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173250608,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3862528,
+          "step_index": 0,
+          "step_latency_ps": 272178608,
+          "terminal_completion_event_ps": 272178608
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830412,
+          "kernel_ps": 98928000,
+          "routed_bytes": 491520,
+          "step_index": 1,
+          "step_latency_ps": 204758412,
+          "terminal_completion_event_ps": 476937020
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105666570,
+          "kernel_ps": 98952000,
+          "routed_bytes": 483328,
+          "step_index": 2,
+          "step_latency_ps": 204618570,
+          "terminal_completion_event_ps": 681555590
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105666574,
+          "kernel_ps": 98952000,
+          "routed_bytes": 483328,
+          "step_index": 3,
+          "step_latency_ps": 204618574,
+          "terminal_completion_event_ps": 886174164
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748492,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 4,
+          "step_latency_ps": 204700492,
+          "terminal_completion_event_ps": 1090874656
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173414448,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3870720,
+          "step_index": 5,
+          "step_latency_ps": 272342448,
+          "terminal_completion_event_ps": 1363217104
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 114923556,
+          "kernel_ps": 99048000,
+          "routed_bytes": 946176,
+          "step_index": 6,
+          "step_latency_ps": 213971556,
+          "terminal_completion_event_ps": 1577188660
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105994254,
+          "kernel_ps": 98952000,
+          "routed_bytes": 499712,
+          "step_index": 7,
+          "step_latency_ps": 204946254,
+          "terminal_completion_event_ps": 1782134914
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 106158096,
+          "kernel_ps": 98952000,
+          "routed_bytes": 507904,
+          "step_index": 8,
+          "step_latency_ps": 205110096,
+          "terminal_completion_event_ps": 1987245010
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105994258,
+          "kernel_ps": 98952000,
+          "routed_bytes": 499712,
+          "step_index": 9,
+          "step_latency_ps": 204946258,
+          "terminal_completion_event_ps": 2192191268
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 173905968,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3895296,
+          "step_index": 10,
+          "step_latency_ps": 272833968,
+          "terminal_completion_event_ps": 2465025236
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 116070434,
+          "kernel_ps": 99048000,
+          "routed_bytes": 1003520,
+          "step_index": 11,
+          "step_latency_ps": 215118434,
+          "terminal_completion_event_ps": 2680143670
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 106485778,
+          "kernel_ps": 98952000,
+          "routed_bytes": 524288,
+          "step_index": 12,
+          "step_latency_ps": 205437778,
+          "terminal_completion_event_ps": 2885581448
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105748490,
+          "kernel_ps": 98952000,
+          "routed_bytes": 487424,
+          "step_index": 13,
+          "step_latency_ps": 204700490,
+          "terminal_completion_event_ps": 3090281938
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 172922928,
+          "kernel_ps": 98928000,
+          "routed_bytes": 3846144,
+          "step_index": 14,
+          "step_latency_ps": 271850928,
+          "terminal_completion_event_ps": 3362132866
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 115251246,
+          "kernel_ps": 99048000,
+          "routed_bytes": 962560,
+          "step_index": 15,
+          "step_latency_ps": 214299246,
+          "terminal_completion_event_ps": 3576432112
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 116234284,
+          "kernel_ps": 99048000,
+          "routed_bytes": 1011712,
+          "step_index": 16,
+          "step_latency_ps": 215282284,
+          "terminal_completion_event_ps": 3791714396
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830414,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 17,
+          "step_latency_ps": 204782414,
+          "terminal_completion_event_ps": 3996496810
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830420,
+          "kernel_ps": 98952000,
+          "routed_bytes": 491520,
+          "step_index": 18,
+          "step_latency_ps": 204782420,
+          "terminal_completion_event_ps": 4201279230
+        },
+        {
+          "completion_event_count": 720,
+          "fabric_ps": 105830418,
+          "kernel_ps": 98976000,
+          "routed_bytes": 491520,
+          "step_index": 19,
+          "step_latency_ps": 204806418,
+          "terminal_completion_event_ps": 4406085648
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 14400,
+      "total_served_tokens": 24
+    },
+    "mixtral_linear_fluid_400g": {
+      "cell_id": "mixtral_linear_fluid_400g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": false,
+      "goal_send_bytes": 75264,
+      "planned_routed_bytes": 75264,
+      "requests": {
+        "m0": {
+          "first_token_ps": 17468006,
+          "last_token_ps": 99676486,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 16441696.0,
+          "tpot_ps_num": 16441696,
+          "ttft_ps": 17468006
+        },
+        "m1": {
+          "first_token_ps": 1017447528,
+          "last_token_ps": 1103666248,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 17243744.0,
+          "tpot_ps_num": 17243744,
+          "ttft_ps": 17447528
+        },
+        "m2": {
+          "first_token_ps": 2017442406,
+          "last_token_ps": 2103640646,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 17239648.0,
+          "tpot_ps_num": 17239648,
+          "ttft_ps": 17442406
+        },
+        "m3": {
+          "first_token_ps": 3017421928,
+          "last_token_ps": 3099609928,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 16437600.0,
+          "tpot_ps_num": 16437600,
+          "ttft_ps": 17421928
+        }
+      },
+      "step_count": 24,
+      "steps": [
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16256006,
+          "kernel_ps": 1212000,
+          "routed_bytes": 12800,
+          "step_index": 0,
+          "step_latency_ps": 17468006,
+          "terminal_completion_event_ps": 17468006
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 12020480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1024,
+          "step_index": 1,
+          "step_latency_ps": 13232480,
+          "terminal_completion_event_ps": 30700486
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16040960,
+          "kernel_ps": 1212000,
+          "routed_bytes": 2048,
+          "step_index": 2,
+          "step_latency_ps": 17252960,
+          "terminal_completion_event_ps": 47953446
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 3,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 65191046
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 4,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 82428646
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16035840,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1792,
+          "step_index": 5,
+          "step_latency_ps": 17247840,
+          "terminal_completion_event_ps": 99676486
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16235528,
+          "kernel_ps": 1212000,
+          "routed_bytes": 11776,
+          "step_index": 6,
+          "step_latency_ps": 17447528,
+          "terminal_completion_event_ps": 1017447528
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16030720,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 7,
+          "step_latency_ps": 17242720,
+          "terminal_completion_event_ps": 1034690248
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16035840,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1792,
+          "step_index": 8,
+          "step_latency_ps": 17247840,
+          "terminal_completion_event_ps": 1051938088
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16035840,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1792,
+          "step_index": 9,
+          "step_latency_ps": 17247840,
+          "terminal_completion_event_ps": 1069185928
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16030720,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 10,
+          "step_latency_ps": 17242720,
+          "terminal_completion_event_ps": 1086428648
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 11,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 1103666248
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16230406,
+          "kernel_ps": 1212000,
+          "routed_bytes": 11520,
+          "step_index": 12,
+          "step_latency_ps": 17442406,
+          "terminal_completion_event_ps": 2017442406
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16030720,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 13,
+          "step_latency_ps": 17242720,
+          "terminal_completion_event_ps": 2034685126
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16030720,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 14,
+          "step_latency_ps": 17242720,
+          "terminal_completion_event_ps": 2051927846
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 15,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 2069165446
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 16,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 2086403046
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 17,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 2103640646
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16209928,
+          "kernel_ps": 1212000,
+          "routed_bytes": 10496,
+          "step_index": 18,
+          "step_latency_ps": 17421928,
+          "terminal_completion_event_ps": 3017421928
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16025600,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 19,
+          "step_latency_ps": 17237600,
+          "terminal_completion_event_ps": 3034659528
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16030720,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 20,
+          "step_latency_ps": 17242720,
+          "terminal_completion_event_ps": 3051902248
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16020480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1024,
+          "step_index": 21,
+          "step_latency_ps": 17232480,
+          "terminal_completion_event_ps": 3069134728
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 16030720,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 22,
+          "step_latency_ps": 17242720,
+          "terminal_completion_event_ps": 3086377448
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 12020480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1024,
+          "step_index": 23,
+          "step_latency_ps": 13232480,
+          "terminal_completion_event_ps": 3099609928
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 2880,
+      "total_served_tokens": 24
+    },
+    "mixtral_linear_packet_100g": {
+      "cell_id": "mixtral_linear_packet_100g",
+      "conservation_ok": true,
+      "fluid_closed_form_ok": true,
+      "goal_send_bytes": 75264,
+      "planned_routed_bytes": 75264,
+      "requests": {
+        "m0": {
+          "first_token_ps": 25004640,
+          "last_token_ps": 126950720,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 20389216.0,
+          "tpot_ps_num": 20389216,
+          "ttft_ps": 25004640
+        },
+        "m1": {
+          "first_token_ps": 1025506400,
+          "last_token_ps": 1132814400,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 21461600.0,
+          "tpot_ps_num": 21461600,
+          "ttft_ps": 25506400
+        },
+        "m2": {
+          "first_token_ps": 2024318560,
+          "last_token_ps": 2128964160,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 20929120.0,
+          "tpot_ps_num": 20929120,
+          "ttft_ps": 24318560
+        },
+        "m3": {
+          "first_token_ps": 3025506400,
+          "last_token_ps": 3124790080,
+          "output_tokens": 6,
+          "tpot_ps_den": 1,
+          "tpot_ps_float": 19856736.0,
+          "tpot_ps_num": 19856736,
+          "ttft_ps": 25506400
+        }
+      },
+      "step_count": 24,
+      "steps": [
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 23792640,
+          "kernel_ps": 1212000,
+          "routed_bytes": 12800,
+          "step_index": 0,
+          "step_latency_ps": 25004640,
+          "terminal_completion_event_ps": 25004640
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 14754560,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1024,
+          "step_index": 1,
+          "step_latency_ps": 15966560,
+          "terminal_completion_event_ps": 40971200
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 21447680,
+          "kernel_ps": 1212000,
+          "routed_bytes": 2048,
+          "step_index": 2,
+          "step_latency_ps": 22659680,
+          "terminal_completion_event_ps": 63630880
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 3,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 84293760
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 4,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 104956640
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20782080,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1792,
+          "step_index": 5,
+          "step_latency_ps": 21994080,
+          "terminal_completion_event_ps": 126950720
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 24294400,
+          "kernel_ps": 1212000,
+          "routed_bytes": 11776,
+          "step_index": 6,
+          "step_latency_ps": 25506400,
+          "terminal_completion_event_ps": 1025506400
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20116480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 7,
+          "step_latency_ps": 21328480,
+          "terminal_completion_event_ps": 1046834880
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20782080,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1792,
+          "step_index": 8,
+          "step_latency_ps": 21994080,
+          "terminal_completion_event_ps": 1068828960
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20782080,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1792,
+          "step_index": 9,
+          "step_latency_ps": 21994080,
+          "terminal_completion_event_ps": 1090823040
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20116480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 10,
+          "step_latency_ps": 21328480,
+          "terminal_completion_event_ps": 1112151520
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 11,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 1132814400
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 23106560,
+          "kernel_ps": 1212000,
+          "routed_bytes": 11520,
+          "step_index": 12,
+          "step_latency_ps": 24318560,
+          "terminal_completion_event_ps": 2024318560
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20116480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 13,
+          "step_latency_ps": 21328480,
+          "terminal_completion_event_ps": 2045647040
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20116480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 14,
+          "step_latency_ps": 21328480,
+          "terminal_completion_event_ps": 2066975520
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 15,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 2087638400
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 16,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 2108301280
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 17,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 2128964160
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 24294400,
+          "kernel_ps": 1212000,
+          "routed_bytes": 10496,
+          "step_index": 18,
+          "step_latency_ps": 25506400,
+          "terminal_completion_event_ps": 3025506400
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 19450880,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1280,
+          "step_index": 19,
+          "step_latency_ps": 20662880,
+          "terminal_completion_event_ps": 3046169280
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20116480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 20,
+          "step_latency_ps": 21328480,
+          "terminal_completion_event_ps": 3067497760
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 18785280,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1024,
+          "step_index": 21,
+          "step_latency_ps": 19997280,
+          "terminal_completion_event_ps": 3087495040
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 20116480,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1536,
+          "step_index": 22,
+          "step_latency_ps": 21328480,
+          "terminal_completion_event_ps": 3108823520
+        },
+        {
+          "completion_event_count": 120,
+          "fabric_ps": 14754560,
+          "kernel_ps": 1212000,
+          "routed_bytes": 1024,
+          "step_index": 23,
+          "step_latency_ps": 15966560,
+          "terminal_completion_event_ps": 3124790080
+        }
+      ],
+      "tokens_match_oracle": true,
+      "total_completion_events": 2880,
+      "total_served_tokens": 24
+    }
+  },
+  "refusal_controls": [
+    {
+      "id": "R1",
+      "name": "R1_missing_or_ambiguous_sibling_layer_id_rejected",
+      "passed": true
+    },
+    {
+      "id": "R2",
+      "name": "R2_module_name_layer_index_mismatch_rejected",
+      "passed": true
+    },
+    {
+      "id": "R3",
+      "name": "R3_unlabeled_or_out_of_order_routed_capture_rejected",
+      "passed": true
+    },
+    {
+      "id": "R4",
+      "legacy_dense_counter_disagreements": 4,
+      "name": "R4_legacy_dense_counter_surrogate_fails_on_strict_subset_moe",
+      "passed": true
+    },
+    {
+      "id": "R5",
+      "name": "R5_contaminated_non_moe_buffer_slot_rejected_fail_closed",
+      "passed": true
+    }
+  ],
+  "schema": "simllm-study-results-v1",
+  "study_id": "sglang_layer_id_metric_v2",
+  "tasks": [
+    "SGL-16"
+  ],
+  "verdict": "FAIL",
+  "void": false
+}
