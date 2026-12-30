@@ -1,0 +1,222 @@
+{
+  "as_of_commit": "52a91ebbe22b1d1850136106431e1ceb639cde54",
+  "cells": [
+    {
+      "cell_id": "S1_dense_180b_32k_witness",
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 129,
+        "hidden_size": 12289,
+        "intermediate_size": 32769,
+        "num_heads": 95,
+        "num_kv_heads": 15,
+        "num_layers": 97,
+        "vocab_size": 128257
+      },
+      "expected_exact_flops": 27766778372440836,
+      "expected_float_family_sum_minus_fused": 4,
+      "kind": "dense",
+      "num_sampled": 3,
+      "requests": [
+        {
+          "context_length": 131072,
+          "num_new_tokens": 32768,
+          "phase": "prefill",
+          "request_id": "p0"
+        },
+        {
+          "context_length": 4097,
+          "num_new_tokens": 1,
+          "phase": "decode",
+          "request_id": "d0"
+        }
+      ],
+      "super_2_53": true
+    },
+    {
+      "cell_id": "S2_dense_405b_64k_prefill",
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 128,
+        "hidden_size": 16385,
+        "intermediate_size": 53249,
+        "num_heads": 127,
+        "num_kv_heads": 16,
+        "num_layers": 126,
+        "vocab_size": 128257
+      },
+      "kind": "dense",
+      "num_sampled": 2,
+      "requests": [
+        {
+          "context_length": 131072,
+          "num_new_tokens": 65536,
+          "phase": "prefill",
+          "request_id": "p0"
+        },
+        {
+          "context_length": 8193,
+          "num_new_tokens": 1,
+          "phase": "decode",
+          "request_id": "d0"
+        }
+      ],
+      "super_2_53": true
+    },
+    {
+      "cell_id": "S3_routed_moe_671b_64k_prefill",
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 128,
+        "hidden_size": 7169,
+        "intermediate_size": 18433,
+        "local_num_experts": 32,
+        "moe_intermediate_size": 2049,
+        "num_experts": 256,
+        "num_heads": 127,
+        "num_kv_heads": 16,
+        "num_layers": 61,
+        "top_k": 8,
+        "vocab_size": 129281
+      },
+      "kind": "moe",
+      "num_sampled": 2,
+      "requests": [
+        {
+          "context_length": 131072,
+          "num_new_tokens": 65536,
+          "phase": "prefill",
+          "request_id": "p0"
+        },
+        {
+          "context_length": 16385,
+          "num_new_tokens": 1,
+          "phase": "decode",
+          "request_id": "d0"
+        }
+      ],
+      "super_2_53": true
+    },
+    {
+      "cell_id": "S4_quantized_w4_kv6bit_128k_prefill",
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 129,
+        "hidden_size": 12289,
+        "intermediate_size": 32769,
+        "kv_dtype_bytes": 0.75,
+        "num_heads": 95,
+        "num_kv_heads": 15,
+        "num_layers": 97,
+        "vocab_size": 128257,
+        "weight_dtype_bytes": 0.5625
+      },
+      "kind": "quantized",
+      "num_sampled": 1,
+      "requests": [
+        {
+          "context_length": 131073,
+          "num_new_tokens": 65537,
+          "phase": "prefill",
+          "request_id": "p0"
+        }
+      ],
+      "super_2_53": true
+    },
+    {
+      "cell_id": "S5_hybrid_deltanet_397b_64k_prefill",
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 128,
+        "hidden_size": 8193,
+        "intermediate_size": 24577,
+        "local_num_experts": 16,
+        "moe_intermediate_size": 2049,
+        "num_experts": 128,
+        "num_heads": 63,
+        "num_kv_heads": 8,
+        "num_layers": 80,
+        "top_k": 8,
+        "vocab_size": 151937,
+        "weight_dtype_bytes": 0.51953125
+      },
+      "hybrid": {
+        "attention_output_gate": true,
+        "linear_attention_layers": 60,
+        "linear_conv_width": 4,
+        "linear_key_dim": 128,
+        "linear_key_heads": 16,
+        "linear_state_dtype_bytes": 4.0,
+        "linear_value_dim": 128,
+        "linear_value_heads": 32,
+        "shared_expert_intermediate_size": 2049
+      },
+      "kind": "hybrid",
+      "num_sampled": 3,
+      "requests": [
+        {
+          "context_length": 131072,
+          "num_new_tokens": 65536,
+          "phase": "prefill",
+          "request_id": "p0"
+        },
+        {
+          "context_length": 32769,
+          "num_new_tokens": 1,
+          "phase": "decode",
+          "request_id": "d0"
+        }
+      ],
+      "super_2_53": true
+    },
+    {
+      "cell_id": "S6_sub_2_53_mixed_reference",
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 128,
+        "hidden_size": 4096,
+        "intermediate_size": 14336,
+        "num_heads": 32,
+        "num_kv_heads": 8,
+        "num_layers": 32,
+        "vocab_size": 128256,
+        "weight_dtype_bytes": 0.5
+      },
+      "kind": "sub_2_53_reference",
+      "num_sampled": 2,
+      "requests": [
+        {
+          "context_length": 64,
+          "num_new_tokens": 64,
+          "phase": "prefill",
+          "request_id": "p"
+        },
+        {
+          "context_length": 100,
+          "num_new_tokens": 1,
+          "phase": "decode",
+          "request_id": "d"
+        }
+      ],
+      "super_2_53": false
+    }
+  ],
+  "denominators": {
+    "exact_oracle_rows": 16,
+    "fatal_guards": 4,
+    "refusal_and_corruption_controls": 8
+  },
+  "float53_limit": 9007199254740992,
+  "locked_files": {
+    "simllm/compute/transformer.py": "9bf8f98e3a34e5c60ecaa287c5f08daf60d8a4da951abeb57a7037faee389091"
+  },
+  "schema": "simllm-integer-kernel-work-sums-expectations-v1",
+  "status": "EXPECTATIONS_ONLY",
+  "task_id": "COMP-8",
+  "wrapper_witness_new_tokens": [
+    32768,
+    32769,
+    40961,
+    65536
+  ]
+}

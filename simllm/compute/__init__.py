@@ -48,6 +48,17 @@ from simllm.compute.calibration import (
     physical_duration_bounds_ps,
     sha256_file,
 )
+from simllm.compute.exact_work import (
+    FLOAT53_EXACT_INT_LIMIT,
+    ExactKernelWork,
+    ExactWorkSumAudit,
+    assert_exact_family_work_sum,
+    exact_hybrid_family_work,
+    exact_hybrid_kernel_work,
+    exact_step_family_work,
+    exact_step_kernel_work,
+    verify_exact_family_work_sum,
+)
 from simllm.compute.gpu_device import (
     GPU_DEVICE_CONFIG_VERSION,
     GPU_DEVICE_IMPLEMENTATION,
@@ -209,6 +220,7 @@ from simllm.compute.transformer import (
 
 __all__ = [
     "COMPUTE_CALIBRATION_SCHEMA",
+    "FLOAT53_EXACT_INT_LIMIT",
     "GPU_DEVICE_CONFIG_VERSION",
     "GPU_DEVICE_IMPLEMENTATION",
     "GPU_ENVELOPES",
@@ -239,6 +251,8 @@ __all__ = [
     "DualPipeRxMuxEstimate",
     "DuplexBarClockDriftConfig",
     "DurationEstimate",
+    "ExactKernelWork",
+    "ExactWorkSumAudit",
     "GpuArchitectureProfile",
     "GpuCalibrationProfile",
     "GpuCaptureEnvironment",
@@ -321,11 +335,16 @@ __all__ = [
     "a100_sxm_80gb_seed_profile",
     "absolute_percentage_error",
     "analyze_qwen4_stage_roofline",
+    "assert_exact_family_work_sum",
     "balanced_duplex_bar_clock_drift_config",
     "calibration_artifact_to_profile_table",
     "decompose_mixed_makespan",
     "default_gpu_device_config",
     "estimate_step_latency_ps",
+    "exact_hybrid_family_work",
+    "exact_hybrid_kernel_work",
+    "exact_step_family_work",
+    "exact_step_kernel_work",
     "expected_active_experts",
     "gpu_model_artifact_from_json",
     "gpu_model_artifact_to_json",
@@ -364,4 +383,5 @@ __all__ = [
     "step_kernels",
     "step_shape",
     "validate_nccl_stack_events",
+    "verify_exact_family_work_sum",
 ]

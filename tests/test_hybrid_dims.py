@@ -160,11 +160,16 @@ def test_linear_attention_state_and_projections():
 
 @pytest.mark.parametrize("weight_bytes", [None, 0.5625, 0.51953125])
 def test_hybrid_families_sum_to_fused_exactly(weight_bytes):
+    from simllm.compute import verify_exact_family_work_sum
+
     model = hybrid(**LINEAR, weight_dtype_bytes=weight_bytes, kv_dtype_bytes=1.0,
                    attention_output_gate=True)
     record = mixed_record()
     fused = hybrid_step_kernel(model, record, num_sampled=2)
     families = hybrid_step_kernels(model, record, num_sampled=2)
+    audit = verify_exact_family_work_sum(model, record, num_sampled=2)
+    assert audit.flops_residual == 0
+    assert audit.bytes_residual == 0
     assert sum(k.flops for k in families) == fused.flops
     assert sum(k.bytes_moved for k in families) == fused.bytes_moved
     assert fused.family_kernels == tuple(families)

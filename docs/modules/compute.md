@@ -2593,12 +2593,6 @@ semantic comparison remains DEPLOY-12's scope.
   uncertainty, exact route-load conservation, no service-duration change and
   byte-identical candidate selection when the enriched path is disabled.
 
-- COMP-8 (Precision; P1; S): the fused-vs-family sum invariant test compares
-  in float; above 2 to the 53rd flops (a 32k-token prefill chunk on a
-  100B-class dense rank) ULP effects could mask a real mismatch even though
-  the integer identity is exact. Assert the sums in the integer domain when
-  such shapes enter scope (audit note, examples/m5/RESULTS.md).
-
 - COMP-90 (Precision; P1; M): carry a kernel efficiency ledger beside every
   measured kernel cell: achieved bytes per second and flop per second from the
   cell's declared shape and measured time, the binding class (HBM, compute or
