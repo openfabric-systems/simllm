@@ -173,6 +173,7 @@ from simllm.traffic import (
     CollectiveRegistrationModel,
     FabricGoalProjection,
     MoeActivationPrecision,
+    MoeLayerComputeSplit,
     RoutedMoeSupply,
     StepLocalityPlan,
     critical_collective_endpoint_bytes,
@@ -190,11 +191,14 @@ from simllm.traffic import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from simllm.backends.goal_session import GoalTraceSnapshot
     from simllm.backends.packet_breakdown import PacketStepBreakdown
     from simllm.backends.peer_step import PeerPacketConfig, PeerStepEvidence
     from simllm.backends.session_projection import SessionStepEvidence
     from simllm.backends.step_attribution import HtsimRequestMetricReducer
+    from simllm.backends.step_lowerer import SerialStepTiming
     from simllm.core import ExecutionGraph
 
 _STATEFUL_MULTI_ARTIFACT_PROFILES = frozenset({"rnic-cn"})
@@ -334,6 +338,12 @@ class HtsimStepSinkConfig:
     collective_floor_dtype: str | None = None
     #: deliberate acceptance required before a transferred estimate reaches metrics
     acknowledge_collective_floor_transfer: bool = False
+    #: optional explicit MoE layer compute/collective split (TRAF-9); None keeps whole-layer serial
+    moe_layer_split: (
+        MoeLayerComputeSplit
+        | Callable[[StepRecord, SerialStepTiming], MoeLayerComputeSplit]
+        | None
+    ) = None
     #: immutable collective-floor authority resolved during validation, never set by a caller
     resolved_collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
@@ -480,6 +490,15 @@ class HtsimStepSinkConfig:
             self.routed_moe_supply, RoutedMoeSupply
         ):
             raise TypeError("routed_moe_supply must be RoutedMoeSupply or None")
+        if self.moe_layer_split is not None:
+            if not isinstance(self.moe_layer_split, MoeLayerComputeSplit) and not callable(
+                self.moe_layer_split
+            ):
+                raise TypeError(
+                    "moe_layer_split must be a MoeLayerComputeSplit, callable, or None"
+                )
+            if isinstance(self.moe_layer_split, MoeLayerComputeSplit):
+                self.moe_layer_split.resolve_for_step(self.dims, self.ep_ranks)
         if self.moe_activation_precision is not None and not isinstance(
             self.moe_activation_precision, MoeActivationPrecision
         ):
@@ -1898,6 +1917,7 @@ class HtsimStepSink:
                 gpu=cfg.gpu,
                 host_model=cfg.host_model,
                 routed_moe_supply=cfg.routed_moe_supply,
+                moe_layer_split=cfg.moe_layer_split,
                 moe_activation_precision=cfg.moe_activation_precision,
             )
         )
@@ -2030,6 +2050,11 @@ class HtsimStepSink:
                     "the all-remote compatibility level; local NVLink segments "
                     "need TRAF-16 participant-frontier comparison"
                 )
+            active_split = (
+                cfg.moe_layer_split(record, timing)
+                if callable(cfg.moe_layer_split)
+                else cfg.moe_layer_split
+            )
             cross_check_trace = render_step_goal(
                 record,
                 cfg.dims,
@@ -2037,6 +2062,7 @@ class HtsimStepSink:
                 timing.layer_calc_ns,
                 ep_ranks=cfg.ep_ranks,
                 routed_supply=cfg.routed_moe_supply,
+                moe_layer_split=active_split,
                 activation_precision=cfg.moe_activation_precision,
                 num_goal_ranks=cfg.num_goal_ranks,
                 base_tag=cfg.base_tag,
