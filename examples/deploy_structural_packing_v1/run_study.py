@@ -638,6 +638,13 @@ def run_study(out_dir: Path) -> dict[str, Any]:
             (1, 8),
             mixed_inputs,
         )
+        for cand, rend in zip(
+            (c for c, cf in zip(mixed_grid, mixed_rec.candidates, strict=True) if cf.accepted),
+            mixed_placements,
+            strict=True,
+        ):
+            _verify_rendered_totality(cand, rend)
+            validated_manifest_count += 1
         accepted_keys = [
             cf.candidate_key for cf in mixed_rec.candidates if cf.accepted
         ]
@@ -963,7 +970,7 @@ def run_study(out_dir: Path) -> dict[str, Any]:
         },
         {
             "id": "G4_manifest_and_mapper_totality_across_all_accepted",
-            "status": "PASS" if validated_manifest_count == 15 else "FAIL",
+            "status": "PASS" if validated_manifest_count == 20 else "FAIL",
             "validated_manifest_count": validated_manifest_count,
         },
         {
