@@ -486,27 +486,30 @@ void recordSerializedRxTrace(
     p1.service = RNIC_CM_SERVICE_UD;
     p1.qpn = 7;
     p1.psn = 0;
-    p1.payload_bytes = 21;
-    p1.wire_bytes = 21;
+    p1.payload_bytes = 64;
+    p1.wire_bytes = 64;
     rnic_dpi_rx_result r1{};
     require(rnic_dpi_rx_packet(dev, &p1, 2500, &r1) == RNIC_CM_OK, "E3 p1");
+    require(
+        rnic_dpi_next_event_ps(dev, out_d1) == RNIC_CM_OK
+            && *out_d1 == 12500,
+        "E3 first deadline");
+    std::uint64_t ch = 0;
+    require(
+        rnic_dpi_progress(dev, *out_d1, &ch) == RNIC_CM_OK,
+        "E3 progress 12500");
 
     rnic_dpi_packet p2 = p1;
     p2.psn = 1;
     p2.payload_bytes = 64;
     p2.wire_bytes = 64;
     rnic_dpi_rx_result r2{};
-    require(rnic_dpi_rx_packet(dev, &p2, 7501, &r2) == RNIC_CM_OK, "E3 p2");
-
-    std::uint64_t ch = 0;
-    require(rnic_dpi_progress(dev, 7501, &ch) == RNIC_CM_OK, "E3 progress 7501");
-    std::uint64_t next_ps = 0;
+    require(rnic_dpi_rx_packet(dev, &p2, 12500, &r2) == RNIC_CM_OK, "E3 p2");
     require(
-        rnic_dpi_next_event_ps(dev, &next_ps) == RNIC_CM_OK,
-        "E3 next deadline");
-    *out_d1 = 12500;
-    *out_d2 = next_ps;
-    require(rnic_dpi_progress(dev, next_ps, &ch) == RNIC_CM_OK, "E3 drain");
+        rnic_dpi_next_event_ps(dev, out_d2) == RNIC_CM_OK
+            && *out_d2 == 17500,
+        "E3 second deadline");
+    require(rnic_dpi_progress(dev, *out_d2, &ch) == RNIC_CM_OK, "E3 drain");
     require(
         rnic_dpi_write_trace(dev, trace_path.string().c_str()) == RNIC_CM_OK,
         "E3 trace write");
