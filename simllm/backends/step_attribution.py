@@ -1289,12 +1289,391 @@ class HtsimRequestMetricReducer:
         return tuple(metrics)
 
 
+DEFAULT_NEAR_CROSSING_FACTOR = Fraction(2, 1)
+
+
+def _normalize_near_factor(near_factor: object) -> Fraction:
+    if isinstance(near_factor, bool) or not isinstance(near_factor, (int, Fraction)):
+        raise TypeError("near_factor must be an integer or Fraction")
+    factor = (
+        near_factor
+        if isinstance(near_factor, Fraction)
+        else Fraction(near_factor, 1)
+    )
+    if factor < 1:
+        raise ValueError("near_factor must be at least 1")
+    return factor
+
+
+def _resolve_locality_artifact_terms(
+    locality: StepLocalityOutcome,
+) -> tuple[
+    tuple[int, ...],
+    tuple[int, ...],
+    tuple[int, ...],
+    tuple[int, ...],
+    tuple[int, ...],
+    tuple[int, ...],
+    tuple[str, ...],
+    tuple[tuple[str, ...], ...],
+]:
+    composed = locality.composed_phase_service_ps
+    fabric = locality.fabric_phase_service_ps
+    if len(composed) != len(fabric):
+        raise ValueError("composed and fabric artifact services disagree in length")
+    published = (
+        locality.local_phase_service_ps,
+        locality.base_phase_latency_ps,
+        locality.local_phase_medium,
+    )
+    if any(published):
+        local, base, medium = published
+        if any(len(entry) != len(composed) for entry in published):
+            raise ValueError(
+                "the per-artifact medium projection disagrees in length with the "
+                "executed artifact services"
+            )
+    else:
+        local, base, medium = _legacy_medium_projection(locality)
+    registration = locality.registration_phase_cost_ps
+    if registration:
+        if not any(published):
+            raise ValueError(
+                "request attribution of a registration cost requires the "
+                "per-artifact medium projection"
+            )
+        if len(registration) != len(composed):
+            raise ValueError(
+                "the per-artifact registration projection disagrees in length "
+                "with the executed artifact services"
+            )
+    else:
+        registration = (0,) * len(composed)
+    floor = locality.collective_floor_phase_ps
+    if floor:
+        if not any(published):
+            raise ValueError(
+                "request attribution of an aggregate collective floor requires "
+                "the per-artifact medium projection"
+            )
+        if len(floor) != len(composed):
+            raise ValueError(
+                "the per-artifact aggregate floor projection disagrees in length "
+                "with the executed artifact services"
+            )
+    else:
+        floor = (0,) * len(composed)
+    operation_ids = locality.artifact_operation_ids
+    if operation_ids:
+        if len(operation_ids) != len(composed):
+            raise ValueError(
+                "artifact_operation_ids disagrees in length with the executed "
+                "artifact services"
+            )
+        normalized_ops = tuple(tuple(entry) for entry in operation_ids)
+    else:
+        normalized_ops = ((),) * len(composed)
+    return composed, fabric, local, base, floor, registration, medium, normalized_ops
+
+
+@dataclass(frozen=True)
+class ArtifactCrossingPoint:
+    """Read-only per-artifact ownership and media-proximity projection (BACK-45)."""
+
+    artifact_index: int
+    operation_ids: tuple[str, ...]
+    medium: str
+    owner: str
+    local_ps: int
+    fabric_ps: int
+    realized_ps: int
+    fixed_ps: int
+    composed_ps: int
+    masked_nvlink_ps: int
+    masked_fabric_ps: int
+    is_mixed_media: bool
+    dominance_ratio: Fraction | None
+    local_over_fabric_ratio: Fraction | None
+    is_near_crossing: bool
+
+
+@dataclass(frozen=True)
+class StepCrossingReport:
+    """Per-step crossing-boundary summary over all executed serial artifacts."""
+
+    step_index: int
+    near_factor: Fraction
+    step_attribution: StepAttribution
+    artifacts: tuple[ArtifactCrossingPoint, ...]
+    mixed_media_count: int
+    near_crossing_count: int
+    co_critical_count: int
+    nvlink_owned_mixed_count: int
+    fabric_owned_mixed_count: int
+    min_mixed_dominance_ratio: Fraction | None
+    max_mixed_dominance_ratio: Fraction | None
+
+
+@dataclass(frozen=True)
+class ArtifactOwnershipFlip:
+    """Pairwise per-artifact ownership comparison across two step executions."""
+
+    artifact_index: int
+    operation_ids: tuple[str, ...]
+    reference_owner: str
+    candidate_owner: str
+    reference_local_ps: int
+    reference_fabric_ps: int
+    candidate_local_ps: int
+    candidate_fabric_ps: int
+    flipped: bool
+
+
+@dataclass(frozen=True)
+class StepOwnershipFlipComparison:
+    """Signed step-level media and ownership-flip report across two runs."""
+
+    step_index: int
+    near_factor: Fraction
+    reference: StepCrossingReport
+    candidate: StepCrossingReport
+    artifacts: tuple[ArtifactOwnershipFlip, ...]
+    flipped_indices: tuple[int, ...]
+    flip_counts_by_pair: tuple[tuple[str, str, int], ...]
+    nvlink_ps_delta: int
+    fabric_ps_delta: int
+    co_critical_ps_delta: int
+    masked_nvlink_ps_delta: int
+    masked_fabric_ps_delta: int
+    step_latency_delta_ps: int
+
+
+def inspect_step_crossing(
+    result: StepResult,
+    locality: StepLocalityOutcome | None,
+    *,
+    near_factor: Fraction | int = DEFAULT_NEAR_CROSSING_FACTOR,
+) -> StepCrossingReport:
+    """Inspect per-artifact media proximity and crossing ownership for one step."""
+
+    factor = _normalize_near_factor(near_factor)
+    if locality is None:
+        raise ValueError(
+            "crossing inspection requires a simulated StepLocalityOutcome"
+        )
+    step_detail = attribute_step_detail(result, locality)
+    (
+        composed,
+        fabric,
+        local,
+        base,
+        floor,
+        registration,
+        medium,
+        operation_ids,
+    ) = _resolve_locality_artifact_terms(locality)
+
+    points: list[ArtifactCrossingPoint] = []
+    mixed_ratios: list[Fraction] = []
+    near_count = 0
+    co_critical_count = 0
+    nvlink_mixed_count = 0
+    fabric_mixed_count = 0
+
+    for index, entry in enumerate(
+        zip(
+            composed,
+            fabric,
+            local,
+            base,
+            floor,
+            registration,
+            medium,
+            operation_ids,
+            strict=True,
+        )
+    ):
+        (
+            composed_ps,
+            fabric_ps,
+            local_ps,
+            base_ps,
+            floor_ps,
+            registration_ps,
+            artifact_medium,
+            artifact_ops,
+        ) = entry
+        ownership = _artifact_ownership(
+            index=index,
+            composed_ps=composed_ps,
+            fabric_ps=fabric_ps,
+            local_ps=local_ps,
+            base_ps=base_ps,
+            floor_ps=floor_ps,
+            registration_ps=registration_ps,
+            medium=artifact_medium,
+        )
+        is_mixed = (
+            artifact_medium == NVLINK_MEDIUM and local_ps > 0 and fabric_ps > 0
+        )
+        if is_mixed:
+            dominance = Fraction(max(local_ps, fabric_ps), min(local_ps, fabric_ps))
+            local_over_fabric = Fraction(local_ps, fabric_ps)
+            near = dominance <= factor
+            mixed_ratios.append(dominance)
+            if near:
+                near_count += 1
+            if ownership.owner == CO_CRITICAL_OWNER:
+                co_critical_count += 1
+            elif ownership.owner == NVLINK_OWNER:
+                nvlink_mixed_count += 1
+            elif ownership.owner == FABRIC_OWNER:
+                fabric_mixed_count += 1
+        else:
+            dominance = None
+            local_over_fabric = None
+            near = False
+            if ownership.owner == CO_CRITICAL_OWNER:
+                co_critical_count += 1
+
+        points.append(
+            ArtifactCrossingPoint(
+                artifact_index=index,
+                operation_ids=artifact_ops,
+                medium=artifact_medium,
+                owner=ownership.owner,
+                local_ps=local_ps,
+                fabric_ps=fabric_ps,
+                realized_ps=ownership.owned_ps,
+                fixed_ps=ownership.base_ps + ownership.floor_ps + ownership.registration_ps,
+                composed_ps=composed_ps,
+                masked_nvlink_ps=ownership.masked_nvlink_ps,
+                masked_fabric_ps=ownership.masked_fabric_ps,
+                is_mixed_media=is_mixed,
+                dominance_ratio=dominance,
+                local_over_fabric_ratio=local_over_fabric,
+                is_near_crossing=near,
+            )
+        )
+
+    return StepCrossingReport(
+        step_index=result.step_index,
+        near_factor=factor,
+        step_attribution=step_detail,
+        artifacts=tuple(points),
+        mixed_media_count=len(mixed_ratios),
+        near_crossing_count=near_count,
+        co_critical_count=co_critical_count,
+        nvlink_owned_mixed_count=nvlink_mixed_count,
+        fabric_owned_mixed_count=fabric_mixed_count,
+        min_mixed_dominance_ratio=min(mixed_ratios) if mixed_ratios else None,
+        max_mixed_dominance_ratio=max(mixed_ratios) if mixed_ratios else None,
+    )
+
+
+def compare_step_ownership_flip(
+    reference_result: StepResult,
+    reference_locality: StepLocalityOutcome | None,
+    candidate_result: StepResult,
+    candidate_locality: StepLocalityOutcome | None,
+    *,
+    near_factor: Fraction | int = DEFAULT_NEAR_CROSSING_FACTOR,
+) -> StepOwnershipFlipComparison:
+    """Compare per-artifact ownership and signed media shifts across two step runs."""
+
+    ref_report = inspect_step_crossing(
+        reference_result, reference_locality, near_factor=near_factor
+    )
+    cand_report = inspect_step_crossing(
+        candidate_result, candidate_locality, near_factor=near_factor
+    )
+    if ref_report.step_index != cand_report.step_index:
+        raise ValueError(
+            f"reference step_index {ref_report.step_index} disagrees with "
+            f"candidate step_index {cand_report.step_index}"
+        )
+    if len(ref_report.artifacts) != len(cand_report.artifacts):
+        raise ValueError(
+            f"reference artifact count {len(ref_report.artifacts)} disagrees with "
+            f"candidate artifact count {len(cand_report.artifacts)}"
+        )
+
+    flips: list[ArtifactOwnershipFlip] = []
+    flipped_indices: list[int] = []
+    pair_counts: dict[tuple[str, str], int] = {}
+
+    for ref_art, cand_art in zip(
+        ref_report.artifacts, cand_report.artifacts, strict=True
+    ):
+        if ref_art.medium != cand_art.medium:
+            raise ValueError(
+                f"artifact[{ref_art.artifact_index}] medium changed from "
+                f"{ref_art.medium!r} to {cand_art.medium!r}"
+            )
+        if (
+            ref_art.operation_ids
+            and cand_art.operation_ids
+            and ref_art.operation_ids != cand_art.operation_ids
+        ):
+            raise ValueError(
+                f"artifact[{ref_art.artifact_index}] operation_ids changed from "
+                f"{ref_art.operation_ids!r} to {cand_art.operation_ids!r}"
+            )
+        ops = ref_art.operation_ids or cand_art.operation_ids
+        flipped = ref_art.owner != cand_art.owner
+        if flipped:
+            flipped_indices.append(ref_art.artifact_index)
+            pair = (ref_art.owner, cand_art.owner)
+            pair_counts[pair] = pair_counts.get(pair, 0) + 1
+        flips.append(
+            ArtifactOwnershipFlip(
+                artifact_index=ref_art.artifact_index,
+                operation_ids=ops,
+                reference_owner=ref_art.owner,
+                candidate_owner=cand_art.owner,
+                reference_local_ps=ref_art.local_ps,
+                reference_fabric_ps=ref_art.fabric_ps,
+                candidate_local_ps=cand_art.local_ps,
+                candidate_fabric_ps=cand_art.fabric_ps,
+                flipped=flipped,
+            )
+        )
+
+    ref_media = ref_report.step_attribution.media
+    cand_media = cand_report.step_attribution.media
+    ref_masked = ref_report.step_attribution.masked
+    cand_masked = cand_report.step_attribution.masked
+
+    return StepOwnershipFlipComparison(
+        step_index=ref_report.step_index,
+        near_factor=ref_report.near_factor,
+        reference=ref_report,
+        candidate=cand_report,
+        artifacts=tuple(flips),
+        flipped_indices=tuple(flipped_indices),
+        flip_counts_by_pair=tuple(
+            (src, dst, count) for (src, dst), count in sorted(pair_counts.items())
+        ),
+        nvlink_ps_delta=cand_media.nvlink_ps - ref_media.nvlink_ps,
+        fabric_ps_delta=cand_media.fabric_ps - ref_media.fabric_ps,
+        co_critical_ps_delta=cand_media.co_critical_ps - ref_media.co_critical_ps,
+        masked_nvlink_ps_delta=cand_masked.nvlink_ps - ref_masked.nvlink_ps,
+        masked_fabric_ps_delta=cand_masked.fabric_ps - ref_masked.fabric_ps,
+        step_latency_delta_ps=(
+            candidate_result.step_latency_ps - reference_result.step_latency_ps
+        ),
+    )
+
+
 __all__ = [
     "CO_CRITICAL_OWNER",
+    "DEFAULT_NEAR_CROSSING_FACTOR",
     "FABRIC_OWNER",
     "KERNEL_OWNER",
     "NVLINK_OWNER",
     "UNSERVICED_OWNER",
+    "ArtifactCrossingPoint",
+    "ArtifactOwnershipFlip",
     "DecodeIntervalRecord",
     "HtsimRequestMetricReducer",
     "IntervalStepComposition",
@@ -1305,7 +1684,11 @@ __all__ = [
     "RequestTpotCompositionComparison",
     "ScheduledStepMember",
     "StepAttribution",
+    "StepCrossingReport",
+    "StepOwnershipFlipComparison",
     "attribute_step",
     "attribute_step_detail",
     "compare_request_tpot_composition",
+    "compare_step_ownership_flip",
+    "inspect_step_crossing",
 ]

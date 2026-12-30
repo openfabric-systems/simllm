@@ -439,7 +439,15 @@ backend submodules.
   carries NVLink work without them is refused rather than approximated, and an
   all-remote outcome without them keeps its exact historical partition. A
   registration cost without the medium projection is refused for the same
-  reason. `HtsimRequestMetricReducer.decode_intervals` and
+  reason. `inspect_step_crossing` (`StepCrossingReport`,
+  `ArtifactCrossingPoint`, `DEFAULT_NEAR_CROSSING_FACTOR`) and
+  `compare_step_ownership_flip` (`StepOwnershipFlipComparison`,
+  `ArtifactOwnershipFlip`) inspect exact rational mixed-media dominance ratios
+  (`max(local, fabric) / min(local, fabric)`) and directional ownership
+  transitions (`nvlink`, `co-critical`, `fabric`) across matched steps without
+  binary-float rounding
+  ([mixed_ownership_crossing_v1](../../examples/mixed_ownership_crossing_v1/RESULTS.md),
+  closing BACK-45). `HtsimRequestMetricReducer.decode_intervals` and
   `compare_request_tpot_composition` additionally project each inter-token
   decode interval's scheduled-step chain and split cross-run TPOT deltas into
   composition-stable serialization and composition-changed co-scheduling terms
@@ -1058,8 +1066,7 @@ against both a pytest regression lock and an in-run replay of the pre-BACK-43
 input shape. Measured fabric and NVLink services reproduce their closed forms
 to the picosecond. Every artifact carrying a fabric segment was fabric owned,
 because the model's 2.000 us per-phase propagation term is 150x to 400x above
-the local serialization at these payloads, so BACK-45 owns qualification near
-the ownership crossing point.
+the local serialization at these payloads.
 
 On 2026-12-30 BACK-44 closed. `project_execution_graph_goal` now admits
 causal-level transitions from a pure per-rank `ComputeWork` stage to a proper
@@ -1083,6 +1090,25 @@ inside `EP=8`, `0 ps` node-`b` subgroup symmetry, `2`-token scaling and
 `120`-stage two-site TP chains), `6/6` prospective behavioral relations
 (including two-domain retained `PeerPacketConfig` + live `htsim_rnic` `TTFT`
 and `TPOT`), and `6/6` pre-artifact refusal controls (`calibration_claim: false`).
+
+On 2026-12-30 BACK-45 closed. `inspect_step_crossing` and
+`compare_step_ownership_flip` qualify per-artifact mixed-media ownership across
+the crossing boundary where local NVLink and remote fabric services sit within
+a small rational factor (`<= 2/1`), comparing matched endpoint egress and
+ingress capacities across `rnic-nn-fluid`, packetized `rnic-nn` and
+ingress-blind `LogGOPSim`. In the
+[frozen crossing study](../../examples/mixed_ownership_crossing_v1/RESULTS.md)
+(`run3`, after preserving a pre-scoring `run1` loop-variable abort and `run2`'s
+`R1` fan-out invocation-count check), all `8/8` fatal guards held, all `6/6`
+exact-oracle rows matched to `0 ps` (including `0 ps` reproduction of all five
+far-from-crossing `mixed_attribution_v1` baselines at dominance ratios
+`408.192x` and `204.096x`), all `6/6` prospective behavioral instances passed
+(ingress-aware `nvlink -> fabric` combine flips eliminating LogGOPSim's
+`4,999,000 ps` fan-in undercharge, the fluid `fabric -> co-critical -> nvlink`
+rate ladder with `co_critical_ps = 64,000,000 ps` at `1/1`, packetized
+`25653/25000` tie-breaking at `18.75 GB/s` and `fabric -> nvlink` packetization
+masking at `15 GB/s`, and `AABB -> AAAB` node-consolidation flips), and all
+`6/6` refusal controls fired.
 
 `htsim_rnic` invocation, completion parsing and FCT normalization landed
 with M1 (BACK-1, BACK-3 closed). The end-to-end test runs them for real
@@ -1592,20 +1618,6 @@ created" statement stands and refers to different, never-registered work.
   Acceptance includes per-class attribution, calibrated queue and tag knees,
   and defended p50 through p99.9 latency. Until those mechanisms land,
   analytical incidence must not be described as detected hardware behavior.
-- BACK-45 (Precision; P1; M): qualify per-artifact ownership near the crossing
-  point where the NVLink and fabric services of one artifact are comparable.
-  Every artifact `examples/mixed_attribution_v1` measured sat 150x to 400x away
-  from that boundary, so the argmax rule is evidenced only in its extremes and
-  the `co_critical_ps` component has unit evidence alone. The comparison is
-  also requires matched receiving-capacity semantics: the local term charges
-  the maximum of endpoint egress and ingress since CORE-41. CORE-48 supplies
-  an opt-in coarse joint source and receiver reservation, closing the missing
-  coarse service; its qualification does not change the packet/artifact path
-  or establish this ownership crossing. Acceptance: a cell whose two media sit within
-  a small factor, run with the ingress-aware fabric term, shows ownership
-  flipping in the registered direction and reports the flip through the
-  per-request components, while the far-from-crossing cells keep their measured
-  values exactly.
 - BACK-54 (Precision; P1; M): calibrate the RoCEv2 DCQCN endpoint against the
   measured ConnectX-5 Ex 100 GbE campaign, using `simllm.backends.nic_profile`
   as the carrier. The profile's `link_bps` and `t_eff_ps` are the two fields
