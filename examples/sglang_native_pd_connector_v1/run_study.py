@@ -1124,12 +1124,13 @@ def score_observation(raw: dict[str, Any]) -> dict[str, Any]:
     bounds_ok = True
     for _, req in all_native_requests:
         tl = req["timeline"]
+        dec = tl["decomposition"]
         decomp = (
-            tl["prefill_queue_ps"]
-            + tl["prefill_service_ps"]
-            + tl["handoff"]["duration_ps"]
-            + tl["decode_wait_ps"]
-            + tl["decode_first_token_service_ps"]
+            dec["prefill_queue_ps"]
+            + dec["prefill_service_ps"]
+            + dec["handoff_ps"]
+            + dec["decode_admission_wait_ps"]
+            + dec["decode_first_token_service_ps"]
         )
         residual = abs(tl["ttft_ps"] - decomp)
         max_ttft_residual = max(max_ttft_residual, residual)
@@ -1144,8 +1145,8 @@ def score_observation(raw: dict[str, Any]) -> dict[str, Any]:
             if not (DECODE_RATE_FLOOR <= cadence <= DECODE_RATE_CEILING):
                 bounds_ok = False
 
-    pkt8_dur = pc["packet_8tok"]["timeline"]["handoff"]["duration_ps"]
-    pkt16_dur = pc["packet_16tok"]["timeline"]["handoff"]["duration_ps"]
+    pkt8_dur = pc["packet_8tok"]["timeline"]["decomposition"]["handoff_ps"]
+    pkt16_dur = pc["packet_16tok"]["timeline"]["decomposition"]["handoff_ps"]
     pkt8_service = pkt8_dur - PCIE_SUBMISSION_PS
     pkt16_service = pkt16_dur - PCIE_SUBMISSION_PS
     if not (PACKET_SHARD_FLOOR_8TOK_PS <= pkt8_service <= PACKET_SERVICE_CEILING_PS):
@@ -1207,26 +1208,31 @@ def score_observation(raw: dict[str, Any]) -> dict[str, Any]:
 
     c100_tl = cc["constant_100ms_8tok"]["timeline"]
     c200_tl = cc["constant_200ms_8tok"]["timeline"]
+    c100_dec = c100_tl["decomposition"]
+    c200_dec = c200_tl["decomposition"]
     const_ttft_delta = c200_tl["ttft_ps"] - c100_tl["ttft_ps"]
     const_tpot_100 = _fraction(cc["constant_100ms_8tok"]["tpot_ps"])
     const_tpot_200 = _fraction(cc["constant_200ms_8tok"]["tpot_ps"])
     r3_ok = (
         const_ttft_delta == 100_000_000
         and const_tpot_100 == const_tpot_200
-        and c100_tl["prefill_queue_ps"] == c200_tl["prefill_queue_ps"]
-        and c100_tl["prefill_service_ps"] == c200_tl["prefill_service_ps"]
-        and c100_tl["decode_wait_ps"] == c200_tl["decode_wait_ps"]
-        and c100_tl["decode_first_token_service_ps"]
-        == c200_tl["decode_first_token_service_ps"]
+        and c100_dec["prefill_queue_ps"] == c200_dec["prefill_queue_ps"]
+        and c100_dec["prefill_service_ps"] == c200_dec["prefill_service_ps"]
+        and c100_dec["decode_admission_wait_ps"]
+        == c200_dec["decode_admission_wait_ps"]
+        and c100_dec["decode_first_token_service_ps"]
+        == c200_dec["decode_first_token_service_ps"]
     )
 
     pkt8_tl = pc["packet_8tok"]["timeline"]
     pkt16_tl = pc["packet_16tok"]["timeline"]
     c100_16_tl = cc["constant_100ms_16tok"]["timeline"]
+    pkt8_handoff_ps = pkt8_tl["decomposition"]["handoff_ps"]
+    pkt16_handoff_ps = pkt16_tl["decomposition"]["handoff_ps"]
     pkt8_signed_delta = pkt8_tl["ttft_ps"] - c100_tl["ttft_ps"]
-    pkt8_expected_delta = pkt8_tl["handoff"]["duration_ps"] - CONSTANT_HANDOFF_PS
+    pkt8_expected_delta = pkt8_handoff_ps - CONSTANT_HANDOFF_PS
     pkt16_signed_delta = pkt16_tl["ttft_ps"] - c100_16_tl["ttft_ps"]
-    pkt16_expected_delta = pkt16_tl["handoff"]["duration_ps"] - CONSTANT_HANDOFF_PS
+    pkt16_expected_delta = pkt16_handoff_ps - CONSTANT_HANDOFF_PS
     pkt8_bytes = pkt8_tl["handoff"]["kv_bytes"]
     pkt16_bytes = pkt16_tl["handoff"]["kv_bytes"]
     r4_ok = (
@@ -1238,7 +1244,7 @@ def score_observation(raw: dict[str, Any]) -> dict[str, Any]:
         and _fraction(pc["packet_8tok"]["tpot_ps"]) == const_tpot_100
         and _fraction(pc["packet_16tok"]["tpot_ps"])
         == _fraction(cc["constant_100ms_16tok"]["tpot_ps"])
-        and pkt16_tl["handoff"]["duration_ps"] > pkt8_tl["handoff"]["duration_ps"]
+        and pkt16_handoff_ps > pkt8_handoff_ps
     )
 
     r5_ok = True
@@ -1339,12 +1345,12 @@ def score_observation(raw: dict[str, Any]) -> dict[str, Any]:
             "constant_ttft_delta_ps": const_ttft_delta,
             "constant_8tok_tpot_ps": cc["constant_100ms_8tok"]["tpot_ps"],
             "packet_8tok_kv_bytes": pkt8_bytes,
-            "packet_8tok_handoff_duration_ps": pkt8_tl["handoff"]["duration_ps"],
+            "packet_8tok_handoff_duration_ps": pkt8_handoff_ps,
             "packet_8tok_ttft_ps": pkt8_tl["ttft_ps"],
             "packet_8tok_signed_ttft_delta_ps": pkt8_signed_delta,
             "packet_8tok_metric_residual_ps": pkt8_signed_delta - pkt8_expected_delta,
             "packet_16tok_kv_bytes": pkt16_bytes,
-            "packet_16tok_handoff_duration_ps": pkt16_tl["handoff"]["duration_ps"],
+            "packet_16tok_handoff_duration_ps": pkt16_handoff_ps,
             "packet_16tok_ttft_ps": pkt16_tl["ttft_ps"],
             "packet_16tok_signed_ttft_delta_ps": pkt16_signed_delta,
             "packet_16tok_metric_residual_ps": (
