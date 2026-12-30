@@ -702,34 +702,29 @@ def _run_child_metric_cell(args: argparse.Namespace) -> None:
             ]
         )
 
-    for due in gate.release_due():
-        submit_arrival(due)
-
     steps_executed = 0
-    while pump.has_unfinished_requests or gate.pending_count > 0:
-        if not pump.has_unfinished_requests and gate.pending_count > 0:
-            next_due = gate.next_arrival_ps
-            assert next_due is not None
-            if next_due > worker.clock.now_ps:
-                worker.clock.advance(next_due - worker.clock.now_ps)
-            for due in gate.release_due():
-                submit_arrival(due)
-            continue
-        outcome = pump.step()
-        steps_executed += 1
-        if steps_executed > 256:
-            raise RuntimeError("pump exceeded 256 steps without completing")
-        if not outcome.ran_batch and gate.pending_count > 0:
-            next_due = gate.next_arrival_ps
-            assert next_due is not None
-            if next_due > worker.clock.now_ps:
-                worker.clock.advance(next_due - worker.clock.now_ps)
-        for due in gate.release_due():
-            submit_arrival(due)
+    while gate.has_pending or pump.has_unfinished_requests:
+        gate.admit_ready(submit_arrival)
+        if pump.has_unfinished_requests:
+            outcome = pump.step()
+            steps_executed += 1
+            if steps_executed > 256:
+                raise RuntimeError("pump exceeded 256 steps without completing")
+            if not outcome.ran_batch and pump.has_unfinished_requests:
+                raise RuntimeError(
+                    "the scheduler ran no batch while requests were unfinished"
+                )
+        elif gate.has_pending:
+            gate.advance_to_next_arrival()
 
     records = list(worker.step_records)
-    if not records or len(records) != len(sink.packet_breakdowns):
-        raise RuntimeError("step records disagree with packet breakdowns")
+    results = list(worker.step_results)
+    if (
+        not records
+        or len(records) != len(results)
+        or len(records) != len(sink.packet_breakdowns)
+    ):
+        raise RuntimeError("step records disagree with results or packet breakdowns")
 
     reducer = HtsimRequestMetricReducer(arrivals_map)
     step_summaries: list[dict[str, Any]] = []
@@ -739,18 +734,13 @@ def _run_child_metric_cell(args: argparse.Namespace) -> None:
     fluid_closed_form_ok = True
 
     ps_per_byte = 8_000_000_000_000 // int(spec["link_bps"])
-    for idx, record in enumerate(records):
+    for idx, (record, step_res) in enumerate(zip(records, results, strict=True)):
+        if step_res is None:
+            raise RuntimeError(f"step {record.step_index} produced no StepResult")
         breakdown_proj = sink.packet_breakdowns[idx]
         loc = sink.locality_outcomes[idx]
         exec_res = breakdown_proj.execution_result
-        step_latency_ps = exec_res.completed_at_ps - record.virtual_time_ps
-        from simllm.core import StepResult
-
-        step_res = StepResult(
-            step_index=record.step_index,
-            step_latency_ps=step_latency_ps,
-            attribution=breakdown_proj.detail.coarse,
-        )
+        step_latency_ps = step_res.step_latency_ps
         step_detail = attribute_step_detail(
             step_res, loc, packet_breakdown=breakdown_proj
         )
@@ -766,9 +756,11 @@ def _run_child_metric_cell(args: argparse.Namespace) -> None:
         if (
             not events
             or len(events) != 5 * len(breakdown_proj.visits)
+            or exec_res.completed_at_ps != step_res.completed_at_ps
+            or step_res.completed_at_ps - record.virtual_time_ps != step_latency_ps
             or completed_events[-1].timestamp_ps != exec_res.completed_at_ps
-            or breakdown_proj.breakdown.total_ps != step_latency_ps
-            or step_detail.coarse.total_ps != step_latency_ps
+            or breakdown_proj.breakdown.operation_latency_ps != step_latency_ps
+            or step_detail.attribution.total_ps != step_latency_ps
             or step_detail.media.nvlink_ps != 0
         ):
             conservation_ok = False
@@ -802,26 +794,28 @@ def _run_child_metric_cell(args: argparse.Namespace) -> None:
             }
         )
 
-    totals = reducer.finalize()
+    totals = {row.request_id: row for row in reducer.totals()}
     if set(totals) != set(request_ids):
         raise RuntimeError("HtsimRequestMetricReducer missing request totals")
 
     req_metrics: dict[str, dict[str, Any]] = {}
     for rid in request_ids:
         item = totals[rid]
+        tpot = item.tpot_ps
         if (
-            item.ttft_attribution.total_ps != item.ttft_ps
+            tpot is None
+            or item.ttft_attribution.total_ps != item.ttft_ps
             or item.decode_attribution.total_ps
-            != item.last_token_ps - item.first_token_ps
+            != item.last_token_at_ps - item.first_token_at_ps
         ):
             conservation_ok = False
         req_metrics[rid] = {
-            "first_token_ps": item.first_token_ps,
-            "last_token_ps": item.last_token_ps,
-            "output_tokens": item.output_tokens,
-            "tpot_ps_float": float(item.tpot_ps),
-            "tpot_ps_num": item.tpot_ps.numerator,
-            "tpot_ps_den": item.tpot_ps.denominator,
+            "first_token_ps": item.first_token_at_ps,
+            "last_token_ps": item.last_token_at_ps,
+            "output_tokens": item.token_count,
+            "tpot_ps_float": 0.0 if tpot is None else float(tpot),
+            "tpot_ps_num": 0 if tpot is None else tpot.numerator,
+            "tpot_ps_den": 1 if tpot is None else tpot.denominator,
             "ttft_ps": item.ttft_ps,
         }
 
