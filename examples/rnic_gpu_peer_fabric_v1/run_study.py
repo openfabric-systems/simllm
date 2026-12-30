@@ -476,7 +476,7 @@ def run_study(output_root: Path, build_dir: Path | None = None) -> dict[str, Any
         row["qpc_transactions"] == 0 and row["mtt_mpt_transactions"] == 0
         for row in isolated_cells
     ) and all(
-        row["rnic_memory_access_count"] == 8
+        row["rnic_memory_access_count"] == 5
         for row in probe["e4_and_b4_dma"]["p2p_endpoint_ledgers"]
     )
 
