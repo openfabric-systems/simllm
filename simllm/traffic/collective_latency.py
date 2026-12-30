@@ -183,6 +183,8 @@ class CollectiveLatencyProvenance:
     locator: str
     transfer: str
     participant_latency_band_ps: tuple[tuple[int, int, int], ...]
+    captured_collectives: tuple[tuple[str, str], ...] = ()
+    captured_crosses_fabric: bool | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -190,10 +192,48 @@ class CollectiveLatencyProvenance:
             "participant_latency_band_ps",
             tuple(tuple(entry) for entry in self.participant_latency_band_ps),
         )
+        if not isinstance(self.captured_collectives, (tuple, list)):
+            raise TypeError(
+                "captured_collectives must be a sequence of "
+                "(collective, algorithm_hint) pairs"
+            )
+        normalized_captures: list[tuple[str, str]] = []
+        for index, pair in enumerate(self.captured_collectives):
+            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+                raise ValueError(
+                    f"captured_collectives[{index}] must be a "
+                    "(collective, algorithm_hint) pair"
+                )
+            collective_name, algorithm_name = pair
+            if not isinstance(collective_name, str) or not collective_name.strip():
+                raise ValueError(
+                    f"captured_collectives[{index}][0] must be a nonblank string"
+                )
+            if not isinstance(algorithm_name, str) or not algorithm_name.strip():
+                raise ValueError(
+                    f"captured_collectives[{index}][1] must be a nonblank string"
+                )
+            item = (collective_name, algorithm_name)
+            if item in normalized_captures:
+                raise ValueError("captured_collectives entries must be unique")
+            normalized_captures.append(item)
+        object.__setattr__(self, "captured_collectives", tuple(normalized_captures))
+        if (
+            self.captured_crosses_fabric is not None
+            and type(self.captured_crosses_fabric) is not bool
+        ):
+            raise TypeError("captured_crosses_fabric must be a bool or None")
         if self.evidence_class not in COLLECTIVE_EVIDENCE_CLASSES:
             raise ValueError(
                 "evidence_class must be one of "
                 f"{COLLECTIVE_EVIDENCE_CLASSES}, got {self.evidence_class!r}"
+            )
+        if (
+            self.captured_collectives or self.captured_crosses_fabric is not None
+        ) and self.evidence_class != "calibrated":
+            raise ValueError(
+                "only a 'calibrated' provenance record may declare "
+                "captured_collectives or captured_crosses_fabric"
             )
         for name in ("source", "locator", "transfer"):
             value = getattr(self, name)
@@ -429,16 +469,107 @@ class CollectiveLatencyProfile:
         self.base_latency_ps(participant_count)
         return self.require_provenance().band_ps(participant_count)
 
-    def realized_fixed_cost_ps(self, participant_count: int) -> int:
-        """Return the per-collective fixed cost a run actually charges.
+    def realized_fixed_cost_ps(
+        self,
+        participant_count: int,
+        *,
+        crosses_fabric: bool = True,
+    ) -> int:
+        """Return the per-collective fixed cost the selected path realizes.
 
-        The surcharge sits on top of a transport that already contains one
-        propagation delay, so the realized fixed cost is the sum of the two.
-        For a profile whose source capture was itself a complete fixed cost,
-        that sum over-counts by at most ``propagation_reference_ps``.
+        When ``crosses_fabric`` is true (including the all-remote default),
+        the surcharge sits on top of a fluid fabric transport that already
+        charges ``propagation_reference_ps``. When ``crosses_fabric`` is false,
+        the collective stays on intra-node NVLink and invokes no fabric backend,
+        so no propagation reference is charged.
         """
 
-        return self.base_latency_ps(participant_count) + self.propagation_reference_ps
+        if type(crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
+        base = self.base_latency_ps(participant_count)
+        return base + (self.propagation_reference_ps if crosses_fabric else 0)
+
+    def _point_of_use_evidence(
+        self,
+        collective: str,
+        algorithm_hint: str,
+        *,
+        crosses_fabric: bool,
+    ) -> tuple[str, str]:
+        if not isinstance(collective, str) or not collective.strip():
+            raise ValueError("collective must be a nonblank string")
+        if not isinstance(algorithm_hint, str) or not algorithm_hint.strip():
+            raise ValueError("algorithm_hint must be a nonblank string")
+        if type(crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
+        if self.provenance is None:
+            return ("unattributed", "")
+        if self.provenance.evidence_class != "calibrated":
+            return (self.provenance.evidence_class, "")
+        reasons: list[str] = []
+        if (
+            self.provenance.captured_collectives
+            and (collective, algorithm_hint)
+            not in self.provenance.captured_collectives
+        ):
+            captured = ", ".join(
+                f"{op}/{alg}" for op, alg in self.provenance.captured_collectives
+            )
+            reasons.append(
+                f"source capture fitted {captured} and is applied here to "
+                f"{collective}/{algorithm_hint}"
+            )
+        if (
+            self.provenance.captured_crosses_fabric is not None
+            and crosses_fabric != self.provenance.captured_crosses_fabric
+        ):
+            captured_path = (
+                "a fabric-crossing collective"
+                if self.provenance.captured_crosses_fabric
+                else "an intra-node NVLink collective"
+            )
+            applied_path = (
+                "a collective whose steps cross the fabric"
+                if crosses_fabric
+                else "an all-intra-node NVLink collective"
+            )
+            reasons.append(
+                f"source capture measured {captured_path} and is applied here to "
+                f"{applied_path}"
+            )
+        if reasons:
+            return ("transferred-at-use", "; ".join(reasons))
+        return ("calibrated", "")
+
+    def collective_evidence_class(
+        self,
+        collective: str,
+        algorithm_hint: str,
+        *,
+        crosses_fabric: bool = True,
+    ) -> str:
+        """Return the point-of-use evidence class for one executed collective."""
+
+        return self._point_of_use_evidence(
+            collective,
+            algorithm_hint,
+            crosses_fabric=crosses_fabric,
+        )[0]
+
+    def collective_evidence_note(
+        self,
+        collective: str,
+        algorithm_hint: str,
+        *,
+        crosses_fabric: bool = True,
+    ) -> str:
+        """Return why one executed collective was downgraded, or an empty string."""
+
+        return self._point_of_use_evidence(
+            collective,
+            algorithm_hint,
+            crosses_fabric=crosses_fabric,
+        )[1]
 
     def base_latency_ps(self, participant_count: int) -> int:
         """Return the non-serialization floor for ``participant_count``."""
@@ -600,6 +731,8 @@ B200_NCCL_2_27_LOCAL_PROFILE = CollectiveLatencyProfile(
             (4, 15_398_167, 16_092_167),
             (8, 30_048_029, 30_208_029),
         ),
+        captured_collectives=(("all-reduce", "ring"),),
+        captured_crosses_fabric=False,
     ),
 )
 
@@ -619,10 +752,11 @@ COLLECTIVE_FIXED_COST_FLOOR_PROFILE = CollectiveLatencyProfile(
             "in the traffic module status section"
         ),
         transfer=(
-            "no surcharge is added, so the claimed per-collective fixed cost is "
-            "exactly the 2.000 us propagation the backend already charges; this "
-            "is a lower bound because no collective can complete faster than one "
-            "propagation delay"
+            "no surcharge is added, so a collective that crosses the fluid "
+            "fabric realizes the 2.000 us propagation reference the backend "
+            "already charges, while an all-intra-node NVLink collective invokes "
+            "no fabric backend and realizes 0 ps fixed cost beyond endpoint "
+            "serialization"
         ),
         participant_latency_band_ps=((2, 0, 0), (4, 0, 0), (8, 0, 0)),
     ),
@@ -739,6 +873,8 @@ A100_NCCL_2_31_CROSS_NODE_SOCKET_PROFILE = CollectiveLatencyProfile(
             "synchronize roundtrip this node type measures"
         ),
         participant_latency_band_ps=((2, 40_140_799, 55_808_000),),
+        captured_collectives=(("all-reduce", "ring"),),
+        captured_crosses_fabric=True,
     ),
     bandwidth_curves=(
         (
@@ -924,12 +1060,87 @@ class CollectiveFixedCostEnvelope:
             self.upper_profile.base_latency_ps(participant_count),
         )
 
-    def realized_bracket_ps(self, participant_count: int) -> tuple[int, int]:
-        """Return the realized fixed-cost bracket, propagation included."""
+    def collective_evidence_class(
+        self,
+        arm: str,
+        *,
+        collective: str,
+        algorithm_hint: str,
+        crosses_fabric: bool = True,
+    ) -> str | None:
+        """Return the evidence class for one executed collective under ``arm``."""
 
+        if not isinstance(collective, str) or not collective.strip():
+            raise ValueError("collective must be a nonblank string")
+        if not isinstance(algorithm_hint, str) or not algorithm_hint.strip():
+            raise ValueError("algorithm_hint must be a nonblank string")
+        if type(crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
+        profile = self.arm_profile(arm)
+        if profile is None:
+            return None
+        provenance = profile.require_provenance()
+        if provenance.evidence_class == "calibrated" and (
+            provenance.captured_collectives
+            or provenance.captured_crosses_fabric is not None
+        ):
+            return profile.collective_evidence_class(
+                collective,
+                algorithm_hint,
+                crosses_fabric=crosses_fabric,
+            )
+        return self.arm_evidence_class(arm)
+
+    def collective_evidence_note(
+        self,
+        arm: str,
+        *,
+        collective: str,
+        algorithm_hint: str,
+        crosses_fabric: bool = True,
+    ) -> str:
+        """Return why one executed collective was downgraded under ``arm``."""
+
+        if not isinstance(collective, str) or not collective.strip():
+            raise ValueError("collective must be a nonblank string")
+        if not isinstance(algorithm_hint, str) or not algorithm_hint.strip():
+            raise ValueError("algorithm_hint must be a nonblank string")
+        if type(crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
+        profile = self.arm_profile(arm)
+        if profile is None:
+            return ""
+        provenance = profile.require_provenance()
+        if provenance.evidence_class == "calibrated" and (
+            provenance.captured_collectives
+            or provenance.captured_crosses_fabric is not None
+        ):
+            return profile.collective_evidence_note(
+                collective,
+                algorithm_hint,
+                crosses_fabric=crosses_fabric,
+            )
+        return self.arm_evidence_note(arm)
+
+    def realized_bracket_ps(
+        self,
+        participant_count: int,
+        *,
+        crosses_fabric: bool = True,
+    ) -> tuple[int, int]:
+        """Return the realized fixed-cost bracket for the selected path."""
+
+        if type(crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
         return (
-            self.lower_profile.realized_fixed_cost_ps(participant_count),
-            self.upper_profile.realized_fixed_cost_ps(participant_count),
+            self.lower_profile.realized_fixed_cost_ps(
+                participant_count,
+                crosses_fabric=crosses_fabric,
+            ),
+            self.upper_profile.realized_fixed_cost_ps(
+                participant_count,
+                crosses_fabric=crosses_fabric,
+            ),
         )
 
 
@@ -942,10 +1153,12 @@ _OPERATION_SHAPE_DOWNGRADE = (
 INTRA_NODE_COLLECTIVE_FIXED_COST_ENVELOPE = CollectiveFixedCostEnvelope(
     envelope_id="intra-node-fixed-cost-v1",
     claim=(
-        "for a collective whose steps stay on NVLink, the selectable arms run "
-        "from the modeled propagation delay, which is a floor no collective can "
-        "beat, to the captured DGX B200 intra-node NCCL intercept transferred "
-        "to whichever collective is being priced. The upper arm is the "
+        "for a collective whose steps stay on NVLink, no fabric backend runs "
+        "so the selectable arms run from 0 ps fixed cost beyond endpoint "
+        "serialization (or the 2.000 us fluid propagation reference when "
+        "selected on a fabric-crossing path) to the captured DGX B200 "
+        "intra-node NCCL ALL-REDUCE intercept, calibrated on intra-node ring "
+        "ALL-REDUCE and transferred to other shapes. The upper arm is the "
         "pessimistic selectable edge, not a ceiling on the physical value"
     ),
     lower_profile=COLLECTIVE_FIXED_COST_FLOOR_PROFILE,
