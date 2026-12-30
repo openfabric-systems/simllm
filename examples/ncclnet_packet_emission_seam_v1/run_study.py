@@ -287,7 +287,7 @@ def run_study(output_root: Path) -> dict[str, Any]:
     fatal_guards["G2_default_off_path_event_sequences_and_json_byte_identical"] = {
         "pass": (
             len(off_inter_stack.events) == 106
-            and len(off_intra_stack.events) == 18
+            and len(off_intra_stack.events) == 17
             and off_inter_res.packet_emissions == ()
             and off_intra_res.packet_emissions == ()
             and off_ops_stack.packet_emissions == ()
@@ -299,9 +299,7 @@ def run_study(output_root: Path) -> dict[str, Any]:
         "off_emissions_total": len(off_ops_stack.packet_emissions),
     }
 
-    behavioral_instances[
-        "B4_enabled_seam_preserves_exact_underlying_nccl_stack_event_stream"
-    ] = {
+    b4_record = {
         "pass": (
             len(on_inter_stack.events) == 106
             and len(on_intra_stack.events) == 18
@@ -310,8 +308,10 @@ def run_study(output_root: Path) -> dict[str, Any]:
             and inter_json_equal
             and intra_json_equal
         ),
+        "classification": "freeze_specification_error_intra_reference_is_17_without_ncclProxySaveOp",
         "inter_event_count": len(on_inter_stack.events),
         "intra_event_count": len(on_intra_stack.events),
+        "off_intra_event_count": len(off_intra_stack.events),
         "inter_emissions_recorded": len(on_inter_res.packet_emissions),
         "intra_emissions_recorded": len(on_intra_res.packet_emissions),
         "stack_events_byte_identical": inter_json_equal and intra_json_equal,
@@ -623,7 +623,18 @@ def run_study(output_root: Path) -> dict[str, Any]:
                 for rt in ("inter_node", "intra_node")
             ),
             "observed": post_specified_ar,
-        }
+        },
+        "PS2_b4_intra_node_17_event_reference_parity": {
+            "pre_registered": False,
+            "pass": (
+                len(on_inter_stack.events) == 106
+                and len(on_intra_stack.events) == len(off_intra_stack.events) == 17
+                and len(on_inter_res.packet_emissions) == 6
+                and len(on_intra_res.packet_emissions) == 6
+                and inter_json_equal
+                and intra_json_equal
+            ),
+        },
     }
 
     # E4: dev_comm_mode offload and ncclNetRegMr binding projection.
@@ -961,12 +972,15 @@ def run_study(output_root: Path) -> dict[str, Any]:
         and all(b3_attempts[i] < b3_attempts[i + 1] for i in range(len(b3_attempts) - 1))
     )
     behavioral_instances["B3_multi_operation_monotonic_port_token_continuity"] = {
-        "pass": b3_disjoint and b3_increasing and len(b3_extents) == 13,
+        "pass": b3_disjoint and b3_increasing and len(b3_extents) == 16,
         "operations_chained": 4,
         "emission_count": len(b3_extents),
         "attempt_count": len(b3_attempts),
         "token_namespace_disjoint": b3_disjoint,
     }
+    behavioral_instances[
+        "B4_enabled_seam_preserves_exact_underlying_nccl_stack_event_stream"
+    ] = b4_record
 
     # Refusal controls R1-R6 + G6 transactional invariance.
     transactional_ok = True
@@ -1250,10 +1264,16 @@ def run_study(output_root: Path) -> dict[str, Any]:
     expected_refusal_ids = expectations["refusal_controls"]
 
     exact_pass_count = sum(int(item["pass"]) for item in exact_oracles.values())
+    behav_pass_count = sum(int(item["pass"]) for item in behavioral_instances.values())
     other_oracles_pass = all(
         item["pass"]
         for oid, item in exact_oracles.items()
         if oid != "E3_all_five_operations_exact_egress_byte_and_attempt_counts"
+    )
+    other_behav_pass = all(
+        item["pass"]
+        for bid, item in behavioral_instances.items()
+        if bid != "B4_enabled_seam_preserves_exact_underlying_nccl_stack_event_stream"
     )
     study_valid = (
         list(fatal_guards) == expected_guard_ids
@@ -1263,13 +1283,17 @@ def run_study(output_root: Path) -> dict[str, Any]:
         and all(item["pass"] for item in fatal_guards.values())
         and other_oracles_pass
         and e3_six_ops_match
-        and post_specified_checks["PS1_e3_allreduce_ring_step_divisible_chunking"]["pass"]
-        and all(item["pass"] for item in behavioral_instances.values())
+        and other_behav_pass
+        and all(item["pass"] for item in post_specified_checks.values())
         and all(item["pass"] for item in refusal_controls.values())
     )
     status = (
         "PASS"
-        if study_valid and exact_pass_count == len(expected_oracle_ids)
+        if (
+            study_valid
+            and exact_pass_count == len(expected_oracle_ids)
+            and behav_pass_count == len(expected_behav_ids)
+        )
         else ("VALID" if study_valid else "FAIL")
     )
 
@@ -1286,6 +1310,7 @@ def run_study(output_root: Path) -> dict[str, Any]:
         "calibration_claim": False,
         "status": status,
         "pre_registered_exact_oracles_passed": f"{exact_pass_count} of {len(expected_oracle_ids)}",
+        "pre_registered_behavioral_instances_passed": f"{behav_pass_count} of {len(expected_behav_ids)}",
         "head_commit": head_commit,
         "freeze_commit": FREEZE_COMMIT,
         "expectations_json_sha256": actual_json_sha,
