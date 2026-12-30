@@ -212,6 +212,26 @@ backend submodules.
   strict ISO C11 driver in native `ctest` without a SystemVerilog simulator
   ([DPI-C trace replay study](../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md),
   closing BACK-59).
+- `RnicHwTxRxSession` (`simllm/rnic/rnic_hw_pipeline.h`,
+  `simllm-rnic-hw-tx-rx-pipeline-results-v1`): the structural TX and RX hardware
+  pipeline and three-boundary fault-injection session. Models WQE decode,
+  context and translation lookup, opcode-specific DMA (`SEND` and `RDMA_WRITE`
+  requester payload read DMA vs zero requester payload read on `RDMA_READ` and
+  `ATOMIC` request issue), 24-bit `PSN` MTU packetization, round-robin multi-QP
+  MAC arbitration, `DCQCN` reaction and notification gating (`RnicCcReactionPoint`
+  and `RnicCcNotificationPoint`), per-priority (`0..7`) IEEE 802.1Qbb `PFC`
+  (`XOFF` and `XON` hysteresis, `512`-bit pause quanta, pre-expiry `XOFF`
+  refresh, headroom capacity and overflow drops, and `HTSIM-9` `0x8808` `64 B`
+  frames), `SEND`-to-`RQ` consumption vs `RNR NAK` backoff, one-sided
+  `RDMA_WRITE`, `RDMA_READ` response generation, and `ATOMIC` RMW + `ATOMIC_ACK`,
+  `PSN_SEQ_NAK` Go-Back-N and `RTO` recovery, `QP -> ERR` transitions, and
+  deterministic, SplitMix64 Bernoulli (`drop_ppm`), and contiguous burst fault
+  injection across `tx_pipeline`, `wire_switch`, and `rx_pipeline` where every
+  loss emits location, reason, and `controlled`, `asserted`, or `inferred`
+  evidence while keeping `rnic_tx_pipeline.h`, `rnic_rx_pipeline.h`, and
+  `rnic_cc.h` byte-identical
+  ([rnic_hw_tx_rx_pipeline_v1](../../examples/rnic_hw_tx_rx_pipeline_v1/RESULTS.md),
+  closing BACK-12).
 - `RnicTxPipeline` + `RnicNicPacer` (BACK-56): the opt-in transmit slice, selected by
   `RnicNetworkConfig::abi_version = 2` with an enabled packetization block.
   The default stays ABI v1 with packetization off, which is the same code path
@@ -1801,20 +1821,6 @@ created" statement stands and refers to different, never-registered work.
   and failure-before-publication tests. The absent session option preserves
   the accepted stateless ideal path and physical multi-artifact refusal.
 
-- BACK-12 (Completeness; P1; L): implement the TX/RX hardware pipelines and
-  cross-layer fault
-  boundary. Include WQE decode, context/translation lookup, opcode-specific
-  DMA, packetization, per-QP eligibility, arbitration, rate and PFC gates, MAC
-  queues, RX matching/reassembly, SEND-to-RQ consumption, one-sided access,
-  ACK/NAK/RNR, retry/timeout, error transition and CQE production. BACK-9 owns
-  CQ and poll semantics; BACK-17 owns optional MSI-X delivery.
-  Add deterministic, Bernoulli and burst injection at named TX,
-  wire/switch and RX boundaries; every loss reports location, reason and
-  controlled/asserted/inferred evidence. RNIC PFC covers per-priority
-  headroom, XOFF/XON hysteresis, pause quanta/refresh, paused-egress gating and
-  insufficient-headroom drops; HTSIM-9 transports the frames through the
-  fabric. The DCQCN policy adapter is delivered and calibrated before wider
-  PFC and programmable-CC work.
 - BACK-17 (Completeness; P2; L): add optional PCIe mechanisms behind explicit
   enable, disable and rejection profiles. Cover mlx5 BlueFlame write-combining
   semantics and WQE-fetch bypass; ATS negotiation, ATC translation caching and

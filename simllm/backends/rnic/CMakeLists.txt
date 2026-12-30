@@ -29,6 +29,7 @@ add_library(simllm_rnic STATIC
     src/rnic_cmodel_c.cpp
     src/rnic_cmodel_dpi.cpp
     src/rnic_device.cpp
+    src/rnic_hw_pipeline.cpp
     src/rnic_hw_profile.cpp
     src/rnic_rx_pipeline.cpp
     src/rnic_subsystem_bus.cpp
@@ -349,6 +350,28 @@ if(SIMLLM_RNIC_BUILD_TESTS)
     endif()
     add_test(NAME simllm_rnic_qp_lifecycle_test
              COMMAND simllm_rnic_qp_lifecycle_test)
+
+    add_executable(simllm_rnic_hw_pipeline_test
+        tests/rnic_hw_pipeline_test.cpp
+    )
+    target_link_libraries(simllm_rnic_hw_pipeline_test PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_hw_pipeline_test PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(simllm_rnic_hw_pipeline_test PRIVATE -Werror)
+        endif()
+    elseif(MSVC)
+        target_compile_options(simllm_rnic_hw_pipeline_test PRIVATE /W4)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(simllm_rnic_hw_pipeline_test PRIVATE /WX)
+        endif()
+    endif()
+    add_test(NAME simllm_rnic_hw_pipeline_test
+             COMMAND simllm_rnic_hw_pipeline_test)
 endif()
 
 if(SIMLLM_RNIC_BUILD_TOOLS)
@@ -622,6 +645,28 @@ if(SIMLLM_RNIC_BUILD_TOOLS)
         if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
             target_compile_options(
                 simllm_rnic_qp_lifecycle_probe PRIVATE /WX)
+        endif()
+    endif()
+
+    add_executable(simllm_rnic_hw_pipeline_probe
+        tools/rnic_hw_pipeline_probe.cpp
+    )
+    target_link_libraries(simllm_rnic_hw_pipeline_probe PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_hw_pipeline_probe PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_hw_pipeline_probe PRIVATE -Werror)
+        endif()
+    elseif(MSVC)
+        target_compile_options(simllm_rnic_hw_pipeline_probe PRIVATE /W4)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_hw_pipeline_probe PRIVATE /WX)
         endif()
     endif()
 endif()

@@ -485,15 +485,17 @@ fidelity plan).
       completion-queue consumer and runner callback coupling (BACK-37),
       structural multi-queue RDMA work queues (`SQ/RQ/SRQ`) and shared
       standalone CQs with `v3` bookkeeping reconciliation (BACK-9), QP
-      lifecycle, two-RNIC pairing (`manual_oob_tcp` and `rdma_cm` or `ib_cm`), and
-      three-tier `QPC`, `WQE`, and `MPT-MTT` context placement (BACK-11), and the
+      lifecycle, two-RNIC pairing (`manual_oob_tcp` and `rdma_cm` or `ib_cm`),
+      three-tier `QPC`, `WQE`, and `MPT-MTT` context placement (BACK-11), the
+      TX/RX hardware pipelines with per-priority PFC, DCQCN adapter gating,
+      ACK/NAK/RNR retry/ERR transitions, and three-boundary fault injection
+      (BACK-12), and the
       opt-in mlx5-class
       golden C-model TX/RX/CC slices with complete C-facade control events,
       shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
       stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
-      the TX/RX hardware
-      pipelines (BACK-12), and the model-runner seam
-      under a real GPU worker (VLLM-13) remain
+      the model-runner seam
+      under a real GPU worker (VLLM-13) remains
 
 Everything deeper lives in the developer guide
 [docs/README_PRO.md](docs/README_PRO.md): the open task registry, the full
