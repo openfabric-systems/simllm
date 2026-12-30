@@ -1,0 +1,424 @@
+{
+  "compatibility_checks": {
+    "bypass_artifact_identity": true,
+    "deterministic_workload_realize_identical": true,
+    "native_htsim_exercised": true,
+    "recorded_step_source_identical": true,
+    "rng_preserved_on_refusal": true,
+    "sim_executor_config_default_seams": {
+      "dependency": "serial",
+      "request_outcome": "fabricated"
+    },
+    "stochastic_workload_realize_identical": true
+  },
+  "exact_oracle": {
+    "component_derived_stamps": {
+      "evaluated": 4,
+      "passed": 4,
+      "rows": [
+        {
+          "cell_id": "T1_recorded_structural",
+          "observed_precision": {
+            "compute": "roofline",
+            "dependency": "serial",
+            "framework": "recorded-steps",
+            "locality": "all-remote",
+            "network": "packet-level",
+            "request_outcome": "fabricated",
+            "rnic_hardware": "composed-native",
+            "schema": "simllm-precision-config-v1",
+            "workload": "fixed-trace"
+          },
+          "observed_precision_sha256": "8e65df0c5296334800755254cb73c4c4f9cb2c090a2b8805a6409bdc3fbe7d45",
+          "observed_provenance_bytes": 515,
+          "observed_provenance_sha256": "9eea24bf89de06325ee492cba345a22c0245c3a806bdd14da0fdbbd77871978d",
+          "passed": true
+        },
+        {
+          "cell_id": "T2_vllm_executor_full",
+          "observed_precision": {
+            "compute": "profile-table",
+            "dependency": "observed-framework-schedule",
+            "framework": "executor-rpc",
+            "locality": "analytic-nvlink",
+            "network": "packet-level",
+            "request_outcome": "preplay-oracle",
+            "rnic_hardware": "timing-neutral-bypass",
+            "schema": "simllm-precision-config-v1",
+            "workload": "poisson-arrivals"
+          },
+          "observed_precision_sha256": "2a1fad263a3aed9845c9788c5d472feee284d629638659c7b1c8e0fb6d13ddd6",
+          "observed_provenance_bytes": 559,
+          "observed_provenance_sha256": "b53e54b5fa052a6603855a494722aea481fdd10096932c0ed19dec4d536941cf",
+          "passed": true
+        },
+        {
+          "cell_id": "T3_vllm_worker_fluid",
+          "observed_precision": {
+            "compute": "roofline",
+            "dependency": "serial",
+            "framework": "model-runner",
+            "locality": "all-remote",
+            "network": "rnic-nn-fluid",
+            "request_outcome": "fabricated",
+            "rnic_hardware": "timing-neutral-bypass",
+            "schema": "simllm-precision-config-v1",
+            "workload": "poisson-arrivals"
+          },
+          "observed_precision_sha256": "653b883a7c5836316e3f3a961350a33b5d7e48d6e486547dece68ad7a4f0ac7d",
+          "observed_provenance_bytes": 525,
+          "observed_provenance_sha256": "8591bbc69f7d7d283320eac6e9acaa2ecf5eca7f1f5c0512a90eb35af9f1c71f",
+          "passed": true
+        },
+        {
+          "cell_id": "T4_sglang_worker_loggopsim",
+          "observed_precision": {
+            "compute": "roofline",
+            "dependency": "serial",
+            "framework": "model-runner",
+            "locality": "all-remote",
+            "network": "loggopsim-ideal",
+            "request_outcome": "framework-cpu-oracle",
+            "rnic_hardware": "timing-neutral-bypass",
+            "schema": "simllm-precision-config-v1",
+            "workload": "fixed-trace"
+          },
+          "observed_precision_sha256": "92d45baf96a40536008afd42eecf70b526da93558947a2be67d0afe06ffab6c6",
+          "observed_provenance_bytes": 532,
+          "observed_provenance_sha256": "6b81690b04bd5fa38c815a29abb2e6635071a83f59c49baccacc670f3a5b176c",
+          "passed": true
+        }
+      ]
+    },
+    "status": "HELD"
+  },
+  "fatal_guards": {
+    "evaluated": 3,
+    "findings": [],
+    "held": 3,
+    "legal_framework_cells": [
+      {
+        "configured_framework": "recorded-steps",
+        "observed_framework": "recorded-steps",
+        "observed_raised": null,
+        "passed": true,
+        "selection_source": "RecordedStepSource",
+        "surface_id": "recorded_step_source"
+      },
+      {
+        "configured_framework": "executor-rpc",
+        "observed_framework": "executor-rpc",
+        "observed_raised": null,
+        "passed": true,
+        "selection_source": "SimExecutor",
+        "surface_id": "vllm_executor_rpc"
+      },
+      {
+        "configured_framework": "model-runner",
+        "observed_framework": "model-runner",
+        "observed_raised": null,
+        "passed": true,
+        "selection_source": "SimWorker",
+        "surface_id": "vllm_worker_skeleton"
+      },
+      {
+        "configured_framework": "model-runner",
+        "observed_framework": "model-runner",
+        "observed_raised": null,
+        "passed": true,
+        "selection_source": "SimWorkerConfig",
+        "surface_id": "sglang_worker_config"
+      }
+    ],
+    "legal_workload_cells": [
+      {
+        "arrival_source": "TraceArrivals",
+        "expected_diagnostic": null,
+        "expected_level": "fixed-trace",
+        "expected_outcome": "accept",
+        "observed_level": "fixed-trace",
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "FixedLengths",
+        "passed": true,
+        "prompt_length_source": "FixedLengths"
+      },
+      {
+        "arrival_source": "TraceArrivals",
+        "expected_diagnostic": null,
+        "expected_level": "fixed-trace",
+        "expected_outcome": "accept",
+        "observed_level": "fixed-trace",
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "TraceLengths",
+        "passed": true,
+        "prompt_length_source": "TraceLengths"
+      },
+      {
+        "arrival_source": "PoissonArrivals",
+        "expected_diagnostic": null,
+        "expected_level": "poisson-arrivals",
+        "expected_outcome": "accept",
+        "observed_level": "poisson-arrivals",
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "FixedLengths",
+        "passed": true,
+        "prompt_length_source": "FixedLengths"
+      },
+      {
+        "arrival_source": "PoissonArrivals",
+        "expected_diagnostic": null,
+        "expected_level": "poisson-arrivals",
+        "expected_outcome": "accept",
+        "observed_level": "poisson-arrivals",
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "TraceLengths",
+        "passed": true,
+        "prompt_length_source": "TraceLengths"
+      },
+      {
+        "arrival_source": "PoissonArrivals",
+        "expected_diagnostic": null,
+        "expected_level": "poisson-arrivals",
+        "expected_outcome": "accept",
+        "observed_level": "poisson-arrivals",
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "LogNormalLengths",
+        "passed": true,
+        "prompt_length_source": "LogNormalLengths"
+      },
+      {
+        "arrival_source": "UndeclaredArrivals",
+        "expected_diagnostic": null,
+        "expected_level": null,
+        "expected_outcome": "accept",
+        "observed_level": null,
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "FixedLengths",
+        "passed": true,
+        "prompt_length_source": "FixedLengths"
+      },
+      {
+        "arrival_source": "TraceArrivals",
+        "expected_diagnostic": null,
+        "expected_level": null,
+        "expected_outcome": "accept",
+        "observed_level": null,
+        "observed_message": null,
+        "observed_raised": null,
+        "output_length_source": "UndeclaredLengths",
+        "passed": true,
+        "prompt_length_source": "FixedLengths"
+      }
+    ],
+    "status": "HELD"
+  },
+  "schema": "simllm-precision-routing-results-v1",
+  "scored_refusals": {
+    "R_COMP_CONFLICT": {
+      "evaluated": 3,
+      "passed": 3,
+      "rows": [
+        {
+          "conflict_id": "CC1_dual_framework_surfaces",
+          "expected_diagnostic": "component precision conflict on framework: RecordedStepSource selects 'recorded-steps', while SimExecutor selects 'executor-rpc'",
+          "observed_message": "component precision conflict on framework: RecordedStepSource selects 'recorded-steps', while SimExecutor selects 'executor-rpc'",
+          "observed_raised": "ValueError",
+          "passed": true
+        },
+        {
+          "conflict_id": "CC2_dual_workload_specs",
+          "expected_diagnostic": "component precision conflict on workload: WorkloadSpec selects 'fixed-trace', while WorkloadSpec selects 'poisson-arrivals'",
+          "observed_message": "component precision conflict on workload: WorkloadSpec selects 'fixed-trace', while WorkloadSpec selects 'poisson-arrivals'",
+          "observed_raised": "ValueError",
+          "passed": true
+        },
+        {
+          "conflict_id": "CC3_fluid_sink_plus_structural_runtime",
+          "expected_diagnostic": "precision.rnic_hardware='composed-native' is incompatible with precision.network='rnic-nn-fluid'; select rnic_hardware='timing-neutral-bypass' or network='packet-level'",
+          "observed_message": "precision.rnic_hardware='composed-native' is incompatible with precision.network='rnic-nn-fluid'; select rnic_hardware='timing-neutral-bypass' or network='packet-level'",
+          "observed_raised": "ValueError",
+          "passed": true
+        }
+      ]
+    },
+    "R_SEAM_CONFLICT": {
+      "evaluated": 12,
+      "passed": 12,
+      "rows": [
+        {
+          "configured": "poisson-arrivals",
+          "expected_diagnostic": "precision.workload='poisson-arrivals' conflicts with WorkloadSpec, which selects 'fixed-trace'",
+          "observed_message": "precision.workload='poisson-arrivals' conflicts with WorkloadSpec, which selects 'fixed-trace'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "workload",
+          "selected": "fixed-trace",
+          "selection_source": "WorkloadSpec"
+        },
+        {
+          "configured": "fixed-trace",
+          "expected_diagnostic": "precision.workload='fixed-trace' conflicts with WorkloadSpec, which selects 'poisson-arrivals'",
+          "observed_message": "precision.workload='fixed-trace' conflicts with WorkloadSpec, which selects 'poisson-arrivals'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "workload",
+          "selected": "poisson-arrivals",
+          "selection_source": "WorkloadSpec"
+        },
+        {
+          "configured": "poisson-arrivals",
+          "expected_diagnostic": "precision.workload='poisson-arrivals' conflicts with realize_generation_requests, which selects 'fixed-trace'",
+          "observed_message": "precision.workload='poisson-arrivals' conflicts with realize_generation_requests, which selects 'fixed-trace'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "workload",
+          "selected": "fixed-trace",
+          "selection_source": "realize_generation_requests"
+        },
+        {
+          "configured": "fixed-trace",
+          "expected_diagnostic": "precision.workload='fixed-trace' conflicts with realize_generation_requests, which selects 'poisson-arrivals'",
+          "observed_message": "precision.workload='fixed-trace' conflicts with realize_generation_requests, which selects 'poisson-arrivals'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "workload",
+          "selected": "poisson-arrivals",
+          "selection_source": "realize_generation_requests"
+        },
+        {
+          "configured": "executor-rpc",
+          "expected_diagnostic": "precision.framework='executor-rpc' conflicts with RecordedStepSource, which selects 'recorded-steps'",
+          "observed_message": "precision.framework='executor-rpc' conflicts with RecordedStepSource, which selects 'recorded-steps'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "recorded-steps",
+          "selection_source": "RecordedStepSource"
+        },
+        {
+          "configured": "model-runner",
+          "expected_diagnostic": "precision.framework='model-runner' conflicts with RecordedStepSource, which selects 'recorded-steps'",
+          "observed_message": "precision.framework='model-runner' conflicts with RecordedStepSource, which selects 'recorded-steps'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "recorded-steps",
+          "selection_source": "RecordedStepSource"
+        },
+        {
+          "configured": "recorded-steps",
+          "expected_diagnostic": "precision.framework='recorded-steps' conflicts with SimExecutor, which selects 'executor-rpc'",
+          "observed_message": "precision.framework='recorded-steps' conflicts with SimExecutor, which selects 'executor-rpc'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "executor-rpc",
+          "selection_source": "SimExecutor"
+        },
+        {
+          "configured": "model-runner",
+          "expected_diagnostic": "precision.framework='model-runner' conflicts with SimExecutor, which selects 'executor-rpc'",
+          "observed_message": "precision.framework='model-runner' conflicts with SimExecutor, which selects 'executor-rpc'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "executor-rpc",
+          "selection_source": "SimExecutor"
+        },
+        {
+          "configured": "recorded-steps",
+          "expected_diagnostic": "precision.framework='recorded-steps' conflicts with SimWorker, which selects 'model-runner'",
+          "observed_message": "precision.framework='recorded-steps' conflicts with SimWorker, which selects 'model-runner'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "model-runner",
+          "selection_source": "SimWorker"
+        },
+        {
+          "configured": "executor-rpc",
+          "expected_diagnostic": "precision.framework='executor-rpc' conflicts with SimWorker, which selects 'model-runner'",
+          "observed_message": "precision.framework='executor-rpc' conflicts with SimWorker, which selects 'model-runner'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "model-runner",
+          "selection_source": "SimWorker"
+        },
+        {
+          "configured": "recorded-steps",
+          "expected_diagnostic": "precision.framework='recorded-steps' conflicts with SimWorkerConfig, which selects 'model-runner'",
+          "observed_message": "precision.framework='recorded-steps' conflicts with SimWorkerConfig, which selects 'model-runner'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "model-runner",
+          "selection_source": "SimWorkerConfig"
+        },
+        {
+          "configured": "executor-rpc",
+          "expected_diagnostic": "precision.framework='executor-rpc' conflicts with SimWorkerConfig, which selects 'model-runner'",
+          "observed_message": "precision.framework='executor-rpc' conflicts with SimWorkerConfig, which selects 'model-runner'",
+          "observed_raised": "ValueError",
+          "passed": true,
+          "seam": "framework",
+          "selected": "model-runner",
+          "selection_source": "SimWorkerConfig"
+        }
+      ]
+    },
+    "R_WORK_MIX": {
+      "evaluated": 3,
+      "passed": 3,
+      "rows": [
+        {
+          "arrival_source": "TraceArrivals",
+          "expected_diagnostic": "workload: deterministic 'fixed-trace' arrivals cannot combine with sampled length distributions; use deterministic lengths or 'poisson-arrivals'",
+          "expected_level": null,
+          "expected_outcome": "refuse",
+          "observed_level": null,
+          "observed_message": "workload: deterministic 'fixed-trace' arrivals cannot combine with sampled length distributions; use deterministic lengths or 'poisson-arrivals'",
+          "observed_raised": "ValueError",
+          "output_length_source": "LogNormalLengths",
+          "passed": true,
+          "prompt_length_source": "LogNormalLengths"
+        },
+        {
+          "arrival_source": "TraceArrivals",
+          "expected_diagnostic": "workload: deterministic 'fixed-trace' arrivals cannot combine with sampled length distributions; use deterministic lengths or 'poisson-arrivals'",
+          "expected_level": null,
+          "expected_outcome": "refuse",
+          "observed_level": null,
+          "observed_message": "workload: deterministic 'fixed-trace' arrivals cannot combine with sampled length distributions; use deterministic lengths or 'poisson-arrivals'",
+          "observed_raised": "ValueError",
+          "output_length_source": "LogNormalLengths",
+          "passed": true,
+          "prompt_length_source": "FixedLengths"
+        },
+        {
+          "arrival_source": "TraceArrivals",
+          "expected_diagnostic": "workload: deterministic 'fixed-trace' arrivals cannot combine with sampled length distributions; use deterministic lengths or 'poisson-arrivals'",
+          "expected_level": null,
+          "expected_outcome": "refuse",
+          "observed_level": null,
+          "observed_message": "workload: deterministic 'fixed-trace' arrivals cannot combine with sampled length distributions; use deterministic lengths or 'poisson-arrivals'",
+          "observed_raised": "ValueError",
+          "output_length_source": "FixedLengths",
+          "passed": true,
+          "prompt_length_source": "LogNormalLengths"
+        }
+      ]
+    },
+    "evaluated": 18,
+    "passed": 18
+  },
+  "status": "PASS",
+  "study": "precision_routing_v1",
+  "task": "CORE-44"
+}

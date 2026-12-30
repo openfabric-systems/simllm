@@ -9,6 +9,7 @@ from simllm.workload.serving import (
     ObservedRequestTiming,
     OpenLoopTransport,
     TransportRequestObservation,
+    WorkloadSpec,
     realize_generation_requests,
     reduce_transport_observations,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "TraceArrivals",
     "TraceLengths",
     "TransportRequestObservation",
+    "WorkloadSpec",
     "realize_generation_requests",
     "reduce_transport_observations",
 ]
