@@ -556,8 +556,6 @@ def _run_child_cell(args: argparse.Namespace, name: str) -> None:
             placement_manifest=_physical_manifest(spec["hostnames"]),
             collective_fixed_cost_envelope=spec["envelope"],
             collective_fixed_cost_arm=spec["arm"],
-            htsim_binary=args.htsim_rnic,
-            txt2bin_binary=args.txt2bin,
             **selection.sink_overrides(),
         )
     )
