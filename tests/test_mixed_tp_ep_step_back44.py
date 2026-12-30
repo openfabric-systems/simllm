@@ -400,9 +400,10 @@ def test_two_site_tp_chain_projects_and_violation_controls_reject():
 
 
 def test_granite_routed_three_steps_lower_and_project_for_mixed_tp2_ep4():
+    from simllm.backends.dependency_cross_check import plan_dependency_cross_check
     from simllm.core import RequestBookkeeper
     from simllm.preplay import RequestArrival, join_preplay_arrivals, project_preplay_routing
-    from simllm.traffic import ExpertPlacementSnapshot, RoutedMoeSupply
+    from simllm.traffic import ExpertPlacementSnapshot, RoutedMoeSupply, render_step_goal
 
     trace = ROOT / "examples/preplay_trace_v1/granite_length_cap.jsonl"
     joined = join_preplay_arrivals(
@@ -429,9 +430,10 @@ def test_granite_routed_three_steps_lower_and_project_for_mixed_tp2_ep4():
         placements=(ExpertPlacementSnapshot.from_manifest(expert_manifest, (0, 1, 2, 3)),),
         step_placement_epochs=((0, 0), (1, 0), (2, 0)),
     )
+    dims = _moe_dims(num_layers=24)
     lowerer = SerialStepLowerer(
         SerialStepLowererConfig(
-            dims=_moe_dims(num_layers=24),
+            dims=dims,
             tp_ranks=(0, 1),
             ep_ranks=(0, 1, 2, 3),
             provider=_FixedCompute(24_000),
@@ -451,6 +453,21 @@ def test_granite_routed_three_steps_lower_and_project_for_mixed_tp2_ep4():
         projection = project_execution_graph_goal(graph)
         verify_execution_goal_projection(graph, projection)
         assert len(projection.artifacts) == 96
+        direct = render_step_goal(
+            rec,
+            dims,
+            (0, 1),
+            1,
+            ep_ranks=(0, 1, 2, 3),
+            routed_supply=supply,
+        )
+        cc_plan = plan_dependency_cross_check(
+            graph=graph,
+            direct_trace=direct,
+            boundary_edges=tuple(b.edge for b in projection.boundaries),
+            expected_messages=tuple(m for a in projection.artifacts for m in a.trace.messages),
+        )
+        assert cc_plan.expected_message_count == len(direct.messages)
         loc = plan_execution_graph_locality(
             graph,
             rank_mapper=RankMapper(_placement(("a", "a", "b", "b"))),
