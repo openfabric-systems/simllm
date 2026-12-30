@@ -1,0 +1,95 @@
+{
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_nccl_ring_dual_lane_descriptor_byte_and_cycle_conservation_exact",
+      "E2_sm_peer_store_crossbar_cycles_and_terminal_completion_exact",
+      "E3_copy_engine_two_hop_crossbar_routing_and_runtime_jct_exact",
+      "E4_accepted_nvidia_csv_baselines_reproduce_byte_for_byte_with_active_crossbar",
+      "E5_rnic_submission_producer_crossbar_descriptor_inventory_exact",
+      "E6_typed_resource_vector_descriptor_transport_and_json_roundtrip_exact"
+    ],
+    "fatal_guards": [
+      "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "G2_default_composed_device_preserves_architecture_identity_and_all_accepted_studies",
+      "G3_zero_cycle_and_zero_ps_timing_neutrality_across_all_crossbar_modes",
+      "G4_per_lane_fifo_push_consume_bijection_and_causal_timestamps_hold",
+      "G5_disabled_crossbar_is_not_applicable_emits_zero_events_and_rejects_requests",
+      "G6_clean_worktree_and_no_writes_outside_output_dir"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_point_to_point_lanes_exhibit_zero_cross_lane_interference_unlike_shared_destination",
+      "B2_ring_warp_concurrency_reduces_makespan_while_increasing_scale_up_lane_queue_wait",
+      "B3_peer_ceiling_halving_ladder_strictly_increases_scale_up_lane_wait_cycles",
+      "B4_directional_host_ceiling_override_widens_h2d_hop_with_zero_d2h_crossbar_drift",
+      "B5_concurrent_task_order_flip_reverses_cycle0_lane_push_and_shifts_g1_makespan_by_1_cycle",
+      "B6_quiet_counter_mode_matches_recorded_lane_totals_with_zero_retained_events"
+    ],
+    "refusal_controls": [
+      "R01_unsupported_crossbar_config_version_rejected",
+      "R02_self_loop_single_endpoint_lane_rejected",
+      "R03_undeclared_lane_or_unregistered_subsystem_endpoint_rejected",
+      "R04_empty_lane_pop_or_acausal_consume_cycle_rejected",
+      "R05_disabled_crossbar_rejects_lane_push_and_capability_requests",
+      "R06_calibration_or_rate_fields_on_crossbar_rejected",
+      "R07_malformed_resource_vector_known_mask_or_negative_demand_rejected",
+      "R08_invalid_resource_vector_registry_sha256_rejected",
+      "R09_non_monotonic_intra_lane_push_cycle_rejected",
+      "R10_malformed_crossbar_event_json_schema_or_negative_field_rejected"
+    ]
+  },
+  "frozen_crossbar_oracles": {
+    "dma_host_jct_ps": {
+      "16384_16.0": 1044000,
+      "16384_32.0": 532000,
+      "16384_64.0": 276000,
+      "4096_16.0": 276000,
+      "4096_32.0": 148000,
+      "4096_64.0": 84000
+    },
+    "dma_setup_cycles": 20,
+    "g1_concurrent_pair_cycles": {
+      "memory_first": 329,
+      "network_first": 328
+    },
+    "nccl_ring_65536b_w2_c2_k64": {
+      "duration_cycles_8warps_16bpc": 4397,
+      "hbm_descriptors": 1024,
+      "hbm_transacted_bytes": 65536,
+      "scale_up_descriptors": 1024,
+      "scale_up_transacted_bytes": 65536,
+      "total_events": 4096
+    },
+    "nvidia_baseline_sha256": {
+      "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+      "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+      "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2",
+      "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611"
+    },
+    "rnic_producer_hbm_descriptors": {
+      "cpu_proxy_wqes_4": 4,
+      "gpu_initiated_wqes_4": 5,
+      "host_cpu_driver_wqes_4": 0
+    },
+    "sm_peer_store_32_cycles": {
+      "128_16.0": 456,
+      "128_4.0": 1224,
+      "128_8.0": 712,
+      "64_16.0": 328,
+      "64_4.0": 712,
+      "64_8.0": 456
+    }
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "xpu_streaming_crossbar_v1",
+  "subsystems": [
+    "hardware_scheduler",
+    "hbm",
+    "copy_engine",
+    "pcie_host_port",
+    "scale_up_port"
+  ],
+  "tasks": [
+    "COMP-49"
+  ]
+}

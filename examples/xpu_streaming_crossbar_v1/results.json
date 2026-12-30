@@ -1,0 +1,364 @@
+{
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "id": "E1_nccl_ring_dual_lane_descriptor_byte_and_cycle_conservation_exact",
+      "observed": {
+        "duration_cycles_8warps_16bpc": 4397,
+        "hbm_descriptors": 1024,
+        "hbm_transacted_bytes": 65536,
+        "scale_up_descriptors": 1024,
+        "scale_up_transacted_bytes": 65536,
+        "total_events": 4096
+      },
+      "passed": true
+    },
+    {
+      "id": "E2_sm_peer_store_crossbar_cycles_and_terminal_completion_exact",
+      "observed": {
+        "128_16.0": {
+          "duration_cycles": 456,
+          "events": 64,
+          "hbm_descriptors": 0,
+          "terminal_completion_cycle": 456
+        },
+        "128_4.0": {
+          "duration_cycles": 1224,
+          "events": 64,
+          "hbm_descriptors": 0,
+          "terminal_completion_cycle": 1224
+        },
+        "128_8.0": {
+          "duration_cycles": 712,
+          "events": 64,
+          "hbm_descriptors": 0,
+          "terminal_completion_cycle": 712
+        },
+        "64_16.0": {
+          "duration_cycles": 328,
+          "events": 64,
+          "hbm_descriptors": 0,
+          "terminal_completion_cycle": 328
+        },
+        "64_4.0": {
+          "duration_cycles": 712,
+          "events": 64,
+          "hbm_descriptors": 0,
+          "terminal_completion_cycle": 712
+        },
+        "64_8.0": {
+          "duration_cycles": 456,
+          "events": 64,
+          "hbm_descriptors": 0,
+          "terminal_completion_cycle": 456
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E3_copy_engine_two_hop_crossbar_routing_and_runtime_jct_exact",
+      "observed": {
+        "hops": {
+          "device_to_device": [
+            "hbm:hbm0->copy_engine:ce0",
+            "hbm:hbm0->copy_engine:ce0",
+            "copy_engine:ce0->hbm:hbm0",
+            "copy_engine:ce0->hbm:hbm0"
+          ],
+          "device_to_host": [
+            "hbm:hbm0->copy_engine:ce0",
+            "hbm:hbm0->copy_engine:ce0",
+            "copy_engine:ce0->pcie_host_port:pcie-host-egress-ce0",
+            "copy_engine:ce0->pcie_host_port:pcie-host-egress-ce0"
+          ],
+          "host_to_device": [
+            "pcie_host_port:pcie-host-ingress-ce0->copy_engine:ce0",
+            "pcie_host_port:pcie-host-ingress-ce0->copy_engine:ce0",
+            "copy_engine:ce0->hbm:hbm0",
+            "copy_engine:ce0->hbm:hbm0"
+          ],
+          "peer_to_peer": [
+            "hbm:hbm0->copy_engine:ce0",
+            "hbm:hbm0->copy_engine:ce0",
+            "copy_engine:ce0->scale_up_port:nvlink-peer-copy-ce0",
+            "copy_engine:ce0->scale_up_port:nvlink-peer-copy-ce0"
+          ]
+        },
+        "runtime_host_jct_ps": {
+          "16384_16.0": 1044000,
+          "16384_32.0": 532000,
+          "16384_64.0": 276000,
+          "4096_16.0": 276000,
+          "4096_32.0": 148000,
+          "4096_64.0": 84000
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E4_accepted_nvidia_csv_baselines_reproduce_byte_for_byte_with_active_crossbar",
+      "observed": {
+        "active_crossbar_events_emitted": 78872,
+        "sha256": {
+          "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+          "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+          "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2",
+          "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E5_rnic_submission_producer_crossbar_descriptor_inventory_exact",
+      "observed": {
+        "cpu_proxy_wqes_4": 4,
+        "gpu_initiated_wqes_4": 5,
+        "host_cpu_driver_wqes_4": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "E6_typed_resource_vector_descriptor_transport_and_json_roundtrip_exact",
+      "observed": {
+        "descriptors_transported": 8,
+        "events_emitted": 16
+      },
+      "passed": true
+    }
+  ],
+  "expectations_freeze_commit": "405d967d5f32fb3c9b81816889c8db87eb4e78cf",
+  "expectations_sha256": "c79361f566eb73e880513c9dd6948465b7c4996a536fc436ca12486f37387b1f",
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "observed": {
+        "ancestor_rc": 0,
+        "expectations_sha256": "c79361f566eb73e880513c9dd6948465b7c4996a536fc436ca12486f37387b1f"
+      },
+      "passed": true
+    },
+    {
+      "id": "G2_default_composed_device_preserves_architecture_identity_and_all_accepted_studies",
+      "observed": {
+        "active_baseline_crossbar_events": 78872,
+        "gpu_device_ports_rc": 0,
+        "identity_ok": true,
+        "mixed_makespan_equal": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G3_zero_cycle_and_zero_ps_timing_neutrality_across_all_crossbar_modes",
+      "observed": {
+        "copy_modes_equal": 4,
+        "ring_duration_across_modes": [
+          4397,
+          4397000
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "G4_per_lane_fifo_push_consume_bijection_and_causal_timestamps_hold",
+      "observed": {
+        "all_active_replays_verified": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G5_disabled_crossbar_is_not_applicable_emits_zero_events_and_rejects_requests",
+      "observed": {
+        "disabled_jct_ps": 84000,
+        "disabled_lane_rejected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G6_clean_worktree_and_no_writes_outside_output_dir",
+      "observed": {
+        "allow_dirty": false,
+        "git_status_clean": true
+      },
+      "passed": true
+    }
+  ],
+  "prospective_behavioral_instances": [
+    {
+      "id": "B1_point_to_point_lanes_exhibit_zero_cross_lane_interference_unlike_shared_destination",
+      "observed": {
+        "hbm_double_task_wait_cycles": 1920,
+        "hbm_single_task_wait_cycles": 448,
+        "isolated_peer_wait_cycles": 1872,
+        "peer_wait_after_256_dma_transfers": 1872,
+        "wide_co_scheduled_peer_wait_cycles": 1936,
+        "wide_isolated_peer_wait_cycles": 1936
+      },
+      "passed": true
+    },
+    {
+      "id": "B2_ring_warp_concurrency_reduces_makespan_while_increasing_scale_up_lane_queue_wait",
+      "observed": {
+        "1": {
+          "duration_cycles": 26327,
+          "peak_fifo_depth": 3,
+          "total_lane_wait_cycles": 4608
+        },
+        "4": {
+          "duration_cycles": 6791,
+          "peak_fifo_depth": 12,
+          "total_lane_wait_cycles": 23040
+        },
+        "8": {
+          "duration_cycles": 4397,
+          "peak_fifo_depth": 225,
+          "total_lane_wait_cycles": 460288
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "B3_peer_ceiling_halving_ladder_strictly_increases_scale_up_lane_wait_cycles",
+      "observed": {
+        "128": [
+          3856,
+          7824,
+          15760
+        ],
+        "64": [
+          1872,
+          3856,
+          7824
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "B4_directional_host_ceiling_override_widens_h2d_hop_with_zero_d2h_crossbar_drift",
+      "observed": {
+        "base_d2h_jct_ps": 84000,
+        "base_h2d_completion_cycle": 84,
+        "d2h_crossbar_events_identical": true,
+        "over_d2h_jct_ps": 84000,
+        "over_h2d_completion_cycle": 276
+      },
+      "passed": true
+    },
+    {
+      "id": "B5_concurrent_task_order_flip_reverses_cycle0_lane_push_and_shifts_g1_makespan_by_1_cycle",
+      "observed": {
+        "memory_first_c0_hbm_pushes": 8,
+        "memory_first_c0_peer_pushes": 0,
+        "memory_first_cycles": 329,
+        "network_first_c0_hbm_pushes": 0,
+        "network_first_c0_peer_pushes": 8,
+        "network_first_cycles": 328
+      },
+      "passed": true
+    },
+    {
+      "id": "B6_quiet_counter_mode_matches_recorded_lane_totals_with_zero_retained_events",
+      "observed": {
+        "quiet_events_retained": 0,
+        "recorded_events_retained": 4096,
+        "summaries_equal": true
+      },
+      "passed": true
+    }
+  ],
+  "refusal_controls": [
+    {
+      "diagnostic": "ValueError: xPU crossbar config version 99 is not supported; this build implements version 1",
+      "id": "R01_unsupported_crossbar_config_version_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: self-loop crossbar lane 'hbm:hbm0' -> 'hbm:hbm0' is forbidden; inter-subsystem crossbar lanes must connect two distinct endpoints",
+      "id": "R02_self_loop_single_endpoint_lane_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "KeyError: \"device 'mini' crossbar declares no lane 'hardware_scheduler:sm_scheduler->copy_engine:ce0'\"",
+      "id": "R03_undeclared_lane_or_unregistered_subsystem_endpoint_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: acausal consume on lane 'hardware_scheduler:sm_scheduler->hbm:hbm0': consume cycle 9 precedes pushed_cycle 10",
+      "id": "R04_empty_lane_pop_or_acausal_consume_cycle_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: xPU crossbar on device 'gpu-device-ports-host-v1-device' is disabled (applicability='not_applicable'); a disabled crossbar keeps its interface inert and rejects lane requests",
+      "id": "R05_disabled_crossbar_rejects_lane_push_and_capability_requests",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: xPU crossbar config rejects calibration or timing parameter(s) (bandwidth_bytes_per_cycle); COMP-49 crossbar lanes are contention-free and own no calibration coefficients, resource registry, or service rates",
+      "id": "R06_calibration_or_rate_fields_on_crossbar_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: unknown axis at index 1 must carry canonical 0 placeholder, got 7",
+      "id": "R07_malformed_resource_vector_known_mask_or_negative_demand_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: registry_sha256 must be a 64-character lowercase hexadecimal digest",
+      "id": "R08_invalid_resource_vector_registry_sha256_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: lane 'hardware_scheduler:sm_scheduler->hbm:hbm0' push cycle 5 regresses below previous push cycle 10",
+      "id": "R09_non_monotonic_intra_lane_push_cycle_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: expected crossbar event schema 'simllm-xpu-crossbar-event-v1', got 'simllm-xpu-crossbar-event-v99'",
+      "id": "R10_malformed_crossbar_event_json_schema_or_negative_field_rejected",
+      "passed": true
+    }
+  ],
+  "ring_dual_lane_summaries": [
+    {
+      "consumed_descriptors": 1024,
+      "destination_endpoint": "hbm:hbm0",
+      "destination_subsystem": "hbm",
+      "in_flight_descriptors": 0,
+      "lane_id": "hardware_scheduler:sm_scheduler->hbm:hbm0",
+      "max_lane_wait_cycles": 28,
+      "peak_fifo_depth": 28,
+      "pushed_descriptors": 1024,
+      "source_endpoint": "hardware_scheduler:sm_scheduler",
+      "source_subsystem": "hardware_scheduler",
+      "total_lane_wait_cycles": 448,
+      "transacted_bytes": 65536
+    },
+    {
+      "consumed_descriptors": 1024,
+      "destination_endpoint": "scale_up_port:nvlink-peer-store",
+      "destination_subsystem": "scale_up_port",
+      "in_flight_descriptors": 0,
+      "lane_id": "hardware_scheduler:sm_scheduler->scale_up_port:nvlink-peer-store",
+      "max_lane_wait_cycles": 899,
+      "peak_fifo_depth": 225,
+      "pushed_descriptors": 1024,
+      "source_endpoint": "hardware_scheduler:sm_scheduler",
+      "source_subsystem": "hardware_scheduler",
+      "total_lane_wait_cycles": 460288,
+      "transacted_bytes": 65536
+    }
+  ],
+  "run_commit": "3d10eeed1ff11f7c62885181982f85c09ec341de",
+  "schema": "simllm-study-results-v1",
+  "study_id": "xpu_streaming_crossbar_v1",
+  "summary": {
+    "exact_oracles_passed": "6/6",
+    "fatal_guards_held": "6/6",
+    "prospective_behavioral_passed": "6/6",
+    "refusal_controls_passed": "10/10"
+  },
+  "tasks": [
+    "COMP-49"
+  ],
+  "verdict": "PASS",
+  "void": false
+}

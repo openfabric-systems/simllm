@@ -1,0 +1,6904 @@
+{
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "id": "E1_stdlib_independent_recomputation_across_all_13_cells",
+      "observed": {
+        "cells_verified": 13,
+        "mismatches": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "E2_far_from_crossing_mixed_attribution_v1_five_cells_exact_to_zero_ps",
+      "observed": {
+        "mismatches": {},
+        "mixed_225_min_dominance_ratio": "25512/125",
+        "mixed_450_min_dominance_ratio": "51024/125"
+      },
+      "passed": true
+    },
+    {
+      "id": "E3_fluid_near_crossing_three_arm_closed_forms_exact",
+      "observed": {
+        "fluid-aabb-nv15": {
+          "dominance_ratio": "5/4",
+          "step0_masked": {
+            "fabric_ps": 64000000,
+            "nvlink_ps": 0
+          },
+          "tpot_ps": "80004000",
+          "ttft_media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "ttft_ps": 80004000
+        },
+        "fluid-aabb-nv1875": {
+          "dominance_ratio": "1/1",
+          "step0_masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 0
+          },
+          "tpot_ps": "64004000",
+          "ttft_media": {
+            "co_critical_ps": 64000000,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "ttft_ps": 64004000
+        },
+        "fluid-aabb-nv25": {
+          "dominance_ratio": "4/3",
+          "step0_masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "tpot_ps": "64004000",
+          "ttft_media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 64000000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "ttft_ps": 64004000
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "E4_ingress_blind_loggopsim_combine_undercharge_exact",
+      "observed": {
+        "collective_fabric_ps": [
+          7998000,
+          4999000,
+          7998000,
+          4999000,
+          7998000,
+          4999000,
+          7998000,
+          4999000
+        ],
+        "fan_in_detected_invocations": 12,
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 31992000,
+          "kernel_ps": 4000,
+          "nvlink_ps": 24000000,
+          "queue_ps": 0,
+          "total_ps": 55996000
+        },
+        "ttft_ps": 55996000
+      },
+      "passed": true
+    },
+    {
+      "id": "E5_local_ingress_aaab_placement_closed_form_exact",
+      "observed": {
+        "fabric_per_collective_ps": 5000000,
+        "local_per_collective_ps": 12000000,
+        "masked_fabric_ps": 40000000,
+        "ttft_ps": 96004000
+      },
+      "passed": true
+    },
+    {
+      "id": "E6_inspect_step_crossing_exact_rational_ratios_and_counts",
+      "observed": {
+        "fluid_nv15_ratio": "5/4",
+        "fluid_nv1875_ratio": "1/1",
+        "fluid_nv25_ratio": "4/3",
+        "packet_nv1875_ratio": "25653/25000"
+      },
+      "passed": true
+    }
+  ],
+  "expectations_freeze_commit": "0d82519ffac4eaf5fe9651431d7b04fee024d0c2",
+  "expectations_sha256": "9c842ba8d8ea69463609a6c4bcaf4f5059ae00144730d99701516377b0b4da6a",
+  "far_from_crossing_baseline_cells": {
+    "all-local-225": {
+      "step0_crossing": {
+        "co_critical_count": 0,
+        "fabric_owned_mixed_count": 0,
+        "max_mixed_dominance_ratio": null,
+        "min_mixed_dominance_ratio": null,
+        "mixed_media_count": 0,
+        "near_crossing_count": 0,
+        "near_factor": "2/1",
+        "nvlink_owned_mixed_count": 0,
+        "owners": [
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink"
+        ],
+        "step_index": 0
+      },
+      "step0_masked": {
+        "fabric_ps": 0,
+        "nvlink_ps": 0
+      },
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 2508000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 48000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 2556000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 48000,
+          "nvlink_ps": 2508000,
+          "queue_ps": 0,
+          "total_ps": 2556000
+        },
+        "first_token_at_ps": 1278000,
+        "last_token_at_ps": 3834000,
+        "request_id": "length-cap",
+        "token_count": 3,
+        "tpot_ps": "1278000",
+        "ttft_attribution": {
+          "collective_ps": 1254000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 24000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 1278000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 24000,
+          "nvlink_ps": 1254000,
+          "queue_ps": 0,
+          "total_ps": 1278000
+        },
+        "ttft_ps": 1278000
+      }
+    },
+    "all-local-450": {
+      "step0_crossing": {
+        "co_critical_count": 0,
+        "fabric_owned_mixed_count": 0,
+        "max_mixed_dominance_ratio": null,
+        "min_mixed_dominance_ratio": null,
+        "mixed_media_count": 0,
+        "near_crossing_count": 0,
+        "near_factor": "2/1",
+        "nvlink_owned_mixed_count": 0,
+        "owners": [
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "nvlink",
+          "nvlink"
+        ],
+        "step_index": 0
+      },
+      "step0_masked": {
+        "fabric_ps": 0,
+        "nvlink_ps": 0
+      },
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 1264000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 48000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 1312000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 48000,
+          "nvlink_ps": 1264000,
+          "queue_ps": 0,
+          "total_ps": 1312000
+        },
+        "first_token_at_ps": 656000,
+        "last_token_at_ps": 1968000,
+        "request_id": "length-cap",
+        "token_count": 3,
+        "tpot_ps": "656000",
+        "ttft_attribution": {
+          "collective_ps": 632000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 24000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 656000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 24000,
+          "nvlink_ps": 632000,
+          "queue_ps": 0,
+          "total_ps": 656000
+        },
+        "ttft_ps": 656000
+      }
+    },
+    "all-remote-450": {
+      "step0_crossing": {
+        "co_critical_count": 0,
+        "fabric_owned_mixed_count": 0,
+        "max_mixed_dominance_ratio": null,
+        "min_mixed_dominance_ratio": null,
+        "mixed_media_count": 0,
+        "near_crossing_count": 0,
+        "near_factor": "2/1",
+        "nvlink_owned_mixed_count": 0,
+        "owners": [
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "fabric",
+          "fabric"
+        ],
+        "step_index": 0
+      },
+      "step0_masked": {
+        "fabric_ps": 0,
+        "nvlink_ps": 0
+      },
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 202977356,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 48000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 203025356
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 202977356,
+          "kernel_ps": 48000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 203025356
+        },
+        "first_token_at_ps": 101512678,
+        "last_token_at_ps": 304538034,
+        "request_id": "length-cap",
+        "token_count": 3,
+        "tpot_ps": "101512678",
+        "ttft_attribution": {
+          "collective_ps": 101488678,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 24000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 101512678
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 101488678,
+          "kernel_ps": 24000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 101512678
+        },
+        "ttft_ps": 101512678
+      }
+    },
+    "mixed-225": {
+      "step0_crossing": {
+        "co_critical_count": 0,
+        "fabric_owned_mixed_count": 22,
+        "max_mixed_dominance_ratio": "26024/125",
+        "min_mixed_dominance_ratio": "25512/125",
+        "mixed_media_count": 22,
+        "near_crossing_count": 0,
+        "near_factor": "2/1",
+        "nvlink_owned_mixed_count": 0,
+        "owners": [
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric"
+        ],
+        "step_index": 0
+      },
+      "step0_masked": {
+        "fabric_ps": 0,
+        "nvlink_ps": 220000
+      },
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 190184000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 48000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 190232000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 190144000,
+          "kernel_ps": 48000,
+          "nvlink_ps": 40000,
+          "queue_ps": 0,
+          "total_ps": 190232000
+        },
+        "first_token_at_ps": 50148160,
+        "last_token_at_ps": 240380160,
+        "request_id": "length-cap",
+        "token_count": 3,
+        "tpot_ps": "95116000",
+        "ttft_attribution": {
+          "collective_ps": 50124160,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 24000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 50148160
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 49884160,
+          "kernel_ps": 24000,
+          "nvlink_ps": 240000,
+          "queue_ps": 0,
+          "total_ps": 50148160
+        },
+        "ttft_ps": 50148160
+      }
+    },
+    "mixed-450": {
+      "step0_crossing": {
+        "co_critical_count": 0,
+        "fabric_owned_mixed_count": 22,
+        "max_mixed_dominance_ratio": "52048/125",
+        "min_mixed_dominance_ratio": "51024/125",
+        "mixed_media_count": 22,
+        "near_crossing_count": 0,
+        "near_factor": "2/1",
+        "nvlink_owned_mixed_count": 0,
+        "owners": [
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric",
+          "kernel",
+          "nvlink",
+          "nvlink",
+          "kernel",
+          "fabric",
+          "fabric"
+        ],
+        "step_index": 0
+      },
+      "step0_masked": {
+        "fabric_ps": 0,
+        "nvlink_ps": 110000
+      },
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 190164000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 48000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 190212000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 190144000,
+          "kernel_ps": 48000,
+          "nvlink_ps": 20000,
+          "queue_ps": 0,
+          "total_ps": 190212000
+        },
+        "first_token_at_ps": 50028160,
+        "last_token_at_ps": 240240160,
+        "request_id": "length-cap",
+        "token_count": 3,
+        "tpot_ps": "95106000",
+        "ttft_attribution": {
+          "collective_ps": 50004160,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 24000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 50028160
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 49884160,
+          "kernel_ps": 24000,
+          "nvlink_ps": 120000,
+          "queue_ps": 0,
+          "total_ps": 50028160
+        },
+        "ttft_ps": 50028160
+      }
+    }
+  },
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "observed": {
+        "ancestor_rc": 0,
+        "expectations_sha256": "9c842ba8d8ea69463609a6c4bcaf4f5059ae00144730d99701516377b0b4da6a"
+      },
+      "passed": true
+    },
+    {
+      "id": "G2_all_intervals_and_steps_conserve_realized_latency_and_rollup",
+      "observed": {
+        "cells_checked": 13,
+        "failures": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "G3_inactive_latency_buckets_are_identically_zero",
+      "observed": {
+        "failures": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "G4_backend_quiescence_and_three_step_request_completion",
+      "observed": {
+        "failures": 0,
+        "steps_checked": 39
+      },
+      "passed": true
+    },
+    {
+      "id": "G5_per_artifact_medium_tuples_match_length_and_conserve_nvlink_service",
+      "observed": {
+        "failures": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "G6_far_from_crossing_all_remote_legacy_stripped_byte_identity",
+      "observed": {
+        "stripped_steps": 3
+      },
+      "passed": true
+    },
+    {
+      "id": "G7_far_from_crossing_all_local_cells_invoke_zero_backends",
+      "observed": {
+        "all_local_steps_checked": 6
+      },
+      "passed": true
+    },
+    {
+      "id": "G8_clean_worktree_and_no_writes_outside_output_dir",
+      "observed": {
+        "allow_dirty": false,
+        "git_status_clean": true
+      },
+      "passed": true
+    }
+  ],
+  "near_crossing_cells": {
+    "fluid-aaab-nv25": {
+      "fan_in_stamps": [],
+      "host_layout": "AAAB",
+      "hosts": [
+        "a",
+        "a",
+        "a",
+        "b"
+      ],
+      "name": "fluid-aaab-nv25",
+      "nvlink_bandwidth_bytes_per_second": 25000000000,
+      "profile_or_mode": "rnic-nn-fluid",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 96000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 96004000
+          },
+          "completed_at_ps": 96004000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "12/5",
+            "min_mixed_dominance_ratio": "12/5",
+            "mixed_media_count": 8,
+            "near_crossing_count": 0,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 1200000,
+            "fabric_phase_service_ps": [
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 2400000,
+            "nvlink_service_ps": 96000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 40000000,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 96000000,
+            "queue_ps": 0,
+            "total_ps": 96004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 96000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 96004000
+              },
+              "latency_ps": 96004000,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 96004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 96004000,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 96000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 96004000
+          },
+          "completed_at_ps": 192008000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "12/5",
+            "min_mixed_dominance_ratio": "12/5",
+            "mixed_media_count": 8,
+            "near_crossing_count": 0,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 1200000,
+            "fabric_phase_service_ps": [
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 2400000,
+            "nvlink_service_ps": 96000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 40000000,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 96000000,
+            "queue_ps": 0,
+            "total_ps": 96004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 96000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 96004000
+              },
+              "latency_ps": 96004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "96004000",
+              "ttft_ps": 96004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 96004000,
+          "virtual_time_ps": 96004000
+        },
+        {
+          "attribution": {
+            "collective_ps": 96000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 96004000
+          },
+          "completed_at_ps": 288012000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "12/5",
+            "min_mixed_dominance_ratio": "12/5",
+            "mixed_media_count": 8,
+            "near_crossing_count": 0,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 1200000,
+            "fabric_phase_service_ps": [
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000,
+              0,
+              5000000,
+              5000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000,
+              1000,
+              12000000,
+              12000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 2400000,
+            "nvlink_service_ps": 96000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 40000000,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 96000000,
+            "queue_ps": 0,
+            "total_ps": 96004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 96000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 96004000
+              },
+              "latency_ps": 96004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "96004000",
+              "ttft_ps": 96004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 96004000,
+          "virtual_time_ps": 192008000
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 192000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 192008000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 8000,
+          "nvlink_ps": 192000000,
+          "queue_ps": 0,
+          "total_ps": 192008000
+        },
+        "first_token_at_ps": 96004000,
+        "last_token_at_ps": 288012000,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "96004000",
+        "ttft_attribution": {
+          "collective_ps": 96000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 96004000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 4000,
+          "nvlink_ps": 96000000,
+          "queue_ps": 0,
+          "total_ps": 96004000
+        },
+        "ttft_ps": 96004000
+      },
+      "wall_seconds": 0.723
+    },
+    "fluid-aabb-nv15": {
+      "fan_in_stamps": [],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "fluid-aabb-nv15",
+      "nvlink_bandwidth_bytes_per_second": 15000000000,
+      "profile_or_mode": "rnic-nn-fluid",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 80000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "completed_at_ps": 80004000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "5/4",
+            "min_mixed_dominance_ratio": "5/4",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 15000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 80000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 64000000,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 80000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 80004000
+              },
+              "latency_ps": 80004000,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 80004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 80004000,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 80000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "completed_at_ps": 160008000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "5/4",
+            "min_mixed_dominance_ratio": "5/4",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 15000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 80000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 64000000,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 80000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 80004000
+              },
+              "latency_ps": 80004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "80004000",
+              "ttft_ps": 80004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 80004000,
+          "virtual_time_ps": 80004000
+        },
+        {
+          "attribution": {
+            "collective_ps": 80000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "completed_at_ps": 240012000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "5/4",
+            "min_mixed_dominance_ratio": "5/4",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 15000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 80000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 64000000,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 80000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 80004000
+              },
+              "latency_ps": 80004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "80004000",
+              "ttft_ps": 80004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 80004000,
+          "virtual_time_ps": 160008000
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 160000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 160008000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 8000,
+          "nvlink_ps": 160000000,
+          "queue_ps": 0,
+          "total_ps": 160008000
+        },
+        "first_token_at_ps": 80004000,
+        "last_token_at_ps": 240012000,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "80004000",
+        "ttft_attribution": {
+          "collective_ps": 80000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 80004000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 4000,
+          "nvlink_ps": 80000000,
+          "queue_ps": 0,
+          "total_ps": 80004000
+        },
+        "ttft_ps": 80004000
+      },
+      "wall_seconds": 0.724
+    },
+    "fluid-aabb-nv1875": {
+      "fan_in_stamps": [],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "fluid-aabb-nv1875",
+      "nvlink_bandwidth_bytes_per_second": 18750000000,
+      "profile_or_mode": "rnic-nn-fluid",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 64000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "completed_at_ps": 64004000,
+          "crossing": {
+            "co_critical_count": 8,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "1/1",
+            "min_mixed_dominance_ratio": "1/1",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 18750000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 64000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 64000000,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 64000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 64004000
+              },
+              "latency_ps": 64004000,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 64004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 64004000,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 64000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "completed_at_ps": 128008000,
+          "crossing": {
+            "co_critical_count": 8,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "1/1",
+            "min_mixed_dominance_ratio": "1/1",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 18750000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 64000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 64000000,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 64000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 64004000
+              },
+              "latency_ps": 64004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "64004000",
+              "ttft_ps": 64004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 64004000,
+          "virtual_time_ps": 64004000
+        },
+        {
+          "attribution": {
+            "collective_ps": 64000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "completed_at_ps": 192012000,
+          "crossing": {
+            "co_critical_count": 8,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "1/1",
+            "min_mixed_dominance_ratio": "1/1",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical",
+              "kernel",
+              "co-critical",
+              "co-critical"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 18750000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 64000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 64000000,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 64000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 64004000
+              },
+              "latency_ps": 64004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "64004000",
+              "ttft_ps": 64004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 64004000,
+          "virtual_time_ps": 128008000
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 128000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 128008000
+        },
+        "decode_media": {
+          "co_critical_ps": 128000000,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 8000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 128008000
+        },
+        "first_token_at_ps": 64004000,
+        "last_token_at_ps": 192012000,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "64004000",
+        "ttft_attribution": {
+          "collective_ps": 64000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 64004000
+        },
+        "ttft_media": {
+          "co_critical_ps": 64000000,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 4000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 64004000
+        },
+        "ttft_ps": 64004000
+      },
+      "wall_seconds": 0.743
+    },
+    "fluid-aabb-nv25": {
+      "fan_in_stamps": [],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "fluid-aabb-nv25",
+      "nvlink_bandwidth_bytes_per_second": 25000000000,
+      "profile_or_mode": "rnic-nn-fluid",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 64000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "completed_at_ps": 64004000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "4/3",
+            "min_mixed_dominance_ratio": "4/3",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 64000000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 64000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 64004000
+              },
+              "latency_ps": 64004000,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 64004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 64004000,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 64000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "completed_at_ps": 128008000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "4/3",
+            "min_mixed_dominance_ratio": "4/3",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 64000000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 64000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 64004000
+              },
+              "latency_ps": 64004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "64004000",
+              "ttft_ps": 64004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 64004000,
+          "virtual_time_ps": 64004000
+        },
+        {
+          "attribution": {
+            "collective_ps": 64000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "completed_at_ps": 192012000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "4/3",
+            "min_mixed_dominance_ratio": "4/3",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000,
+              0,
+              8000000,
+              8000000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 64000000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 64004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 64000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 64004000
+              },
+              "latency_ps": 64004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "64004000",
+              "ttft_ps": 64004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 64004000,
+          "virtual_time_ps": 128008000
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 128000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 128008000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 128000000,
+          "kernel_ps": 8000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 128008000
+        },
+        "first_token_at_ps": 64004000,
+        "last_token_at_ps": 192012000,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "64004000",
+        "ttft_attribution": {
+          "collective_ps": 64000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 64004000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 64000000,
+          "kernel_ps": 4000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 64004000
+        },
+        "ttft_ps": 64004000
+      },
+      "wall_seconds": 0.744
+    },
+    "loggopsim-noingress-aabb-nv25": {
+      "fan_in_stamps": [
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": false,
+          "destinations": [],
+          "fan_in_detected": false,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        },
+        {
+          "acknowledged": true,
+          "destinations": [
+            {
+              "receiver_rank": 0,
+              "source_ranks": [
+                2,
+                3
+              ]
+            }
+          ],
+          "fan_in_detected": true,
+          "frozen_cell_error": "about 8x optimistic",
+          "mechanism": "receiver per-byte gap unmodeled",
+          "schema": "simllm-loggopsim-fan-in-envelope-v1",
+          "study": "examples/frontier_ladder_v1/RESULTS.md"
+        }
+      ],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "loggopsim-noingress-aabb-nv25",
+      "nvlink_bandwidth_bytes_per_second": 25000000000,
+      "profile_or_mode": "loggopsim-ideal",
+      "sink_kind": "loggopsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 55992000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 55996000
+          },
+          "completed_at_ps": 55996000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 4,
+            "max_mixed_dominance_ratio": "1333/1000",
+            "min_mixed_dominance_ratio": "6000/4999",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 4,
+            "owners": [
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 19996000,
+            "nvlink_ps": 24000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 31992000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 24000000,
+            "queue_ps": 0,
+            "total_ps": 55996000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 55992000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 55996000
+              },
+              "latency_ps": 55996000,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 55996000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 55996000,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 55992000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 55996000
+          },
+          "completed_at_ps": 111992000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 4,
+            "max_mixed_dominance_ratio": "1333/1000",
+            "min_mixed_dominance_ratio": "6000/4999",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 4,
+            "owners": [
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 19996000,
+            "nvlink_ps": 24000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 31992000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 24000000,
+            "queue_ps": 0,
+            "total_ps": 55996000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 55992000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 55996000
+              },
+              "latency_ps": 55996000,
+              "request_id": "crossing-req",
+              "tpot_ps": "55996000",
+              "ttft_ps": 55996000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 55996000,
+          "virtual_time_ps": 55996000
+        },
+        {
+          "attribution": {
+            "collective_ps": 55992000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 55996000
+          },
+          "completed_at_ps": 167988000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 4,
+            "max_mixed_dominance_ratio": "1333/1000",
+            "min_mixed_dominance_ratio": "6000/4999",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 4,
+            "owners": [
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink",
+              "kernel",
+              "fabric",
+              "nvlink"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000,
+              1000,
+              7998000,
+              6000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000,
+              0,
+              7998000,
+              4999000
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 19996000,
+            "nvlink_ps": 24000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 31992000,
+            "kernel_ps": 4000,
+            "nvlink_ps": 24000000,
+            "queue_ps": 0,
+            "total_ps": 55996000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 55992000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 55996000
+              },
+              "latency_ps": 55996000,
+              "request_id": "crossing-req",
+              "tpot_ps": "55996000",
+              "ttft_ps": 55996000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 55996000,
+          "virtual_time_ps": 111992000
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 111984000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 111992000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 63984000,
+          "kernel_ps": 8000,
+          "nvlink_ps": 48000000,
+          "queue_ps": 0,
+          "total_ps": 111992000
+        },
+        "first_token_at_ps": 55996000,
+        "last_token_at_ps": 167988000,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "55996000",
+        "ttft_attribution": {
+          "collective_ps": 55992000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 55996000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 31992000,
+          "kernel_ps": 4000,
+          "nvlink_ps": 24000000,
+          "queue_ps": 0,
+          "total_ps": 55996000
+        },
+        "ttft_ps": 55996000
+      },
+      "wall_seconds": 0.208
+    },
+    "packet-aabb-nv15": {
+      "fan_in_stamps": [],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "packet-aabb-nv15",
+      "nvlink_bandwidth_bytes_per_second": 15000000000,
+      "profile_or_mode": "rnic-nn",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 80000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "completed_at_ps": 80004000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "31250/25653",
+            "min_mixed_dominance_ratio": "31250/25653",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 15000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 80000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 65671680,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 80000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 80004000
+              },
+              "latency_ps": 80004000,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 80004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 80004000,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 80000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "completed_at_ps": 160008000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "31250/25653",
+            "min_mixed_dominance_ratio": "31250/25653",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 15000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 80000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 65671680,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 80000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 80004000
+              },
+              "latency_ps": 80004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "80004000",
+              "ttft_ps": 80004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 80004000,
+          "virtual_time_ps": 80004000
+        },
+        {
+          "attribution": {
+            "collective_ps": 80000000,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "completed_at_ps": 240012000,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 0,
+            "max_mixed_dominance_ratio": "31250/25653",
+            "min_mixed_dominance_ratio": "31250/25653",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 8,
+            "owners": [
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink",
+              "kernel",
+              "nvlink",
+              "nvlink"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000,
+              1000,
+              10000000,
+              10000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 15000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 80000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 65671680,
+            "nvlink_ps": 0
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 0,
+            "kernel_ps": 4000,
+            "nvlink_ps": 80000000,
+            "queue_ps": 0,
+            "total_ps": 80004000
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 80000000,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 80004000
+              },
+              "latency_ps": 80004000,
+              "request_id": "crossing-req",
+              "tpot_ps": "80004000",
+              "ttft_ps": 80004000
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 80004000,
+          "virtual_time_ps": 160008000
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 160000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 160008000
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 8000,
+          "nvlink_ps": 160000000,
+          "queue_ps": 0,
+          "total_ps": 160008000
+        },
+        "first_token_at_ps": 80004000,
+        "last_token_at_ps": 240012000,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "80004000",
+        "ttft_attribution": {
+          "collective_ps": 80000000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 80004000
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 0,
+          "kernel_ps": 4000,
+          "nvlink_ps": 80000000,
+          "queue_ps": 0,
+          "total_ps": 80004000
+        },
+        "ttft_ps": 80004000
+      },
+      "wall_seconds": 0.724
+    },
+    "packet-aabb-nv1875": {
+      "fan_in_stamps": [],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "packet-aabb-nv1875",
+      "nvlink_bandwidth_bytes_per_second": 18750000000,
+      "profile_or_mode": "rnic-nn",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 65671680,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "completed_at_ps": 65675680,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "25653/25000",
+            "min_mixed_dominance_ratio": "25653/25000",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 18750000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 64000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 64000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 65671680,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 65671680,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 65675680
+              },
+              "latency_ps": 65675680,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 65675680
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 65675680,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 65671680,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "completed_at_ps": 131351360,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "25653/25000",
+            "min_mixed_dominance_ratio": "25653/25000",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 18750000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 64000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 64000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 65671680,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 65671680,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 65675680
+              },
+              "latency_ps": 65675680,
+              "request_id": "crossing-req",
+              "tpot_ps": "65675680",
+              "ttft_ps": 65675680
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 65675680,
+          "virtual_time_ps": 65675680
+        },
+        {
+          "attribution": {
+            "collective_ps": 65671680,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "completed_at_ps": 197027040,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "25653/25000",
+            "min_mixed_dominance_ratio": "25653/25000",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000,
+              1000,
+              8000000,
+              8000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 18750000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 64000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 64000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 65671680,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 65671680,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 65675680
+              },
+              "latency_ps": 65675680,
+              "request_id": "crossing-req",
+              "tpot_ps": "65675680",
+              "ttft_ps": 65675680
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 65675680,
+          "virtual_time_ps": 131351360
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 131343360,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 131351360
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 131343360,
+          "kernel_ps": 8000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 131351360
+        },
+        "first_token_at_ps": 65675680,
+        "last_token_at_ps": 197027040,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "65675680",
+        "ttft_attribution": {
+          "collective_ps": 65671680,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 65675680
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 65671680,
+          "kernel_ps": 4000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 65675680
+        },
+        "ttft_ps": 65675680
+      },
+      "wall_seconds": 0.73
+    },
+    "packet-aabb-nv25": {
+      "fan_in_stamps": [],
+      "host_layout": "AABB",
+      "hosts": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "name": "packet-aabb-nv25",
+      "nvlink_bandwidth_bytes_per_second": 25000000000,
+      "profile_or_mode": "rnic-nn",
+      "sink_kind": "htsim",
+      "steps": [
+        {
+          "attribution": {
+            "collective_ps": 65671680,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "completed_at_ps": 65675680,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "8551/6250",
+            "min_mixed_dominance_ratio": "8551/6250",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 0
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-0:layer-0:rank-0:compute",
+                "step-0:layer-0:rank-1:compute",
+                "step-0:layer-0:rank-2:compute",
+                "step-0:layer-0:rank-3:compute"
+              ],
+              [
+                "step-0:layer-0:ep-dispatch"
+              ],
+              [
+                "step-0:layer-0:ep-combine"
+              ],
+              [
+                "step-0:layer-1:rank-0:compute",
+                "step-0:layer-1:rank-1:compute",
+                "step-0:layer-1:rank-2:compute",
+                "step-0:layer-1:rank-3:compute"
+              ],
+              [
+                "step-0:layer-1:ep-dispatch"
+              ],
+              [
+                "step-0:layer-1:ep-combine"
+              ],
+              [
+                "step-0:layer-2:rank-0:compute",
+                "step-0:layer-2:rank-1:compute",
+                "step-0:layer-2:rank-2:compute",
+                "step-0:layer-2:rank-3:compute"
+              ],
+              [
+                "step-0:layer-2:ep-dispatch"
+              ],
+              [
+                "step-0:layer-2:ep-combine"
+              ],
+              [
+                "step-0:layer-3:rank-0:compute",
+                "step-0:layer-3:rank-1:compute",
+                "step-0:layer-3:rank-2:compute",
+                "step-0:layer-3:rank-3:compute"
+              ],
+              [
+                "step-0:layer-3:ep-dispatch"
+              ],
+              [
+                "step-0:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 65671680,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 65671680,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 65675680
+              },
+              "latency_ps": 65675680,
+              "request_id": "crossing-req",
+              "tpot_ps": null,
+              "ttft_ps": 65675680
+            }
+          ],
+          "quiescent": true,
+          "step_index": 0,
+          "step_latency_ps": 65675680,
+          "virtual_time_ps": 0
+        },
+        {
+          "attribution": {
+            "collective_ps": 65671680,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "completed_at_ps": 131351360,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "8551/6250",
+            "min_mixed_dominance_ratio": "8551/6250",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 1
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-1:layer-0:rank-0:compute",
+                "step-1:layer-0:rank-1:compute",
+                "step-1:layer-0:rank-2:compute",
+                "step-1:layer-0:rank-3:compute"
+              ],
+              [
+                "step-1:layer-0:ep-dispatch"
+              ],
+              [
+                "step-1:layer-0:ep-combine"
+              ],
+              [
+                "step-1:layer-1:rank-0:compute",
+                "step-1:layer-1:rank-1:compute",
+                "step-1:layer-1:rank-2:compute",
+                "step-1:layer-1:rank-3:compute"
+              ],
+              [
+                "step-1:layer-1:ep-dispatch"
+              ],
+              [
+                "step-1:layer-1:ep-combine"
+              ],
+              [
+                "step-1:layer-2:rank-0:compute",
+                "step-1:layer-2:rank-1:compute",
+                "step-1:layer-2:rank-2:compute",
+                "step-1:layer-2:rank-3:compute"
+              ],
+              [
+                "step-1:layer-2:ep-dispatch"
+              ],
+              [
+                "step-1:layer-2:ep-combine"
+              ],
+              [
+                "step-1:layer-3:rank-0:compute",
+                "step-1:layer-3:rank-1:compute",
+                "step-1:layer-3:rank-2:compute",
+                "step-1:layer-3:rank-3:compute"
+              ],
+              [
+                "step-1:layer-3:ep-dispatch"
+              ],
+              [
+                "step-1:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 65671680,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 65671680,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 65675680
+              },
+              "latency_ps": 65675680,
+              "request_id": "crossing-req",
+              "tpot_ps": "65675680",
+              "ttft_ps": 65675680
+            }
+          ],
+          "quiescent": true,
+          "step_index": 1,
+          "step_latency_ps": 65675680,
+          "virtual_time_ps": 65675680
+        },
+        {
+          "attribution": {
+            "collective_ps": 65671680,
+            "control_ps": 0,
+            "dma_ps": 0,
+            "kernel_ps": 4000,
+            "kv_ps": 0,
+            "nic_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "completed_at_ps": 197027040,
+          "crossing": {
+            "co_critical_count": 0,
+            "fabric_owned_mixed_count": 8,
+            "max_mixed_dominance_ratio": "8551/6250",
+            "min_mixed_dominance_ratio": "8551/6250",
+            "mixed_media_count": 8,
+            "near_crossing_count": 8,
+            "near_factor": "2/1",
+            "nvlink_owned_mixed_count": 0,
+            "owners": [
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric",
+              "kernel",
+              "fabric",
+              "fabric"
+            ],
+            "step_index": 2
+          },
+          "locality": {
+            "artifact_count": 12,
+            "artifact_operation_ids": [
+              [
+                "step-2:layer-0:rank-0:compute",
+                "step-2:layer-0:rank-1:compute",
+                "step-2:layer-0:rank-2:compute",
+                "step-2:layer-0:rank-3:compute"
+              ],
+              [
+                "step-2:layer-0:ep-dispatch"
+              ],
+              [
+                "step-2:layer-0:ep-combine"
+              ],
+              [
+                "step-2:layer-1:rank-0:compute",
+                "step-2:layer-1:rank-1:compute",
+                "step-2:layer-1:rank-2:compute",
+                "step-2:layer-1:rank-3:compute"
+              ],
+              [
+                "step-2:layer-1:ep-dispatch"
+              ],
+              [
+                "step-2:layer-1:ep-combine"
+              ],
+              [
+                "step-2:layer-2:rank-0:compute",
+                "step-2:layer-2:rank-1:compute",
+                "step-2:layer-2:rank-2:compute",
+                "step-2:layer-2:rank-3:compute"
+              ],
+              [
+                "step-2:layer-2:ep-dispatch"
+              ],
+              [
+                "step-2:layer-2:ep-combine"
+              ],
+              [
+                "step-2:layer-3:rank-0:compute",
+                "step-2:layer-3:rank-1:compute",
+                "step-2:layer-3:rank-2:compute",
+                "step-2:layer-3:rank-3:compute"
+              ],
+              [
+                "step-2:layer-3:ep-dispatch"
+              ],
+              [
+                "step-2:layer-3:ep-combine"
+              ]
+            ],
+            "authority": "placement-manifest",
+            "backend_runs": 8,
+            "base_phase_latency_ps": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "composed_phase_service_ps": [
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960,
+              1000,
+              8208960,
+              8208960
+            ],
+            "compute_service_ps": 4000,
+            "fabric_directed_bytes": 2400000,
+            "fabric_phase_service_ps": [
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960,
+              0,
+              8208960,
+              8208960
+            ],
+            "local_phase_medium": [
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink",
+              "gpu-compute",
+              "nvlink",
+              "nvlink"
+            ],
+            "local_phase_service_ps": [
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000,
+              1000,
+              6000000,
+              6000000
+            ],
+            "nvlink_bandwidth_bytes_per_second": 25000000000,
+            "nvlink_directed_bytes": 1200000,
+            "nvlink_service_ps": 48000000,
+            "total_directed_bytes": 3600000
+          },
+          "masked": {
+            "fabric_ps": 0,
+            "nvlink_ps": 48000000
+          },
+          "media": {
+            "co_critical_ps": 0,
+            "collective_base_ps": 0,
+            "collective_floor_ps": 0,
+            "collective_registration_ps": 0,
+            "control_ps": 0,
+            "fabric_ps": 65671680,
+            "kernel_ps": 4000,
+            "nvlink_ps": 0,
+            "queue_ps": 0,
+            "total_ps": 65675680
+          },
+          "metrics": [
+            {
+              "attribution": {
+                "collective_ps": 65671680,
+                "control_ps": 0,
+                "dma_ps": 0,
+                "kernel_ps": 4000,
+                "kv_ps": 0,
+                "nic_ps": 0,
+                "queue_ps": 0,
+                "total_ps": 65675680
+              },
+              "latency_ps": 65675680,
+              "request_id": "crossing-req",
+              "tpot_ps": "65675680",
+              "ttft_ps": 65675680
+            }
+          ],
+          "quiescent": true,
+          "step_index": 2,
+          "step_latency_ps": 65675680,
+          "virtual_time_ps": 131351360
+        }
+      ],
+      "totals": {
+        "decode_attribution": {
+          "collective_ps": 131343360,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 8000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 131351360
+        },
+        "decode_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 131343360,
+          "kernel_ps": 8000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 131351360
+        },
+        "first_token_at_ps": 65675680,
+        "last_token_at_ps": 197027040,
+        "request_id": "crossing-req",
+        "token_count": 3,
+        "tpot_ps": "65675680",
+        "ttft_attribution": {
+          "collective_ps": 65671680,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 4000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 65675680
+        },
+        "ttft_media": {
+          "co_critical_ps": 0,
+          "collective_base_ps": 0,
+          "collective_floor_ps": 0,
+          "collective_registration_ps": 0,
+          "control_ps": 0,
+          "fabric_ps": 65671680,
+          "kernel_ps": 4000,
+          "nvlink_ps": 0,
+          "queue_ps": 0,
+          "total_ps": 65675680
+        },
+        "ttft_ps": 65675680
+      },
+      "wall_seconds": 0.742
+    }
+  },
+  "prospective_behavioral_instances": [
+    {
+      "id": "B1_ingress_aware_fabric_flips_combine_ownership_from_nvlink_to_fabric",
+      "observed": {
+        "fluid_flips": [
+          [
+            "nvlink",
+            "fabric",
+            4
+          ]
+        ],
+        "fluid_ttft_nvlink_ps": 0,
+        "loggopsim_ttft_nvlink_ps": 24000000,
+        "packet_flips": [
+          [
+            "nvlink",
+            "fabric",
+            4
+          ]
+        ],
+        "packet_ttft_nvlink_ps": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "B2_fluid_nvlink_rate_ladder_flips_fabric_to_co_critical_to_nvlink",
+      "observed": {
+        "nv1875_to_nv15_flips": [
+          [
+            "co-critical",
+            "nvlink",
+            8
+          ]
+        ],
+        "nv1875_to_nv15_latency_delta_ps": 16000000,
+        "nv25_to_nv1875_flips": [
+          [
+            "fabric",
+            "co-critical",
+            8
+          ]
+        ],
+        "nv25_to_nv1875_latency_delta_ps": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "B3_packetized_headers_and_slots_break_fluid_tie_toward_fabric_at_nv1875",
+      "observed": {
+        "packet_nv1875_collective_fabric_ps": 8208960,
+        "packet_nv1875_ttft_ps": 65675680,
+        "tie_break_flips": [
+          [
+            "co-critical",
+            "fabric",
+            8
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "B4_packetized_rnic_nn_flips_to_nvlink_and_masks_packetization_overhead_at_nv15",
+      "observed": {
+        "fluid_nv15_masked_fabric_ps": 64000000,
+        "fluid_nv15_ttft_ps": 80004000,
+        "packet_nv15_masked_fabric_ps": 65671680,
+        "packet_nv15_ttft_ps": 80004000
+      },
+      "passed": true
+    },
+    {
+      "id": "B5_node_consolidation_aabb_to_aaab_flips_ownership_via_matched_receiving_capacity",
+      "observed": {
+        "aaab_masked_fabric_ps": 40000000,
+        "aaab_ttft_nvlink_ps": 96000000,
+        "aabb_to_aaab_flips": [
+          [
+            "fabric",
+            "nvlink",
+            8
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "B6_masked_service_non_additivity_across_crossing_boundary",
+      "observed": {
+        "masked_surplus_by_cell_ps": {
+          "fluid-aabb-nv15": 64000000,
+          "fluid-aabb-nv1875": 0,
+          "fluid-aabb-nv25": 48000000,
+          "packet-aabb-nv15": 65671680,
+          "packet-aabb-nv1875": 64000000,
+          "packet-aabb-nv25": 48000000
+        }
+      },
+      "passed": true
+    }
+  ],
+  "refusal_controls": [
+    {
+      "diagnostic": "LogGopsimFanInError: LogGOPSim ideal level refuses receiver fan-in by default (receiver rank 0 from sources 2, 3): the receiver per-byte gap is unmodeled and the frozen cell is about 8x optimistic. See examples/frontier_ladder_v1/RESULTS.md. Pass acknowledge_fan_in=True only for a deliberate envelope measurement.",
+      "id": "R1_unacknowledged_loggopsim_fan_in_refused_before_invocation",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: near_factor must be at least 1; TypeError: near_factor must be an integer or Fraction; TypeError: near_factor must be an integer or Fraction",
+      "id": "R2_near_factor_below_unity_or_non_rational_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: crossing inspection requires a simulated StepLocalityOutcome",
+      "id": "R3_unsimulated_none_locality_rejected_by_crossing_inspector",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: request attribution of NVLink service requires the per-artifact medium projection: publish local_phase_service_ps, base_phase_latency_ps and local_phase_medium",
+      "id": "R4_nvlink_outcome_missing_medium_projection_rejected",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: reference artifact count 12 disagrees with candidate artifact count 2; ValueError: artifact[1] operation_ids changed from ('step-0:layer-0:ep-dispatch',) to ('corrupted-op-id',)",
+      "id": "R5_ownership_flip_comparison_rejects_mismatched_artifact_count_or_operations",
+      "passed": true
+    },
+    {
+      "diagnostic": "ValueError: executed artifact services do not conserve the step makespan",
+      "id": "R6_composed_makespan_disagreement_rejected",
+      "passed": true
+    }
+  ],
+  "run_commit": "ad4a62559035ce6b59ceea667a816a297e6b5b58",
+  "schema": "simllm-study-results-v1",
+  "study_id": "mixed_ownership_crossing_v1",
+  "summary": {
+    "exact_oracles_passed": "6/6",
+    "fatal_guards_held": "8/8",
+    "prospective_behavioral_passed": "6/6",
+    "refusal_controls_passed": "6/6"
+  },
+  "tasks": [
+    "BACK-45"
+  ],
+  "verdict": "PASS",
+  "void": false
+}

@@ -30,9 +30,22 @@ import logging
 import os
 from typing import Any
 
+from simllm.core.precision import (
+    FrameworkLevel,
+    PrecisionConfig,
+    RequestOutcomeLevel,
+    check_precision_selection,
+)
+
 logger = logging.getLogger(__name__)
 
-__all__ = ["ENABLE_ENV", "ORACLE_ENABLE_ENV", "install", "register"]
+__all__ = [
+    "ENABLE_ENV",
+    "ORACLE_ENABLE_ENV",
+    "install",
+    "register",
+    "selected_plugin_precision_levels",
+]
 
 ENABLE_ENV = "SIMLLM_SGLANG_ENABLE"
 ORACLE_ENABLE_ENV = "SIMLLM_SGLANG_ORACLE_CAPTURE"
@@ -63,12 +76,36 @@ def enabled(env: Any = None) -> bool:
     return env.get(ENABLE_ENV, "") == "1"
 
 
-def register() -> None:
+def selected_plugin_precision_levels(
+    env: Any = None,
+    precision: PrecisionConfig | None = None,
+) -> dict[str, Any]:
+    """Report the seams selected by SGLang plugin activation environment flags."""
+
+    env = os.environ if env is None else env
+    oracle_active = env.get(ORACLE_ENABLE_ENV, "") == "1"
+    simulation_active = enabled(env)
+    if oracle_active and simulation_active:
+        raise RuntimeError(
+            f"{ORACLE_ENABLE_ENV}=1 is mutually exclusive with {ENABLE_ENV}=1"
+        )
+    return check_precision_selection(
+        precision,
+        framework=FrameworkLevel.MODEL_RUNNER if simulation_active else None,
+        request_outcome=(
+            RequestOutcomeLevel.FRAMEWORK_CPU_ORACLE if oracle_active else None
+        ),
+        selection_source="sglang.plugin",
+    )
+
+
+def register(*, precision: PrecisionConfig | None = None) -> None:
     """Entry point for SGLang's ``sglang.srt.plugins`` group.
 
     A no-op unless exactly one explicit simulation or oracle gate is active,
     so an installed simllm never changes a real deployment by accident.
     """
+    selected_plugin_precision_levels(os.environ, precision=precision)
     oracle_active = os.environ.get(ORACLE_ENABLE_ENV, "") == "1"
     simulation_active = enabled()
     if oracle_active and simulation_active:
@@ -94,12 +131,17 @@ def register() -> None:
     logger.info("simllm SGLang plugin active: %s replaced", HOOK_TARGET)
 
 
-def install() -> None:
+def install(*, precision: PrecisionConfig | None = None) -> None:
     """Apply the replacement directly, for in-process scheduler drivers.
 
     Unlike :func:`register` this ignores the environment gate: calling it
     is itself the explicit opt-in.
     """
+    check_precision_selection(
+        precision,
+        framework=FrameworkLevel.MODEL_RUNNER,
+        selection_source="sglang.plugin",
+    )
     from sglang.srt.managers.scheduler import Scheduler
 
     Scheduler.init_tp_model_worker = _init_sim_tp_model_worker

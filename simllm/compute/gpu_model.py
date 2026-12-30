@@ -7,6 +7,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 
+from simllm.compute.crossbar import (
+    XpuCopySegmentDescriptor,
+    XpuHbmAccessDescriptor,
+    XpuPeerStoreDescriptor,
+    XpuStreamingCrossbar,
+)
 from simllm.compute.provider import (
     PS_PER_SECOND,
     ComputeProvider,
@@ -881,10 +887,24 @@ class _ReplayOutcome:
 class SmSchedulerModel:
     """Deterministic event replay of one isolated kernel launch."""
 
-    def __init__(self, architecture: GpuArchitectureProfile):
+    def __init__(
+        self,
+        architecture: GpuArchitectureProfile,
+        *,
+        crossbar: XpuStreamingCrossbar | None = None,
+        hbm_lane_id: str = "hardware_scheduler:sm_scheduler->hbm:hbm0",
+        peer_store_lane_id: str = "hardware_scheduler:sm_scheduler->scale_up_port:nvlink-peer-store",
+        peer_store_port_id: str = "nvlink-peer-store",
+    ):
         if not isinstance(architecture, GpuArchitectureProfile):
             raise TypeError("architecture must be a GpuArchitectureProfile")
+        if crossbar is not None and not isinstance(crossbar, XpuStreamingCrossbar):
+            raise TypeError("crossbar must be an XpuStreamingCrossbar or None")
         self.architecture = architecture
+        self.crossbar = crossbar
+        self._hbm_lane_id = hbm_lane_id
+        self._peer_store_lane_id = peer_store_lane_id
+        self._peer_store_port_id = peer_store_port_id
 
     def resident_blocks_per_sm(self, launch: KernelLaunch) -> int:
         """Return CTA residency after every allocation granularity is applied."""
@@ -923,7 +943,7 @@ class SmSchedulerModel:
 
         resident = self.resident_blocks_per_sm(launch)
         arch = self.architecture
-        outcome = self._replay((launch,))
+        outcome = self._replay((launch,), task_ids=(launch.implementation_id,))
         return GpuKernelEstimate(
             model_implementation=GPU_MODEL_IMPLEMENTATION,
             architecture_profile_id=arch.profile_id,
@@ -980,6 +1000,7 @@ class SmSchedulerModel:
         outcome = self._replay(
             tuple(task.launch for task in tasks),
             tuple((task.submitted_cycle, task.eligible_cycle) for task in tasks),
+            task_ids=tuple(task.task_id for task in tasks),
         )
         task_estimates = tuple(
             GpuTaskEstimate(
@@ -1027,12 +1048,23 @@ class SmSchedulerModel:
         self,
         launches: tuple[KernelLaunch, ...],
         task_times: tuple[tuple[int, int], ...] | None = None,
+        *,
+        task_ids: tuple[str, ...] | None = None,
     ) -> _ReplayOutcome:
         arch = self.architecture
         if task_times is None:
             task_times = tuple((0, 0) for _ in launches)
-        if len(task_times) != len(launches):
+        if task_ids is None:
+            task_ids = tuple(launch.implementation_id for launch in launches)
+        if len(task_times) != len(launches) or len(task_ids) != len(launches):
             raise AssertionError("GPU replay task timing cardinality mismatch")
+        active_crossbar = (
+            self.crossbar
+            if self.crossbar is not None and self.crossbar.enabled
+            else None
+        )
+        if active_crossbar is not None:
+            active_crossbar.begin_replay_epoch()
         runs: list[_TaskRun] = []
         for launch, (submitted_cycle, eligible_cycle) in zip(
             launches, task_times, strict=True
@@ -1144,6 +1176,8 @@ class SmSchedulerModel:
 
         admit()
         while completed_blocks < total_blocks:
+            if active_crossbar is not None:
+                active_crossbar.drain_scheduled(up_to_cycle=current)
             for sm in sms:
                 retained: list[_BlockState] = []
                 for block in sm.blocks:
@@ -1203,6 +1237,8 @@ class SmSchedulerModel:
                         continue
                     completion = current + profile.latency_for(instruction.opcode)
                     if instruction.memory_space is not None:
+                        prev_hbm_available = hbm_available
+                        prev_nvlink_available = nvlink_available
                         memory_completion, hbm_available, nvlink_available = (
                             self._memory_completion(
                                 instruction, current, hbm_available, nvlink_available
@@ -1210,6 +1246,29 @@ class SmSchedulerModel:
                         )
                         completion = max(completion, memory_completion)
                         if instruction.memory_space is MemorySpace.HBM:
+                            if active_crossbar is not None:
+                                hbm_start = max(current, prev_hbm_available)
+                                active_crossbar.push(
+                                    self._hbm_lane_id,
+                                    XpuHbmAccessDescriptor(
+                                        descriptor_id=active_crossbar.next_descriptor_id(
+                                            "hbm"
+                                        ),
+                                        task_id=task_ids[task_index],
+                                        sm_id=sm.sm_id,
+                                        block_id=block_id,
+                                        warp_id=warp_id,
+                                        opcode=instruction.opcode,
+                                        requested_bytes=instruction.requested_bytes,
+                                        transacted_bytes=instruction.transacted_bytes,
+                                    ),
+                                    cycle=current,
+                                    clock_hz=arch.clock_hz,
+                                    scheduled_consume_cycle=hbm_start,
+                                    scheduled_service_end_cycle=hbm_available,
+                                    scheduled_completion_cycle=memory_completion,
+                                )
+                                active_crossbar.drain_scheduled(up_to_cycle=current)
                             hbm_requested_bytes += instruction.requested_bytes
                             hbm_transacted_bytes += instruction.transacted_bytes
                             hbm_request_instructions += 1
@@ -1217,6 +1276,30 @@ class SmSchedulerModel:
                             runs[task_index].hbm_transacted_bytes += instruction.transacted_bytes
                             runs[task_index].hbm_request_instructions += 1
                         elif instruction.memory_space is MemorySpace.NVLINK:
+                            if active_crossbar is not None:
+                                peer_start = max(current, prev_nvlink_available)
+                                active_crossbar.push(
+                                    self._peer_store_lane_id,
+                                    XpuPeerStoreDescriptor(
+                                        descriptor_id=active_crossbar.next_descriptor_id(
+                                            "peer"
+                                        ),
+                                        task_id=task_ids[task_index],
+                                        sm_id=sm.sm_id,
+                                        block_id=block_id,
+                                        warp_id=warp_id,
+                                        opcode=instruction.opcode,
+                                        port_id=self._peer_store_port_id,
+                                        requested_bytes=instruction.requested_bytes,
+                                        transacted_bytes=instruction.transacted_bytes,
+                                    ),
+                                    cycle=current,
+                                    clock_hz=arch.clock_hz,
+                                    scheduled_consume_cycle=peer_start,
+                                    scheduled_service_end_cycle=nvlink_available,
+                                    scheduled_completion_cycle=memory_completion,
+                                )
+                                active_crossbar.drain_scheduled(up_to_cycle=current)
                             nvlink_requested_bytes += instruction.requested_bytes
                             nvlink_transacted_bytes += instruction.transacted_bytes
                             nvlink_request_instructions += 1
@@ -1298,6 +1381,9 @@ class SmSchedulerModel:
                 elif reason == "completion":
                     sm_completion_drain[sm_id] += delta
             current = next_cycle
+
+        if active_crossbar is not None:
+            active_crossbar.drain_scheduled(up_to_cycle=current)
 
         return _ReplayOutcome(
             duration_cycles=current,
@@ -1515,12 +1601,23 @@ class SmSchedulerModel:
 class CopyEngineServiceModel:
     """Pure service estimate for one explicitly selected copy engine."""
 
-    def __init__(self, architecture: GpuArchitectureProfile, engine_id: str):
+    def __init__(
+        self,
+        architecture: GpuArchitectureProfile,
+        engine_id: str,
+        *,
+        crossbar: XpuStreamingCrossbar | None = None,
+        copy_lanes: Mapping[CopyDirection, tuple[str, str, str]] | None = None,
+    ):
         if not isinstance(architecture, GpuArchitectureProfile):
             raise TypeError("architecture must be a GpuArchitectureProfile")
+        if crossbar is not None and not isinstance(crossbar, XpuStreamingCrossbar):
+            raise TypeError("crossbar must be an XpuStreamingCrossbar or None")
         self.architecture = architecture
         self.engine_id = engine_id
         self.engine = architecture.copy_engine(engine_id)
+        self.crossbar = crossbar
+        self._copy_lanes = dict(copy_lanes) if copy_lanes is not None else {}
 
     def estimate(self, transfer: CopyTransfer) -> CopyServiceEstimate:
         if not isinstance(transfer, CopyTransfer):
@@ -1532,6 +1629,57 @@ class CopyEngineServiceModel:
         service = self.engine.service(transfer.direction)
         transfer_cycles = math.ceil(transfer.bytes / service.bandwidth_bytes_per_cycle)
         duration_cycles = service.setup_cycles + transfer_cycles
+        if (
+            self.crossbar is not None
+            and self.crossbar.enabled
+            and transfer.direction in self._copy_lanes
+        ):
+            ingress_lane, egress_lane, port_id = self._copy_lanes[transfer.direction]
+            self.crossbar.begin_replay_epoch()
+            self.crossbar.push(
+                ingress_lane,
+                XpuCopySegmentDescriptor(
+                    descriptor_id=self.crossbar.next_descriptor_id("copy"),
+                    transfer_id=transfer.transfer_id,
+                    engine_id=self.engine_id,
+                    direction=transfer.direction.value,
+                    segment_role="ingress",
+                    port_id=port_id if transfer.direction is CopyDirection.HOST_TO_DEVICE else "",
+                    bytes=transfer.bytes,
+                ),
+                cycle=0,
+                clock_hz=self.engine.clock_hz,
+            )
+            self.crossbar.consume(
+                ingress_lane,
+                cycle=0,
+                service_end_cycle=service.setup_cycles,
+                completion_cycle=service.setup_cycles,
+            )
+            self.crossbar.push(
+                egress_lane,
+                XpuCopySegmentDescriptor(
+                    descriptor_id=self.crossbar.next_descriptor_id("copy"),
+                    transfer_id=transfer.transfer_id,
+                    engine_id=self.engine_id,
+                    direction=transfer.direction.value,
+                    segment_role="egress",
+                    port_id=(
+                        ""
+                        if transfer.direction is CopyDirection.DEVICE_TO_DEVICE
+                        else port_id
+                    ),
+                    bytes=transfer.bytes,
+                ),
+                cycle=service.setup_cycles,
+                clock_hz=self.engine.clock_hz,
+            )
+            self.crossbar.consume(
+                egress_lane,
+                cycle=service.setup_cycles,
+                service_end_cycle=duration_cycles,
+                completion_cycle=duration_cycles,
+            )
         return CopyServiceEstimate(
             transfer_id=transfer.transfer_id,
             engine_id=self.engine_id,
