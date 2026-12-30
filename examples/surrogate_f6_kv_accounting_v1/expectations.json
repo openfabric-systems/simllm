@@ -6,28 +6,28 @@
       "expected": {
         "arrival_anchored_request_metrics": {
           "r0": {
-            "first_token_at_ps": 1000000,
-            "last_token_at_ps": 2000000,
-            "queue_ps": 0,
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 1984000,
             "token_count": 2,
             "tpot_ps": "1000000",
-            "ttft_ps": 1000000
+            "ttft_ps": 984000
           },
           "r1": {
-            "first_token_at_ps": 2000000,
-            "last_token_at_ps": 3000000,
-            "queue_ps": 0,
+            "first_token_at_ps": 1984000,
+            "first_token_queue_ps": 16000,
+            "last_token_at_ps": 2984000,
             "token_count": 2,
             "tpot_ps": "1000000",
-            "ttft_ps": 2000000
+            "ttft_ps": 1984000
           },
           "r2": {
-            "first_token_at_ps": 3000000,
-            "last_token_at_ps": 4000000,
-            "queue_ps": 2000000,
+            "first_token_at_ps": 2984000,
+            "first_token_queue_ps": 2000000,
+            "last_token_at_ps": 3984000,
             "token_count": 2,
             "tpot_ps": "1000000",
-            "ttft_ps": 3000000
+            "ttft_ps": 2984000
           }
         },
         "decision_step_count": 4,
@@ -64,20 +64,20 @@
       "expected": {
         "arrival_anchored_request_metrics": {
           "a": {
-            "first_token_at_ps": 1000000,
-            "last_token_at_ps": 3000000,
-            "queue_ps": 0,
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 2984000,
             "token_count": 3,
             "tpot_ps": "1000000",
-            "ttft_ps": 1000000
+            "ttft_ps": 984000
           },
           "b": {
-            "first_token_at_ps": 1000000,
-            "last_token_at_ps": 5000000,
-            "queue_ps": 0,
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 4984000,
             "token_count": 3,
             "tpot_ps": "2000000",
-            "ttft_ps": 1000000
+            "ttft_ps": 984000
           }
         },
         "decision_step_count": 5,
@@ -117,20 +117,20 @@
       "expected": {
         "arrival_anchored_request_metrics": {
           "first": {
-            "first_token_at_ps": 1000000,
-            "last_token_at_ps": 1000000,
-            "queue_ps": 0,
+            "first_token_at_ps": 984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 984000,
             "token_count": 1,
             "tpot_ps": null,
-            "ttft_ps": 1000000
+            "ttft_ps": 984000
           },
           "repeat": {
-            "first_token_at_ps": 3000000,
-            "last_token_at_ps": 3000000,
-            "queue_ps": 0,
+            "first_token_at_ps": 2984000,
+            "first_token_queue_ps": 0,
+            "last_token_at_ps": 2984000,
             "token_count": 1,
             "tpot_ps": null,
-            "ttft_ps": 1000000
+            "ttft_ps": 984000
           }
         },
         "decision_step_count": 2,

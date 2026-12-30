@@ -67,8 +67,12 @@ oracle-disabled, `v1`, and `v2` outputs byte-for-byte.
     `StepResult` streams (`live_replay == first` and `surrogate_priced == first`).
   - Release-anchored and arrival-anchored (`CompletionReducer` with
     `RequestBookkeeper` arrival records) per-request `TTFT`, `TPOT`,
-    `first_token_at_ps`, `last_token_at_ps`, `queue_ps`, and `token_count` to
-    `0 ps`, matching the frozen integer closed forms in `expectations.json`.
+    `first_token_at_ps`, `last_token_at_ps`, `first_token_queue_ps`, and
+    `token_count` to `0 ps`, matching the frozen integer closed forms in
+    `expectations.json` (where `SerialStepLowerer` lowers `FixedStepProvider`'s
+    `1,000,000 ps` fused step across `24` Granite layers at whole GOAL
+    nanoseconds `24 * (1_000_000 // 24_000) * 1,000 = 984,000 ps` per step,
+    releasing steps at `1,000,000 ps` intervals).
   - Complete `_kv_accounting_summary` (`action_counts`, `token_spans`, and
     `block_visits`) with zero dropped or filtered actions.
 - `B4`: across all `6` `F6` and `F7` cells, ordered `compare_kv_streams` over
