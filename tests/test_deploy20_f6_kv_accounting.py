@@ -477,6 +477,29 @@ def test_device_runtime_step_sink_arrival_bookkeeping_reduces_queue_ttft() -> No
     assert by_req["r2"].ttft_ps == 2_984_000
     assert first_queue == {"r0": 0, "r1": 16_000, "r2": 2_000_000}
 
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "deploy20_study", STUDY_DIR / "run_study.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rs = mod._load_conformance_runner()
+    cfg_json = rs.load_config()
+    cells_by_id = {c.cell_id: c for c in rs.frozen_cells(cfg_json)}
+    dec_records = rs._decision_records(res.records)
+    _, metrics_by_req = mod._price_with_arrival_bookkeeping(
+        rs, cells_by_id["f1-budget16-seqs2"], dec_records, cfg_json
+    )
+    exp = json.loads((STUDY_DIR / "expectations.json").read_text(encoding="utf-8"))
+    assert (
+        metrics_by_req
+        == exp["behavioral_instances"][0]["expected"][
+            "arrival_anchored_request_metrics"
+        ]
+    )
+
 
 def test_v3_bridge_refuses_runner_mismatch_and_bad_slot_write() -> None:
     geom = _geometry(8)

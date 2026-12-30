@@ -319,6 +319,7 @@ def _price_with_arrival_bookkeeping(
     )
     sink.bind_clock(clock)
     priced_steps: list[dict[str, Any]] = []
+    first_token_at_by_req: dict[str, int] = {}
     first_token_queue_by_req: dict[str, int] = {}
     for record in records:
         if clock.now_ps < record.virtual_time_ps:
@@ -328,15 +329,16 @@ def _price_with_arrival_bookkeeping(
         result = sink(record, None)
         for req_m in result.request_metrics:
             if req_m.token_index == 1:
+                first_token_at_by_req[req_m.request_id] = req_m.completed_at_ps
                 first_token_queue_by_req[req_m.request_id] = req_m.attribution.queue_ps
         priced_steps.append(step_result_to_json(result))
         clock.advance_to(max(clock.now_ps, result.completed_at_ps))
     metrics_by_req = {
         metric.request_id: {
-            "first_token_at_ps": metric.first_token_at_ps,
+            "first_token_at_ps": first_token_at_by_req[metric.request_id],
             "first_token_queue_ps": first_token_queue_by_req[metric.request_id],
-            "last_token_at_ps": metric.last_token_at_ps,
-            "token_count": metric.token_count,
+            "last_token_at_ps": metric.completed_at_ps,
+            "token_count": metric.token_index,
             "tpot_ps": None if metric.tpot_ps is None else str(metric.tpot_ps),
             "ttft_ps": metric.ttft_ps,
         }
