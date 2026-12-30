@@ -28,6 +28,7 @@ add_library(simllm_rnic STATIC
     src/rnic_device.cpp
     src/rnic_hw_profile.cpp
     src/rnic_rx_pipeline.cpp
+    src/rnic_subsystem_bus.cpp
     src/rnic_tx_pipeline.cpp
     src/scheduled_collective_cmodel.cpp
     src/session_record.cpp
@@ -249,6 +250,24 @@ if(SIMLLM_RNIC_BUILD_TESTS)
     endif()
     add_test(NAME simllm_rnic_scheduled_collective_cmodel_test
              COMMAND simllm_rnic_scheduled_collective_cmodel_test)
+
+    add_executable(simllm_rnic_subsystem_bus_test
+        tests/rnic_subsystem_bus_test.cpp
+    )
+    target_link_libraries(simllm_rnic_subsystem_bus_test PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_subsystem_bus_test PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_subsystem_bus_test PRIVATE -Werror)
+        endif()
+    endif()
+    add_test(NAME simllm_rnic_subsystem_bus_test
+             COMMAND simllm_rnic_subsystem_bus_test)
 endif()
 
 if(SIMLLM_RNIC_BUILD_TOOLS)
@@ -378,6 +397,15 @@ if(SIMLLM_RNIC_BUILD_TOOLS)
         target_compile_options(simllm_rnic_nic_pacer_control_probe PRIVATE -Wall -Wextra -Wpedantic)
         if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
             target_compile_options(simllm_rnic_nic_pacer_control_probe PRIVATE -Werror)
+        endif()
+    endif()
+
+    add_executable(simllm_rnic_subsystem_bus_probe tools/subsystem_bus_probe.cpp)
+    target_link_libraries(simllm_rnic_subsystem_bus_probe PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_subsystem_bus_probe PRIVATE -Wall -Wextra -Wpedantic)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(simllm_rnic_subsystem_bus_probe PRIVATE -Werror)
         endif()
     endif()
 

@@ -10,6 +10,7 @@
 #include "simllm/rnic/host_memory.h"
 #include "simllm/rnic/pcie_fabric.h"
 #include "simllm/rnic/rnic_rx_pipeline.h"
+#include "simllm/rnic/rnic_subsystem_bus.h"
 #include "simllm/rnic/rnic_tx_pipeline.h"
 #include "simllm/rnic/work_queue.h"
 
@@ -95,6 +96,7 @@ struct RnicDeviceConfig {
     RnicNetworkConfig network;
     RnicHostMemoryConfig host_memory;
     RnicSubmissionConfig submission;
+    RnicSubsystemBusConfig bus;
 };
 
 struct RnicDeviceAttachments {
@@ -108,6 +110,10 @@ struct RnicDeviceAttachments {
     // Optional shared per-NIC transmit pacer across the queue pairs of one
     // endpoint. Null keeps the single-QP local NIC gates unchanged.
     std::shared_ptr<RnicNicPacer> shared_nic_pacer;
+    // Optional shared signal-slot subsystem bus across the queue pairs of one
+    // physical RNIC endpoint. Null creates an owned, auto-sealed bus when
+    // `config.bus.enabled` is true.
+    std::shared_ptr<RnicSubsystemBus> shared_subsystem_bus;
     // The caller owns an injected port and must outlive this device.
     NetworkPort* network_port{nullptr};
 };
@@ -233,6 +239,10 @@ public:
         const noexcept;
     const std::vector<RnicCqConsumptionRecord>& cqConsumptionRecords()
         const noexcept;
+    const RnicSubsystemBus& subsystemBus() const noexcept;
+    bool usesSharedSubsystemBus() const noexcept;
+    const std::vector<RnicBusEvent>& busEvents() const noexcept;
+    std::size_t flushSubsystemBus(Picoseconds now_ps);
     const WqeRecord& wqe(WqeId wqe_id) const;
 
     void validateInvariants() const;
@@ -247,12 +257,18 @@ private:
     void observeCallerTime(Picoseconds now_ps);
     void advanceCallerTime(Picoseconds now_ps);
     void requireHostMemoryLive() const;
+    void wireSubsystemBus();
+    void flushBusThrough(Picoseconds now_ps);
 
     RnicDeviceConfig config_;
     RnicDeviceStageReport stage_report_;
     std::shared_ptr<PcieFabric> pcie_fabric_;
     std::shared_ptr<VirtualHostMemory> host_memory_;
     std::shared_ptr<RnicNicPacer> nic_pacer_;
+    std::shared_ptr<RnicSubsystemBus> subsystem_bus_;
+    RnicDeviceBusEndpoints bus_endpoints_;
+    std::uint64_t bus_slot_invocations_{0};
+    bool uses_shared_subsystem_bus_{false};
     std::unique_ptr<InertNetworkPort> inert_network_port_;
     std::unique_ptr<RnicTxPipeline> tx_pipeline_;
     std::unique_ptr<RnicRxPipeline> rx_pipeline_;
