@@ -327,10 +327,10 @@ class GpuPortConfig:
         if vendor_req is not None and self.enabled and self.declared_ceiling is None:
             label, blocked = vendor_req
             raise ValueError(
-                f"port {self.port_id!r} declares the {label} protocol without a "
-                f"declared {label} profile ceiling; vendor port instantiation is "
-                f"COMP-35 and must supply a declared {label} ceiling with its own "
-                f"provenance and validity window before {blocked} may run"
+                f"port {self.port_id!r} declares the {label} protocol, which has "
+                "no first-party or declared profile in this repository; vendor "
+                f"port instantiation is COMP-35 and must supply a declared {label} "
+                f"ceiling with its own provenance before {blocked} may run"
             )
 
     def _validate_capabilities(self) -> None:
