@@ -111,6 +111,29 @@ backend submodules.
   stage-selective sub-cohort ping-pong plus unified-pass single-queue overlap
   (`simllm_sched_selective_stage_overlap_simulate`) without altering any
   existing ABI v1 `rnic_cm_*` structure size or preset hash.
+- `RdmaWorkQueueSession` (`simllm/rnic/rdma_work_queue.h`) +
+  `RNIC_BOOKKEEPING_V2_SCHEMA` (`simllm-rnic-bookkeeping-v2`): the structural
+  multi-queue RDMA work-queue and standalone completion-queue registry. One
+  native session owns endpoint-scoped `SQ`, `RQ`, `SRQ` and standalone shared
+  `CQ` objects while keeping the single-SQ `WorkQueue` (`work_queue.h`) byte
+  locked. Send work requests encode control, RDMA/atomic transport, inline
+  payload and SGE segments into 64-byte `WQEBB`s across circular rings, accept
+  verbs WR chains by prefix (`bad_wr_index`), serialize fenced operations behind
+  prior `SQ` transport retirement, suppress requester CQEs on successful
+  unsignaled sends, and reclaim `SQ` ring capacity through `signaled_cq_poll`,
+  `later_signaled_cq_poll`, `drainUnsignaledTail` (`modeled_drain`) or
+  `teardownSq` (`qp_teardown`). Two-sided sends match posted `RQ` or dynamically
+  bound `SRQ` receives (`SRQ` low-watermark limit events, `RNR` error CQEs on
+  exhaustion, responder `LocalLengthError` on undersized buffers) while
+  one-sided operations consume no receive WQE. Standalone `CQ`s model `64 B` and
+  `128 B` format profiles, `MiniCqeSameQueue` compression, owner-phase wrap,
+  count/period moderation, solicited or any-CQE completion-channel arming,
+  optional `PcieFabric` CQE posted writes, and fatal overrun. Capture-joined
+  `ibverbs_entry_at_ps` stays optional (`null` when unjoined), NIC start is
+  defined at `first_packet_at_ps`, and quiescent `simllm-rnic-bookkeeping-v2`
+  records reconcile 1 to 1 into `BookkeepingLedger` `simllm-request-bookkeeping-v3`
+  ([rdma_work_queue_v1](../../examples/rdma_work_queue_v1/RESULTS.md), closing
+  BACK-9).
 - `QpLifecycleSession` (`simllm/rnic/qp_lifecycle.h`,
   `simllm-rnic-qp-lifecycle-v1`): the structural Queue Pair lifecycle, two-RNIC
   pairing, and three-tier context-placement engine. Covers verbs state
@@ -1778,47 +1801,6 @@ created" statement stands and refers to different, never-registered work.
   and failure-before-publication tests. The absent session option preserves
   the accepted stateless ideal path and physical multi-artifact refusal.
 
-- BACK-9 (Completeness; P1; L): replace the timing-neutral WQE ledger with
-  the structural **RDMA
-  Work Queue**, merging the old WQE lifecycle and per-WQE-start work. Model
-  verbs WR chains, WQE construction, SQ/RQ/SRQ rings, many-WQ CQ sharing,
-  doorbell batches, WQEBB and WR indices, fences, inline data, signaled and
-  unsignaled sends, receive consumption, finite depth, wrap and reclamation.
-  The native RNIC session owns a registry of SQ, RQ, SRQ and standalone CQ
-  objects. A send WQE has one SQ and send CQ; a receive WQE has one RQ or SRQ
-  and receive CQ. Matching is a later event, not a remote-RQ parent on the send
-  WQE. Multiple WQs may share one CQ, so CQ state must not remain embedded in
-  one SQ object. Canonical result records use the stable endpoint, owning-WQ
-  and post-sequence key and project exactly into the public bookkeeping
-  schema. Successful unsignaled sends emit no CQE. One-sided operations emit
-  no receive WQE, while SEND consumes one posted receive WQE or produces the
-  modeled RNR outcome.
-  CQ is a real host-memory queue with requester/responder/error CQEs, owner
-  phase, producer/consumer indices, 64/128-byte format profiles, compression,
-  moderation policy, polling, completion-channel notification requests and
-  overrun. BACK-17 owns optional BlueFlame transport and MSI-X delivery, not
-  the CQ's logical moderation, arming or polling policy.
-  Normalized CQE content includes WR ID, QPN/source QP, opcode, status,
-  opcode-valid byte count, immediate/invalidate data, flags, syndrome and
-  vendor syndrome; provider-derived fields and valid bits stay explicit.
-  Record optional capture-provenance `ibverbs_entry_at`, then native
-  `posted_at`, `doorbelled_at`, `doorbell_seen_at`, WQE-fetch begin/end,
-  `qpc_ready_at`, `admitted_at`, first/last packet, transport retirement, CQE
-  visibility and poll time. Define NIC start as first-packet issue, never as
-  `ibv_post_send` return. Reported per-WQE start latency is a derived difference
-  over available timestamps, not a separately scheduled constant. The native
-  model never fabricates an `ibverbs_entry_at` value when no capture is joined.
-  The first one-SQ/one-CQ send slice is complete, including prefix acceptance,
-  finite depth, batching, ordered retirement, signaling, poll-time reclaim,
-  CQ wrap/owner generation and controlled first-failure evidence. Remaining
-  scope includes RQ/SRQ, multiple WQs and shared CQs, WQEBB encoding, fences,
-  inline WQE encodings, CQE format profiles, compression, moderation and
-  completion-channel notification semantics, including an explicit modeled
-  drain or teardown rule for an all-unsignaled tail. Acceptance includes two
-  WQs sharing one CQ, RQ and SRQ receive matching, a one-sided no-RQ case, an
-  unsignaled no-CQE case, later-signaled and modeled-drain or teardown
-  reclamation, and exact native-result to public-projection reconciliation at
-  quiescence.
 - BACK-12 (Completeness; P1; L): implement the TX/RX hardware pipelines and
   cross-layer fault
   boundary. Include WQE decode, context/translation lookup, opcode-specific

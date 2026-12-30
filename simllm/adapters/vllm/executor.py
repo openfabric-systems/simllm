@@ -555,6 +555,11 @@ class StepTranslator:
     a vLLM installation. The scheduler reports ``num_computed_tokens`` afresh
     every step, so the translator trusts that value instead of accumulating
     its own: preemption resets it.
+
+    ``sampled_request_ids`` is populated automatically whenever ``num_sampled``
+    is a strict subset of ``scheduled`` (``0 < num_sampled < len(scheduled)``),
+    and on all steps when ``emit_sampled_request_ids=True``, preserving omitted
+    wire behavior for zero-sample and all-sample steps by default (CORE-17).
     """
 
     def __init__(self, *, emit_sampled_request_ids: bool = False) -> None:
@@ -652,13 +657,17 @@ class StepTranslator:
             produces_token.append(context_length >= state.prompt_len)
 
         finished = sorted(finished_req_ids)
+        num_sampled = sum(produces_token)
+        emit_sampled_ids = self._emit_sampled_request_ids or (
+            0 < num_sampled < len(scheduled)
+        )
         record = StepRecord(
             step_index=step_index,
             virtual_time_ps=virtual_time_ps,
             scheduled=scheduled,
             preempted_request_ids=sorted(preempted_req_ids),
             finished_request_ids=finished,
-            num_sampled=sum(produces_token),
+            num_sampled=num_sampled,
             sampled_request_ids=(
                 [
                     request_id
@@ -667,7 +676,7 @@ class StepTranslator:
                     )
                     if sampled
                 ]
-                if self._emit_sampled_request_ids
+                if emit_sampled_ids
                 else None
             ),
         )
