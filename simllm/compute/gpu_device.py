@@ -76,12 +76,22 @@ from simllm.compute.gpu_model import (
     CopyEngineProfile,
     CopyEngineServiceModel,
     GpuArchitectureProfile,
+    NvlinkProfile,
     SmSchedulerModel,
 )
 
 GPU_DEVICE_IMPLEMENTATION = "simllm-gpu-device-v1"
 GPU_DEVICE_CONFIG_VERSION = 1
 GPU_PORT_CONFIG_VERSION = 1
+UALINK_1_0_DATA_GTPS = 200.0
+UALINK_1_0_SIGNALING_GTPS = 212.5
+
+
+class GpuCollectiveProducer(str, Enum):
+    """Collective communication software stack driving a device's peer ports."""
+
+    NCCL = "nccl"
+    RCCL = "rccl"
 
 
 class GpuPortProtocol(str, Enum):
@@ -183,14 +193,12 @@ _ROLE_PROTOCOLS: dict[GpuPortRole, tuple[GpuPortProtocol, ...]] = {
     ),
 }
 
-#: Peer-link protocols this repository can name but cannot price. Neither has a
-#: first-party measurement or a declared profile here, and the only public
-#: figures for either are vendor nameplate, so a port claiming one is rejected
-#: during configuration rather than at first use. The value is
-#: ``(display name, what stays blocked)`` for the diagnostic. Removing an entry
-#: is how vendor instantiation lands: it requires a declared ceiling carrying
-#: its own provenance and validity window, which is COMP-35.
-_UNPROFILED_PEER_PROTOCOLS: dict[GpuPortProtocol, tuple[str, str]] = {
+#: Peer-link protocols that have no first-party measurement in this repository.
+#: Vendor instantiation (COMP-35) permits them only when the port supplies an
+#: explicit non-first-party declared ceiling carrying its own provenance and
+#: non-empty validity window, and the enclosing device declares a matching
+#: collective producer.
+_VENDOR_DECLARATION_REQUIRED_PROTOCOLS: dict[GpuPortProtocol, tuple[str, str]] = {
     GpuPortProtocol.XGMI: ("xGMI", "an AMD cell"),
     GpuPortProtocol.UALINK: ("UALink", "a UALink cell"),
 }
@@ -242,6 +250,8 @@ class GpuPortCeiling:
     reference: str = ""
     relative_uncertainty: float | None = None
     created: str = ""
+    validity_window: str = ""
+    peer_store_latency_cycles: int | None = None
 
     def __post_init__(self) -> None:
         _require_positive_number("bytes_per_cycle", self.bytes_per_cycle)
@@ -251,8 +261,13 @@ class GpuPortCeiling:
         _require_text("source", self.source)
         _require_optional_text("reference", self.reference)
         _require_optional_text("created", self.created)
+        _require_optional_text("validity_window", self.validity_window)
         if self.relative_uncertainty is not None:
             _require_nonnegative_number("relative_uncertainty", self.relative_uncertainty)
+        if self.peer_store_latency_cycles is not None:
+            _require_nonnegative_int(
+                "peer_store_latency_cycles", self.peer_store_latency_cycles
+            )
 
     @property
     def bytes_per_second(self) -> float:
@@ -302,20 +317,20 @@ class GpuPortConfig:
         self._validate_declared_ceiling()
 
     def _validate_protocol(self) -> None:
-        unprofiled = _UNPROFILED_PEER_PROTOCOLS.get(self.protocol)
-        if unprofiled is not None:
-            label, blocked = unprofiled
-            raise ValueError(
-                f"port {self.port_id!r} declares the {label} protocol, which has no "
-                "first-party or declared profile in this repository; vendor port "
-                f"instantiation is COMP-35 and must supply a declared {label} ceiling "
-                f"with its own provenance before {blocked} may run"
-            )
         if self.protocol not in _ROLE_PROTOCOLS[self.role]:
             allowed = ", ".join(item.value for item in _ROLE_PROTOCOLS[self.role])
             raise ValueError(
                 f"port {self.port_id!r} declares protocol {self.protocol.value!r} on "
                 f"role {self.role.value!r}, which carries only: {allowed}"
+            )
+        vendor_req = _VENDOR_DECLARATION_REQUIRED_PROTOCOLS.get(self.protocol)
+        if vendor_req is not None and self.enabled and self.declared_ceiling is None:
+            label, blocked = vendor_req
+            raise ValueError(
+                f"port {self.port_id!r} declares the {label} protocol without a "
+                f"declared {label} profile ceiling; vendor port instantiation is "
+                f"COMP-35 and must supply a declared {label} ceiling with its own "
+                f"provenance and validity window before {blocked} may run"
             )
 
     def _validate_capabilities(self) -> None:
@@ -428,6 +443,25 @@ class GpuPortConfig:
                 "date; the derived provenance must carry the date the "
                 "declaration was made, and this library never reads the clock"
             )
+        vendor_req = _VENDOR_DECLARATION_REQUIRED_PROTOCOLS.get(self.protocol)
+        if vendor_req is not None:
+            label, _ = vendor_req
+            if (
+                self.declared_ceiling.provenance
+                is GpuPortCeilingProvenance.FIRST_PARTY_MEASURED
+            ):
+                raise ValueError(
+                    f"port {self.port_id!r} claims first-party measured provenance "
+                    f"on {label}, which has no first-party measurement in this "
+                    "repository; declare vendor_nameplate or model_configuration "
+                    "provenance with an explicit validity window"
+                )
+            if not self.declared_ceiling.validity_window.strip():
+                raise ValueError(
+                    f"port {self.port_id!r} declares a {label} ceiling without a "
+                    "validity_window; COMP-35 requires an explicit validity window "
+                    f"on every declared {label} profile"
+                )
 
     def advertises(self, capability: GpuPortCapability) -> bool:
         _require_enum("capability", capability, GpuPortCapability)
@@ -441,6 +475,7 @@ class GpuDeviceConfig:
     device_id: str
     version: int = GPU_DEVICE_CONFIG_VERSION
     ports: tuple[GpuPortConfig, ...] = ()
+    collective_producer: GpuCollectiveProducer | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ports", tuple(self.ports))
@@ -452,10 +487,59 @@ class GpuDeviceConfig:
         _require_text("device_id", self.device_id)
         if any(not isinstance(port, GpuPortConfig) for port in self.ports):
             raise TypeError("ports must contain GpuPortConfig records")
+        if self.collective_producer is not None:
+            _require_enum(
+                "collective_producer",
+                self.collective_producer,
+                GpuCollectiveProducer,
+            )
         port_ids = [port.port_id for port in self.ports]
         if len(set(port_ids)) != len(port_ids):
             raise ValueError(f"device {self.device_id!r} declares a duplicate port ID")
+        self._validate_collective_producer()
         self._validate_mechanism_authority()
+
+    @property
+    def resolved_collective_producer(self) -> GpuCollectiveProducer:
+        return (
+            self.collective_producer
+            if self.collective_producer is not None
+            else GpuCollectiveProducer.NCCL
+        )
+
+    def _validate_collective_producer(self) -> None:
+        protocols = {port.protocol for port in self.ports}
+        has_xgmi = GpuPortProtocol.XGMI in protocols
+        has_ualink = GpuPortProtocol.UALINK in protocols
+        has_nvidia_link = (
+            GpuPortProtocol.NVLINK in protocols
+            or GpuPortProtocol.NVLINK_C2C in protocols
+        )
+        if has_xgmi and has_nvidia_link:
+            raise ValueError(
+                f"device {self.device_id!r} mixes AMD xGMI and NVIDIA NVLink ports"
+            )
+        if has_xgmi and self.collective_producer is not GpuCollectiveProducer.RCCL:
+            xgmi_ports = ", ".join(
+                p.port_id for p in self.ports if p.protocol is GpuPortProtocol.XGMI
+            )
+            raise ValueError(
+                f"device {self.device_id!r} declares AMD xGMI port(s) ({xgmi_ports}) "
+                "and must set collective_producer=GpuCollectiveProducer.RCCL"
+            )
+        if has_nvidia_link and self.collective_producer is GpuCollectiveProducer.RCCL:
+            raise ValueError(
+                f"device {self.device_id!r} declares NVIDIA NVLink port(s) and "
+                "cannot set collective_producer=GpuCollectiveProducer.RCCL"
+            )
+        if has_ualink and self.collective_producer is None:
+            ualink_ports = ", ".join(
+                p.port_id for p in self.ports if p.protocol is GpuPortProtocol.UALINK
+            )
+            raise ValueError(
+                f"device {self.device_id!r} declares UALink port(s) ({ualink_ports}) "
+                "and must explicitly declare collective_producer (NCCL or RCCL)"
+            )
 
     def _validate_mechanism_authority(self) -> None:
         peer_ports = [port for port in self.ports if port.enabled and port.role is GpuPortRole.PEER_LINK]
@@ -586,6 +670,35 @@ class GpuPortReport:
     architecture_relative_uncertainty: float
 
 
+@dataclass(frozen=True, kw_only=True)
+class GpuVendorPortReport:
+    """Extended read-only port report carrying collective producer and validity window."""
+
+    device_implementation: str
+    device_id: str
+    collective_producer: str
+    architecture_profile_id: str
+    port_id: str
+    protocol: str
+    role: str
+    direction: str
+    enabled: bool
+    applicability: str
+    capabilities: tuple[str, ...]
+    copy_engine_id: str
+    copy_directions: tuple[str, ...]
+    ceiling_bytes_per_cycle: float | None
+    ceiling_bytes_per_second: float | None
+    ceiling_clock_hz: int | None
+    ceiling_provenance: str
+    ceiling_source: str
+    ceiling_reference: str
+    ceiling_relative_uncertainty: float | None
+    ceiling_created: str
+    ceiling_validity_window: str
+    architecture_relative_uncertainty: float
+
+
 class GpuDevice:
     """One composed GPU: an architecture profile plus its typed ports.
 
@@ -606,6 +719,7 @@ class GpuDevice:
             raise TypeError("architecture must be a GpuArchitectureProfile")
         self.config = config
         self.base_architecture = architecture
+        self.collective_producer = config.resolved_collective_producer
         self._ports = tuple(self._resolve(port) for port in config.ports)
         self._ports_by_id = {port.port_id: port for port in self._ports}
         self.architecture = self._effective_architecture()
@@ -694,6 +808,52 @@ class GpuDevice:
             for port in self._ports
         )
 
+    def vendor_port_reports(self) -> tuple[GpuVendorPortReport, ...]:
+        return tuple(
+            GpuVendorPortReport(
+                device_implementation=GPU_DEVICE_IMPLEMENTATION,
+                device_id=self.device_id,
+                collective_producer=self.collective_producer.value,
+                architecture_profile_id=self.architecture.profile_id,
+                port_id=port.port_id,
+                protocol=port.protocol.value,
+                role=port.role.value,
+                direction=port.direction.value,
+                enabled=port.enabled,
+                applicability=port.applicability.value,
+                capabilities=tuple(item.value for item in port.capabilities),
+                copy_engine_id=port.copy_engine_id or "",
+                copy_directions=tuple(item.value for item in port.copy_directions),
+                ceiling_bytes_per_cycle=(
+                    None if port.ceiling is None else port.ceiling.bytes_per_cycle
+                ),
+                ceiling_bytes_per_second=(
+                    None if port.ceiling is None else port.ceiling.bytes_per_second
+                ),
+                ceiling_clock_hz=(
+                    None if port.ceiling is None else port.ceiling.clock_hz
+                ),
+                ceiling_provenance=(
+                    "" if port.ceiling is None else port.ceiling.provenance.value
+                ),
+                ceiling_source=("" if port.ceiling is None else port.ceiling.source),
+                ceiling_reference=(
+                    "" if port.ceiling is None else port.ceiling.reference
+                ),
+                ceiling_relative_uncertainty=(
+                    None if port.ceiling is None else port.ceiling.relative_uncertainty
+                ),
+                ceiling_created=("" if port.ceiling is None else port.ceiling.created),
+                ceiling_validity_window=(
+                    "" if port.ceiling is None else port.ceiling.validity_window
+                ),
+                architecture_relative_uncertainty=(
+                    self.architecture.calibration.relative_uncertainty
+                ),
+            )
+            for port in self._ports
+        )
+
     def _resolve(self, config: GpuPortConfig) -> GpuPort:
         if config.advertises(GpuPortCapability.PEER_PACKET_SERVICE):
             raise ValueError("peer packet ports require GpuPeerPacketSession with explicit physical attachments")
@@ -740,20 +900,41 @@ class GpuDevice:
         calibration = self.base_architecture.calibration
         values: list[tuple[str, float, int]] = []
         if config.advertises(GpuPortCapability.PEER_STORE_EGRESS):
-            if calibration.nvlink is None:
-                raise ValueError(
-                    f"port {config.port_id!r} claims the peer-store egress cursor "
-                    f"but calibration {calibration.calibration_id!r} declares no "
-                    "NVLink profile; a port with no measured or declared profile "
-                    "fails closed"
+            if config.protocol in _VENDOR_DECLARATION_REQUIRED_PROTOCOLS:
+                if config.enabled:
+                    assert config.declared_ceiling is not None
+                    if (
+                        calibration.nvlink is None
+                        and config.declared_ceiling.peer_store_latency_cycles is None
+                    ):
+                        raise ValueError(
+                            f"port {config.port_id!r} claims the peer-store egress "
+                            f"cursor on calibration {calibration.calibration_id!r} "
+                            "with no base peer-store profile and omits "
+                            "peer_store_latency_cycles on its declared ceiling"
+                        )
+                    values.append(
+                        (
+                            "vendor peer-store egress slot",
+                            config.declared_ceiling.bytes_per_cycle,
+                            calibration.core_clock_hz,
+                        )
+                    )
+            else:
+                if calibration.nvlink is None:
+                    raise ValueError(
+                        f"port {config.port_id!r} claims the peer-store egress cursor "
+                        f"but calibration {calibration.calibration_id!r} declares no "
+                        "NVLink profile; a port with no measured or declared profile "
+                        "fails closed"
+                    )
+                values.append(
+                    (
+                        "nvlink egress cursor",
+                        calibration.nvlink.bandwidth_bytes_per_cycle,
+                        calibration.core_clock_hz,
+                    )
                 )
-            values.append(
-                (
-                    "nvlink egress cursor",
-                    calibration.nvlink.bandwidth_bytes_per_cycle,
-                    calibration.core_clock_hz,
-                )
-            )
         if config.advertises(GpuPortCapability.COPY_ENGINE_TRANSFER):
             engine = self._copy_engine(config)
             self._require_complete_bidirectional(config, engine)
@@ -887,11 +1068,23 @@ class GpuDevice:
             if ceiling.reference and ceiling.reference not in references:
                 references.append(ceiling.reference)
             if port.advertises(GpuPortCapability.PEER_STORE_EGRESS):
-                assert nvlink is not None
-                nvlink = replace(
-                    nvlink,
-                    bandwidth_bytes_per_cycle=ceiling.bytes_per_cycle,
-                )
+                if nvlink is None:
+                    assert ceiling.peer_store_latency_cycles is not None
+                    nvlink = NvlinkProfile(
+                        latency_cycles=ceiling.peer_store_latency_cycles,
+                        bandwidth_bytes_per_cycle=ceiling.bytes_per_cycle,
+                    )
+                else:
+                    latency = (
+                        nvlink.latency_cycles
+                        if ceiling.peer_store_latency_cycles is None
+                        else ceiling.peer_store_latency_cycles
+                    )
+                    nvlink = replace(
+                        nvlink,
+                        latency_cycles=latency,
+                        bandwidth_bytes_per_cycle=ceiling.bytes_per_cycle,
+                    )
             if port.advertises(GpuPortCapability.COPY_ENGINE_TRANSFER):
                 assert port.copy_engine_id is not None
                 engine = engines[port.copy_engine_id]
@@ -1062,6 +1255,11 @@ def _require_positive_int(name: str, value: object) -> None:
         raise ValueError(f"{name} must be a positive integer")
 
 
+def _require_nonnegative_int(name: str, value: object) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+
+
 def _require_positive_number(name: str, value: object) -> None:
     if (
         isinstance(value, bool)
@@ -1082,12 +1280,235 @@ def _require_nonnegative_number(name: str, value: object) -> None:
         raise ValueError(f"{name} must be a non-negative finite number")
 
 
+def declared_xgmi_ceiling(
+    *,
+    signaling_gbps_per_lane: float,
+    lanes_per_link: int,
+    peer_links: int,
+    clock_hz: int,
+    source: str,
+    validity_window: str,
+    relative_uncertainty: float,
+    created: str,
+    provenance: GpuPortCeilingProvenance = GpuPortCeilingProvenance.VENDOR_NAMEPLATE,
+    reference: str = "",
+    directions: int = 1,
+    peer_store_latency_cycles: int | None = None,
+) -> GpuPortCeiling:
+    """Build a unidirectional AMD xGMI / Infinity Fabric declared port ceiling.
+
+    AMD spec tables report bidirectional sums (`directions = 2`). A port ceiling
+    prices one direction of transfer, so passing `directions != 1` fails closed.
+    """
+
+    _require_positive_number("signaling_gbps_per_lane", signaling_gbps_per_lane)
+    _require_positive_int("lanes_per_link", lanes_per_link)
+    _require_positive_int("peer_links", peer_links)
+    _require_positive_int("clock_hz", clock_hz)
+    if isinstance(directions, bool) or not isinstance(directions, int):
+        raise TypeError("directions must be an integer")
+    if directions != 1:
+        raise ValueError(
+            f"xGMI ceiling directions must be 1 (unidirectional payload rate), "
+            f"got {directions}; AMD spec-sheet bidirectional sums (directions=2) "
+            "overstate one-way serialization bandwidth by 2x"
+        )
+    if provenance in (
+        GpuPortCeilingProvenance.CALIBRATION_DERIVED,
+        GpuPortCeilingProvenance.FIRST_PARTY_MEASURED,
+    ):
+        raise ValueError(
+            f"declared xGMI ceiling cannot claim {provenance.value!r} provenance "
+            "without a first-party AMD measurement in this repository"
+        )
+    if not isinstance(validity_window, str) or not validity_window.strip():
+        raise ValueError(
+            "declared xGMI ceiling requires a non-empty validity_window"
+        )
+    unidirectional_bps = (
+        float(signaling_gbps_per_lane) * 1_000_000_000.0 * lanes_per_link * peer_links
+    ) / 8.0
+    return GpuPortCeiling(
+        bytes_per_cycle=unidirectional_bps / clock_hz,
+        clock_hz=clock_hz,
+        provenance=provenance,
+        source=source,
+        reference=reference,
+        relative_uncertainty=relative_uncertainty,
+        created=created,
+        validity_window=validity_window,
+        peer_store_latency_cycles=peer_store_latency_cycles,
+    )
+
+
+def declared_ualink_ceiling(
+    *,
+    data_rate_gtps_per_lane: float,
+    lanes: int,
+    clock_hz: int,
+    source: str,
+    validity_window: str,
+    relative_uncertainty: float,
+    created: str,
+    provenance: GpuPortCeilingProvenance = GpuPortCeilingProvenance.VENDOR_NAMEPLATE,
+    reference: str = "",
+    directions: int = 1,
+    peer_store_latency_cycles: int | None = None,
+) -> GpuPortCeiling:
+    """Build a unidirectional UALink declared port ceiling from payload data rate.
+
+    UALink 200G 1.0 carries a 200.0 GT/s payload data rate over a 212.5 GT/s
+    layer-1/FEC signalling rate. Passing the 212.5 GT/s raw signalling rate as a
+    payload data rate fails closed instead of overstating payload bandwidth by
+    6.25 percent.
+    """
+
+    _require_positive_number("data_rate_gtps_per_lane", data_rate_gtps_per_lane)
+    _require_positive_int("lanes", lanes)
+    _require_positive_int("clock_hz", clock_hz)
+    if isinstance(directions, bool) or not isinstance(directions, int):
+        raise TypeError("directions must be an integer")
+    if directions != 1:
+        raise ValueError(
+            f"UALink ceiling directions must be 1 (unidirectional payload rate), "
+            f"got {directions}"
+        )
+    if math.isclose(
+        float(data_rate_gtps_per_lane),
+        UALINK_1_0_SIGNALING_GTPS,
+        rel_tol=1e-6,
+        abs_tol=1e-9,
+    ):
+        raise ValueError(
+            f"UALink data_rate_gtps_per_lane={data_rate_gtps_per_lane!r} is the "
+            f"UALink 200G 1.0 raw layer-1/FEC signalling rate "
+            f"({UALINK_1_0_SIGNALING_GTPS} GT/s); pass the {UALINK_1_0_DATA_GTPS} "
+            "GT/s payload data rate so signalling overhead is not priced as payload"
+        )
+    if provenance in (
+        GpuPortCeilingProvenance.CALIBRATION_DERIVED,
+        GpuPortCeilingProvenance.FIRST_PARTY_MEASURED,
+    ):
+        raise ValueError(
+            f"declared UALink ceiling cannot claim {provenance.value!r} provenance "
+            "without a first-party UALink measurement in this repository"
+        )
+    if not isinstance(validity_window, str) or not validity_window.strip():
+        raise ValueError(
+            "declared UALink ceiling requires a non-empty validity_window"
+        )
+    unidirectional_bps = (
+        float(data_rate_gtps_per_lane) * 1_000_000_000.0 * lanes
+    ) / 8.0
+    return GpuPortCeiling(
+        bytes_per_cycle=unidirectional_bps / clock_hz,
+        clock_hz=clock_hz,
+        provenance=provenance,
+        source=source,
+        reference=reference,
+        relative_uncertainty=relative_uncertainty,
+        created=created,
+        validity_window=validity_window,
+        peer_store_latency_cycles=peer_store_latency_cycles,
+    )
+
+
+def vendor_peer_gpu_device_config(
+    architecture: GpuArchitectureProfile,
+    *,
+    peer_protocol: GpuPortProtocol,
+    collective_producer: GpuCollectiveProducer,
+    peer_store_ceiling: GpuPortCeiling | None = None,
+    peer_copy_ceiling: GpuPortCeiling | None = None,
+    device_id: str | None = None,
+    host_protocol: GpuPortProtocol = GpuPortProtocol.PCIE,
+    include_peer_store: bool | None = None,
+) -> GpuDeviceConfig:
+    """Compose a GPU device with PCIe host ports and declared xGMI or UALink peer ports."""
+
+    if not isinstance(architecture, GpuArchitectureProfile):
+        raise TypeError("architecture must be a GpuArchitectureProfile")
+    _require_enum("peer_protocol", peer_protocol, GpuPortProtocol)
+    _require_enum(
+        "collective_producer", collective_producer, GpuCollectiveProducer
+    )
+    if peer_protocol not in _VENDOR_DECLARATION_REQUIRED_PROTOCOLS:
+        raise ValueError(
+            f"vendor_peer_gpu_device_config expects an xGMI or UALink peer_protocol, "
+            f"got {peer_protocol.value!r}"
+        )
+    calibration = architecture.calibration
+    ports: list[GpuPortConfig] = []
+    host_spec = (
+        (CopyDirection.HOST_TO_DEVICE, GpuPortDirection.INGRESS, "ingress"),
+        (CopyDirection.DEVICE_TO_HOST, GpuPortDirection.EGRESS, "egress"),
+    )
+    for engine in calibration.copy_engines:
+        for copy_direction, port_direction, label in host_spec:
+            if copy_direction in engine.directions:
+                ports.append(
+                    GpuPortConfig(
+                        port_id=f"{host_protocol.value}-host-{label}-{engine.engine_id}",
+                        protocol=host_protocol,
+                        role=GpuPortRole.HOST_LINK,
+                        direction=port_direction,
+                        capabilities=(GpuPortCapability.COPY_ENGINE_TRANSFER,),
+                        copy_engine_id=engine.engine_id,
+                        copy_directions=(copy_direction,),
+                    )
+                )
+        if CopyDirection.PEER_TO_PEER in engine.directions:
+            ports.append(
+                GpuPortConfig(
+                    port_id=f"{peer_protocol.value}-peer-copy-{engine.engine_id}",
+                    protocol=peer_protocol,
+                    role=GpuPortRole.PEER_LINK,
+                    direction=GpuPortDirection.EGRESS,
+                    capabilities=(
+                        GpuPortCapability.COPY_ENGINE_TRANSFER,
+                        GpuPortCapability.CEILING_OVERRIDE,
+                    ),
+                    copy_engine_id=engine.engine_id,
+                    copy_directions=(CopyDirection.PEER_TO_PEER,),
+                    declared_ceiling=peer_copy_ceiling,
+                )
+            )
+    want_peer_store = (
+        (calibration.nvlink is not None or peer_store_ceiling is not None)
+        if include_peer_store is None
+        else bool(include_peer_store)
+    )
+    if want_peer_store:
+        ports.append(
+            GpuPortConfig(
+                port_id=f"{peer_protocol.value}-peer-store",
+                protocol=peer_protocol,
+                role=GpuPortRole.PEER_LINK,
+                direction=GpuPortDirection.EGRESS,
+                capabilities=(
+                    GpuPortCapability.PEER_STORE_EGRESS,
+                    GpuPortCapability.CEILING_OVERRIDE,
+                ),
+                declared_ceiling=peer_store_ceiling,
+            )
+        )
+    return GpuDeviceConfig(
+        device_id=device_id
+        or f"{architecture.profile_id}-{peer_protocol.value}-device",
+        ports=tuple(ports),
+        collective_producer=collective_producer,
+    )
+
+
 __all__ = [
     "GPU_DEVICE_CONFIG_VERSION",
     "GPU_DEVICE_IMPLEMENTATION",
     "GPU_PORT_CONFIG_VERSION",
     "MECHANISM_CAPABILITIES",
     "TRANSPORT_CONTROL_CAPABILITIES",
+    "UALINK_1_0_DATA_GTPS",
+    "UALINK_1_0_SIGNALING_GTPS",
+    "GpuCollectiveProducer",
     "GpuDevice",
     "GpuDeviceConfig",
     "GpuPort",
@@ -1100,5 +1521,9 @@ __all__ = [
     "GpuPortProtocol",
     "GpuPortReport",
     "GpuPortRole",
+    "GpuVendorPortReport",
+    "declared_ualink_ceiling",
+    "declared_xgmi_ceiling",
     "default_gpu_device_config",
+    "vendor_peer_gpu_device_config",
 ]
