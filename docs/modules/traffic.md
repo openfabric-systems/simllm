@@ -210,10 +210,20 @@ projection without charging the analytic local duration again.
   `CollectiveLatencyProfile.realized_fixed_cost_ps` and
   `CollectiveFixedCostEnvelope.realized_bracket_ps` accept
   `crosses_fabric: bool = True` so a locality-bearing consumer queries the
-  realized fixed cost of the path that actually ran. `HtsimStepSinkConfig` takes
-  the envelope and the arm as one selection, mutually exclusive with the bare
-  profile spelling; the `off` arm resolves to no profile and is exactly the
-  default path.
+  realized fixed cost of the path that actually ran. Every profile also declares
+  `source_transport_ps` per width (`0` ps on `collective-fixed-cost-floor-v1`,
+  `2 * (W - 1) * 1,617,160` ps on `b200-nccl-2.27-local-v1`,
+  `2 * (W - 1) * 3,000,000` ps on `b200-nccl-2.27-cross-node-provisional-v1`,
+  and `37,580,800` ps at width 2 on `a100-nccl-2.31-cross-node-socket-v1`), and
+  opt-in `deduplicate_backend_propagation: bool = False` (or the named
+  `*-dedup-v1` profiles and `intra-node-fixed-cost-dedup-v1` and
+  `cross-node-fixed-cost-provisional-dedup-v1` envelopes) deducts
+  `min(source_transport_ps[W], propagation_reference_ps)` only on
+  fabric-crossing collectives (`0` ps locally) while keeping the uncorrected
+  `v1` baselines byte-identical. `HtsimStepSinkConfig` takes the envelope and
+  the arm as one selection (plus optional `deduplicate_backend_propagation`),
+  mutually exclusive with the bare profile spelling; the `off` arm resolves to
+  no profile and is exactly the default path.
 - Every profile that joins an envelope carries a
   `CollectiveLatencyProvenance` record: an evidence class of `calibrated`,
   `transferred-at-use`, `provisional-transferred` or `structural-floor`, the
@@ -986,7 +996,19 @@ service is 10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the
 profile's 70,027,079,100 bytes/s, so on a locality-bearing cell the `lower`
 arm is a bandwidth arm rather than a null arm. That coupling is intended, since
 the intercept and the slope were fitted together, and it is recorded here so a
-study reports all three arms rather than treating `lower` as `off`.
+study reports all three arms rather than treating `lower` as `off`. Opt-in
+backend-propagation deduplication (TRAF-37) is validated by
+[examples/collective_propagation_dedup_v1](../../examples/collective_propagation_dedup_v1/RESULTS.md)
+(6/6 fatal guards, 8/8 exact-oracle rows, 6/6 prospective behavioral instances
+across 3 families, and 6/6 refusal controls held in separate classes and never
+summed): subtracting `min(source_transport_ps[W], propagation_reference_ps)`
+only when `op_crosses_fabric` is true leaves all-intra-node NVLink predictions
+unchanged to 0 ps, cuts fabric 4 KiB held-out residuals across widths 2, 4 and
+8 from 2,284,032, 1,688,048 and 1,961,390 ps down to 284,032, 311,952 and
+38,610 ps (passing all three widths), removes the 18.65, 12.70 and 6.64 percent
+double-counted propagation surcharge (`-96,000,000` ps on a 48-fabric-collective
+step), and preserves `composed_step_budget_v1`, `collective_latency_floor_v1`
+and `collective_fixed_cost_locality_v1` at 0 ps residual when left off.
 
 The interim collective-registration cost is implemented in
 `simllm.traffic.collective_registration` and gated at the mirrored plugin seam
@@ -1240,9 +1262,23 @@ combine bytes per rank. The isolated-engine default is unchanged. The
 existing MiniMax publication is complete only for its pinned legacy authority.
 Its EP 8 PASS holds only under that legacy authority pin; explicit successor
 binding gives quotient 0.946736591 against the MiniMax freeze's
-packet-over-external floor of 1.0 and therefore refutes the cell. The rebinding
-and superseding publication are registered in TRAF-83 rather than silently
-defaulted. TRAF-76's aggregate surface records a post-specified regression on
+packet-over-external floor of 1.0 and therefore refutes the cell. That
+rebinding and superseding publication (TRAF-83) are now closed by
+[examples/minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md)
+(NONVOID: 6/6 fatal guards, 8/8 exact-oracle rows, 5/6 unwidened prospective
+behavioral instances with F1 ledgered on B3's legacy W=8 65,536 B vs 1,048,576 B
+piecewise-BIC boundary inversion plus 1/1 post-specified PS1, and 8/8 refusal
+controls held in separate classes): `resolve_h200_collective_authority`,
+`HtsimStepSinkConfig.collective_floor_authority`,
+`compare_collective_service_to_floor`, and `--authority` require explicit
+selection among `"off"`, `h200-nccl-2.26.2-aggregate-floor-v1` and
+`h200-nccl-2.26.2-aggregate-anchor-v4` (refusing implicit aliases), preserve
+the default `"off"` path and all legacy MiniMax artifacts byte for byte, and
+republish MiniMax Family D as 0 of 3 under successor binding (`EP 8`
+`1.819675065` ms, quotient `0.946736591 < 1.0` `REFUTED`; `EP 32` and `EP 128`
+direct unfitted ranks rejected and explicit rank-8 compatibility donor
+transfers `REFUTED` at `0.435918938` and `0.847299382`; `EP 256` kept
+`UNSCORED DIAGNOSTIC` at `1.218996537`). TRAF-76's aggregate surface records a post-specified regression on
 an adaptively reused 63-cell evaluation set with training-cell-only numeric
 evaluation: all 63 H200 cells pass with 2.5010 percent median, 8.6958 percent
 p95 and 9.9262 percent maximum relative error. The matched D8 coordinate moves
@@ -1548,11 +1584,12 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   0.946736591 against the MiniMax freeze's packet-over-external requirement of
   at least 1.0 and refutes it. MiniMax Family D is 0 of 3 under
   successor binding; EP 32 and EP 128 remain refuted legacy rank-8 donor
-  transfers, and the successor rejects their unfitted ranks. TRAF-83 owns the
-  explicit rebinding and superseding publication with unchanged bands, so no
-  successor is silently defaulted. Attempt 0005 remains visible as a 46-of-63
-  refutation of the paired-operation trend ratio. TRAF-76 stays open for the
-  packet integration in TRAF-82, the MiniMax rebinding in TRAF-83 and genuinely
+  transfers, and the successor rejects their unfitted ranks.
+  [examples/minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md)
+  closes TRAF-83 with explicit authority selection across every consumer and
+  unchanged bands, so no successor is silently defaulted. Attempt 0005 remains
+  visible as a 46-of-63 refutation of the paired-operation trend ratio. TRAF-76
+  stays open for the packet integration in TRAF-82 and genuinely
   independent H200 validation in TRAF-84. TRAF-77 owns cross-node transport
   calibration, TRAF-78 owns destination geometry, directional dispatch and
   combine precision selection landed in TRAF-75, and COMP-89 owns independent
@@ -1575,22 +1612,8 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   timing is enabled, deterministic replay and a byte-identical identity off
   path. Until then the nonzero-fan-in packet mechanism remains an explicitly
   transferred local component and TRAF-76 stays open. This entry's packet
-  scope is unchanged; landing it alone does not close TRAF-76 while TRAF-83
-  and TRAF-84 remain open.
-- TRAF-83 (Precision; P1; M): explicitly rebind and supersede the MiniMax
-  expert-parallel scaling publication under the completed aggregate authority,
-  without changing any frozen band. Preserve the legacy publication and its
-  authority pin, then predeclare the successor binding and republish Family D.
-  The exact EP 8 coordinate uses the same operations, rank, 196,608 operation
-  bytes, 65 repeats and 1.922050 ms external arm; its successor quotient is
-  0.946736591, below the frozen packet-over-external floor of 1.0, so the
-  legacy EP 8 PASS reverses to a refutation. EP 32 and EP 128 remain refuted
-  rank-8 donor transfers under the legacy authority, while the successor
-  rejects their unfitted ranks. Acceptance makes the authority choice explicit
-  at every consumer, preserves the legacy off path byte for byte, reports
-  successor Family D as 0 of 3 unless new predeclared evidence changes a cell,
-  and publishes the superseding MiniMax result without silently changing a
-  default.
+  scope is unchanged; landing it alone does not close TRAF-76 while TRAF-84
+  remains open.
 - TRAF-84 (Precision; P1; L): independently validate the completed H200
   aggregate surface on cells never used in any fitting, model-form selection,
   branch selection, threshold selection or prior evaluation decision. Freeze
@@ -1836,19 +1859,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   `NCCL_DEBUG=INFO` as that study did. Acceptance adds the measured widths to
   `a100-nccl-2.31-cross-node-socket-v1` behind a fresh freeze and preserves the
   width-2 row exactly.
-- TRAF-37 (Precision; P1; M): stop charging one propagation delay twice under
-  an active arm. The intercept is added outside `max(local_service,
-  fabric_service)` while the fabric service already contains one propagation
-  delay, so the realized per-collective fixed cost is `intercept +
-  propagation_reference_ps`, which over-counts a source capture that was
-  itself a complete fixed cost by up to 2.000 us per collective: 6.6 percent
-  at width 8, 12.7 percent at width 4 and 18.7 percent at width 2 of the
-  intra-node arm. Identify how much of each source intercept is transport that
-  the backend already prices, subtract only that part, and require the
-  corrected arm to reproduce the source capture's held-out completions at least
-  as well as the current one. The uncorrected charge stays available as the
-  explicit accepted baseline so the composed-step-budget and collective-floor
-  results remain reproducible byte for byte.
 - TRAF-39 (Precision; P1; M): identify the per-collective fixed cost of a
   pairwise ALL-TO-ALLV separately from the ring ALL-REDUCE the profiles are
   fitted on. Every shipped profile applies an ALL-REDUCE intercept unchanged to

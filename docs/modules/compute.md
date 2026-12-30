@@ -2037,7 +2037,13 @@ ratios to 1.109143, 0.435919 and 0.847299: EP 8 passes the unchanged lower
 bound, while EP 32 and EP 128 remain refuted. EP 256 is an unscored
 component-wise diagnostic at 1.218997, and the comparison does not isolate
 contention. The earlier floor-omitting values remain published as superseded
-evidence, and the former single crossover claim is withdrawn.
+evidence, and the former single crossover claim is withdrawn. That EP 8 PASS
+holds only under the pinned legacy `h200-nccl-2.26.2-aggregate-floor-v1`
+authority; the superseding TRAF-83 publication
+([minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md))
+explicitly binds `h200-nccl-2.26.2-aggregate-anchor-v4` with unchanged bands,
+reversing EP 8 to `0.946736591 < 1.0` (`REFUTED`) and scoring Family D `0 of 3`
+while preserving the legacy artifacts byte for byte.
 COMP-82 through COMP-86 retain their listed identity, surface and live-chain
 gaps.
 COMP-87 specifically owns the imported but undispatched WideEP MoE, MLA BMM,

@@ -1,0 +1,190 @@
+{
+  "schema": "simllm-minimax-successor-authority-expectations-v1",
+  "task_id": "TRAF-83",
+  "calibration_claim": false,
+  "authorities": {
+    "off": "off",
+    "legacy_id": "h200-nccl-2.26.2-aggregate-floor-v1",
+    "successor_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+    "successor_model_form": "geometric-symmetric-transition-v4",
+    "successor_authority_sha256": "04b694b18c9ccd02963617d71bbdddbed4b0873eab5cc64354126ea3cdb85f09"
+  },
+  "swept_axes": {
+    "expert_parallel_widths": [8, 32, 128, 256],
+    "authority_choices": [
+      "off",
+      "h200-nccl-2.26.2-aggregate-floor-v1",
+      "h200-nccl-2.26.2-aggregate-anchor-v4"
+    ],
+    "intra_node_tp_widths": [2, 4, 8],
+    "intra_node_payload_bytes": [65536, 196608, 1048576]
+  },
+  "unchanged_bands": {
+    "minimax_family_d_ratio_floor": 1.0,
+    "minimax_scored_widths": [8, 32, 128],
+    "minimax_unscored_diagnostic_widths": [256],
+    "represented_layers": 65
+  },
+  "legacy_pins": {
+    "minimax_record_sha256": "7f8a3a07867faf18a4f7f307889a9f90e6780eb7c06591a05fad6163ca381f02",
+    "minimax_csv_sha256": "0fe423d2e0639791864eb69ffec5e1da2ec45e2dc2d3cf813a8aadfca3d8ecad",
+    "minimax_png_sha256": "babc1559c8e5baa60dc8d76aee93d49b5db0e3152d433190110f910f215370a3",
+    "minimax_pdf_sha256": "ee0d12bb8e21f5a7e644fc36f573617a849d44d3daac6bad2c19cb8c31db66c2",
+    "minimax_metadata_sha256": "7050def9357ba24b20cbbc9719d0f5944c1bc1d7bf6e638c5e4758f53372d1e5",
+    "minimax_first_freeze_sha256": "9b355278c779c7834d18eaf3b19d16929f7b1800926e0ba1ba271f14a5d613ed",
+    "minimax_second_freeze_sha256": "b237945a945e1b1500ab299cf81faf20e704541f6c3e591b1cf90c418b5bb116",
+    "legacy_query_count": 16,
+    "external_dispatch_hex": [
+      "0x1.ec0b780346dc6p+0",
+      "0x1.3d27bdfef25dcp+4",
+      "0x1.263c1785d279dp+5",
+      "0x1.9b29e147ae148p+5"
+    ],
+    "clos_fabric_jct_ps_per_phase": {
+      "8": 0,
+      "32": 53827200,
+      "128": 227075200
+    }
+  },
+  "fatal_guards": [
+    "G1_expectation_chronology_and_digest",
+    "G2_two_fresh_process_determinism",
+    "G3_legacy_minimax_publication_and_16_queries_preserved",
+    "G4_pre_wave_default_and_explicit_off_bypass_exact",
+    "G5_live_external_sdk_family_e_and_c_exact",
+    "G6_live_htsim_clos_packet_execution_and_physical_floor"
+  ],
+  "exact_oracles": {
+    "E1_successor_authority_identity": {
+      "calibration_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+      "model_form": "geometric-symmetric-transition-v4",
+      "authority_sha256": "04b694b18c9ccd02963617d71bbdddbed4b0873eab5cc64354126ea3cdb85f09"
+    },
+    "E2_ep8_all_gather_estimate": {
+      "requested_dtype": "half",
+      "requested_operation": "all_gather",
+      "requested_ranks": 8,
+      "message_bytes": 196608,
+      "completion_ps": 14808334,
+      "floor_charge_ps": 14808334,
+      "serialization_ps": 0,
+      "rule": "same-operation-affine",
+      "evidence_class": "calibrated",
+      "training_cell_ids": [
+        "half/all_gather/r8/i08",
+        "half/all_gather/r8/i10"
+      ]
+    },
+    "E3_ep8_reduce_scatter_estimate": {
+      "requested_dtype": "half",
+      "requested_operation": "reduce_scatter",
+      "requested_ranks": 8,
+      "message_bytes": 196608,
+      "completion_ps": 13186667,
+      "floor_charge_ps": 13186667,
+      "serialization_ps": 0,
+      "rule": "same-operation-affine",
+      "evidence_class": "calibrated",
+      "training_cell_ids": [
+        "half/reduce_scatter/r8/i07",
+        "half/reduce_scatter/r8/i09"
+      ]
+    },
+    "E4_ep8_65_layer_minimax_totals": {
+      "per_layer_legacy_ps": 32797360,
+      "per_layer_successor_ps": 27995001,
+      "per_layer_delta_ps": -4802359,
+      "total_65_layer_legacy_ps": 2131828400,
+      "total_65_layer_successor_ps": 1819675065,
+      "total_65_layer_delta_ps": -312153335,
+      "external_ms": 1.92205,
+      "legacy_modeled_ms": 2.1318284,
+      "successor_modeled_ms": 1.819675065
+    },
+    "E5_compatibility_donor_transfer_wider_widths": {
+      "ep32_packet_ps": 8640873540,
+      "ep128_packet_ps": 31163113540,
+      "ep256_diagnostic_ms": 62.65087460666667,
+      "tolerance_ms": 1e-12
+    },
+    "E6_step_sink_tp8_196608b_single_step_delta": {
+      "allreduce_count": 2,
+      "per_allreduce_delta_ps": -4802359,
+      "step_latency_delta_ps": -9604718
+    },
+    "E7_in_situ_all_gather_comparison": {
+      "observed_service_ps": 15000000,
+      "legacy_residual_ps": 1025967,
+      "successor_residual_ps": 191666,
+      "residual_delta_ps": -834301
+    },
+    "E8_in_situ_reduce_scatter_comparison": {
+      "observed_service_ps": 15000000,
+      "legacy_residual_ps": -3823327,
+      "successor_residual_ps": 1813333,
+      "residual_delta_ps": 5636660
+    }
+  },
+  "behavioral_families": {
+    "F1_minimax_family_d_superseding_rebinding": [
+      {
+        "id": "B1",
+        "description": "EP 8 reverses from legacy PASS (1.1091430503889075 >= 1.0) to successor REFUTED (0.9467365911396686 < 1.0) under the unchanged 1.0 floor",
+        "legacy_quotient": 1.1091430503889075,
+        "successor_quotient": 0.9467365911396686,
+        "quotient_tolerance": 1e-12,
+        "legacy_outcome": "PASS",
+        "successor_outcome": "REFUTED"
+      },
+      {
+        "id": "B2",
+        "description": "Successor Family D scores 0 of 3 across EP {8, 32, 128} with EP 256 remaining UNSCORED DIAGNOSTIC under explicit rank-8 donor transfer",
+        "legacy_passed": 1,
+        "successor_passed": 0,
+        "denominator": 3,
+        "ep32_donor_quotient": 0.4359189379766115,
+        "ep128_donor_quotient": 0.8472993823377812,
+        "ep256_diagnostic_quotient": 1.2189965368336635,
+        "quotient_tolerance": 1e-12
+      }
+    ],
+    "F2_intra_node_composition_and_closed_loop_propagation": [
+      {
+        "id": "B3",
+        "description": "Across 9 intra-node (W in {2, 4, 8} x P in {65536, 196608, 1048576}) HtsimStepSink cells, successor charges 100% opaque floor with 0 ps local serialization, legacy splits positive floor + positive serialization, off matches default None to 0 ps, and every payload satisfies strict width monotonicity T(2, P) < T(4, P) < T(8, P) with T(W, 1048576) > max(T(W, 65536), T(W, 196608))",
+        "cell_count": 9
+      },
+      {
+        "id": "B4",
+        "description": "Closed-loop 2-step TP=8 prefill (24 tokens = 196608 B) + batched decode (8 tokens = 65536 B) propagates exact authority shifts into TTFT (-9604718 ps) and TPOT (-12701518 ps) while explicit off matches default None to 0 ps",
+        "ttft_delta_ps": -9604718,
+        "tpot_delta_ps": -12701518,
+        "off_vs_default_delta_ps": 0
+      }
+    ],
+    "F3_cross_consumer_authority_consistency": [
+      {
+        "id": "B5",
+        "description": "Direct MiniMax phase pricing, HtsimStepSink per-allreduce composed_service_ps, and compare_collective_service_to_floor summed all_gather + reduce_scatter completion agree to 0 ps across all 6 (W in {2, 4, 8} x {legacy, successor}) cells at 196608 B",
+        "cell_count": 6,
+        "max_residual_ps": 0
+      },
+      {
+        "id": "B6",
+        "description": "Across EP {8, 32, 128, 256}, direct calibrated successor estimation succeeds strictly on EP 8 (evidence_class == calibrated) and rejects {32, 128, 256}, while explicit compatibility donor transfer stamps transferred-at-use across {32, 128, 256} with zero overlap",
+        "calibrated_widths": [8],
+        "rejected_direct_widths": [32, 128, 256]
+      }
+    ]
+  },
+  "refusal_controls": [
+    "R1_registry_rejects_implicit_or_unknown_authority_aliases",
+    "R2_step_sink_config_rejects_implicit_or_conflicting_off_authority",
+    "R3_step_sink_config_rejects_authority_id_vs_object_mismatch",
+    "R4_step_sink_successor_rejects_cross_node_and_unfitted_tp16",
+    "R5_successor_direct_estimate_rejects_unfitted_ranks_and_sparse_ops",
+    "R6_in_situ_comparison_successor_enforces_env_range_and_rank_refusals",
+    "R7_compatibility_donor_transfer_rejects_unacknowledged_ep32",
+    "R8_minimax_runner_rejects_implicit_or_unknown_authority_flag"
+  ]
+}
