@@ -824,7 +824,14 @@ def main(argv: list[str] | None = None) -> int:
     ref_client = CosimSessionClient(session_id="refusal-probe", server=ref_server)
     ref_client.open()
     lowerer = SerialStepLowerer(lower_cfg)
-    r0 = StepRecord(0, 0, [ScheduledRequest(f"r{i}", RequestPhase.PREFILL, 1, 1) for i in range(16)])
+    r0 = StepRecord(
+        0,
+        0,
+        [
+            ScheduledRequest(f"r{i}", RequestPhase.PREFILL, 1, context_length=1)
+            for i in range(16)
+        ],
+    )
     g0 = lowerer.lower(r0)
 
     def _expect_refusal(fn: Any, expected_cursor: int) -> bool:
@@ -856,7 +863,10 @@ def main(argv: list[str] | None = None) -> int:
     r1 = StepRecord(
         1,
         out_ok.step_result.completed_at_ps,
-        [ScheduledRequest(f"r{i}", RequestPhase.DECODE, 1, 2) for i in range(16)],
+        [
+            ScheduledRequest(f"r{i}", RequestPhase.DECODE, 1, context_length=2)
+            for i in range(16)
+        ],
     )
     g1 = lowerer.lower(r1)
     refusal_verdicts["duplicate_sequence_rejected_before_publish"] = _expect_refusal(
