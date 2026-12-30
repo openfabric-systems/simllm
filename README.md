@@ -479,13 +479,15 @@ fidelity plan).
       (COMP-14), the NCCL protocol and channel-FIFO send/receive slices
       including buffered Simple peer-read placement (`buffered_read`, TRAF-93),
       the Qt-style signal-slot NoC subsystem bus (BACK-53), the GPU-owned
-      completion-queue consumer and runner callback coupling (BACK-37), and the
+      completion-queue consumer and runner callback coupling (BACK-37), QP
+      lifecycle, two-RNIC pairing (`manual_oob_tcp` and `rdma_cm` or `ib_cm`), and
+      three-tier `QPC`, `WQE`, and `MPT-MTT` context placement (BACK-11), and the
       opt-in mlx5-class
       golden C-model TX/RX/CC slices with complete C-facade control events,
       shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
       stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
       structural RDMA work queues
-      (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
+      (BACK-9), the TX/RX hardware
       pipelines (BACK-12), and the model-runner seam
       under a real GPU worker (VLLM-13) remain
 
