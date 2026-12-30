@@ -367,7 +367,10 @@ def evaluate_study(
     nvidia_arches = (
         PORTS_STUDY.TASK_MIX.architecture(),
         PORTS_STUDY.SERVICE_MODEL.architecture(),
-        MIXED_STUDY.architecture(4, 4),
+        MIXED_STUDY.architecture(
+            scheduler_count_per_sm=4,
+            load_store_issue_width_per_sm=4,
+        ),
         PORTS_STUDY.host_architecture(),
     )
     identity_ok = all(
@@ -677,7 +680,10 @@ def evaluate_study(
 
     # Also verify concurrent HBM + peer-store with wide (8, 8) issue budget (0 issue contention):
     # peer-store lane wait stays identical to isolated peer-store!
-    wide_mm_arch = MIXED_STUDY.architecture(8, 8)
+    wide_mm_arch = MIXED_STUDY.architecture(
+        scheduler_count_per_sm=8,
+        load_store_issue_width_per_sm=8,
+    )
     wide_iso_dev = GpuDevice(default_gpu_device_config(wide_mm_arch), wide_mm_arch)
     wide_iso_dev.sm_scheduler_model().estimate(MIXED_STUDY.egress_launch())
     wide_iso_peer_wait = {
@@ -820,7 +826,10 @@ def evaluate_study(
     )
 
     # B5: concurrent task-order flip reverses cycle-0 lane push and shifts G1 makespan 329 vs 328
-    g1_arch = MIXED_STUDY.architecture(4, 4)
+    g1_arch = MIXED_STUDY.architecture(
+        scheduler_count_per_sm=4,
+        load_store_issue_width_per_sm=4,
+    )
     mem_task = GpuTask(
         task_id="memory",
         kind=GpuTaskKind.MEMORY,
