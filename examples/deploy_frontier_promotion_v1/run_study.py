@@ -631,7 +631,7 @@ def _evaluate_worker(workdir: Path) -> dict[str, Any]:
             == item.estimate_to_simulation_step_ratio
             and (
                 item.frontier_point.y_tokens_per_second_per_gpu
-                / item.primary_decode_simulation.simulated_y_tokens_per_gpu
+                / item.primary_decode_simulation.simulated_y_tokens_per_second_per_gpu
             )
             == item.estimate_to_simulation_step_ratio
             for item in prom_all
