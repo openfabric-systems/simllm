@@ -1522,6 +1522,21 @@ class SimModelRunnerStub(_ModelRunnerBase):
         """No-op: simulated forward passes execute no host OpenMP kernels."""
         self.local_omp_cpuid = "all"
 
+    def init_torch_distributed(self) -> None:
+        """Initialize distributed groups without opening PyNccl on CPU workers."""
+        if str(getattr(self, "device", "")) == "cpu":
+            previous = os.environ.get("SGLANG_NCCL_SO_PATH")
+            os.environ["SGLANG_NCCL_SO_PATH"] = "/simllm-cpu-mode-no-nccl.so"
+            try:
+                super().init_torch_distributed()
+            finally:
+                if previous is None:
+                    os.environ.pop("SGLANG_NCCL_SO_PATH", None)
+                else:
+                    os.environ["SGLANG_NCCL_SO_PATH"] = previous
+            return
+        super().init_torch_distributed()
+
 
 class SimTpModelWorker(_TpWorkerBase):
     """SGLang TP worker whose forward passes are simulated, not run.
@@ -1723,6 +1738,21 @@ class SimTpModelWorker(_TpWorkerBase):
     def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
         """No-op: simulated forward passes execute no host OpenMP kernels."""
         self.local_omp_cpuid = "all"
+
+    def init_torch_distributed(self) -> None:
+        """Initialize distributed groups without opening PyNccl on CPU workers."""
+        if str(getattr(self, "device", "")) == "cpu":
+            previous = os.environ.get("SGLANG_NCCL_SO_PATH")
+            os.environ["SGLANG_NCCL_SO_PATH"] = "/simllm-cpu-mode-no-nccl.so"
+            try:
+                super().init_torch_distributed()
+            finally:
+                if previous is None:
+                    os.environ.pop("SGLANG_NCCL_SO_PATH", None)
+                else:
+                    os.environ["SGLANG_NCCL_SO_PATH"] = previous
+            return
+        super().init_torch_distributed()
 
     def _resolve_token_id(self) -> int:
         """Fabricated token id: mid-vocabulary, never a stop token."""

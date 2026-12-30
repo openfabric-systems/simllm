@@ -1129,6 +1129,7 @@ def _run_parent(args: argparse.Namespace) -> None:
             cmd.extend(["--txt2bin", str(args.txt2bin)])
         env = dict(os.environ)
         env["PYTHONPATH"] = str(REPOSITORY_ROOT)
+        env["CUDA_VISIBLE_DEVICES"] = ""
         subprocess.run(cmd, check=True, env=env)
         return cell_name
 
