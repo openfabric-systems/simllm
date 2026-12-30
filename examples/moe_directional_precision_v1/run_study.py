@@ -642,7 +642,7 @@ def _run_single_htsim_decode_step(
     lowerer = SerialStepLowerer(cfg)
     g = lowerer.lower(record)
     validate_execution_graph(g)
-    compute_ps = DIMS.num_layers * lowerer.timing(record).layer_calc_ns * 1000
+    compute_ps = sum(lowerer.timing(record).layer_calc_ns) * 1000
     ops = step_moe_alltoalls(
         record, DIMS, EP_RANKS, routed_supply=supply, activation_precision=precision
     )
