@@ -34,12 +34,15 @@ class _Payload:
         completion_tokens: list[int] | None = None,
         cached_tokens: list[int] | None = None,
         retraction_counts: list[int] | None = None,
+        output_ids: list[list[int] | None] | None = None,
     ) -> None:
         self.rids = rids
         self.finished_reasons = finished_reasons
         self.completion_tokens = completion_tokens
         self.cached_tokens = cached_tokens
         self.retraction_counts = retraction_counts
+        if output_ids is not None:
+            self.output_ids = output_ids
 
 
 @dataclass
@@ -643,3 +646,39 @@ def test_mid_prompt_chunk_rows_score_correctly_through_the_seam_replay_path(tmp_
         estimates["compatibility"][0] - estimates["identity"][0] == head_flops
     )
     assert estimates["identity"][1:] == estimates["compatibility"][1:]
+
+
+def test_pump_accumulates_emitted_output_token_ids_across_payloads():
+    from simllm.adapters.sglang import read_output_token_ids
+
+    first = _Payload(
+        rids=["r0", "r1"],
+        finished_reasons=[None, None],
+        output_ids=[[32, 858], [367]],
+    )
+    second = _Payload(
+        rids=["r0", "r1"],
+        finished_reasons=[{"type": "length"}, {"type": "length"}],
+        completion_tokens=[3, 2],
+        output_ids=[[26], [44]],
+    )
+    assert read_output_token_ids(first) == (("r0", (32, 858)), ("r1", (367,)))
+    assert read_output_token_ids(_Payload(rids=["r0"])) == ()
+
+    scheduler = _Scheduler(
+        [_Plan(_Batch(["r0", "r1"]), "running-1"), _Plan(_Batch(["r0", "r1"]), None)],
+        payloads={0: first, 1: second},
+    )
+    pump = SglangSchedulerPump(scheduler)
+    pump.submit([_Request("r0"), _Request("r1")])
+    pump.step()
+    assert pump.output_token_ids("r0") == (32, 858)
+    assert pump.output_token_ids("r1") == (367,)
+    pump.step()
+    assert pump.output_token_ids("r0") == (32, 858, 26)
+    assert pump.output_token_ids("r1") == (367, 44)
+    assert pump.emitted_token_ids == (
+        ("r0", (32, 858, 26)),
+        ("r1", (367, 44)),
+    )
+

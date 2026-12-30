@@ -23,10 +23,16 @@ runs/
 !examples/nvlink_rnic_comparison_v1/dispersion.csv
 !tests/data/*.csv
 !examples/gpu_task_mix/results.csv
+!examples/v100_dispatch_v1/primary.csv
+!examples/v100_dispatch_v1/spans.csv
 !examples/gpu_task_mix/nccl_convergence.csv
 !examples/gpu_task_mix/diagnostics.csv
 !examples/rnic_wq_v1/results.csv
 !examples/rnic_pcie_v1/results.csv
+!examples/v100_cc1_v1/kernel.csv
+!examples/v100_cc1_v1/fabric.csv
+!examples/v100_cc1_v1/swapped.csv
+!examples/v100_timing_v1/*.csv
 !examples/vllm_skeleton_v1/results.csv
 !examples/rnic_device_v1/results.csv
 !examples/rnic_device_v1/native_tests.csv

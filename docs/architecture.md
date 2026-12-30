@@ -565,10 +565,11 @@ section states the contract every level must satisfy.
    declare that sampling mode, its envelope and the seed that reproduces it.
 4. **The run records its configuration.** A result is only interpretable
    with the precision that produced it, so the selected level of every
-   seam belongs in the run provenance. The v1 precision-selection surface is
-   landed; CORE-45 owns live emission of the selected device-model identity,
-   acceptance status, target basis, operating envelope and resolved-binding
-   digest while preserving strict old result bytes.
+   seam belongs in the run provenance. Both the v1 precision-selection surface
+   and live `simllm-run-provenance-v2` / `simllm-step-result-v3` emission of
+   selected compact device-model tuples, acceptance status, target basis,
+   operating envelope and resolved-binding closure digest (CORE-45) have
+   landed while preserving strict v1/v2 result bytes.
 5. **Cross-checking is an explicit mode, not an accident.** Where two
    paths can execute the same schedule, as the ATLAHS GOAL path and the
    runtime's own dependency realization both can, exactly one is the

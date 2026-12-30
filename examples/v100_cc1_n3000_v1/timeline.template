@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CC1 • Eight-rank resource timetable</title>
+<style>
+*{box-sizing:border-box}body{background:#eef2f4;color:#142d43;font:15px/1.45 system-ui,sans-serif;margin:0;font-variant-numeric:tabular-nums}main{margin:auto;max-width:1540px;padding:26px 3vw}
+h1{font-size:clamp(26px,3.1vw,44px);font-weight:700;letter-spacing:-.045em;line-height:1.12;margin:10px 0}h2{font-size:18px;margin:0 0 8px;letter-spacing:-.02em}
+.eyebrow{font-size:11px;letter-spacing:.14em;font-weight:750;color:#226a74}p{margin:5px 0 12px}
+.muted,small{font-size:13px;color:#48617a}select,button{padding:7px 10px;border-radius:6px;background:white;border:1px solid #b7c9d4;font:inherit;color:#142d43}
+button{cursor:pointer}button:hover,button.active{background:#142d43;color:white}a{color:#075c67}
+.line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.between{justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+article,.card{border-radius:12px;background:white;border:1px solid #dce4e9;padding:16px}
+.card b{display:block;font-size:clamp(19px,2.05vw,29px);letter-spacing:-.04em;line-height:1.3;margin:4px 0}.card:first-child{background:#102f44;color:white}.card:first-child .eyebrow,.card:first-child small{color:#c0e8e5}
+#scroll{overflow:auto;max-height:67vh;min-height:330px;border:1px solid #dbe5ea;border-radius:8px;scrollbar-gutter:stable}
+#scroll svg{min-width:930px;width:100%;display:block}svg text{font-family:system-ui,sans-serif;font-size:12px}#head{background:#f0f5f7;position:sticky;top:0;z-index:1}
+#legend{display:flex;gap:5px 18px;flex-wrap:wrap;padding:11px 0;font-size:13px}i{display:inline-block;height:11px;width:11px;border-radius:2px;margin-right:6px}
+#readout{padding:10px 14px;margin:0 0 12px;background:#edf5f5;border-radius:8px;overflow-wrap:anywhere}
+#tip{position:fixed;z-index:3;pointer-events:none;max-width:min(340px,94vw);background:#142d43;color:white;padding:8px 12px;border-radius:6px;white-space:pre-line;box-shadow:0 2px 8px #142d4324;font-size:13px}
+#plot,#inset{cursor:crosshair}
+#detail{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0 0}#detail>div{min-width:0}
+#zoom{font-size:13px}.track{display:grid;grid-template-columns:76px 1fr 78px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+meter{width:100%}#inset{display:block;width:100%;height:255px}.track b{text-align:right;font-weight:600}.track span{background:#ebf1f3;border-radius:4px}.track i{display:block;height:10px;background:#08736e}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}#detail{grid-template-columns:1fr}article,.card{padding:10px}main{padding:14px 10px}}
+</style>
+<main><header class="line between"><div><div class=eyebrow>SIMLLM &nbsp; / &nbsp; CC1 &nbsp; / &nbsp; V100 + N3000</div>
+<h1>One step, eight ranks</h1><div class=muted>40 layers · 16,384 visible positions · 2,048 selected · synthetic greedy decode</div></div>
+<div class=line><label>Run <select id="run"></select></label><label>Trial <select id="trial"></select></label></div></header>
+<section class=grid id=metrics></section>
+<article><div class="line between"><div><h2>Time runs downward ↓</h2><small>Times in µs from the common FPGA epoch. Percentages cover the selected step.</small></div>
+<div class=line id=zoom><button id=overview>Whole step</button><button class=active id=detailBtn>By group</button><button id=zoomIn>Zoom in</button><label>Go to <select id=site></select></label></div></div>
+<div id=legend></div><div id=readout aria-live=polite></div><div id=tip hidden></div>
+<div id=scroll><svg id=head viewBox="0 0 1170 66"></svg><svg id=plot></svg></div>
+<p class=muted>Choose a GPU group or its broadcast to inspect it below. Teal bars include dispatch from scheduled release through the actual rank tag. The dark stripe marks a broadcast reservation shared with an aligned GPU budget. Hover over a lane for times or use the enlarged sender view.</p>
+<div id=detail><div><h2 id=barsTitle></h2><div id=bars></div><p class=muted id=desc></p></div>
+<div><h2>Scheduled sender order</h2><svg id=inset></svg></div></div>
+</article>
+<p class=muted>Each measured step ends at the last GPU token receipt. The GPU bars describe elapsed intervals. The sender lanes and FPGA reservations are calendar allocations. These records do not measure SM occupancy, physical port duty, FPGA logic activity or PCIe saturation. The narrow dispatch interval is already inside the GPU bars. Diagnostic reads follow the terminal.</p>
+</main>
+<script>
+const dataset=/*CAPTURES*/null;
+const el=id=>document.getElementById(id),sum=a=>a.reduce((s,x)=>s+x,0);
+const us=n=>(n/1000).toFixed(3),ms=n=>(n/1000000).toFixed(6),pct=n=>(100*n).toFixed(2)+'%';
+const tones=['#086d74','#d8e4e9','#43689f','#d66d12','#775b98','#ad365b','#18394d','#be4229'], [gpu,free,lead,tx,drain,join,shared,red]=tones;
+const names={ffn_pair:'FFN',sparse_project:'Sparse',gdn_project:'Recurrent',vocab_pick:'Vocabulary',inject_dense_post:'Dense post',expand_ple:'Expand PLE',lookup:'Lookup',normalize:'Normalize',initial:'Initial',keep:'Keep',up:'Up',commit:'Commit'};
+const labels=['GPU interval','Unused budget','Lead','Sender phase','Drain','Join','Budget overlap'];
+const ranks=[0,1,2,3,4,5,6,7],rr=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>',
+ text=(x,y,s,c='#25435a',anchor='middle',bold=false)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" fill="'+c+'" font-weight="'+(bold?680:450)+'">'+s+'</text>';
+const card=(head,note,foot)=>'<div class=card><div class=eyebrow>'+head+'</div><b>'+note+'</b><small>'+foot+'</small></div>';
+const pos=i=>210+61*i,net=712,src=i=>825+i*42;
+let selected=12,unit=1.18,step,groups;
+const escapeHTML=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+const option=(key,label)=>'<option value="'+escapeHTML(key)+'">'+escapeHTML(label)+'</option>';
+el('run').innerHTML=Object.keys(dataset.runs).reverse().map(key=>option(key,key.replace(/^run(?=\d)/,'')+(key==='run43'?' · prior':key===dataset.pick?' · selected':''))).join('');
+el('run').value=dataset.pick;
+
+function switchRun(){
+ const r=dataset.runs[el('run').value];
+ el('trial').innerHTML=r.steps.map((v,i)=>option(i,i+' · '+v.type)).join('');
+ const med=r.summary.median_tag_ns;
+ el('trial').value=r.steps.map(x=>Math.abs(x.total-med)).indexOf(Math.min(...r.steps.map(x=>Math.abs(x.total-med))));
+ draw();
+}
+function focus(i,scroll){
+ selected=i;
+ const w=groups[i],slow=Math.max(...w.gpu),r=w.gpu.indexOf(slow),wire=w.send;
+ el('site').value=i;
+ const mask=el('mark');
+ mask.setAttribute('y',w.start*unit/1000);
+ mask.setAttribute('height',Math.max(1,((groups[i+1]?.start??step.total)-w.start)*unit/1000));
+ el('exchange').setAttribute('y',w.arm*unit/1000);
+ el('exchange').setAttribute('height',(w.end-w.arm)*unit/1000);
+ el('readout').innerHTML='<b>Group '+i+' · '+names[w.key]+'</b> &nbsp; Release '+us(w.start)+' µs &nbsp; · &nbsp; Last tag on GPU '+r+' at '+us(w.start+slow)+' µs &nbsp; · &nbsp; '+(w.budget-slow)+' ns slack'+(w.arm?' &nbsp; · &nbsp; '+(w.direct?'Direct page write':w.post?'GPU page copy':'FPGA read')+' · '+w.size.toLocaleString('en-US')+' B per rank':' · Local only');
+ if(step.image) el('readout').append(' · Image '+step.image+' · Variant '+w.variant+(w.paired?' · '+w.waveTicks+'-tick waves · '+w.append.toLocaleString('en-US')+' B sum appended per receiver':''));
+ if(scroll) el('scroll').scrollTop=(w.start*unit/1000)*el('plot').getBoundingClientRect().height/(Number(el('plot').getAttribute('data-height')))-24;
+ el('barsTitle').textContent='Group '+i+' · GPU time inside the budget';
+ el('bars').innerHTML=w.gpu.map((n,j)=>'<div class="track">GPU '+j+'<span><i style="width:'+pct(n/w.budget)+'"></i></span><b>'+us(n)+' µs</b></div>').join('');
+ el('desc').textContent='Budget '+us(w.budget)+' µs. The longest card release-to-send interval was '+w.dispatch+' ns.'+(wire?' The broadcast reserves '+us(w.end-w.arm)+' µs from '+us(w.arm)+' to '+us(w.end)+' µs, including '+us(wire)+' µs in the sender phase.':'')+(w.advance?' Group '+(i+1)+' starts '+us(w.advance)+' µs before the reservation ends.':'')+(w.prearm?' The FPGA arms '+us(w.prearm)+' µs ahead of the aligned GPU deadline.':'')+(w.paired?' Each rank sends for '+us(w.count*w.slot)+' µs. The drain includes the appended sum.':'');
+ const box=el('inset');
+ box.setAttribute('viewBox','0 0 480 258');
+ if(!wire){box.innerHTML=text(240,108,'This group has no broadcast.');return}
+ let body=text(5,18,'µs','#48617a','start')+text(470,18,w.count+' × 8 slots  ·  '+w.slot+' ns each'+(w.paired?'  ·  '+w.waveTicks+'-tick waves':''),'#48617a','end');
+ for(const k of ranks){
+   const x=88+k*48;
+   body+=text(x+19,42,'R'+k)+rr(x,52,38,192,'#f1f4f6');
+   for(let g=0;g<w.count;g++)body+='<g data-slot="'+(g*8+k)+'">'+rr(x,52+w.offsets[g*8+k]*192/wire,38,w.slot*192/wire,tx)+'</g>';
+ }
+ for(let g=0;g<=w.count;g++){
+   const delta=g===w.count?wire:w.offsets[8*g],y=52+delta*192/wire;
+   body+=text(80,y+4,us(w.arm+w.lead+delta),'#48617a','end')+rr(81,y,6,0.6,'#aec0ce');
+ }
+ box.innerHTML=body;
+}
+function draw(){
+ const run=dataset.runs[el('run').value];
+ step=run.steps[+el('trial').value];groups=step.groups;
+ el('legend').innerHTML=[...labels,(step.target/1e6)+' ms target'].map((s,i)=>'<span><i style="background:'+tones[i]+'"></i>'+s+'</span>').join('');
+ const f=unit/1000, end=f*step.total, width=1170, h=Math.max(end,step.target*f)+36;
+ const totalSlots=sum(groups.map(g=>g.slot*g.count)),usage=ranks.map(r=>sum(groups.map(g=>g.gpu[r]))/step.total);
+ el('metrics').innerHTML=card('MEASURED STEP',ms(step.total)+' ms',ms(run.summary.median_tag_ns)+' ms median over '+run.steps.length+' steps')+
+ card('GPU INTERVALS',pct(sum(usage)/8),'Mean across eight ranks')+
+ card('RESERVED EXCHANGE',pct(step.reserved/step.total),step.overlap?pct((step.reserved-step.overlap)/step.total)+' after '+us(step.overlap)+' µs of scheduled overlap':pct(sum(groups.map(g=>g.send))/step.total)+' in sender phases')+
+ card('MINIMUM MARGIN',step.slack+' ns',groups.filter(g=>g.post).length+' of 89 broadcasts use posted writes');
+ let header=text(78,24,'GPU group')+text(169,24,'Time ↓')+text(169,50,'µs')+text(447,20,'GPU intervals by rank')+
+ text(net+45,20,'FPGA')+text(net+45,48,pct(step.reserved/step.total),lead)+text(990,20,'Sender slots · '+pct(totalSlots/step.total)+' per rank');
+ let s=rr(0,0,width,h,'#ffffff')+'<rect id="mark" x="0" width="700" fill="#def3f1"/><rect id="exchange" x="700" width="470" fill="#def3f1"/>';
+ for(const j of ranks){
+  header+=text(pos(j)+26,39,j,'#0a564f','middle',true)+text(pos(j)+26,56,pct(usage[j]),gpu)+text(src(j)+17,48,j);
+  s+=rr(pos(j),0,52,end,'#f2f6f7')+rr(src(j),0,33,end,'#f1f5f7');
+ }
+ s+=rr(net,0,90,end,'#f1f4f8');
+ el('head').innerHTML=header;
+ for(const w of groups)s+=rr(0,f*w.start,1160,.5,'#a8bac7');
+ let last=-100;
+ const options=[];
+ for(const w of groups){
+   const y=f*w.start;
+   options.push(option(w.id,w.id+' · '+names[w.key]));
+   if(y-last>14){
+    s+=text(6,y+13,w.id+'  '+names[w.key],'#1e4355','start',true)+text(201,y+13,us(w.start),'#455d71','end');
+    last=y;
+   }
+   for(const j of ranks) {
+     const top=pos(j);
+     s+=rr(top,y,52,Math.min(w.budget,step.total-w.start)*f,free);
+     s+=rr(top,y,52,w.gpu[j]*f,gpu);
+   }
+   if(w.arm){
+     let p=w.arm;
+     for(const [dt,c] of [[w.lead,lead],[w.send,tx],[w.drain,drain],[w.join,join]]){
+       s+=rr(net,p*f,90,dt*f,c);p+=dt;
+     }
+     if(w.prearm)s+=rr(net+92,w.arm*f,7,w.prearm*f,shared);
+     if(w.advance)s+=rr(net+92,(p-w.advance)*f,7,w.advance*f,shared);
+     for(const j of ranks){
+       for(let g=0;g<w.count;g++)s+=rr(src(j),(w.arm+w.lead+w.offsets[8*g+j])*f,33,w.slot*f,tx);
+     }
+   }
+ }
+ s+=rr(210,step.target*f,950,1.6,red);
+ s+=rr(210,end,950,1.4,'#19364b')+text(7,h-6,'Last GPU receipt  ·  '+us(step.total)+' µs','#142d43','start',true);
+ const plot=el('plot');
+ plot.setAttribute('viewBox','0 0 '+width+' '+h);
+ plot.setAttribute('data-height',h);
+ plot.innerHTML=s;el('site').innerHTML=options.join('');focus(selected,false);
+}
+function hit(e){
+ const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(el('plot').getScreenCTM().inverse());
+ const t=point.y*1000/unit;
+ if(t<0||t>=step.total)return null;
+ // During a shared interval the GPU and FPGA columns have different owners.
+ const exchange=point.x>=700 && groups.find(w=>w.count&&w.arm<=t&&t<w.end);
+ const group=exchange || groups.findLast(w=>w.start<=t);
+ return {group,exchange,t,x:point.x};
+}
+const interval=(a,b)=>us(a)+' to '+us(b)+' µs';
+function slotLabel(w,k){
+ const a=w.arm+w.lead+w.offsets[k];
+ return 'Frame group '+(Math.floor(k/8)+1)+' · Sender '+(k%8)+' · '+w.slot+' ns\n'+interval(a,a+w.slot);
+}
+function label({group:w,exchange,t,x}){
+ const title='Group '+w.id+' · '+names[w.key]+'\n';
+ if(exchange){
+   const first=w.arm+w.lead,last=first+w.send;
+   if(t<first)return title+'Scheduled lead · '+interval(w.arm,first);
+   if(t<last){
+     const rank=ranks.find(j=>src(j)<=x&&x<src(j)+33);
+     const active=w.offsets.flatMap((d,k)=>first+d<=t&&t<first+d+w.slot&&(rank===undefined||k%8===rank)?[slotLabel(w,k)]:[]);
+     return title+(active.length?active.join('\n'):rank===undefined?'Scheduled gap between slots':'Sender '+rank+' has no scheduled slot here');
+   }
+   if(t<last+w.drain)return title+'Scheduled drain'+(w.append?' including '+w.append+' B sum':'')+' · '+interval(last,last+w.drain);
+   return title+'Scheduled join · '+interval(last+w.drain,w.end);
+ }
+ if(x>=700)return title+'No broadcast reserved here';
+ const rank=ranks.find(j=>pos(j)<=x&&x<pos(j)+52);
+ if(rank===undefined)return title+'Scheduled release · '+us(w.start)+' µs';
+ const tag=w.start+w.gpu[rank];
+ return title+'GPU '+rank+' · '+us(w.gpu[rank])+' µs\n'+interval(w.start,tag)+'\n'+(w.budget-w.gpu[rank])+' ns slack';
+}
+function tooltip(e,message){
+ const tip=el('tip');
+ tip.hidden=!message;
+ if(!message)return;
+ tip.textContent=message;
+ tip.style.left=Math.max(4,Math.min(e.clientX+14,innerWidth-tip.offsetWidth-6))+'px';
+ tip.style.top=Math.max(4,e.clientY+tip.offsetHeight+18>innerHeight ? e.clientY-tip.offsetHeight-8 : e.clientY+12)+'px';
+}
+function hideTip(){el('tip').hidden=true}
+el('plot').onclick=e=>{const item=hit(e);if(item)focus(item.group.id,false)};
+el('plot').onmousemove=e=>{const item=hit(e);tooltip(e,item&&label(item))};
+el('inset').onmousemove=e=>{
+ const slot=e.target.closest('[data-slot]');
+ tooltip(e,slot&&slotLabel(groups[selected],Number(slot.dataset.slot)));
+};
+el('plot').onmouseleave=el('inset').onmouseleave=hideTip;
+window.addEventListener('scroll',hideTip,true);
+window.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()});
+el('site').onchange=()=>focus(+el('site').value,true);
+el('trial').onchange=draw;el('run').onchange=switchRun;
+for(const [id,m] of [['overview',0.128],['detailBtn',1.18],['zoomIn',3.2]])el(id).onclick=()=>{
+ document.querySelectorAll('#zoom button').forEach(x=>x.classList.toggle('active',x.id===id));
+ unit=m;draw();if(id==='overview')el('scroll').scrollTop=0;else focus(selected,true);
+};
+switchRun();
+</script></html>

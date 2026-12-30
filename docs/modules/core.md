@@ -61,8 +61,10 @@ own modules.
   arm derives bytes from model KV geometry and prompt context, advances the
   shared clock once, and publishes a loss-checked read-only record. Its packet
   policy charges PCIe submission, renders the same bytes through GOAL and the
-  packet backend, and completes at the last required arrival. TRAF-62 and
-  TRAF-64 retain the PLACE-5-dependent target-topology qualification.
+  packet backend, and completes at the last required arrival, supporting both
+  the bounded pairwise cell (TRAF-62) and PLACE-5's 448-rank two-tier Clos with
+  resolved four-link rail paths and an explicit tail-free Ring-CAM delay window
+  (TRAF-61 and TRAF-64 closed).
 
 - `PendingKvHandoffPolicy` registers future-dated cache shards with one native
   network owner. `PendingKvHandoff` carries accepted identities and bytes;
@@ -206,7 +208,9 @@ service-demand axes, capacities or interaction laws. A device resource becomes
 a queue visit only when its authoritative runtime emits the visit boundaries;
 an internal service axis is never promoted into a core queue merely because it
 is registered. Strict v1 readers and canonical v1 bytes remain unchanged, and
-each strict reader rejects a payload from the other wire version.
+each strict reader rejects a payload from the other wire version
+([the registered-device resource v2 results](../../examples/registered_device_resource_v2/RESULTS.md),
+closing CORE-50).
 
 ### Precision selection and run provenance
 
@@ -517,9 +521,18 @@ cannot enter physical bottleneck classification.
 `CoarseDeviceRuntime(serial_compute=True)` grants one compute operation per
 group. This explicit diagnostic policy preserves the graph's queues and
 causal edges. The default false value preserves the existing grouped resource
-schedule exactly. Independently admitting new work during an active group
-remains CORE-12 work; a graph longest-path calculation does not establish that
-runtime behavior.
+schedule on non-incremental ranks, while binding `IncrementalDeviceService`
+(`bind_incremental_device_services` or
+`CompactDeviceServiceConfig(execution_mode="incremental")`) enables
+transactional later-arrival admission into an active device engine (CORE-12,
+[incremental_device_service_v1](../../examples/incremental_device_service_v1/RESULTS.md)):
+at each logical timestamp the runtime drains and publishes device-internal
+completions and due `external-frontier` releases before evaluating readiness
+and arbitration, stages `ArbitrationPolicy` and `RequestBookkeeper` state,
+prepares every participant before committing in fixed infallible order
+(`device_engine -> arbitration_policy -> runtime_state -> bookkeeping_batch ->
+callbacks`), and aborts cleanly on preflight, dispatch, advance, prepare, or
+dead-state failure without callbacks or live-state mutation.
 
 `ExecutionLowerer` and `DeviceRuntime` remain narrow protocols.
 `CoarseDeviceRuntime` is the first additive implementation. Its
@@ -538,6 +551,28 @@ resource scheduler is implemented alongside these baselines. Current adapters co
 `StepRecord -> StepResult | None` sink until their observation producers land.
 
 Nothing in this package may import vLLM or SGLang.
+
+### Online stateful co-simulator session (`simllm-cosim-session-v1`)
+
+`simllm.core.cosim_session` defines the framework-neutral framed co-simulator
+protocol (`COSIM_SESSION_SCHEMA = "simllm-cosim-session-v1"`), stream server
+(`CosimSessionServer`), and client (`CosimSessionClient`). Every wire frame uses
+a 4-byte big-endian unsigned byte length (`1 <= N <= 1,048,576`) followed by
+canonical UTF-8 JSON (`sort_keys=True`, `separators=(",", ":")`, no NaN/Inf).
+`open` and `open_ack` bind the session identity, backend authority, effective
+hardware SHA-256, result mode (`compatibility-v2` or `compact-device-v3`), and
+initial ledger cursor. Each `execute_step` request carries a contiguous step
+sequence, starting `BookkeepingLedger` cursor, `StepRecord`, and
+`ExecutionGraph`. The server validates `check_completion_event_projection` and
+`check_bookkeeping_projection` on a staged `RequestBookkeeper` copy before
+emitting `step_events` (carrying canonical `CompletionEvent` entries and the
+incremental `BookkeepingEntry` tail), optional `step_provenance` (canonical
+`simllm-run-provenance-v2` plus SHA-256 ahead of terminal publication), and
+`step_terminal` (`ExecutionResult`, strict `simllm-step-result-v2` or verified
+`simllm-step-result-v3`, ending cursor, and physical quiescence kept separate
+from logical framework completion). Sequence gaps, duplicates, cursor
+disagreements, graph/record mismatches, timestamp regressions, and tampered
+provenance digests fail closed without advancing either side's cursor.
 
 ### Coarse receiver ingress
 
@@ -689,16 +724,27 @@ exactly the byte-service floor and eight times the source-only result. All
 204 candidate configurations satisfy their exact request-timing oracles,
 all 114 scaling instances hold, and all 102 disabled snapshots remain
 byte-identical. CORE-8 retains the broader cross-layer queue contract;
-TRAF-8 and BRIDGE-2 retain captured pipeline serving and cross-step integration.
+TRAF-8 retains captured pipeline serving.
 
-**BACK-38 supplies the checked physical step foundation.** One explicitly
+**BACK-38 and BRIDGE-2 supply the checked physical step and cross-step session
+stack.** One explicitly
 selected native session retains transport state across the step's ordered
 artifacts, and native completion projections reach the existing request
 reducer through `ExecutionResult` and `StepResult`. The
 [completion-boundary study](../../examples/completion_boundary_v1/RESULTS.md)
 separates logical completion from physical quiescence and qualifies all
-twenty-four live step results. HTSIM-28 supplies exact dependent release;
-BRIDGE-2 extends this foundation to cross-step frames and bookkeeping cursors.
+twenty-four live step results, while HTSIM-28 supplies exact dependent release.
+**BRIDGE-2 is complete:** `CosimSessionClient`, `CosimSessionServer`,
+`HtsimCosimBackend` and `HtsimCosimStepSink` extend that retained native
+`FlowSession` across multi-step `simllm-cosim-session-v1` frames with incremental
+bookkeeping cursors, `CompletionEvent` authority checks, compact-device
+`simllm-run-provenance-v2` before `simllm-step-result-v3` publication, and
+separate logical versus physical quiescence
+([cosim_session_v1](../../examples/cosim_session_v1/RESULTS.md): 12 of 12 ideal
+`rnic-nn` steps at 0 ps residual, 4 of 4 cross-step unquiesced `rnic-cn`
+background-contention cells with retained send-queue high-watermark 2 versus 1,
+458-entry incremental ledger reconstruction, and 8 of 8 fail-closed refusal
+controls).
 
 Step records and the virtual clock (`VirtualClock`: heap-ordered events,
 monotonic picosecond time and deterministic tie-breaking) are implemented and
@@ -722,9 +768,24 @@ decode and mixed results through real JSON bytes, including `Fraction(1, 3)`
 without float conversion. The strict reader rejects missing and unknown
 fields, invalid conservation and the payload-less legacy schema name. The
 paired persistent-session study records the exact wire digests and closure
-evidence. HTSIM-18 is also delivered in the paired backend commit. BRIDGE-2
-remains the graph-level client, lifecycle translation, ledger-cursor and
+evidence. HTSIM-18 is also delivered in the paired backend commit, and BRIDGE-2
+builds the graph-level client, lifecycle translation, ledger-cursor and
 transactional-publication layer above these two foundations.
+
+CORE-45 is complete. `simllm-run-provenance-v2` and `simllm-step-result-v3`
+bind heterogeneous per-device `DeviceModel` tuples (model ID, model SHA-256,
+acceptance status, target basis and operating-envelope SHA-256) plus the
+graph-total `simllm-resolved-device-binding-closure-v1` digest to the canonical
+`simllm-execution-graph-v1` identity and complete `PrecisionConfig`.
+`DeviceRuntimeStepSink` validates the content-addressed closure and publishes
+newline-terminated v2 provenance bytes plus a verified v3 `run_provenance_ref`
+atomically before callbacks or TTFT/TPOT publication, while framed
+out-of-process transactions verify the leading provenance frame before terminal
+publication and `group_compatible_provenance_v2` /
+`assert_compatible_provenance_v2` preserve heterogeneous tuples across
+aggregation ([frozen study](../../examples/device_model_provenance_v1/RESULTS.md):
+8/8 fatal guards, 5/5 live publication rows, 4/4 v1/v2 byte-compatibility locks
+and 12/12 prospective refusals).
 
 BRIDGE-3 is complete. Native simulator invocations now pass through one owned
 child boundary. Linux uses a handshake launcher that arms a parent-death
@@ -1064,10 +1125,18 @@ completion and consumer admission while one core handoff event owns the
 declared 100 or 200 microsecond transfer. The frozen study passed all four
 exact decomposition rows with 0 ps residual and all six behavioral relations.
 It also rendered the 16-prefill plus 40-decode target as 448 rank, GPU and NIC
-records without running those engines. The live 56-engine target, accepted
-lookup pricing, physical packet-handoff topology and validated concurrent
-throughput-delay shape remain CORE-52, CORE-53, TRAF-62, TRAF-64, PLACE-5,
-VLLM-35 and VLLM-39. The bounded packet handoff itself is live and moves TTFT
+records without running those engines. PLACE-5, TRAF-61, TRAF-62, TRAF-64,
+CORE-52, VLLM-35 and VLLM-39 have since closed, qualifying the 448-rank
+two-tier Clos packet KV handoff with tail-free Ring-CAM sizing
+([target-topology v2](../../examples/pd_session_target_topology_handoff_v2/RESULTS.md)),
+live 56-engine / 448-worker host retention and routing across 2,004 requests
+([target-scale v2](../../examples/pd_session_target_scale_v2/RESULTS.md),
+after the preserved VOID [v1 campaign](../../examples/pd_session_target_scale_v1/RESULTS.md),
+[host diagnostic](../../examples/pd_host_execution_diagnostic_v1/RESULTS.md)
+and 33x [dependency index](../../examples/dependency_index_v1/RESULTS.md)),
+and the concurrent vLLM pool-ratio curves; accepted lookup pricing remains
+CORE-53. The bounded and
+target-topology packet handoffs move TTFT
 by the exact signed difference from the constant arm at 0 ps residual without
 moving decode TPOT; see
 [the disaggregated-session results](../../examples/pd_session_v1/RESULTS.md)
@@ -1080,9 +1149,11 @@ stays open through VLLM-39; see
 [the concurrent-session results](../../examples/pd_session_concurrent_v1/RESULTS.md).
 The corresponding SGLang session also conserves 144 request lifecycles and 576
 decode tokens with 0 ps maximum decomposition residual, and its packet handoff
-moves TTFT by the exact signed -76,918,400 ps difference without moving TPOT.
-Its throughput is nondecreasing in 4 of 6 frozen curves, so SGL-33 remains open
-through SGL-36. The scored CORE-54 freeze resolves the allocation finding
+moves TTFT by the exact signed -76,918,400 ps difference without moving TPOT;
+its 42-cell surface-priced load sweep
+([sglang_pd_load_surface_v1](../../examples/sglang_pd_load_surface_v1/RESULTS.md))
+closes SGL-33 and SGL-36 with 36 of 36 increasing throughput segments and 60 of
+60 held-out bands held. The scored CORE-54 freeze resolves the allocation finding
 before its first run: the four-node EP32 prefill and nine-node EP72 decode
 disclosures are separate experiments on the 12-node cluster. Their
 simultaneous 104-rank render remains a structural comparator and is not called
@@ -1400,7 +1471,7 @@ capture exists.
   loss-checked projection from each authoritative runtime object into
   `CompletionEvent` and `RequestBookkeeper`. Use an existing closed
   `ResourceKind` when it faithfully names the projected outer resource, and
-  consume CORE-50's strict registered-device reference only for an
+  consume the landed `RegisteredDeviceResourceRef` v2 reference only for an
   otherwise-unrepresentable outer resource owned by a compact device service,
   without interpreting its compute-owned registry or converting an internal
   service axis into a queue visit. Keep language-specific mechanisms
@@ -1422,27 +1493,6 @@ capture exists.
   byte and throughput counters. Acceptance must freeze a compute-duration,
   copy-size and bandwidth sweep, change graph JCT into the measured bands, and
   retain the zero-HBM independent-lane baseline and identity path exactly.
-- CORE-12 (Precision; P1; M): admit a kernel that becomes legal while a
-  concurrent kernel batch is already active. The first coarse runtime freezes
-  the co-runnable set at dispatch and waits until batch completion before a
-  later arrival can enter. This task is the sole owner of transactional
-  later-arrival admission into an active device engine; COMP-25's complete-tuple
-  batch service does not close it. Identify admission and completion offsets
-  from a reproducible multi-stream trace. Acceptance must vary arrival offset
-  and residency pressure, match the observed overlap bands, preserve the
-  simultaneous-arrival and single-kernel baselines exactly, and prove that
-  resolution, feasibility, dispatch, advance or prepare failure aborts without
-  callbacks or mutation of live engine, arbitration, runtime or bookkeeping
-  state. Successful adoption follows one fixed infallible order after every
-  participant prepares: device engine, arbitration policy, runtime state, one
-  bookkeeping batch, then callbacks. Consume the compute-owned transaction's
-  pure `admissible`, timestamped mutating `dispatch_granted`,
-  `peek_next_event_ps`, typed `advance`, compute-owned `release_held`, read-only
-  `accounting`, and `prepare`/`commit`/`abort` capabilities;
-  drain equal-time events to a finite fixed point. The device-engine transaction
-  is quiescent when runtime requests its physical closure; this does not require
-  unrelated network or background work to drain and does not change the
-  separate framework-completion or optional physical-quiescence boundary.
 - CORE-13 (Precision; P1; L): replace the flat per-endpoint intra-node
   NVLink-class serializer with calibrated compute-owned NCCL/NVLink service.
   The current surrogate uses payload bytes and one configured rate; it does
@@ -1629,40 +1679,6 @@ capture exists.
   framework scheduler. The disabled policy must preserve the arrival-gated
   baseline exactly, and policy queue time must remain distinct from arrival
   gating and scheduler queue time.
-- BRIDGE-2 (Completeness; P1; L): implement the online stateful co-simulator
-  client using the delivered strict full `StepResult` codec and an HTSIM
-  persistent flow session. HTSIM-28 supplies exact completion-to-dependent
-  release and BACK-38 supplies checked graph-to-request projection within one
-  step; the [successor study](../../examples/completion_boundary_v1/RESULTS.md)
-  removes that native prerequisite. The
-  backend foundation retains one event list, topology,
-  native RNIC authority and transport policy across flow injections; its
-  frozen study demonstrated byte-identical stateless-equivalent latencies,
-  discriminating retained queue state and lower wall time. The remaining
-  client must retain native state across incoming graph frames and steps,
-  reuse the checked `ExecutionGraph` dependency lowering and canonical
-  `CompletionEvent` projection, and append the
-  exact object, stage and completion facts at the supplied bookkeeping cursor,
-  construct `ExecutionResult`, reduce the full `StepResult`, and publish only
-  after all identities, cursors, timestamps and quiescence evidence validate.
-  A proposed
-  `simllm-cosim-session-v1` uses the same length-prefixed canonical JSON frame
-  rule as the backend flow session. Handshake frames select the exact backend
-  session and authority. Each input frame carries a contiguous sequence,
-  canonical `ExecutionGraph`, source `StepRecord` and starting bookkeeping
-  cursor.
-  Output event frames carry canonical `CompletionEvent` values and the exact
-  append batch of object, stage and completion facts. A compact-device session
-  emits the canonical `simllm-run-provenance-v2` record in a provenance frame
-  before the terminal frame. The terminal carries `ExecutionResult`, strict
-  `simllm-step-result-v2` on the compatibility path or
-  `simllm-step-result-v3` plus its verified provenance reference when a compact
-  device model is selected, ending ledger cursor and physical quiescence
-  separately from framework completion. Reject loss,
-  duplication, cursor disagreement, graph/event identity disagreement and
-  timestamp regression before publishing a result. The explicit diagnostic
-  and BRIDGE-1 prepared modes remain the identity off paths and must preserve
-  every accepted byte and timestamp when the online session is disabled.
 - CORE-44 (Completeness; P2; M): route the workload and framework seam
   spellings through `PrecisionConfig`. The other six seams resolve from a
   spelling some component can observe, but there is no combined workload
@@ -1671,34 +1687,6 @@ capture exists.
   those two levels from its own components and must name them explicitly. Add
   an observable selector for each, resolve it through
   `check_precision_selection`, and keep every current spelling byte-identical.
-- CORE-45 (Completeness; P1; M): emit device-model provenance from a live run.
-  `simllm-run-provenance-v1` round-trips and the precision surface study stamps
-  its own result, but no sink or backend run writes one. Add the strict
-  `simllm-run-provenance-v2` device-model selection tuple and the required
-  provenance reference in `simllm-step-result-v3`. Bind every selected model
-  ID and hash, acceptance status, target basis, operating envelope and total
-  resolved-device-binding-closure digest to the source graph and complete precision
-  configuration before publishing TTFT or TPOT. Reject an incomplete model
-  selection, more than one model for one device instance, missing closure
-  digest or provenance hash disagreement. Heterogeneous device instances may
-  select different models; aggregators group compatible provenance or reject
-  cross-envelope aggregation rather than erasing that tuple. The strict v1
-  provenance reader, strict v2 step-result
-  reader and every accepted v1/v2 byte remain unchanged; the explicit path
-  with no live provenance continues to emit v2 rather than an empty v3 record.
-- CORE-50 (Completeness; P1; M): extend completion and bookkeeping resource
-  references with the strict registered-device wire variant defined above.
-  Add the closed in-memory `ResourceReference` union without widening
-  `ResourceKind`.
-  Keep core-owned `ResourceKind` and `LatencyOwner` vocabularies closed;
-  validate a supplied registry SHA-256, registered device kind and axis,
-  concrete device and resource instances, and required latency owner without parsing the compute-owned demand
-  or capacity schema. Emit the new variant only through
-  `simllm-completion-event-v2`, `simllm-execution-result-v2` and
-  `simllm-request-bookkeeping-v2`; reject an unknown registry or kind before
-  publishing any projection. Shared fixtures must prove loss-free CORE-8
-  projection, exact latency attribution, rejection of service-axis strings as
-  queue resources and unchanged strict v1 readers and canonical bytes.
 - CORE-51 (Completeness; P1; L): run the disaggregated serving session toward
   the 40 decode plus 16 prefill node target: separate prefill-pool and
   decode-pool instances of a real frontend over simulated GPUs in one driven
@@ -1717,10 +1705,10 @@ capture exists.
   session with a stated engine-count feasibility bound. The first slice is
   delivered through the real vLLM scheduler-side KV connector and a shared
   virtual clock, with the declared-constant handoff, role-aware manifests and
-  one-plus-one live run. This umbrella remains open on CORE-52, CORE-53,
-  and TRAF-64; those residuals own live 448-rank scale, lookup
-  pricing and topology-qualified packet handoff. CORE-68 qualifies independent
-  engine timing. PLACE-5, TRAF-62 and VLLM-35 are complete.
+  one-plus-one live run. This umbrella remains open on CORE-53, which owns
+  kernel-cycle lookup-record pricing. CORE-52 qualifies live 56-engine /
+  448-worker host retention and routing, and CORE-68 qualifies independent
+  engine timing. PLACE-5, TRAF-61, TRAF-62, TRAF-64 and VLLM-35 are complete.
 - CORE-54 (Completeness; P1; L): reproduce the public DeepSeek-V3 deployment
   curve inside the simulator, evidence first. Freeze the published anchors
   from [the deployment disclosures](../papers/deepseek-deployment-disclosures.md)
@@ -1766,40 +1754,6 @@ capture exists.
   three-anchor verdict REFUTED. The deployment-frontier figure stays
   byte-locked because its v2 contract has no MTP marker slot. CORE-54 stays
   open on COMP-76's decode calibration reproduction, COMP-74 distribution
-  propagation now partially unlocked by two retained observations, COMP-72's
-  Granite campaign arm (COMP-78 folded into it on 2026-09-07), SGL-36 and
-  TRAF-64.
-- CORE-52 (Completeness; P1; L): run the live 16-prefill plus 40-decode target
-  through the same disaggregated session with 448 simulated workers. Retain
-  every engine simultaneously, route requests through every declared pool
-  instance, and report measured resident memory, construction time, request
-  throughput and virtual-time conservation per added engine. The one-plus-one
-  session and manifest-only 448-rank render are the explicit smaller off path
-  and must remain byte-identical. If the integration host cannot retain all 56
-  engines, keep this task open and report the measured stopping point rather
-  than extrapolating a pass. VLLM-35 and PLACE-5 are complete. The
-  [prospective scale protocol](../../examples/pd_session_target_scale_v1/expectations.md)
-  qualifies actual host retention and routing under the existing globally
-  serialized compatibility timing authority. CORE-68 separately qualifies
-  independent-engine service; this feasibility task does not qualify physical
-  cross-engine concurrency or a deployment frontier.
-  The first [target-scale campaign](../../examples/pd_session_target_scale_v1/RESULTS.md)
-  is VOID at its 1,200-second host limit: two engines were constructed, but
-  only 65 of 80 requests in the first serial cell completed after four
-  historical controls. No scale was admitted and the 56-engine target was
-  never attempted. Retain this run unchanged and diagnose host execution cost
-  before freezing a successor campaign; a smaller partial run cannot close
-  this task.
-  The fresh [host diagnostic](../../examples/pd_host_execution_diagnostic_v1/RESULTS.md)
-  completes all 28 requests with exact compatibility. Dependency checking
-  consumes 35.4 to 36.1 percent of enclosing process CPU time as exclusive
-  main-thread work in its passive four-request cells. The separately frozen
-  [dependency index study](../../examples/dependency_index_v1/RESULTS.md)
-  reduces direct-verifier conversions from 8,976 to 272 in its largest case,
-  exactly the predicted factor of 33, with identical modeled outcomes and
-  rejection semantics. Freeze a fresh native target campaign using the
-  qualified optimization; its operation counts do not establish host-time
-  speedup or target feasibility. The first diagnostic remains VOID
-  after its checker rejected the native writer's unchanged JSON encoding;
-  the repaired encoding contract is explicitly post-specified. Host attribution
-  closes neither target feasibility nor independent-engine timing.
+  propagation now partially unlocked by two retained observations, and COMP-72's
+  Granite campaign arm (COMP-78 folded into it on 2026-09-07);
+  CORE-52, SGL-33, SGL-36, TRAF-61 and TRAF-64 are complete.

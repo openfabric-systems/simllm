@@ -13,13 +13,15 @@ package. They are the implementation evidence frozen by the P3 source audit.
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import heapq
 import math
 import pickle
+import struct
 from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import FrozenInstanceError, dataclass, field, replace
 from enum import Enum
 from typing import TypeAlias
 
@@ -36,13 +38,17 @@ from simllm.core import (
     KvPoolSpec,
     ObjectOwner,
     OperationCorrelation,
+    ProcessingStage,
     RequestBookkeeper,
     RequestPhase,
     ScheduledRequest,
+    StagePhase,
+    StageRecord,
     StepRecord,
     StepResult,
     VirtualClock,
 )
+from simllm.deploy._accel import load_loop_accel, native_loop_accel_available
 from simllm.deploy.estimator import EstimateStamp, EstimatorClass
 from simllm.deploy.frontier import PointClass
 from simllm.workload import AdmissionMode, RequestAdmissionGate
@@ -352,34 +358,218 @@ class SurrogateStepEmission:
         )
 
 
-@dataclass(frozen=True, slots=True)
+_KV_HDR_STRUCT = struct.Struct("=IHBBiiiI")
+_REQ_META_STRUCT = struct.Struct("=qqiiiiii")
+_KV_ACTIONS: tuple[tuple[str, KvCacheAction], ...] = (
+    ("bind-prefix", KvCacheAction.BIND_PREFIX),
+    ("reserve", KvCacheAction.RESERVE),
+    ("touch", KvCacheAction.TOUCH),
+    ("retain", KvCacheAction.RETAIN),
+    ("evict", KvCacheAction.EVICT),
+    ("allocate", KvCacheAction.ALLOCATE),
+    ("write", KvCacheAction.WRITE),
+    ("release", KvCacheAction.RELEASE),
+    ("free", KvCacheAction.FREE),
+    ("recompute", KvCacheAction.RECOMPUTE),
+)
+_KV_CAUSES: tuple[str | None, ...] = (
+    None,
+    "prefix-cache-capacity",
+    "scheduler-recompute",
+    "request-release",
+)
+
+
+def _decode_kv_events_by_step(
+    kv_bytes: bytes,
+    num_steps: int,
+    request_ids: Sequence[str],
+    pool_id: str,
+    dtype: str,
+    placement_epoch: int,
+    block_str_cache: Sequence[str],
+) -> list[tuple[SurrogateKvOperation, ...]]:
+    by_step: list[list[SurrogateKvOperation]] = [[] for _ in range(num_steps)]
+    offset = 0
+    limit = len(kv_bytes)
+    hdr_size = _KV_HDR_STRUCT.size
+    unpack_hdr = _KV_HDR_STRUCT.unpack_from
+    while offset < limit:
+        step_idx, op_idx, action_code, cause_code, req_idx, tok_start, tok_end, n_blocks = (
+            unpack_hdr(kv_bytes, offset)
+        )
+        offset += hdr_size
+        if n_blocks:
+            blk_ints = struct.unpack_from(f"={n_blocks}i", kv_bytes, offset)
+            offset += n_blocks * 4
+            block_ids = tuple(block_str_cache[bid] for bid in blk_ints)
+        else:
+            block_ids = ()
+        suffix, action = _KV_ACTIONS[action_code]
+        cause = _KV_CAUSES[cause_code]
+        req_id = None if req_idx < 0 else request_ids[req_idx]
+        operation_id = f"surrogate-kv-{step_idx:06d}-{op_idx:04d}-{suffix}"
+        by_step[step_idx].append(
+            (
+                operation_id,
+                KvCacheWork(
+                    action=action,
+                    pool_id=pool_id,
+                    request_id=req_id,
+                    block_ids=block_ids,
+                    token_start=tok_start,
+                    token_end=tok_end,
+                    dtype=dtype,
+                    placement_epoch=placement_epoch,
+                    cause=cause,
+                ),
+            )
+        )
+    return [tuple(ops) for ops in by_step]
+
+
 class SurrogateLoopResult:
     """One drained surrogate execution and its immutable projections."""
 
-    schema: str
-    causal_tuple: tuple[tuple[str, str | int | float | bool], ...]
-    stamp: EstimateStamp
-    point_class: PointClass
-    emissions: tuple[SurrogateStepEmission, ...]
-    admission_order: tuple[str, ...]
-    request_results: tuple[SurrogateRequestResult, ...]
-    final_virtual_time_ps: int
-    bookkeeping: BookkeepingLedger
+    __slots__ = (
+        "_bookkeeping",
+        "_bookkeeping_loader",
+        "_emissions",
+        "_emissions_loader",
+        "_kv_operations",
+        "_records",
+        "_results",
+        "admission_order",
+        "causal_tuple",
+        "final_virtual_time_ps",
+        "point_class",
+        "request_results",
+        "schema",
+        "stamp",
+    )
+
+    def __init__(
+        self,
+        schema: str,
+        causal_tuple: tuple[tuple[str, str | int | float | bool], ...],
+        stamp: EstimateStamp,
+        point_class: PointClass,
+        emissions: tuple[SurrogateStepEmission, ...] | None = None,
+        admission_order: tuple[str, ...] = (),
+        request_results: tuple[SurrogateRequestResult, ...] = (),
+        final_virtual_time_ps: int = 0,
+        bookkeeping: BookkeepingLedger | None = None,
+        *,
+        _records: tuple[StepRecord, ...] | None = None,
+        _results: tuple[StepResult, ...] | None = None,
+        _emissions_loader: Callable[[], tuple[SurrogateStepEmission, ...]] | None = None,
+        _bookkeeping_loader: Callable[[], BookkeepingLedger] | None = None,
+    ) -> None:
+        if emissions is None and _emissions_loader is None:
+            raise TypeError("SurrogateLoopResult requires emissions or _emissions_loader")
+        if bookkeeping is None and _bookkeeping_loader is None:
+            raise TypeError("SurrogateLoopResult requires bookkeeping or _bookkeeping_loader")
+        object.__setattr__(self, "schema", schema)
+        object.__setattr__(self, "causal_tuple", causal_tuple)
+        object.__setattr__(self, "stamp", stamp)
+        object.__setattr__(self, "point_class", point_class)
+        object.__setattr__(self, "_emissions", emissions)
+        object.__setattr__(self, "_emissions_loader", _emissions_loader)
+        object.__setattr__(self, "admission_order", admission_order)
+        object.__setattr__(self, "request_results", request_results)
+        object.__setattr__(self, "final_virtual_time_ps", final_virtual_time_ps)
+        object.__setattr__(self, "_bookkeeping", bookkeeping)
+        object.__setattr__(self, "_bookkeeping_loader", _bookkeeping_loader)
+        object.__setattr__(self, "_records", _records)
+        object.__setattr__(self, "_results", _results)
+        object.__setattr__(self, "_kv_operations", None)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise FrozenInstanceError(f"cannot assign to field {name!r}")
+
+    def __delattr__(self, name: str) -> None:
+        raise FrozenInstanceError(f"cannot delete field {name!r}")
+
+    @property
+    def emissions(self) -> tuple[SurrogateStepEmission, ...]:
+        cached = self._emissions
+        if cached is None:
+            loader = self._emissions_loader
+            assert loader is not None
+            cached = loader()
+            object.__setattr__(self, "_emissions", cached)
+            object.__setattr__(self, "_emissions_loader", None)
+        return cached
+
+    @property
+    def bookkeeping(self) -> BookkeepingLedger:
+        cached = self._bookkeeping
+        if cached is None:
+            loader = self._bookkeeping_loader
+            assert loader is not None
+            cached = loader()
+            object.__setattr__(self, "_bookkeeping", cached)
+            object.__setattr__(self, "_bookkeeping_loader", None)
+        return cached
 
     @property
     def records(self) -> tuple[StepRecord, ...]:
-        return tuple(emission.record for emission in self.emissions)
+        cached = self._records
+        if cached is None:
+            cached = tuple(emission.record for emission in self.emissions)
+            object.__setattr__(self, "_records", cached)
+        return cached
 
     @property
     def results(self) -> tuple[StepResult, ...]:
-        return tuple(emission.result for emission in self.emissions)
+        cached = self._results
+        if cached is None:
+            cached = tuple(emission.result for emission in self.emissions)
+            object.__setattr__(self, "_results", cached)
+        return cached
 
     @property
     def kv_operations(self) -> tuple[SurrogateKvOperation, ...]:
-        return tuple(
-            operation
-            for emission in self.emissions
-            for operation in emission.kv_operations
+        cached = self._kv_operations
+        if cached is None:
+            cached = tuple(
+                operation
+                for emission in self.emissions
+                for operation in emission.kv_operations
+            )
+            object.__setattr__(self, "_kv_operations", cached)
+        return cached
+
+    def _key(self) -> tuple[object, ...]:
+        return (
+            self.schema,
+            self.causal_tuple,
+            self.stamp,
+            self.point_class,
+            self.emissions,
+            self.admission_order,
+            self.request_results,
+            self.final_virtual_time_ps,
+            self.bookkeeping,
+        )
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, SurrogateLoopResult):
+            return NotImplemented
+        return self._key() == other._key()
+
+    def __hash__(self) -> int:
+        return hash(self._key())
+
+    def __repr__(self) -> str:
+        return (
+            f"SurrogateLoopResult(schema={self.schema!r}, "
+            f"causal_tuple={self.causal_tuple!r}, stamp={self.stamp!r}, "
+            f"point_class={self.point_class!r}, emissions={self.emissions!r}, "
+            f"admission_order={self.admission_order!r}, "
+            f"request_results={self.request_results!r}, "
+            f"final_virtual_time_ps={self.final_virtual_time_ps!r}, "
+            f"bookkeeping={self.bookkeeping!r})"
         )
 
 
@@ -803,7 +993,8 @@ class _KvBlockPool:
         # allocation keeps locality. With caching enabled, never-cacheable
         # hashless blocks retain the prior prepend behavior and cached blocks
         # remain at the least-recently-used tail.
-        self.free_queue = deque((*prepend_blocks, *self.free_queue))
+        if prepend_blocks:
+            self.free_queue.extendleft(reversed(prepend_blocks))
         self.free_queue.extend(append_blocks)
         if freed_blocks:
             append(
@@ -864,13 +1055,14 @@ class SurrogateServingLoop:
         self.config = config
         self.workload = requests
         self.stamp = stamp
+        self._external_clock = clock is not None
         self.clock = clock or VirtualClock()
-        self.bookkeeper = RequestBookkeeper()
+        self._bookkeeper = RequestBookkeeper()
         self._states = {
             request.request_id: _RequestState(request, sequence)
             for sequence, request in enumerate(requests)
         }
-        self.bookkeeper.extend(
+        self._bookkeeper.extend(
             CreatedObjectRecord(
                 ref=CreatedObjectRef(
                     CreatedObjectKind.FRAMEWORK_REQUEST,
@@ -889,7 +1081,7 @@ class SurrogateServingLoop:
         )
         self.admission_gate = RequestAdmissionGate(
             self.clock,
-            self.bookkeeper,
+            self._bookkeeper,
             mode=AdmissionMode.ARRIVAL_GATED,
         )
         self.waiting = _WaitingQueue(config.queue_policy)
@@ -905,6 +1097,196 @@ class SurrogateServingLoop:
         self._finished_order: list[str] = []
         self._step_index = 0
         self._bound_sink_id: int | None = None
+        self._last_run_used_native_accel = False
+        self._native_emissions_pending: (
+            tuple[tuple[StepRecord, ...], tuple[StepResult, ...], bytes] | None
+        ) = None
+        self._native_bookkeeping_pending: (
+            tuple[list[object], bytes] | None
+        ) = None
+        self._native_fin_ord_bytes: bytes | None = None
+        self._native_free_q_bytes: bytes | None = None
+        self._precompute_native_tables()
+
+    def _precompute_native_tables(self) -> None:
+        requests = self.workload
+        n_reqs = len(requests)
+        max_model_len = self.config.max_model_len
+        block_size = self.config.scheduler_block_size
+        enable_pc = self.config.enable_prefix_caching
+
+        req_id_objs = [req.request_id for req in requests]
+        arrived_list = [req.arrived_at_ps for req in requests]
+        prio_list = [req.priority for req in requests]
+        prompt_len_list = [len(req.prompt_token_ids) for req in requests]
+
+        sorted_by_id = sorted(range(n_reqs), key=lambda idx: req_id_objs[idx])
+        lex_list = [0] * n_reqs
+        for rank, idx in enumerate(sorted_by_id):
+            lex_list[idx] = rank
+
+        gate_order_list = sorted(
+            range(n_reqs),
+            key=lambda idx: (arrived_list[idx], idx),
+        )
+
+        out_cap_list: list[int] = []
+        full_outputs: list[tuple[int, ...]] = []
+        plain_out_cache: dict[tuple[int, int], tuple[int, ...]] = {}
+        for idx, req in enumerate(requests):
+            plen = prompt_len_list[idx]
+            sp = req.stop_policy
+            hard_cap = min(req.max_output_tokens, max(1, max_model_len - plen))
+            has_stop = bool(sp.stop_token_ids) or (
+                not sp.ignore_eos and sp.eos_token_id is not None
+            )
+            if not has_stop and not sp.sampled_token_ids:
+                eff_cap = hard_cap
+                key = (sp.default_token_id, eff_cap)
+                out_tup = plain_out_cache.get(key)
+                if out_tup is None:
+                    out_tup = (sp.default_token_id,) * eff_cap
+                    plain_out_cache[key] = out_tup
+            else:
+                toks: list[int] = []
+                sampled = sp.sampled_token_ids
+                n_samp = len(sampled)
+                default_tok = sp.default_token_id
+                for k in range(hard_cap):
+                    tok = sampled[k] if k < n_samp else default_tok
+                    toks.append(tok)
+                    if has_stop and sp.stops_on(tok):
+                        break
+                eff_cap = len(toks)
+                out_tup = tuple(toks)
+            out_cap_list.append(eff_cap)
+            full_outputs.append(out_tup)
+
+        flat_hashes: list[int] = []
+        hash_offs = [0] * n_reqs
+        hash_lens = [0] * n_reqs
+        num_unique_hashes = 0
+        if enable_pc:
+            step_digest_cache: dict[tuple[bytes, tuple[int, ...]], bytes] = {}
+            digest_to_hid: dict[bytes, int] = {}
+            root_hash = _KvBlockPool._NONE_HASH
+            hi_proto = pickle.HIGHEST_PROTOCOL
+            for idx, req in enumerate(requests):
+                all_toks = req.prompt_token_ids + full_outputs[idx]
+                parent = root_hash
+                off = len(flat_hashes)
+                hlen = 0
+                for start in range(0, len(all_toks) - block_size + 1, block_size):
+                    extent = all_toks[start : start + block_size]
+                    step_key = (parent, extent)
+                    digest = step_digest_cache.get(step_key)
+                    if digest is None:
+                        digest = hashlib.sha256(
+                            pickle.dumps((parent, extent, None), protocol=hi_proto)
+                        ).digest()
+                        step_digest_cache[step_key] = digest
+                    hid = digest_to_hid.get(digest)
+                    if hid is None:
+                        hid = len(digest_to_hid) + 1
+                        digest_to_hid[digest] = hid
+                    flat_hashes.append(hid)
+                    hlen += 1
+                    parent = digest
+                hash_offs[idx] = off
+                hash_lens[idx] = hlen
+            num_unique_hashes = len(digest_to_hid)
+
+        meta_buf = bytearray(n_reqs * _REQ_META_STRUCT.size)
+        pack_meta = _REQ_META_STRUCT.pack_into
+        meta_stride = _REQ_META_STRUCT.size
+        for idx in range(n_reqs):
+            pack_meta(
+                meta_buf,
+                idx * meta_stride,
+                arrived_list[idx],
+                prio_list[idx],
+                lex_list[idx],
+                prompt_len_list[idx],
+                out_cap_list[idx],
+                gate_order_list[idx],
+                hash_offs[idx],
+                hash_lens[idx],
+            )
+
+        self._native_req_id_objs = req_id_objs
+        self._native_full_outputs = full_outputs
+        self._native_meta_bytes = bytes(meta_buf)
+        self._native_flat_hashes_bytes = (
+            struct.pack(f"={len(flat_hashes)}i", *flat_hashes)
+            if flat_hashes
+            else b""
+        )
+        self._native_num_unique_hashes = num_unique_hashes
+
+    def _ensure_emissions_materialized(self) -> tuple[SurrogateStepEmission, ...]:
+        pending = self._native_emissions_pending
+        if pending is not None:
+            rec_tup, res_tup, kv_bytes = pending
+            self._native_emissions_pending = None
+            block_strs = tuple(str(i) for i in range(self.config.num_kv_blocks))
+            kv_by_step = _decode_kv_events_by_step(
+                kv_bytes,
+                len(rec_tup),
+                self._native_req_id_objs,
+                self._kv.spec.pool_id,
+                self._kv.dtype,
+                self._kv.placement_epoch,
+                block_strs,
+            )
+            stamp = self.stamp
+            self._emissions = [
+                SurrogateStepEmission(
+                    record=rec_tup[i],
+                    kv_operations=kv_by_step[i],
+                    result=res_tup[i],
+                    stamp=stamp,
+                )
+                for i in range(len(rec_tup))
+            ]
+        return tuple(self._emissions)
+
+    def _ensure_bookkeeping_materialized(self) -> BookkeepingLedger:
+        pending = self._native_bookkeeping_pending
+        if pending is not None:
+            admitted_arrivals, adm_ts_bytes = pending
+            self._native_bookkeeping_pending = None
+            if admitted_arrivals:
+                count = len(adm_ts_bytes) // 8
+                admitted_ts = struct.unpack(f"={count}q", adm_ts_bytes)
+                self._bookkeeper.extend(
+                    StageRecord(
+                        stage=ProcessingStage.SCHEDULER,
+                        phase=StagePhase.ENTERED,
+                        timestamp_ps=ts,
+                        scope=BookkeepingScope(
+                            correlation=OperationCorrelation(
+                                request_ids=(arrival.request_id,)  # type: ignore[attr-defined]
+                            )
+                        ),
+                        object_refs=(arrival.request_ref,),  # type: ignore[attr-defined]
+                    )
+                    for arrival, ts in zip(admitted_arrivals, admitted_ts, strict=True)
+                )
+        return self._bookkeeper.snapshot()
+
+    def _ensure_free_blocks_materialized(self) -> None:
+        raw = self._native_free_q_bytes
+        if raw is not None:
+            self._native_free_q_bytes = None
+            count = len(raw) // 4
+            self._kv.free_queue = deque(
+                struct.unpack(f"={count}i", raw) if count else ()
+            )
+
+    @property
+    def bookkeeper(self) -> RequestBookkeeper:
+        self._ensure_bookkeeping_materialized()
+        return self._bookkeeper
 
     @property
     def point_class(self) -> PointClass:
@@ -912,7 +1294,7 @@ class SurrogateServingLoop:
 
     @property
     def emissions(self) -> tuple[SurrogateStepEmission, ...]:
-        return tuple(self._emissions)
+        return self._ensure_emissions_materialized()
 
     @property
     def waiting_request_ids(self) -> tuple[str, ...]:
@@ -924,6 +1306,7 @@ class SurrogateServingLoop:
 
     @property
     def free_block_ids(self) -> tuple[int, ...]:
+        self._ensure_free_blocks_materialized()
         return self._kv.free_block_ids
 
     @property
@@ -948,7 +1331,9 @@ class SurrogateServingLoop:
     def _admit_or_advance(self) -> None:
         # Evidence: ``simllm/workload/admission.py:21-93`` and the one-step
         # harness loop in ``examples/arrival_admission_v1/run_study.py:429-439``.
-        while not (self.waiting or self.running or self._pending_finished):
+        # Live vLLM steps only while waiting or running is non-empty, carrying
+        # finished_req_ids across idle arrival gaps onto the next decision step.
+        while not (self.waiting or self.running):
             self.admission_gate.admit_ready(self._admit)
             if self.waiting:
                 return
@@ -1350,9 +1735,103 @@ class SurrogateServingLoop:
         *,
         step_sink: LegacyStepSink | None = None,
         observation_step_sink: ObservationStepSink | None = None,
+        _use_native_accel: bool = True,
     ) -> SurrogateLoopResult:
         """Drain the workload and return immutable scheduler projections."""
 
+        accel = load_loop_accel() if (_use_native_accel and self._step_index == 0) else None
+        if accel is not None and self.has_work:
+            if (step_sink is None) == (observation_step_sink is None):
+                raise ValueError(
+                    "supply exactly one of step_sink or observation_step_sink"
+                )
+            sink_obj: object = (
+                step_sink if step_sink is not None else observation_step_sink
+            )
+            self._bind_sink(sink_obj)
+            is_obs_sink = 1 if step_sink is None else 0
+            sync_clock = (
+                1
+                if (
+                    is_obs_sink
+                    or self._external_clock
+                    or callable(getattr(sink_obj, "bind_clock", None))
+                )
+                else 0
+            )
+            cfg = self.config
+            gc_was_enabled = gc.isenabled()
+            if gc_was_enabled:
+                gc.disable()
+            try:
+                (
+                    rec_tup,
+                    res_tup,
+                    admission_order,
+                    request_results_tup,
+                    kv_bytes,
+                    adm_ts_bytes,
+                    fin_ord_bytes,
+                    free_q_bytes,
+                    admitted_count,
+                ) = accel.run_surrogate_loop(
+                    ScheduledRequest,
+                    StepRecord,
+                    StepResult,
+                    SurrogateRequestResult,
+                    RequestPhase.PREFILL,
+                    RequestPhase.DECODE,
+                    sink_obj,
+                    is_obs_sink,
+                    self.clock,
+                    sync_clock,
+                    cfg.resolved_max_num_scheduled_tokens,
+                    cfg.max_num_seqs,
+                    1 if cfg.enable_chunked_prefill else 0,
+                    cfg.long_prefill_token_threshold,
+                    cfg.max_model_len,
+                    1 if cfg.queue_policy is SurrogateQueuePolicy.PRIORITY else 0,
+                    cfg.num_kv_blocks,
+                    1 if cfg.reserve_mode is SurrogateReserveMode.FULL_ISL else 0,
+                    cfg.watermark_blocks,
+                    1 if cfg.enable_prefix_caching else 0,
+                    self.clock.now_ps,
+                    self._native_req_id_objs,
+                    self._native_full_outputs,
+                    self._native_meta_bytes,
+                    self._native_flat_hashes_bytes,
+                    self._native_num_unique_hashes,
+                )
+            finally:
+                if gc_was_enabled:
+                    gc.enable()
+            self._last_run_used_native_accel = True
+            self._step_index = len(rec_tup)
+
+            pending_arrivals = self.admission_gate._pending
+            admitted_arrivals = pending_arrivals[:admitted_count]
+            self.admission_gate._admitted = admitted_arrivals
+            del pending_arrivals[:admitted_count]
+
+            self._native_fin_ord_bytes = fin_ord_bytes
+            self._native_emissions_pending = (rec_tup, res_tup, kv_bytes)
+            self._native_bookkeeping_pending = (admitted_arrivals, adm_ts_bytes)
+            self._native_free_q_bytes = free_q_bytes
+            return SurrogateLoopResult(
+                schema=SURROGATE_LOOP_SCHEMA,
+                causal_tuple=cfg.causal_tuple,
+                stamp=self.stamp,
+                point_class=self.point_class,
+                admission_order=admission_order,
+                request_results=request_results_tup,
+                final_virtual_time_ps=self.clock.now_ps,
+                _records=rec_tup,
+                _results=res_tup,
+                _emissions_loader=self._ensure_emissions_materialized,
+                _bookkeeping_loader=self._ensure_bookkeeping_materialized,
+            )
+
+        self._last_run_used_native_accel = False
         while self.has_work:
             self.step(
                 step_sink=step_sink,
@@ -1399,5 +1878,6 @@ __all__ = [
     "SurrogateServingLoop",
     "SurrogateStepEmission",
     "SurrogateStopPolicy",
+    "native_loop_accel_available",
     "surrogate_loop_stamp",
 ]

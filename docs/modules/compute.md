@@ -9,6 +9,87 @@ remain offline; none runs once per serving step.
 
 ## Interface
 
+The opt-in `simllm.compute.volta.V100_PCIE_FP16` analytical envelope carries the Tesla V100 PCIe
+nameplate ceilings of 112 TFLOP/s for FP16 tensor arithmetic and 900 GB/s for
+HBM. It is not a BF16 profile or a measured sustained rate. Existing default
+profiles retain their identities and behavior. `V100_STREAM_HMMA_FP16` and
+`volta_pooled_spec` provide an opt-in sustained SM70 tensor-core and STREAM
+HBM2 envelope for multi-rank stage-overlap and roofline studies.
+`simllm.compute.qwen4_hybrid_stages` prices 40-layer hybrid Gated DeltaNet and
+sparse index-scored MoE stages across 8, 16, 32, and 64 ranks under replicated
+or owner-sharded 4-stream hyper-connections and exact active-expert union laws.
+
+The [CC1 optimizer example](../../examples/v100_cc1_tpot_v1/RESULTS.md)
+uses the two V100 profiles below. Reprice the same plan with and without
+dispatch to measure its critical path in the simulator. Optimize again
+to allow the 40 router and ten sparse sites to change implementation.
+The example supports 32, 128 and 512 ranks.
+
+The [V100 timing study](../../examples/v100_timing_v1/RESULTS.md) supplies
+an optional `simllm.compute.v100_timing.V100TimingProvider`. Load the
+versioned profile once. For a single token use `projection(outputs, width)`
+or `score(keys)`, with explicit clocks for `KernelSpec` requests. Both
+windows include dispatch. Use `transfer(groups)` for a scheduled direct
+transfer and `marker_train(backend, entries, metric)` for separate launch
+experiments. The study covers device holdouts and unsupported inputs.
+
+The [CC1 calibration](../../examples/v100_cc1_v1/RESULTS.md) uses captured
+one-token V100 router and sparse selection windows and paired 1 KiB FPGA
+transfer times. It prices all four kernel layouts in the single-queue
+planner under serial and concurrent transfers. The measured windows
+already include dispatch. Both the table and transfer model are opt-in.
+
+`simllm.compute.stage_overlap` pairs `TailFreeKernelProfile` with
+`PacketizedL7NullNetwork`, `DuplexBarClockDriftConfig`,
+`SelectiveStageDescriptor`, and `StageResequencedSingleQueuePlanner` to compare
+single-queue stage-resequenced schedules, balanced dual-endpoint PCIe BAR
+read-under-write service curves with multi-oscillator clock-drift bounds,
+stage-selective sub-cohort ping-pong with zero-duplication unified expert
+passes, and zero-duplication intra-layer overlap against tail-amplified
+collectives. `simllm.compute.dual_ep_host_bridge` models five-stage cycle-level
+dual-endpoint PCIe BAR read arbitration, per-endpoint completion credit pools,
+request FIFO oversubscription, and ordered reorder-buffer retirement.
+
+The [V100 dependent dispatch study](../../examples/v100_dispatch_v1/RESULTS.md)
+loads measured costs for one extra dependent kernel and two ten-entry
+comparisons through `ProfileTableProvider`. The example models how much
+time a concurrent transfer hides. Apply these costs only to dependencies
+whose durations exclude dispatch. Host initiation and the default compute
+profiles remain unchanged.
+
+`simllm.calibration.sm70_replay.Sm70OfflineReplay` provides an optional,
+disabled-by-default offline adapter for serial captured SM70 SASS. It checks
+the official source pins, hashes the input closure and executable, requires
+one captured stream, disables power modeling and forces one active kernel.
+Complete simulator output produces a candidate observation retaining the
+QV100-SASS profile, config and executable identities. QV100 is a simulator
+profile; it is not automatically calibrated Tesla V100 PCIe evidence.
+The CUDA probe `tools/compute_capture/sm70_serial_probe.cu` runs actual FP16
+matrix arithmetic and an ordered row sum on one stream and checks a CPU
+oracle. Its timing includes first use and host gaps and is diagnostic only.
+COMP-1 and COMP-51 retain numerical correlation, real capture and reproducible
+dependency-envelope acceptance.
+
+`simllm.compute.hybrid.HybridModelDims` wraps a per-rank `ModelDims` for hybrid
+models whose layers mix gated delta-rule linear attention (Gated DeltaNet) with
+full attention: `linear_attention_layers` and the linear heads and dimensions
+add the linear projections, the delta-rule arithmetic and one read plus one
+write of each scheduled request's fixed recurrent and convolution state per
+step (the `linear_attn` family of `hybrid_step_kernels`), while the KV cache,
+the attention projections and the score passes are charged over the
+full-attention layers only. `attention_output_gate` and
+`shared_expert_intermediate_size` cover the output-gated query projection and
+an always-active shared expert. With none of them, `hybrid_step_kernel` and
+`hybrid_step_kernels` equal the plain step exactly; the plain `step_kernel`
+itself is unchanged (its source is pinned by `decode_hbm_crossover_v1`).
+`simllm.compute.quant` names weight and KV storage formats by their element
+bits and per-group side data (`q4_k` 4.5 bits, `iq4_xs` and `mxfp4` 4.25,
+`nvfp4` 4.5, `int4-g128` 4.156, `q8_0` 8.5, `fp8-e4m3` 8 and others), exact as
+fractions; their `bytes_per_element` feeds `weight_dtype_bytes` and
+`kv_dtype_bytes`. `simllm.compute.hybrid_presets` builds the per-rank text-stack
+geometry of Qwen3.8-27B and Qwen3.6-35B-A3B at caller-named formats and a
+tensor-parallel width; it never picks a format itself.
+
 - `KernelSpec`: fused work plus its stable shape key. A fused transformer step
   also carries the exact `family_kernels` projection used to apportion work
   and the ordered per-request token shapes used by exact record selection;
@@ -446,7 +527,10 @@ vectors, profiler rows and simulator dependencies stay outside this artifact.
   separate CORE-12 capability rather than an implied property of this batch
   interface.
 - `IncrementalDeviceService.begin(snapshot) ->
-  IncrementalDeviceServiceTransaction`: the CORE-12 capability. A transaction
+  IncrementalDeviceServiceTransaction`: landed in CORE-12
+  ([incremental_device_service_v1](../../examples/incremental_device_service_v1/RESULTS.md))
+  and selectable on `DeviceRuntimeStepSink` via
+  `CompactDeviceServiceConfig(execution_mode="incremental")`. A transaction
   exposes pure `admissible(request, now_ps) -> Feasibility`, mutating
   `dispatch_granted(request, admission_sequence, now_ps)`,
   `peek_next_event_ps() -> int | None`, `advance(to_ps) ->
@@ -725,13 +809,22 @@ that order admits the producer first and does not preserve those rows. The
 COMP-13 concurrent artifact must therefore serialize and validate the exact
 task order rather than reconstruct it from task kind or identity.
 
-NCCL collectives enter through `simllm.compute.nccl`, which builds the
-per-GPU egress kernel of a ring all-reduce: `2 * (W - 1) * P / W` bytes
-per GPU, chunked across channel CTAs and their warps, each chunk loaded
-from HBM and stored to NVLink. This makes a collective a schedulable
-kernel like any other, so it contends with compute and memory work
-instead of being priced in isolation. Proxy operations, ingress and
-multi-ring topologies are COMP-31.
+NCCL collectives enter through `simllm.compute.nccl`, which builds
+double-buffered per-GPU egress kernels chunked across channel CTAs and their
+warps (`LDG` from HBM followed by `STG` to NVLink). Alongside the exact-identity
+ring all-reduce baseline (`2 * (W - 1) * P / W` bytes per GPU), COMP-14 (closed
+2026-12-30,
+[pre-registered study](../../examples/nccl_algorithm_builders_v1/RESULTS.md))
+adds explicit `(collective, algorithm)` builders (`nccl_collective_launch`,
+`nccl_collective_task`, `nccl_collective_egress_bytes`) for NCCL's
+complementary double-binary-tree all-reduce (`ncclGetBtree` plus its mirror
+tree, conserving `sum_r B_tree_ar(P, W, r) = 2 * (W - 1) * P` across arbitrary
+widths `W >= 2` with constant `2 * P` bottleneck egress for `W >= 4`), ring
+reduce-scatter (`(W - 1) * P / W`), ring all-gather (`(W - 1) * P / W`), and
+uniform or skewed `peer_send_bytes` pairwise all-to-all. This makes every
+collective algorithm a schedulable kernel like any other, so it contends with
+compute and memory work instead of being priced in isolation. Proxy operations,
+ingress and multi-ring topologies are COMP-31.
 
 The [task-mix study](../../examples/gpu_task_mix/RESULTS.md) measures
 what limits each kind: compute scales with SMs and with the pipeline
@@ -1463,6 +1556,15 @@ qualifies the corrected existing graph without rewriting that history.
 
 ## Status
 
+The CC1 example replays a reconstructed one-token calendar against three
+reference periods. Its launch attribution, unchanged PTX sections and
+nonblocking fabric are model inputs. Optional egglog and CP-SAT checks
+cover the supported partitions and serial site choices.
+
+The V100 timing example includes a fitted 1,005 MHz profile, an independent
+shape and device split, and a paired ten-launch sensitivity calculation.
+Existing compute provider selection is unchanged.
+
 The module exposes one vendor-neutral offline calibration contract from real
 framework DAG capture through a content-addressed evidence bundle to a compact
 deterministic device model. The model records typed shape and implementation
@@ -1551,8 +1653,11 @@ G2. Those two findings now have registered forms: the
 them through the component scheduler and through the live CORE-4 metric chain,
 passing 11 genuine-risk instances across four families with all 124 fatal
 guards holding. Its residuals are COMP-24 (the forms cover one fixture and one
-residency-gated task), COMP-25 (no production step path selects the concurrent
-kernel service) and CORE-49, which closed with
+residency-gated task), COMP-25, which closed with
+[the live batch-service study](../../examples/batch_kernel_service_step_v1/RESULTS.md)
+(declarative `ImplementationSelector`, `OperationServiceResolver`, and
+complete-tuple `BatchKernelService` wired into `CoarseDeviceRuntime` and
+`DeviceRuntimeStepSink` alongside `CORE-45` provenance), and CORE-49, which closed with
 [the arbitrated-order study](../../examples/arbitrated_order_v1/RESULTS.md):
 the co-runnable group is now ordered by repeated arbitration grants rather than
 by graph order. The built-in
@@ -1583,6 +1688,22 @@ by overlap, because at eight warps per channel the kernel is already within 101
 cycles of its own egress bound. Finding F3 is a constraint on how a freeze is
 written: entailment has to be checked per parameterized instance, because a
 relation can be unlosable in some of its cells and genuinely at risk in others.
+
+Vendor peer-port instantiation for AMD `XGMI` (`GpuCollectiveProducer.RCCL`) and
+UALink 1.0 `UALINK` (`NCCL` or `RCCL` declared explicitly) is landed and closes
+COMP-35. Frozen by expectations-only commit `4b51402` and reported in
+[examples/vendor_peer_ports_v1/RESULTS.md](../../examples/vendor_peer_ports_v1/RESULTS.md)
+(`calibration_claim: false`), `declared_xgmi_ceiling`,
+`declared_ualink_ceiling`, and `vendor_peer_gpu_device_config` instantiate
+fail-closed peer-store and peer-copy ports (including on `nvlink = None` base
+architectures without ever borrowing an underlying `NvlinkProfile` rate) while
+leaving `GpuPortReport`'s 21 fields and every accepted NVIDIA artifact byte for
+byte unchanged (`GpuVendorPortReport` / `device.vendor_port_reports()` publishes
+`collective_producer` and `ceiling_validity_window`). All `6/6` fatal guards,
+`5/5` exact-oracle rows, `6/6` prospective behavioral instances, and `12/12`
+refusal controls (including AMD's `directions = 2` bidirectional-sum trap and
+UALink 1.0's `212.5` GT/s raw layer-1 and FEC signalling-rate trap) passed on
+the first run. First-party measured per-port ceilings remain COMP-41.
 
 The
 [A100 environment qualification](../../examples/a100_environment_qualification_v1/RESULTS.md)
@@ -1744,10 +1865,20 @@ completion is observed. `ncclProxySaveOp` queues operations before kernel
 launch, independent proxy progression permits FIFO occupancy above one, and a
 doorbell separates verbs posting from the fake external completion source.
 
-The intra-node route stays inside `ncclKernelMain`, `runRing` and `genericOp`.
-The inter-node route traverses the GPU send FIFO, CPU proxy, `ncclNet.isend`,
+The intra-node route stays inside `ncclKernelMain`, `runRing` (or `runSend` and
+`runRecv` for point-to-point operations) and `genericOp`.
+The inter-node send route traverses the GPU send FIFO, CPU proxy, `ncclNet.isend`,
 verbs post, doorbell, external CQE, `ncclNet.test`, CQ poll and head-credit
-return. The receive leg is explicitly absent from this slice. Every call,
+return. Alongside `ncclAllReduce`, `simllm.compute.nccl_stack` now exports
+name-mirrored `ncclAllGather`, `ncclBroadcast`, `ncclSend` and `ncclRecv`
+entry points with explicit zero-payload representation, arbitrary-positive-byte
+tail-chunk conservation across active lanes, and the inter-node receive leg
+(`recvProxyProgress`, `ncclNet.irecv`, `wrap_ibv_post_recv`, RNIC doorbell and
+CQE, `ncclNet.test`, `wrap_ibv_poll_cq`, receive-FIFO `tail_counter` and GPU
+`waitPeer`/`postPeer` `head_counter`), validated in
+[native_communicator_entries_v1](../../examples/native_communicator_entries_v1/RESULTS.md)
+(closing VLLM-20 and SGL-14 while COMP-15 retains calibrated service timing,
+GPU-initiated rings and metric-live runtime projection). Every call,
 proactive signal store, and successful poll observation emits a strict
 `simllm-nccl-stack-event-v1` record from one caller-supplied `VirtualClock`.
 The [NCCL stack skeleton study](../../examples/nccl_stack_v1/RESULTS.md)
@@ -1771,8 +1902,14 @@ events are declared model choices. This gate keeps its own registered-buffer
 state, which carries no generation and which the live chain never consults, so
 the seam and the traffic-owned ledger are two states that agree by convention
 until TRAF-58 unifies them. A communicator that does not ask for the gate emits
-exactly the events it emitted before the gate existed. BACK-47 still owns the
-device-facing packet emission contract at this same seam.
+exactly the events it emitted before the gate existed. Opt-in `plugin_seam`
+(`NcclNetPluginSeam`, `simllm-nccl-net-plugin-seam-v1`, closing BACK-47 in
+[ncclnet_packet_emission_seam_v1](../../examples/ncclnet_packet_emission_seam_v1/RESULTS.md))
+names this same boundary as the `libnccl-net.so` / `librccl-net.so` ABI seam
+and records per-port `extent_token` and per-packet `attempt_token` emissions
+(`simllm-nccl-net-packet-emission-v1`, validated by `PacketPortLedger`) toward
+both RNIC (`INTER_NODE`) and intra-node GPU peer-store (`INTRA_NODE`) ports
+without mutating `VirtualClock` or altering the `plugin_seam=None` stream.
 
 The same [collective latency floor study](../../examples/collective_latency_floor_v1/RESULTS.md)
 closes COMP-11, with its undemonstrated mechanism clauses moved exactly to
@@ -1798,23 +1935,34 @@ and an explicit reason:
 | `ncclBuildRings` | `src/graph/rings.cc`, `ncclBuildRings` |
 | `initChannel` | `src/channel.cc`, `initChannel` |
 | `ncclAllReduce` | `src/collectives.cc`, `ncclAllReduce` |
+| `ncclAllGather` | `src/collectives.cc`, `ncclAllGather` |
+| `ncclBroadcast` | `src/collectives.cc`, `ncclBroadcast` |
+| `ncclSend` | `src/collectives.cc`, `ncclSend` |
+| `ncclRecv` | `src/collectives.cc`, `ncclRecv` |
 | `ncclEnqueueCheck` | `src/enqueue.cc`, `ncclEnqueueCheck` |
 | `scheduleCollTasksToPlan` | `src/enqueue.cc`, `scheduleCollTasksToPlan` |
 | `calcCollChunking` | `src/enqueue.cc`, `calcCollChunking` |
+| `scheduleP2pTasksToPlan` | `src/enqueue.cc`, `scheduleP2pTasksToPlan` |
+| `calcP2pChunking` | `src/enqueue.cc`, `calcP2pChunking` |
 | `ncclProxySaveOp` | `src/proxy.cc`, `ncclProxySaveOp`; upload call in `src/enqueue.cc` |
 | `ncclLaunchKernel` | `src/enqueue.cc`, `ncclLaunchKernel` |
 | `ncclKernelMain` | `src/device/common.h`, `ncclKernelMain` |
-| `runRing` | `src/device/all_reduce.h`, `runRing` |
+| `runRing` | `src/device/all_reduce.h`, `src/device/all_gather.h`, `src/device/broadcast.h`, `runRing` |
+| `runSend` | `src/device/sendrecv.h`, `runSend` |
+| `runRecv` | `src/device/sendrecv.h`, `runRecv` |
 | `waitPeer` | `src/device/prims_simple.h`, `waitPeer` |
 | `genericOp` | `src/device/prims_simple.h`, `genericOp` |
 | `postPeer` | `src/device/prims_simple.h`, `postPeer` |
 | `ncclProxyProgress` | `src/proxy.cc`, `ncclProxyProgress` |
 | `sendProxyProgress` | `src/transport/net.cc`, `sendProxyProgress` |
+| `recvProxyProgress` | `src/transport/net.cc`, `recvProxyProgress` |
 | `ncclNet.isend` | `src/include/plugin/net/net_v12.h`, `isend` member; `ncclIbIsend` in `src/transport/net_ib/p2p.cc` is the audited IB implementation |
-| `ncclNet.test` | `src/include/plugin/net/net_v12.h`, `test` member; called by `sendProxyProgress` in `src/transport/net.cc` |
-| `ncclNet.regMr` | `src/include/plugin/net/net_v12.h`, `regMr` member, in the same audited NCCL `v2.30.7-1` release as the `isend` and `test` rows above; the entry NCCL calls so an RDMA NIC can prepare a buffer. The published `ncclNet_v6` form of the same member, and its RCCL equivalent, are quoted in [the AMD GPU fabric note](../papers/amd-gpu-fabric.md) |
+| `ncclNet.irecv` | `src/include/plugin/net/net_v12.h`, `irecv` member; `ncclIbIrecv` in `src/transport/net_ib/p2p.cc` is the audited IB implementation |
+| `ncclNet.test` | `src/include/plugin/net/net_v12.h`, `test` member; called by `sendProxyProgress` and `recvProxyProgress` in `src/transport/net.cc` |
+| `ncclNet.regMr` | `src/include/plugin/net/net_v12.h`, `regMr` member, in the same audited NCCL `v2.30.7-1` release as the `isend`, `irecv` and `test` rows above; the entry NCCL calls so an RDMA NIC can prepare a buffer. The published `ncclNet_v6` form of the same member, and its RCCL equivalent, are quoted in [the AMD GPU fabric note](../papers/amd-gpu-fabric.md) |
 | `simllmChannelBufferRegistered` | simllm-invented: the one-time (communicator, channel, buffer) registration boundary, where the mirrored seam declares a cost that the traffic-owned ledger spends |
 | `wrap_ibv_post_send` | `src/include/ibvwrap.h`, `wrap_ibv_post_send`; called by `ncclIbIsend` in `src/transport/net_ib/p2p.cc` |
+| `wrap_ibv_post_recv` | `src/include/ibvwrap.h`, `wrap_ibv_post_recv`; called by `ncclIbIrecv` in `src/transport/net_ib/p2p.cc` |
 | `wrap_ibv_poll_cq` | `src/include/ibvwrap.h`, `wrap_ibv_poll_cq`; called by `ncclIbTest` in `src/transport/net_ib/p2p.cc` |
 | `simllmRnicRingDoorbell` | simllm-invented: exposes the RNIC notification hidden inside the verbs provider's post operation |
 | `simllmNetworkComplete` | simllm-invented: deterministic external completion injection until a native RNIC session supplies CQEs |
@@ -1910,7 +2058,13 @@ ratios to 1.109143, 0.435919 and 0.847299: EP 8 passes the unchanged lower
 bound, while EP 32 and EP 128 remain refuted. EP 256 is an unscored
 component-wise diagnostic at 1.218997, and the comparison does not isolate
 contention. The earlier floor-omitting values remain published as superseded
-evidence, and the former single crossover claim is withdrawn.
+evidence, and the former single crossover claim is withdrawn. That EP 8 PASS
+holds only under the pinned legacy `h200-nccl-2.26.2-aggregate-floor-v1`
+authority; the superseding TRAF-83 publication
+([minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md))
+explicitly binds `h200-nccl-2.26.2-aggregate-anchor-v4` with unchanged bands,
+reversing EP 8 to `0.946736591 < 1.0` (`REFUTED`) and scoring Family D `0 of 3`
+while preserving the legacy artifacts byte for byte.
 COMP-82 through COMP-86 retain their listed identity, surface and live-chain
 gaps.
 COMP-87 specifically owns the imported but undispatched WideEP MoE, MLA BMM,
@@ -2323,28 +2477,6 @@ semantic comparison remains DEPLOY-12's scope.
   fitting that form. On untouched silicon cells, both mixed completion and
   queue wait must remain within the larger of two GPU cycles or 10 percent;
   every synthetic fixture row remains exact.
-- COMP-25 (Precision; P1; M): connect the concurrent kernel service to a
-  production step path. The trace-driven SM scheduler is reachable through
-  `CoarseDeviceRuntime(kernel_services=...)` and COMP-12 demonstrated the
-  chain to `StepResult`, TTFT and TPOT, but no production study or step sink
-  selects it. Every reported production step therefore takes the scalar
-  `ComputeWork.nominal_duration_ps` path, whose concurrent makespan is the
-  independent-resource maximum and carries neither registered form. Implement
-  the device-model-owned synthetic `ImplementationSelector`, resolve and
-  validate one immutable total `ResolvedOperationServiceBindingSet` plus
-  digest per graph before scheduling, and select the complete-tuple
-  `BatchKernelService` on the live path while preserving the existing batch
-  order, cursor and cycle-ceiling mechanics. COMP-6 owns observed
-  physical bindings and shapes; CORE-12 owns incremental later-arrival
-  admission. Freeze the pure selector and resolved-set digest first, let
-  CORE-45 consume that digest, then close both tasks through shared live
-  integration. Before implementation, freeze one no-contention single-request
-  prefill and decode fixture. The selected critical-path device-service delta
-  must equal the `StepResult` latency delta and signed TTFT delta exactly, and
-  the fixed decode chain's TPOT delta must equal its per-step selected service
-  delta exactly. Report the before-and-after TTFT and TPOT values. The
-  explicit scalar off path must keep every accepted service call tuple,
-  cursor, visit, report, timestamp and result byte exactly.
 - COMP-28 (Precision; P2; L): After COMP-21 supplies device-bound structural
   captures for CPU-proxy and GPU-initiated network submission, fit and
   validate their scalar host-initiation projections for the analytical
@@ -2482,12 +2614,6 @@ semantic comparison remains DEPLOY-12's scope.
   uncertainty, exact route-load conservation, no service-duration change and
   byte-identical candidate selection when the enriched path is disabled.
 
-- COMP-8 (Precision; P1; S): the fused-vs-family sum invariant test compares
-  in float; above 2 to the 53rd flops (a 32k-token prefill chunk on a
-  100B-class dense rank) ULP effects could mask a real mismatch even though
-  the integer identity is exact. Assert the sums in the integer domain when
-  such shapes enter scope (audit note, examples/m5/RESULTS.md).
-
 - COMP-90 (Precision; P1; M): carry a kernel efficiency ledger beside every
   measured kernel cell: achieved bytes per second and flop per second from the
   cell's declared shape and measured time, the binding class (HBM, compute or
@@ -2609,13 +2735,6 @@ semantic comparison remains DEPLOY-12's scope.
   accepted legacy artifact stays byte-identical. Until the new records land,
   concurrent demo CSVs are reviewed evidence but are not calibration-bundle
   records.
-- COMP-14 (Completeness; P1; L): add optional NCCL algorithm builders for
-  tree all-reduce, all-to-all, reduce-scatter and all-gather behind an
-  explicit algorithm selection. The ring builder remains the identity
-  baseline: selecting or omitting the default ring path must preserve every
-  accepted ring timestamp, counter and task order exactly.
-  P1 since 2026-09-07: the collective width tail study, VLLM-20 and SGL-14
-  wait on the all-gather, reduce-scatter and all-to-all builders.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,
@@ -2639,43 +2758,17 @@ semantic comparison remains DEPLOY-12's scope.
   Intra-node collectives must compose with the NVLink-class egress model and
   stay off the fabric. Inter-node transfer and receive completion must project
   through CORE-4 and CORE-5 to `CompletionEvent`, `StepResult`, TTFT and TPOT.
-  Boundary against BACK-47: this task owns the stack's own calibrated service,
-  its receive leg and its metric projection, while BACK-47 owns the
-  device-facing packet-emission contract at the plugin ABI seam. Neither may
-  claim the other's half.
+  Boundary against BACK-47 (now closed in
+  `examples/ncclnet_packet_emission_seam_v1`): this task owns the stack's own
+  calibrated service, its receive-leg timing and its metric projection, while
+  BACK-47 landed the zero-time device-facing packet-emission contract at the
+  plugin ABI seam. Neither claims the other's half.
   Add the BACK-20 GPU-initiated leg behind the same upper interface while
   preserving the CPU-host proxy path as the default identity baseline. The
   VLLM-14 and SGL-11 simulated communicators remain the adapter callers that
   must connect to this stack. Function and event identities must remain stable
   so later captures, timing calibration and adapter traces align with this
   first slice.
-- COMP-35 (Completeness; P1; M): instantiate vendor peer ports, so an AMD ROCm
-  GPU and a UALink pod can be expressed at all. Once COMP-34 lands port objects,
-  a vendor instantiation names the peer port xGMI or UALink rather than NVLink,
-  names the collective producer RCCL rather than NCCL on the AMD arm, and
-  supplies the envelope slots those names need. Neither protocol has a
-  first-party measurement in this repository and the only figures available for
-  either are vendor or consortium nameplate, so the instantiation must fail
-  closed exactly as a calibrated B100 or H100 host-cost request already does,
-  rejecting during configuration instead of borrowing an NVLink ceiling or an
-  NVLink efficiency. UALink is the sharper case of the same rule: the UALink 200G
-  1.0 specification states a 200 GT/s per-lane data rate carried at a 212.5 GT/s
-  signalling rate, so taking the headline figure as a payload ceiling repeats
-  exactly the NVLink4 signalling-versus-payload error the port taxonomy already
-  records. Acceptance: a declared xGMI or UALink profile carrying its own
-  provenance and validity window is required before any cell on that protocol
-  runs; an undeclared or unmeasured request is rejected with a diagnostic naming
-  the missing profile and the port it belongs to; and every accepted NVIDIA cell
-  stays byte-identical. The accepted AMD calibration roadmap makes this P1,
-  while every unqualified AMD or UALink port remains fail closed. This task
-  owns only xGMI or UALink peer-port instantiation and RCCL identity. An AMD
-  scalar compute-model candidate does not wait for it. COMP-34 landed the port
-  objects and made the xGMI protocol nameable; the kernel-time determinism
-  contract added UALink beside it on the peer-link role, and both are rejected
-  at configuration time with a diagnostic naming this task. What remains is a
-  declared ceiling per protocol with its own provenance and validity window,
-  plus the RCCL producer
-  naming.
 - COMP-42 (Completeness; P2; S): normalize how the two adapter geometry readers
   spell the optional dtype widths on `ModelDims`. The vLLM reader resolves
   `weight_dtype_bytes` and `kv_dtype_bytes` from the quantization and cache

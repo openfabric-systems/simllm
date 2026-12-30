@@ -1,0 +1,177 @@
+{
+  "gpu": {
+    "archive_ns": 5344336,
+    "refit_pair_only_ns": 5349456,
+    "model_ns": 5365632,
+    "upper_sample_ns": 5462912,
+    "two_issue_cycles_ns": 5378576,
+    "ddr12_ns": 5365632,
+    "gpu_entries": 484,
+    "wire_windows": 325,
+    "mixers": 0,
+    "routers": 0,
+    "refill_peak_gbps": 0,
+    "components_ns": {
+      "gpu": 3319264,
+      "release": 1165312,
+      "wire": 538032,
+      "fpga": 5120,
+      "io": 341424,
+      "wait": 0,
+      "hidden": 3520
+    },
+    "total_partial": {
+      "alm": 270371,
+      "m20k": 1553,
+      "dsp": 148
+    },
+    "margin75": {
+      "alm": 50028,
+      "m20k": 481,
+      "dsp": 990
+    },
+    "generic_codec_lut6": 0,
+    "screen": "partial_counts_only",
+    "integrated_fit": "unverified"
+  },
+  "route": {
+    "archive_ns": 5119056,
+    "refit_pair_only_ns": 5124176,
+    "model_ns": 5142272,
+    "upper_sample_ns": 5239552,
+    "two_issue_cycles_ns": 5155216,
+    "ddr12_ns": 5142272,
+    "gpu_entries": 444,
+    "wire_windows": 365,
+    "mixers": 0,
+    "routers": 40,
+    "refill_peak_gbps": 2.337576,
+    "components_ns": {
+      "gpu": 3013984,
+      "release": 1087872,
+      "wire": 593072,
+      "fpga": 98560,
+      "io": 352304,
+      "wait": 0,
+      "hidden": 3520
+    },
+    "total_partial": {
+      "alm": 273771,
+      "m20k": 1889,
+      "dsp": 404
+    },
+    "margin75": {
+      "alm": 46628,
+      "m20k": 145,
+      "dsp": 734
+    },
+    "generic_codec_lut6": 0,
+    "screen": "partial_counts_only",
+    "integrated_fit": "unverified"
+  },
+  "low_dec": {
+    "archive_ns": 4490224,
+    "refit_pair_only_ns": 4495344,
+    "model_ns": 4513440,
+    "upper_sample_ns": 4610720,
+    "two_issue_cycles_ns": 4526384,
+    "ddr12_ns": 4572128,
+    "gpu_entries": 288,
+    "wire_windows": 365,
+    "mixers": 78,
+    "routers": 40,
+    "refill_peak_gbps": 12.687719,
+    "components_ns": {
+      "gpu": 2256576,
+      "release": 641088,
+      "wire": 593072,
+      "fpga": 830672,
+      "io": 195552,
+      "wait": 0,
+      "hidden": 3520
+    },
+    "total_partial": {
+      "alm": 273771,
+      "m20k": 2401,
+      "dsp": 788
+    },
+    "margin75": {
+      "alm": 46628,
+      "m20k": -367,
+      "dsp": 350
+    },
+    "generic_codec_lut6": 32384,
+    "screen": "over_75_percent",
+    "integrated_fit": "unverified"
+  },
+  "packed": {
+    "archive_ns": null,
+    "refit_pair_only_ns": 4987072,
+    "model_ns": 5005168,
+    "upper_sample_ns": 5102448,
+    "two_issue_cycles_ns": 5018112,
+    "ddr12_ns": 5063856,
+    "gpu_entries": 288,
+    "wire_windows": 365,
+    "mixers": 78,
+    "routers": 40,
+    "refill_peak_gbps": 12.687719,
+    "components_ns": {
+      "gpu": 2256576,
+      "release": 641088,
+      "wire": 593072,
+      "fpga": 1322400,
+      "io": 195552,
+      "wait": 0,
+      "hidden": 3520
+    },
+    "total_partial": {
+      "alm": 273771,
+      "m20k": 2009,
+      "dsp": 532
+    },
+    "margin75": {
+      "alm": 46628,
+      "m20k": 25,
+      "dsp": 606
+    },
+    "generic_codec_lut6": 44800,
+    "screen": "partial_counts_only",
+    "integrated_fit": "unverified"
+  },
+  "lean": {
+    "archive_ns": 4131056,
+    "refit_pair_only_ns": 4136176,
+    "model_ns": 4154272,
+    "upper_sample_ns": 4251552,
+    "two_issue_cycles_ns": 4167216,
+    "ddr12_ns": 4212512,
+    "gpu_entries": 288,
+    "wire_windows": 365,
+    "mixers": 78,
+    "routers": 40,
+    "refill_peak_gbps": 12.682157,
+    "components_ns": {
+      "gpu": 2256576,
+      "release": 641088,
+      "wire": 593072,
+      "fpga": 471504,
+      "io": 195552,
+      "wait": 0,
+      "hidden": 3520
+    },
+    "total_partial": {
+      "alm": 273771,
+      "m20k": 2401,
+      "dsp": 1300
+    },
+    "margin75": {
+      "alm": 46628,
+      "m20k": -367,
+      "dsp": -162
+    },
+    "generic_codec_lut6": 45696,
+    "screen": "over_75_percent",
+    "integrated_fit": "unverified"
+  }
+}

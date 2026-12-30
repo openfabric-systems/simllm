@@ -285,6 +285,12 @@ def test_the_identity_audit_covers_every_pricing_entry_point():
         "RooflineProvider.estimate",
         "ProfileTableProvider.estimate",
         "TraceCalibratedGpuProvider.estimate",
+        "V100TimingProvider.estimate",
+        "V100TimingProvider.launch",
+        "V100TimingProvider.marker_train",
+        "V100TimingProvider.projection",
+        "V100TimingProvider.score",
+        "V100TimingProvider.transfer",
         "_PinnedEnvelopeProvider.estimate",
         "CopyEngineServiceModel.estimate",
         "SmSchedulerModel.estimate",
@@ -293,7 +299,7 @@ def test_the_identity_audit_covers_every_pricing_entry_point():
 
 
 def test_the_declared_provider_modules_cover_every_provider_in_the_package():
-    """A fourth provider module must fail here, not silently widen the sweep.
+    """An undeclared provider module must fail here.
 
     `first_party_providers` imports a hardcoded module list before sweeping
     subclasses. If a shipped provider ever lands outside that list, the sweep

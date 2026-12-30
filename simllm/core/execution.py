@@ -17,9 +17,12 @@ HBM, copy-engine, DMA, NCCL and NIC contention.
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+import hashlib
+import json
+import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol, TypeAlias, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
 
 from simllm.core.step import StepRecord
 
@@ -30,7 +33,13 @@ if TYPE_CHECKING:
 EXECUTION_GRAPH_SCHEMA = "simllm-execution-graph-v1"
 COLLECTIVE_PLAN_SCHEMA = "simllm-collective-plan-v1"
 COMPLETION_EVENT_SCHEMA = "simllm-completion-event-v1"
+COMPLETION_EVENT_V2_SCHEMA = "simllm-completion-event-v2"
 EXECUTION_RESULT_SCHEMA = "simllm-execution-result-v1"
+EXECUTION_RESULT_V2_SCHEMA = "simllm-execution-result-v2"
+REGISTERED_DEVICE_RESOURCE_KIND = "registered-device"
+DEVICE_RESOURCE_REGISTRY_SCHEMA = "simllm-device-resource-registry-v1"
+
+_SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 ConfigScalar: TypeAlias = str | int | float | bool
 
@@ -81,6 +90,18 @@ class ResourceKind(enum.Enum):
     NIC = "nic"
     COMPLETION_QUEUE = "completion-queue"
     CONTROL_QUEUE = "control-queue"
+
+
+class LatencyOwner(str, enum.Enum):
+    """Closed core-owned attribution owners matching LatencyAttribution fields."""
+
+    QUEUE_PS = "queue_ps"
+    KV_PS = "kv_ps"
+    KERNEL_PS = "kernel_ps"
+    DMA_PS = "dma_ps"
+    COLLECTIVE_PS = "collective_ps"
+    NIC_PS = "nic_ps"
+    CONTROL_PS = "control_ps"
 
 
 class EventPhase(enum.Enum):
@@ -387,6 +408,162 @@ class ResourceRef:
     resource_id: str
 
 
+def _require_nonblank_str(value: object, name: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{name}: expected string")
+    if not value.strip():
+        raise ValueError(f"{name}: must not be blank")
+    return value
+
+
+def _require_sha256_str(value: object, name: str) -> str:
+    text = _require_nonblank_str(value, name)
+    if _SHA256_RE.fullmatch(text) is None:
+        raise ValueError(f"{name}: expected 64 lowercase hexadecimal digits")
+    return text
+
+
+@dataclass(frozen=True)
+class RegisteredDeviceResourceRef:
+    """One concrete registered-device resource projected into v2 runtime records."""
+
+    registry_sha256: str
+    device_kind_id: str
+    device_instance_id: str
+    axis_id: str
+    resource_instance_id: str
+    latency_owner: LatencyOwner
+
+    def __post_init__(self) -> None:
+        _require_sha256_str(
+            self.registry_sha256,
+            "RegisteredDeviceResourceRef.registry_sha256",
+        )
+        for field_name in (
+            "device_kind_id",
+            "device_instance_id",
+            "axis_id",
+            "resource_instance_id",
+        ):
+            _require_nonblank_str(
+                getattr(self, field_name),
+                f"RegisteredDeviceResourceRef.{field_name}",
+            )
+        if not isinstance(self.latency_owner, LatencyOwner):
+            raise TypeError(
+                "RegisteredDeviceResourceRef.latency_owner: expected LatencyOwner"
+            )
+
+
+@dataclass(frozen=True)
+class RegisteredDeviceRegistryView:
+    """Identity-only registry projection so core never parses capacity or demand."""
+
+    registry_sha256: str
+    device_kind_id: str
+    axis_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_sha256_str(
+            self.registry_sha256,
+            "RegisteredDeviceRegistryView.registry_sha256",
+        )
+        _require_nonblank_str(
+            self.device_kind_id,
+            "RegisteredDeviceRegistryView.device_kind_id",
+        )
+        if not isinstance(self.axis_ids, tuple) or not self.axis_ids:
+            raise ValueError(
+                "RegisteredDeviceRegistryView.axis_ids: expected nonempty tuple"
+            )
+        for index, axis_id in enumerate(self.axis_ids):
+            _require_nonblank_str(
+                axis_id,
+                f"RegisteredDeviceRegistryView.axis_ids[{index}]",
+            )
+        if tuple(sorted(set(self.axis_ids))) != self.axis_ids:
+            raise ValueError(
+                "RegisteredDeviceRegistryView.axis_ids: must be sorted and unique"
+            )
+
+    @classmethod
+    def from_registry_json(
+        cls,
+        payload: Mapping[str, Any],
+        *,
+        registry_sha256: str | None = None,
+    ) -> RegisteredDeviceRegistryView:
+        """Extract identity and axis IDs without parsing capacity or rate fields."""
+
+        if not isinstance(payload, Mapping):
+            raise TypeError("resource_registry: expected JSON object")
+        if payload.get("schema") != DEVICE_RESOURCE_REGISTRY_SCHEMA:
+            raise ValueError(
+                f"resource_registry.schema: expected {DEVICE_RESOURCE_REGISTRY_SCHEMA!r}"
+            )
+        device_kind_id = _require_nonblank_str(
+            payload.get("device_kind_id"),
+            "resource_registry.device_kind_id",
+        )
+        raw_axes = payload.get("axes")
+        if not isinstance(raw_axes, list) or not raw_axes:
+            raise ValueError("resource_registry.axes: expected nonempty array")
+        axis_ids: list[str] = []
+        for index, entry in enumerate(raw_axes):
+            if not isinstance(entry, Mapping):
+                raise TypeError(f"resource_registry.axes[{index}]: expected object")
+            axis_ids.append(
+                _require_nonblank_str(
+                    entry.get("axis_id"),
+                    f"resource_registry.axes[{index}].axis_id",
+                )
+            )
+        canonical = json.dumps(
+            payload,
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        computed_sha = hashlib.sha256(canonical).hexdigest()
+        if registry_sha256 is not None:
+            expected_sha = _require_sha256_str(registry_sha256, "registry_sha256")
+            if expected_sha != computed_sha:
+                raise ValueError(
+                    "resource_registry: canonical SHA-256 disagrees with supplied registry_sha256"
+                )
+        return cls(
+            registry_sha256=computed_sha,
+            device_kind_id=device_kind_id,
+            axis_ids=tuple(axis_ids),
+        )
+
+    @classmethod
+    def from_registry(
+        cls,
+        registry: Any,
+        *,
+        registry_sha256: str | None = None,
+    ) -> RegisteredDeviceRegistryView:
+        """Build an identity view from a registry object without parsing capacities."""
+
+        if isinstance(registry, cls):
+            if registry_sha256 is not None and registry.registry_sha256 != registry_sha256:
+                raise ValueError("registry_sha256 disagrees with RegisteredDeviceRegistryView")
+            return registry
+        if isinstance(registry, Mapping):
+            return cls.from_registry_json(registry, registry_sha256=registry_sha256)
+        to_obj = getattr(registry, "to_obj", None)
+        if callable(to_obj):
+            return cls.from_registry_json(to_obj(), registry_sha256=registry_sha256)
+        raise TypeError(
+            "registry must be a RegisteredDeviceRegistryView, Mapping, or expose to_obj()"
+        )
+
+
+ResourceReference: TypeAlias = ResourceRef | RegisteredDeviceResourceRef
+
+
 @dataclass(frozen=True)
 class CompletionEvent:
     """Timestamped evidence of an operation or created object making progress.
@@ -400,7 +577,7 @@ class CompletionEvent:
     operation_id: str
     phase: EventPhase
     timestamp_ps: int
-    resource: ResourceRef | None = None
+    resource: ResourceReference | None = None
     completed_bytes: int | None = None
     subject_object_id: str | None = None
 

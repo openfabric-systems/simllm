@@ -1,0 +1,149 @@
+{
+  "calibration_claim": false,
+  "composed_step_budget_counterfactual": {
+    "measured_collective_floor_ps": 1446145392,
+    "measured_median_decode_step_ps": {
+      "on-eager567-400g": 2901192360,
+      "on-graph440-200g": 1935268280,
+      "on-graph440-400g": 1916754360
+    },
+    "naive_ep_counterfactual_addition_ps": 1446145392,
+    "naive_ep_tp_allreduces": 48,
+    "reducing_ep_counterfactual_addition_ps": 723072696,
+    "reducing_ep_shares": {
+      "on-eager567-400g": 0.2492329381427159,
+      "on-graph440-200g": 0.37362917765592685,
+      "on-graph440-400g": 0.37723805986281933
+    },
+    "reducing_ep_tp_allreduces": 24,
+    "tp1_ep8_moe_collectives_per_step": 48,
+    "width8_base_latency_ps": 30128029
+  },
+  "dense_and_naive_controls": {
+    "collective_plan_default_scored_families": 4,
+    "collective_plan_default_scored_instances": 20,
+    "dense_tp8_collectives_per_step": 48,
+    "dense_tp8_decode_fabric_bytes": 4128768,
+    "dense_tp8_messages_per_step": 5376,
+    "dense_tp8_prefill_fabric_bytes": 74317824,
+    "legacy_wire_bytes": 559,
+    "legacy_wire_sha256": "f4a5a70f5bd4a0c2fed874baa88f3035266a54f386a59927e115872c2bcff0a3",
+    "naive_ep_tp8_collectives_per_step": 48,
+    "naive_ep_tp8_decode_fabric_bytes": 4128768,
+    "naive_ep_tp8_messages_per_step": 5376,
+    "naive_ep_tp8_prefill_fabric_bytes": 74317824,
+    "surrogate_rank_order_absorption_bytes": 196608,
+    "surrogate_rank_order_absorption_ps_400g": 4730040
+  },
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_granite_live_requalified_ttft_tpot_and_transport_exact",
+      "E2_pre_vs_post_traf33_delta_equals_24_phantom_allreduces_exact",
+      "E3_collective_plan_default_dense_cells_and_wire_anchor_exact",
+      "E4_moe_tp_sites_dense_cells_and_composed_step_budget_floor_exact",
+      "E5_composed_step_budget_reducing_ep_counterfactual_shares_exact"
+    ],
+    "fatal_guards": [
+      "G1_expectations_sha256_and_freeze_ancestry_verified",
+      "G2_untouched_study_files_and_granite_steps_sha256_verified",
+      "G3_collective_plan_default_v1_rerun_passes_all_guards_and_20_of_20_instances",
+      "G4_composed_step_budget_check_only_and_1446145392_floor_unchanged",
+      "G5_amended_results_prose_reflects_requalified_numbers_and_clean_worktree"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_granite_live_200g_to_400g_prefill_network_ratio_is_2x",
+      "B2_granite_live_200g_to_400g_decode_network_ratio_is_2x",
+      "B3_default_and_bypass_granite_live_metrics_match_at_both_rates",
+      "B4_declaring_reducing_ep_group_halves_tp_allreduce_traffic_vs_naive_ep_and_dense",
+      "B5_granite_live_cells_sit_strictly_inside_transport_floors_and_ceilings",
+      "B6_tp1_ep8_composed_budget_geometry_emits_zero_tp_allreduces_and_48_moe_alltoalls"
+    ],
+    "refusal_controls": [
+      "R1_perturbed_plan_tag_rejected_with_zero_wqes",
+      "R2_perturbed_semantic_rank_order_rejected_with_zero_wqes",
+      "R3_halved_composed_step_budget_floor_rejected_by_check_arithmetic",
+      "R4_stale_48_allreduce_granite_live_ttft_or_prose_detected"
+    ]
+  },
+  "frozen_file_digests": {
+    "examples/collective_plan_default_v1/expectations.md": "96d770940f82f50ce075c0e5d7299709f848ea80ccceba4522a9a014376f26a5",
+    "examples/collective_plan_default_v1/refreeze_expectations.md": "bb911a3d09e01f6f6b73e8dc014dd5eaa5a4c0505bc456ee027dd45c5469eed1",
+    "examples/collective_plan_default_v1/run_study.py": "29fd9698a6b244e0217b4a385756c5a73eca391f0f8dd3920d7c68b458e5762f",
+    "examples/composed_step_budget_v1/check_only.py": "eccf35f95dcd6b806cd1b5aeb16a2b79c3ce2c4484384281066fd671f4a37c79",
+    "examples/composed_step_budget_v1/expectations.json": "f21d8b9baceae46a85b12fd1a3299da93902545d1e287ba0f95c1d3e8270ba5a",
+    "examples/composed_step_budget_v1/expectations.md": "7b1f56d5cdce0c1052976c44711e57ed17a4d61c8223877f515c32caf6755ac6",
+    "examples/composed_step_budget_v1/results.json": "ee3486ae16df181b6a5115c838b497e76ea706cf5bfc8f0592b075c6df9b05f4",
+    "examples/composed_step_budget_v1/run_study.py": "150ad92f5b7e2745888da4fd37066c9d797a6ecb3352e0510cae097a6f6b5cbd",
+    "granite_replay_400g_steps_jsonl": "824cd9557293328bb42b593ac893b6a067302e545b087c9219195ccb8031d755"
+  },
+  "granite_live_requalified": {
+    "cells": {
+      "200000000000": {
+        "decode_ceiling_ps": 267054720,
+        "decode_floor_ps": 150489600,
+        "decode_network_ps": 57507840,
+        "prefill_ceiling_ps": 3075072960,
+        "prefill_floor_ps": 1028308800,
+        "prefill_network_ps": 1035141120,
+        "tpot_ps": 156387840,
+        "ttft_ps": 1134477120
+      },
+      "400000000000": {
+        "decode_ceiling_ps": 184479360,
+        "decode_floor_ps": 124684800,
+        "decode_network_ps": 28753920,
+        "prefill_ceiling_ps": 1588716480,
+        "prefill_floor_ps": 563822400,
+        "prefill_network_ps": 517570560,
+        "tpot_ps": 127633920,
+        "ttft_ps": 616906560
+      }
+    },
+    "collectives_per_step": 72,
+    "decode_compute_ps": 98880000,
+    "decode_fabric_bytes": 4128768,
+    "decode_tokens": 3,
+    "inverse_rate_band": [
+      1.95,
+      2.05
+    ],
+    "inverse_rate_exact": 2.0,
+    "live_ranks": [
+      0,
+      8,
+      16,
+      24,
+      32,
+      40,
+      48,
+      56
+    ],
+    "message_count": 3024,
+    "moe_alltoalls_per_step": 48,
+    "nvlink_bytes": 0,
+    "pre_traf33_stale": {
+      "200000000000": {
+        "tpot_ps": 166709760,
+        "ttft_ps": 1320271680
+      },
+      "400000000000": {
+        "tpot_ps": 132794880,
+        "ttft_ps": 709803840
+      },
+      "collectives_per_step": 96,
+      "decode_fabric_bytes": 6193152,
+      "message_count": 5712,
+      "prefill_fabric_bytes": 111476736
+    },
+    "prefill_compute_ps": 99336000,
+    "prefill_fabric_bytes": 74317824,
+    "prefill_tokens": 54,
+    "removed_phantom_tp_allreduces": 24,
+    "tp_allreduces_per_step": 24
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "collective_plan_default_requal_v1",
+  "tasks": [
+    "TRAF-41"
+  ]
+}

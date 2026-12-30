@@ -1,0 +1,259 @@
+{
+  "exact_oracle": {
+    "E1_v2_roundtrips": [
+      {
+        "id": "E1_1_event_v2_roundtrip",
+        "passed": true
+      },
+      {
+        "id": "E1_2_result_v2_roundtrip",
+        "passed": true
+      },
+      {
+        "id": "E1_3_bookkeeping_v2_roundtrip",
+        "passed": true
+      }
+    ],
+    "E2_core8_pipeline": [
+      {
+        "id": "E2_1_core8_prefill_projection_and_ttft",
+        "passed": true
+      },
+      {
+        "id": "E2_2_core8_decode_projection_and_tpot",
+        "passed": true
+      },
+      {
+        "id": "E2_3_full_v2_ledger_roundtrip_conservation",
+        "passed": true
+      },
+      {
+        "id": "E2_4_zero_conservation_residual",
+        "passed": true
+      }
+    ],
+    "E3_latency_owner_sweep": [
+      {
+        "latency_owner": "queue_ps",
+        "observed_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 1700000
+        },
+        "passed": true
+      },
+      {
+        "latency_owner": "kv_ps",
+        "observed_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 1100000,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "passed": true
+      },
+      {
+        "latency_owner": "kernel_ps",
+        "observed_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 1100000,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "passed": true
+      },
+      {
+        "latency_owner": "dma_ps",
+        "observed_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 1100000,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "passed": true
+      },
+      {
+        "latency_owner": "collective_ps",
+        "observed_attribution": {
+          "collective_ps": 1100000,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "passed": true
+      },
+      {
+        "latency_owner": "nic_ps",
+        "observed_attribution": {
+          "collective_ps": 0,
+          "control_ps": 0,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 1100000,
+          "queue_ps": 600000
+        },
+        "passed": true
+      },
+      {
+        "latency_owner": "control_ps",
+        "observed_attribution": {
+          "collective_ps": 0,
+          "control_ps": 1100000,
+          "dma_ps": 0,
+          "kernel_ps": 0,
+          "kv_ps": 0,
+          "nic_ps": 0,
+          "queue_ps": 600000
+        },
+        "passed": true
+      }
+    ],
+    "evaluated": 14,
+    "passed": 14,
+    "status": "HELD"
+  },
+  "fatal_guards": {
+    "evaluated": 4,
+    "findings": [],
+    "held": 4,
+    "status": "HELD"
+  },
+  "schema": "simllm-registered-device-resource-v2-results-v1",
+  "scored_refusals": {
+    "R_AXIS_AS_QUEUE": {
+      "evaluated": 4,
+      "passed": 4,
+      "rows": [
+        {
+          "id": "RA1_bare_axis_id_in_queue_visit",
+          "message": "resource must be a ResourceRef or RegisteredDeviceResourceRef",
+          "passed": true,
+          "raised": "TypeError"
+        },
+        {
+          "id": "RA2_base_unit_string_in_completion_event",
+          "message": "event.resource: expected ResourceRef or RegisteredDeviceResourceRef",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RA3_capacity_source_string_in_bookkeeping",
+          "message": "ledger.entries[0].fact.resource: expected ResourceRef or RegisteredDeviceResourceRef",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RA4_axis_id_as_wire_kind_discriminator",
+          "message": "event.resource.kind: unknown value 'sm-cycles'; expected one of ['host-launch-queue', 'cuda-stream', 'gpu-work-queue', 'gpu-scheduler', 'hbm-queue', 'copy-engine', 'nvlink', 'nccl-channel', 'nic-send-queue', 'nic-receive-queue', 'nic', 'completion-queue', 'control-queue']",
+          "passed": true,
+          "raised": "ValueError"
+        }
+      ]
+    },
+    "R_REGISTRY_LOOKUP": {
+      "evaluated": 5,
+      "passed": 5,
+      "rows": [
+        {
+          "id": "RL1_missing_registry_catalog",
+          "message": "event.resource.registry_sha256: unknown device resource registry 'daf9af4c6ea8b4f6b12955cdaef15e87106fd05834463040f196949a7ef77674'",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RL2_unknown_registry_sha256",
+          "message": "event.resource.registry_sha256: unknown device resource registry 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RL3_mismatched_device_kind_id",
+          "message": "event.resource.device_kind_id: device kind 'nvidia-gh200-96gb' disagrees with registry 'nvidia-a100-sxm4-80gb'",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RL4_unregistered_axis_id",
+          "message": "event.resource.axis_id: axis 'tensor-tmem-bytes' is not registered on 'nvidia-a100-sxm4-80gb'",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RL5_conflicting_instance_tuple_in_run",
+          "passed": true,
+          "raised": "ValueError"
+        }
+      ]
+    },
+    "R_SCHEMA_BOUNDARY": {
+      "evaluated": 4,
+      "passed": 4,
+      "rows": [
+        {
+          "id": "RS1_v1_writers_reject_registered_device_ref",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RS2_v1_readers_reject_registered_device_wire_object",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RS3_v1_readers_reject_v2_schemas",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RS4_v2_readers_reject_v1_schemas_and_nested_v1_events",
+          "passed": true,
+          "raised": "ValueError"
+        }
+      ]
+    },
+    "R_WIRE_FIELDS": {
+      "evaluated": 3,
+      "passed": 3,
+      "rows": [
+        {
+          "id": "RW1_unknown_latency_owner",
+          "message": "event.resource.latency_owner: unknown value 'sm_ps'; expected one of ['queue_ps', 'kv_ps', 'kernel_ps', 'dma_ps', 'collective_ps', 'nic_ps', 'control_ps']",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RW2_blank_device_or_resource_instance",
+          "passed": true,
+          "raised": "ValueError"
+        },
+        {
+          "id": "RW3_extra_or_missing_registered_device_members",
+          "passed": true,
+          "raised": "ValueError"
+        }
+      ]
+    },
+    "evaluated": 16,
+    "passed": 16
+  },
+  "status": "PASS",
+  "study": "registered_device_resource_v2",
+  "task": "CORE-50"
+}

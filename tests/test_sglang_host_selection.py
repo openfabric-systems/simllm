@@ -275,6 +275,7 @@ def test_worker_overrides_splat_into_configure_s_exact_signature():
         gpu=None,
         host_model=None,
         config=None,
+        dims=None,
     ):
         return {
             "step_sink": step_sink,
@@ -282,6 +283,7 @@ def test_worker_overrides_splat_into_configure_s_exact_signature():
             "gpu": gpu,
             "host_model": host_model,
             "config": config,
+            "dims": dims,
         }
 
     real = inspect.signature(configure).parameters

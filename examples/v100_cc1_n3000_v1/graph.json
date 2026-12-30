@@ -1,0 +1,7 @@
+{
+  "overrides": {"proposed_gdn_input": 9500, "proposed_ffn": 18000},
+  "fragments": {
+    "gdn": ["proposed_gdn_input", "double_gdn", "project"],
+    "ffn": ["proposed_ffn"]
+  }
+}
