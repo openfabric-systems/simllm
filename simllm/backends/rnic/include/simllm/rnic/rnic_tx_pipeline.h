@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -87,6 +88,79 @@ struct RnicTxPipelineConfig {
     // front of the pacer, and its state lives here rather than on a work
     // request, which is what makes it persist across them.
     RnicCcReactionConfig reaction;
+
+    // Link-level pause control gate. Disabled is the identity default (which
+    // matches ConnectX-5's pfc_enabled=false campaign state) so pause control
+    // events fail closed rather than inventing propagated pause frames.
+    bool pfc_enabled{false};
+};
+
+inline constexpr std::uint32_t kRnicNicPacerConfigVersion = 1;
+
+struct RnicNicPacerConfig {
+    std::uint32_t version{kRnicNicPacerConfigVersion};
+    std::uint64_t wire_bps_per_nic{0};
+    std::uint64_t message_rate_per_nic{0};
+};
+
+struct RnicNicPacerCounters {
+    std::uint64_t packets_arbitrated{0};
+    std::uint64_t messages_arbitrated{0};
+    std::uint64_t wire_bytes_arbitrated{0};
+    std::uint64_t arbiter_stalls{0};
+    std::size_t attached_qps{0};
+};
+
+class RnicTxPipeline;
+
+void validateRnicNicPacerConfig(const RnicNicPacerConfig& config);
+
+// Shared per-NIC transmit pacer and round-robin arbiter across the queue pairs
+// of one endpoint. When unattached, a single-QP RnicTxPipeline uses its local
+// NIC gates directly. When several QPs attach here, this object owns the sole
+// NIC-wide bit and message-rate gates, grants tied instants in deterministic
+// round-robin order independent of caller polling order, and allows active QPs
+// to borrow idle peers' capacity without static port division.
+class RnicNicPacer final {
+public:
+    explicit RnicNicPacer(RnicNicPacerConfig config);
+
+    RnicNicPacer(const RnicNicPacer&) = delete;
+    RnicNicPacer& operator=(const RnicNicPacer&) = delete;
+
+    void attach(const RnicTxPipeline* qp);
+    void detach(const RnicTxPipeline* qp) noexcept;
+
+    Picoseconds nicFloorPs(bool is_first_packet) const noexcept;
+    bool arbitrate(
+        const RnicTxPipeline* caller,
+        Picoseconds* out_caller_eligible_ps,
+        bool* out_is_winner) const;
+    void chargeGrant(
+        const RnicTxPipeline* winner,
+        Picoseconds now_ps,
+        std::uint64_t wire_bytes,
+        bool is_first_packet);
+    void noteArbiterStall() noexcept;
+
+    const RnicNicPacerConfig& config() const noexcept;
+    const RnicNicPacerCounters& counters() const noexcept;
+
+private:
+    struct RateGate {
+        std::uint64_t rate{0};
+        Picoseconds free_at_ps{0};
+        std::uint64_t remainder{0};
+
+        Picoseconds delayFor(std::uint64_t units);
+    };
+
+    RnicNicPacerConfig config_;
+    RateGate nic_bits_;
+    RateGate nic_messages_;
+    std::vector<const RnicTxPipeline*> qps_;
+    std::size_t rr_cursor_{0};
+    RnicNicPacerCounters counters_;
 };
 
 struct RnicTxPipelineCounters {
@@ -133,7 +207,11 @@ void validateRnicTxPipelineConfig(const RnicTxPipelineConfig& config);
 
 class RnicTxPipeline final : public NetworkPort {
 public:
-    RnicTxPipeline(RnicTxPipelineConfig config, NetworkPort& downstream);
+    RnicTxPipeline(
+        RnicTxPipelineConfig config,
+        NetworkPort& downstream,
+        RnicNicPacer* shared_nic_pacer = nullptr);
+    ~RnicTxPipeline() override;
 
     RnicTxPipeline(const RnicTxPipeline&) = delete;
     RnicTxPipeline& operator=(const RnicTxPipeline&) = delete;
@@ -171,11 +249,23 @@ public:
     // with no reaction point refuses the notification instead, so a caller
     // cannot read silence as a modelled reaction.
     void onCongestionNotification(Picoseconds now_ps);
+    void onRateUpdate(std::uint64_t rate_bps, Picoseconds now_ps);
+    void onPfcPaused(Picoseconds duration_ps, Picoseconds now_ps);
+    void onPfcResumed(Picoseconds now_ps);
     bool hasReactionPoint() const noexcept;
+    bool hasPfcControl() const noexcept;
     // The rate the reaction point currently holds, or zero without one. A
     // study reads this across a work-request boundary to see that the state
     // persists.
     std::uint64_t reactionRateBps() const noexcept;
+
+    using UpstreamPeekFn =
+        std::function<bool(Picoseconds*, std::uint64_t*)>;
+    void setUpstreamPeek(UpstreamPeekFn fn);
+
+    bool peekReadyCandidate(
+        Picoseconds* out_local_eligible_ps,
+        bool* out_is_first_packet) const;
 
     std::optional<Picoseconds> nextEventTime() const;
     bool hasPendingWork() const noexcept;
@@ -243,6 +333,7 @@ private:
     // pushed onto the front would send a higher number before a lower one
     // that was still waiting, which the responder reads as a fresh loss.
 
+    Picoseconds localEligibleAt(const QueueEntry& entry) const;
     Picoseconds eligibleAt(const QueueEntry& entry) const;
     bool windowAllows(const QueueEntry& entry) const;
     void refreshReactionCounters();
@@ -255,10 +346,14 @@ private:
 
     RnicTxPipelineConfig config_;
     NetworkPort& downstream_;
+    RnicNicPacer* shared_nic_pacer_{nullptr};
+    UpstreamPeekFn upstream_peek_;
     NetworkToken next_token_{1};
     std::uint32_t next_psn_{0};
     Picoseconds last_now_ps_{0};
     Picoseconds window_open_ps_{0};
+    Picoseconds pfc_paused_until_ps_{0};
+    bool pfc_indefinite_{false};
     std::optional<Picoseconds> downstream_retry_at_ps_;
     RateGate qp_bits_;
     RateGate nic_bits_;

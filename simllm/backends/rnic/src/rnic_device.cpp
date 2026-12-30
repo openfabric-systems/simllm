@@ -407,6 +407,12 @@ RnicDevice::RnicDevice(
         throw std::invalid_argument(
             "RNIC packetization requires an external network port");
     }
+    if (attachments.shared_nic_pacer
+        && (!config_.network.enabled
+            || !config_.network.packetization.enabled)) {
+        throw std::invalid_argument(
+            "RNIC shared per-NIC pacer requires an enabled packetized network");
+    }
     if (config_.dma.enabled && attachments.shared_pcie_fabric
         && !samePcieFabricConfig(
             config_.dma.fabric,
@@ -491,8 +497,11 @@ RnicDevice::RnicDevice(
             // The pipeline is the port the work queue binds to. The injected
             // port becomes its downstream packet face, so the queue keeps
             // submitting one extent per WQE and never learns about packets.
+            nic_pacer_ = std::move(attachments.shared_nic_pacer);
             tx_pipeline_ = std::make_unique<RnicTxPipeline>(
-                config_.network.packetization, *network_port_);
+                config_.network.packetization,
+                *network_port_,
+                nic_pacer_.get());
             network_port_ = tx_pipeline_.get();
         }
         if (config_.network.receive.enabled) {
@@ -612,6 +621,13 @@ RnicDevice::RnicDevice(
             host_memory_->commit(std::move(*memory_plan));
             host_memory_registered_ = true;
         }
+        if (tx_pipeline_ != nullptr && nic_pacer_ != nullptr) {
+            const WorkQueue* wq = work_queue_.get();
+            tx_pipeline_->setUpstreamPeek(
+                [wq](Picoseconds* out_ps, std::uint64_t* out_bytes) {
+                    return wq->peekNextAdmission(out_ps, out_bytes);
+                });
+        }
     } catch (...) {
         work_queue_.reset();
         if (claimed_host_memory_owner_) {
@@ -636,6 +652,9 @@ RnicDevice::RnicDevice(
 }
 
 RnicDevice::~RnicDevice() {
+    if (tx_pipeline_ != nullptr) {
+        tx_pipeline_->setUpstreamPeek(nullptr);
+    }
     work_queue_.reset();
     if (host_memory_registered_) {
         try {
@@ -720,6 +739,42 @@ void RnicDevice::onNetworkEvent(const NetworkEvent& event) {
                 "RNIC device has no congestion reaction point");
         }
         tx_pipeline_->onCongestionNotification(event.event_time_ps);
+        advanceCallerTime(event.event_time_ps);
+        return;
+    }
+    if (tx_pipeline_ && event.kind == NetworkEventKind::RateUpdated) {
+        if (!tx_pipeline_->hasReactionPoint()) {
+            throw std::logic_error(
+                "RNIC device has no congestion reaction point");
+        }
+        if (!event.has_effective_rate || event.effective_rate_bps == 0) {
+            throw std::invalid_argument(
+                "RNIC rate update event requires a positive effective rate");
+        }
+        tx_pipeline_->onRateUpdate(
+            event.effective_rate_bps, event.event_time_ps);
+        advanceCallerTime(event.event_time_ps);
+        return;
+    }
+    if (tx_pipeline_ && event.kind == NetworkEventKind::PfcPaused) {
+        if (!tx_pipeline_->hasPfcControl()) {
+            throw std::logic_error("RNIC device has no PFC pause control");
+        }
+        const Picoseconds duration =
+            event.has_pause_duration ? event.pause_duration_ps : 0;
+        tx_pipeline_->onPfcPaused(duration, event.event_time_ps);
+        advanceCallerTime(event.event_time_ps);
+        return;
+    }
+    if (tx_pipeline_ && event.kind == NetworkEventKind::PfcResumed) {
+        if (!tx_pipeline_->hasPfcControl()) {
+            throw std::logic_error("RNIC device has no PFC pause control");
+        }
+        if (event.has_pause_duration || event.pause_quanta != 0) {
+            throw std::invalid_argument(
+                "RNIC PFC resume event cannot carry a pause duration");
+        }
+        tx_pipeline_->onPfcResumed(event.event_time_ps);
         advanceCallerTime(event.event_time_ps);
         return;
     }

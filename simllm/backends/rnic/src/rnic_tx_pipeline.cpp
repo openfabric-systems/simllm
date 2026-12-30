@@ -47,6 +47,161 @@ void validateRnicTxPipelineConfig(const RnicTxPipelineConfig& config) {
     }
 }
 
+void validateRnicNicPacerConfig(const RnicNicPacerConfig& config) {
+    if (config.version != kRnicNicPacerConfigVersion) {
+        throw std::invalid_argument(
+            "unsupported RNIC per-NIC pacer config version");
+    }
+}
+
+Picoseconds RnicNicPacer::RateGate::delayFor(std::uint64_t units) {
+    if (rate == 0 || units == 0) {
+        return 0;
+    }
+    if (units > std::numeric_limits<std::uint64_t>::max()
+            / kPicosecondsPerSecond) {
+        throw std::overflow_error("RNIC per-NIC rate gate unit overflow");
+    }
+    const std::uint64_t scaled = units * kPicosecondsPerSecond;
+    if (scaled > std::numeric_limits<std::uint64_t>::max() - remainder) {
+        throw std::overflow_error("RNIC per-NIC rate gate remainder overflow");
+    }
+    const std::uint64_t numerator = scaled + remainder;
+    remainder = numerator % rate;
+    return numerator / rate;
+}
+
+RnicNicPacer::RnicNicPacer(RnicNicPacerConfig config)
+    : config_(std::move(config)) {
+    validateRnicNicPacerConfig(config_);
+    nic_bits_.rate = config_.wire_bps_per_nic;
+    nic_messages_.rate = config_.message_rate_per_nic;
+}
+
+void RnicNicPacer::attach(const RnicTxPipeline* qp) {
+    if (qp == nullptr) {
+        throw std::invalid_argument("RNIC per-NIC pacer rejects a null QP");
+    }
+    if (qp->config().wire_bps_per_nic != config_.wire_bps_per_nic
+        || qp->config().message_rate_per_nic != config_.message_rate_per_nic) {
+        throw std::invalid_argument(
+            "RNIC per-NIC pacer ceilings must match attached QP NIC ceilings");
+    }
+    if (std::find(qps_.begin(), qps_.end(), qp) != qps_.end()) {
+        throw std::invalid_argument(
+            "RNIC per-NIC pacer rejects duplicate QP attachment");
+    }
+    qps_.push_back(qp);
+    counters_.attached_qps = qps_.size();
+}
+
+void RnicNicPacer::detach(const RnicTxPipeline* qp) noexcept {
+    const auto found = std::find(qps_.begin(), qps_.end(), qp);
+    if (found == qps_.end()) {
+        return;
+    }
+    const std::size_t index =
+        static_cast<std::size_t>(std::distance(qps_.begin(), found));
+    qps_.erase(found);
+    if (qps_.empty()) {
+        rr_cursor_ = 0;
+    } else if (index < rr_cursor_) {
+        --rr_cursor_;
+    } else if (rr_cursor_ >= qps_.size()) {
+        rr_cursor_ = 0;
+    }
+    counters_.attached_qps = qps_.size();
+}
+
+Picoseconds RnicNicPacer::nicFloorPs(bool is_first_packet) const noexcept {
+    Picoseconds floor_ps = nic_bits_.free_at_ps;
+    if (is_first_packet) {
+        floor_ps = std::max(floor_ps, nic_messages_.free_at_ps);
+    }
+    return floor_ps;
+}
+
+bool RnicNicPacer::arbitrate(
+    const RnicTxPipeline* caller,
+    Picoseconds* out_caller_eligible_ps,
+    bool* out_is_winner) const {
+    if (caller == nullptr || out_caller_eligible_ps == nullptr
+        || out_is_winner == nullptr || qps_.empty()) {
+        return false;
+    }
+    Picoseconds caller_local = 0;
+    bool caller_first = false;
+    if (!caller->peekReadyCandidate(&caller_local, &caller_first)) {
+        return false;
+    }
+    *out_caller_eligible_ps = std::max(caller_local, nicFloorPs(caller_first));
+
+    std::optional<Picoseconds> min_ps;
+    std::vector<std::optional<Picoseconds>> candidates(qps_.size());
+    for (std::size_t idx = 0; idx < qps_.size(); ++idx) {
+        Picoseconds local = 0;
+        bool is_first = false;
+        if (!qps_[idx]->peekReadyCandidate(&local, &is_first)) {
+            continue;
+        }
+        const Picoseconds cand = std::max(local, nicFloorPs(is_first));
+        candidates[idx] = cand;
+        if (!min_ps.has_value() || cand < *min_ps) {
+            min_ps = cand;
+        }
+    }
+    if (!min_ps.has_value()) {
+        *out_is_winner = false;
+        return false;
+    }
+    const RnicTxPipeline* winner = nullptr;
+    for (std::size_t offset = 0; offset < qps_.size(); ++offset) {
+        const std::size_t idx = (rr_cursor_ + offset) % qps_.size();
+        if (candidates[idx].has_value() && *candidates[idx] == *min_ps) {
+            winner = qps_[idx];
+            break;
+        }
+    }
+    *out_is_winner = (winner == caller);
+    return true;
+}
+
+void RnicNicPacer::chargeGrant(
+    const RnicTxPipeline* winner,
+    Picoseconds now_ps,
+    std::uint64_t wire_bytes,
+    bool is_first_packet) {
+    const auto found = std::find(qps_.begin(), qps_.end(), winner);
+    if (found == qps_.end()) {
+        throw std::logic_error(
+            "RNIC per-NIC pacer charged by an unattached QP");
+    }
+    nic_bits_.free_at_ps =
+        checkedAdd(now_ps, nic_bits_.delayFor(wire_bytes * 8));
+    if (is_first_packet) {
+        nic_messages_.free_at_ps =
+            checkedAdd(now_ps, nic_messages_.delayFor(1));
+        ++counters_.messages_arbitrated;
+    }
+    ++counters_.packets_arbitrated;
+    counters_.wire_bytes_arbitrated += wire_bytes;
+    const std::size_t index =
+        static_cast<std::size_t>(std::distance(qps_.begin(), found));
+    rr_cursor_ = (index + 1) % qps_.size();
+}
+
+void RnicNicPacer::noteArbiterStall() noexcept {
+    ++counters_.arbiter_stalls;
+}
+
+const RnicNicPacerConfig& RnicNicPacer::config() const noexcept {
+    return config_;
+}
+
+const RnicNicPacerCounters& RnicNicPacer::counters() const noexcept {
+    return counters_;
+}
+
 Picoseconds RnicTxPipeline::RateGate::delayFor(std::uint64_t units) {
     if (rate == 0 || units == 0) {
         return 0;
@@ -66,8 +221,11 @@ Picoseconds RnicTxPipeline::RateGate::delayFor(std::uint64_t units) {
 
 RnicTxPipeline::RnicTxPipeline(
     RnicTxPipelineConfig config,
-    NetworkPort& downstream)
-    : config_(std::move(config)), downstream_(downstream) {
+    NetworkPort& downstream,
+    RnicNicPacer* shared_nic_pacer)
+    : config_(std::move(config)),
+      downstream_(downstream),
+      shared_nic_pacer_(shared_nic_pacer) {
     validateRnicTxPipelineConfig(config_);
     const NetworkPortCapabilities downstream_caps = downstream_.capabilities();
     if (downstream_caps.abi_version != kNetworkPortAbiVersionV2
@@ -84,6 +242,15 @@ RnicTxPipeline::RnicTxPipeline(
         reaction_ = std::make_unique<RnicCcReactionPoint>(config_.reaction);
         cc_bits_.rate = reaction_->rateBps();
         refreshReactionCounters();
+    }
+    if (shared_nic_pacer_ != nullptr) {
+        shared_nic_pacer_->attach(this);
+    }
+}
+
+RnicTxPipeline::~RnicTxPipeline() {
+    if (shared_nic_pacer_ != nullptr) {
+        shared_nic_pacer_->detach(this);
     }
 }
 
@@ -117,12 +284,126 @@ void RnicTxPipeline::onCongestionNotification(Picoseconds now_ps) {
     refreshReactionCounters();
 }
 
+void RnicTxPipeline::onRateUpdate(
+    std::uint64_t rate_bps,
+    Picoseconds now_ps) {
+    if (reaction_ == nullptr) {
+        throw std::logic_error(
+            "RNIC transmit pipeline has no congestion reaction point");
+    }
+    if (now_ps < last_now_ps_) {
+        throw std::logic_error("RNIC rate update time regressed");
+    }
+    reaction_->onRateUpdate(rate_bps, now_ps);
+    last_now_ps_ = now_ps;
+    refreshReactionCounters();
+}
+
+void RnicTxPipeline::onPfcPaused(
+    Picoseconds duration_ps,
+    Picoseconds now_ps) {
+    if (!config_.pfc_enabled) {
+        throw std::logic_error(
+            "RNIC transmit pipeline has no PFC pause control");
+    }
+    if (now_ps < last_now_ps_) {
+        throw std::logic_error("RNIC PFC pause time regressed");
+    }
+    last_now_ps_ = now_ps;
+    ++nic_counters_.rx_pause_ctrl_phy;
+    if (duration_ps == 0) {
+        pfc_indefinite_ = true;
+    } else {
+        pfc_indefinite_ = false;
+        pfc_paused_until_ps_ = checkedAdd(now_ps, duration_ps);
+    }
+}
+
+void RnicTxPipeline::onPfcResumed(Picoseconds now_ps) {
+    if (!config_.pfc_enabled) {
+        throw std::logic_error(
+            "RNIC transmit pipeline has no PFC pause control");
+    }
+    if (now_ps < last_now_ps_) {
+        throw std::logic_error("RNIC PFC resume time regressed");
+    }
+    last_now_ps_ = now_ps;
+    const bool was_paused = pfc_indefinite_ || pfc_paused_until_ps_ > now_ps;
+    pfc_indefinite_ = false;
+    if (was_paused) {
+        pfc_paused_until_ps_ = now_ps;
+    }
+}
+
 bool RnicTxPipeline::hasReactionPoint() const noexcept {
     return reaction_ != nullptr;
 }
 
+bool RnicTxPipeline::hasPfcControl() const noexcept {
+    return config_.pfc_enabled;
+}
+
 std::uint64_t RnicTxPipeline::reactionRateBps() const noexcept {
     return reaction_ == nullptr ? 0 : reaction_->rateBps();
+}
+
+void RnicTxPipeline::setUpstreamPeek(UpstreamPeekFn fn) {
+    upstream_peek_ = std::move(fn);
+}
+
+bool RnicTxPipeline::peekReadyCandidate(
+    Picoseconds* out_local_eligible_ps,
+    bool* out_is_first_packet) const {
+    if (out_local_eligible_ps == nullptr || out_is_first_packet == nullptr
+        || pfc_indefinite_) {
+        return false;
+    }
+    if (!queue_.empty()) {
+        const QueueEntry& head = queue_.begin()->second;
+        if (!windowAllows(head)) {
+            return false;
+        }
+        *out_local_eligible_ps = localEligibleAt(head);
+        const Extent& extent = extents_.at(head.extent_token);
+        *out_is_first_packet =
+            (extent.packets[head.packet_index].packet_index == 0);
+        return true;
+    }
+    if (!upstream_peek_) {
+        return false;
+    }
+    Picoseconds admitted_at_ps = 0;
+    std::uint64_t payload_bytes = 0;
+    if (!upstream_peek_(&admitted_at_ps, &payload_bytes)) {
+        return false;
+    }
+    if (config_.max_inflight_wqes != 0
+        && counters_.inflight_wqes >= config_.max_inflight_wqes) {
+        return false;
+    }
+    const std::uint64_t first_pkt_bytes =
+        std::min(config_.mtu_bytes, payload_bytes);
+    if (config_.max_inflight_bytes != 0 && counters_.inflight_bytes != 0
+        && counters_.inflight_bytes + first_pkt_bytes
+            > config_.max_inflight_bytes) {
+        return false;
+    }
+    if (config_.max_inflight_packets != 0 && counters_.inflight_packets != 0
+        && counters_.inflight_packets >= config_.max_inflight_packets) {
+        return false;
+    }
+    Picoseconds eligible = admitted_at_ps;
+    eligible = std::max(eligible, window_open_ps_);
+    eligible = std::max(eligible, pfc_paused_until_ps_);
+    eligible = std::max(eligible, qp_bits_.free_at_ps);
+    eligible = std::max(eligible, cc_bits_.free_at_ps);
+    eligible = std::max(eligible, qp_messages_.free_at_ps);
+    if (downstream_retry_at_ps_.has_value()) {
+        eligible = std::max(eligible, *downstream_retry_at_ps_);
+    }
+    *out_local_eligible_ps = eligible;
+    *out_is_first_packet = true;
+    return true;
 }
 
 NetworkPortCapabilities RnicTxPipeline::capabilities() const noexcept {
@@ -192,20 +473,36 @@ NetworkSubmitResult RnicTxPipeline::trySubmit(
     return NetworkSubmitResult::accepted(token);
 }
 
-Picoseconds RnicTxPipeline::eligibleAt(const QueueEntry& entry) const {
+Picoseconds RnicTxPipeline::localEligibleAt(const QueueEntry& entry) const {
     const Extent& extent = extents_.at(entry.extent_token);
     const Packet& packet = extent.packets[entry.packet_index];
     Picoseconds eligible = entry.queued_at_ps;
     eligible = std::max(eligible, window_open_ps_);
+    eligible = std::max(eligible, pfc_paused_until_ps_);
     eligible = std::max(eligible, qp_bits_.free_at_ps);
-    eligible = std::max(eligible, nic_bits_.free_at_ps);
     eligible = std::max(eligible, cc_bits_.free_at_ps);
     if (packet.packet_index == 0) {
         eligible = std::max(eligible, qp_messages_.free_at_ps);
-        eligible = std::max(eligible, nic_messages_.free_at_ps);
     }
     if (downstream_retry_at_ps_.has_value()) {
         eligible = std::max(eligible, *downstream_retry_at_ps_);
+    }
+    return eligible;
+}
+
+Picoseconds RnicTxPipeline::eligibleAt(const QueueEntry& entry) const {
+    const Extent& extent = extents_.at(entry.extent_token);
+    const Packet& packet = extent.packets[entry.packet_index];
+    Picoseconds eligible = localEligibleAt(entry);
+    if (shared_nic_pacer_ != nullptr) {
+        eligible = std::max(
+            eligible,
+            shared_nic_pacer_->nicFloorPs(packet.packet_index == 0));
+    } else {
+        eligible = std::max(eligible, nic_bits_.free_at_ps);
+        if (packet.packet_index == 0) {
+            eligible = std::max(eligible, nic_messages_.free_at_ps);
+        }
     }
     return eligible;
 }
@@ -353,18 +650,43 @@ std::vector<NetworkEvent> RnicTxPipeline::releaseDue(Picoseconds now_ps) {
         }
     }
     while (!queue_.empty()) {
+        if (pfc_indefinite_) {
+            ++counters_.pacer_stalls;
+            break;
+        }
         const QueueEntry entry = queue_.begin()->second;
         if (!windowAllows(entry)) {
             ++counters_.window_stalls;
             break;
         }
-        const Picoseconds eligible = eligibleAt(entry);
-        if (eligible > now_ps) {
-            ++counters_.pacer_stalls;
-            break;
-        }
-        if (eligible < now_ps) {
-            ++counters_.late_releases;
+        Picoseconds eligible = 0;
+        if (shared_nic_pacer_ != nullptr) {
+            bool is_winner = false;
+            if (!shared_nic_pacer_->arbitrate(this, &eligible, &is_winner)) {
+                ++counters_.pacer_stalls;
+                break;
+            }
+            if (eligible > now_ps) {
+                ++counters_.pacer_stalls;
+                break;
+            }
+            if (!is_winner) {
+                ++counters_.pacer_stalls;
+                shared_nic_pacer_->noteArbiterStall();
+                break;
+            }
+            if (eligible < now_ps) {
+                ++counters_.late_releases;
+            }
+        } else {
+            eligible = eligibleAt(entry);
+            if (eligible > now_ps) {
+                ++counters_.pacer_stalls;
+                break;
+            }
+            if (eligible < now_ps) {
+                ++counters_.late_releases;
+            }
         }
 
         Extent& extent = extents_.at(entry.extent_token);
@@ -491,8 +813,6 @@ std::vector<NetworkEvent> RnicTxPipeline::releaseDue(Picoseconds now_ps) {
 
         qp_bits_.free_at_ps = checkedAdd(
             now_ps, qp_bits_.delayFor(packet.wire_bytes * 8));
-        nic_bits_.free_at_ps = checkedAdd(
-            now_ps, nic_bits_.delayFor(packet.wire_bytes * 8));
         if (reaction_ != nullptr) {
             // The gate charges at the rate the reaction point holds right now.
             // A rate that has changed abandons the old rate's fractional
@@ -509,8 +829,17 @@ std::vector<NetworkEvent> RnicTxPipeline::releaseDue(Picoseconds now_ps) {
         if (packet.packet_index == 0) {
             qp_messages_.free_at_ps =
                 checkedAdd(now_ps, qp_messages_.delayFor(1));
-            nic_messages_.free_at_ps =
-                checkedAdd(now_ps, nic_messages_.delayFor(1));
+        }
+        if (shared_nic_pacer_ != nullptr) {
+            shared_nic_pacer_->chargeGrant(
+                this, now_ps, packet.wire_bytes, packet.packet_index == 0);
+        } else {
+            nic_bits_.free_at_ps = checkedAdd(
+                now_ps, nic_bits_.delayFor(packet.wire_bytes * 8));
+            if (packet.packet_index == 0) {
+                nic_messages_.free_at_ps =
+                    checkedAdd(now_ps, nic_messages_.delayFor(1));
+            }
         }
 
         if (!extent.in_flight) {
@@ -660,7 +989,7 @@ std::vector<NetworkEvent> RnicTxPipeline::onDownstreamEvent(
 std::optional<Picoseconds> RnicTxPipeline::nextEventTime() const {
     const std::optional<Picoseconds> timeout = earliestTimeout();
     std::optional<Picoseconds> issue;
-    if (!queue_.empty()) {
+    if (!queue_.empty() && !pfc_indefinite_) {
         const QueueEntry& entry = queue_.begin()->second;
         if (windowAllows(entry)) {
             issue = std::max(eligibleAt(entry), last_now_ps_);
