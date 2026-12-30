@@ -2040,10 +2040,13 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   responses, so those terms still need independent primitive probes. The
   [identification capture](../../examples/nccl_channel_fifo_v1/hardware_expectations.md)
   keeps requested and realized channels separate; incomplete or unrealized
-  controls cannot establish a causal service-cost contrast. Buffered Simple
-  read placement on Ampere must be represented by TRAF-93 before that default
-  source branch qualifies. TRAF-94 supplies independently identified costs;
-  TRAF-54 remains the wider protocol integration task. No hardware bar changes.
+  controls cannot establish a causal service-cost contrast. The
+  [Simple buffered-read study](../../examples/nccl_simple_read_v1/RESULTS.md)
+  closes TRAF-93 so `connection_mode="buffered_read"` executes sender-local
+  Simple FIFOs and gated peer reads on the retained calendar before fitting
+  Ampere's default read-capable branch. TRAF-94 supplies independently
+  identified costs; TRAF-54 remains the wider protocol integration task. No
+  hardware bar changes.
   The completed [A100 identification](../../examples/nccl_channel_fifo_v1/HARDWARE_RESULTS.md)
   contains 1,398 five-repeat payload/control points. At 1 MiB and 32 active
   LL128 channels, an 8-to-32-SM green-context intervention reduces time from
@@ -2580,37 +2583,18 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   inventing order between independent operations and retain every supported
   projection byte and timestamp exactly.
 
-- TRAF-93 (Completeness; P1; M): implement buffered Simple peer reads on the
-  retained calendar. **Major finding:** the separate A100 placement audit
-  confirms sender-side Simple buffers in the default read-capable connection;
-  the current `connection_mode="buffered"` executes receiver-side writes.
-  This changes the dependency graph and prevents qualification of default
-  A100 Simple. It does not explain residuals whose selected protocol is LL128.
-  The [expectations-only freeze](../../examples/nccl_simple_read_v1/expectations.md)
-  is `a7e5db7d`; implementation and model study have not started. Next owner:
-  extend `NcclRingProgram`/`NcclExecutionConfig` with explicit `buffered_read`;
-  preserve LL/LL128 writes; execute sender-local FIFO stores, ordered tail
-  publication, receiver-issued requests, owner-memory service after request
-  arrival, dependent responses, consumer work and head return. Extend the
-  existing `GpuPeerPacketSession`/`NvlinkCausalEngine` response gate rather
-  than adding another clock or an unconditional round-trip cost. Source-memory
-  service must share the owning GPU's memory resource without requiring the
-  sender block to remain resident. Join each extent to its connection, stripe
-  and sequence. Acceptance is the frozen request/service/response order,
-  exact isolated-delay and memory-rate relations, empty-slice and reuse
-  guards, original-graph TTFT/TPOT deltas under link-rate and SM sweeps, and
-  exact write/source-off bypass. Keep unsupported registered/direct-read,
-  proxy and switched paths explicit under TRAF-54. Completing this task
-  enables the source branch; TRAF-94 and TRAF-43 retain physical cost and
-  accuracy qualification.
 - TRAF-54 (Completeness; P1; L): land the packetized NCCL and RCCL collective
   protocol layer over the GPU ports. The opt-in buffered Ring float32
-  peer-write source slice executes LL, LL128 and Simple on two/four-rank direct meshes
+  source slice executes LL, LL128 and Simple (`connection_mode` in
+  `("buffered", "buffered_read")`) on two/four-rank direct meshes
   through `PeerPacketConfig.nccl` and the retained physical calendar. Its
   declared GPU costs are uncalibrated. The
   [channel execution study](../../examples/nccl_channel_fifo_v1/RESULTS.md)
-  checks partial-warp stores, shared connection sequences, finite SM residency,
-  source progress, and the original graph's token metrics. Hardware
+  and [Simple buffered-read study](../../examples/nccl_simple_read_v1/RESULTS.md)
+  check partial-warp stores, sender-local Simple FIFOs with gated peer-read
+  request/owner-memory/response ordering (TRAF-93 closed), shared connection
+  sequences, finite SM residency, source progress, and the original graph's
+  token metrics. Hardware
   identification follows the separately frozen
   [Merlin control matrix](../../examples/nccl_channel_fifo_v1/hardware_expectations.md).
   Hardware qualification and the wider source paths follow the
@@ -2645,13 +2629,12 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   and byte/control transitions are separate fatal guards from timing accuracy.
   Source instruction groups remain declared service units until independent
   instruction, memory, polling and publication probes identify their costs.
-  TRAF-93 owns the major buffered Simple read finding and its implementation;
-  TRAF-94 owns standardized primitive cost identification. Buffered Simple
-  read placement, registered/direct-read, proxy and switched branches reject
-  explicitly. The pinned source selects sender-side Simple
-  buffers on direct Ampere NVLink by default, so the write-only Simple path
-  cannot qualify that default. Its physical read request/response dependencies
-  must land before fitting A100 Simple. Per-channel Ring permutations, separate
+  TRAF-93 closed buffered Simple read placement (`connection_mode="buffered_read"`);
+  TRAF-94 owns standardized primitive cost identification. Registered/direct-read,
+  proxy and switched branches reject explicitly. The pinned source selects
+  sender-side Simple buffers on direct Ampere NVLink by default, and its
+  physical read request, owner-memory service and response dependencies are now
+  executable before fitting A100 Simple. Per-channel Ring permutations, separate
   per-SM shared-memory service, minimum allocated block warps and source-to-
   packet identity joins are executable. Actual source traces, selected buffer
   placement, channel partitions and binary resource footprints still require

@@ -16,7 +16,13 @@ backend submodules.
   time per output token (TPOT). `peer_evidence` retains phase boundaries, packet
   observations, physical resource visits, reservations and unfinished transport
   state; `close_peer_packets()` drains that state at the final request boundary.
-  Absent selection preserves the analytic artifacts exactly.
+  `NvlinkCausalEngine` and `GpuPeerPacketSession` also support retained
+  `PEER_READ` extents with pre-visibility `install_response_gate` /
+  `release_response_gate` holds so `NcclChannelRuntime` executes
+  `connection_mode="buffered_read"` Simple sender-local FIFOs and post-request
+  owner-memory service (`NcclGpuResources.service(..., target_rank=...)`) on the
+  same calendar without a second clock ([Simple buffered-read study](../../examples/nccl_simple_read_v1/RESULTS.md),
+  closing TRAF-93). Absent selection preserves the analytic artifacts exactly.
 - `emit_packet_breakdown` and `emit_bottleneck_report` select exact local
   packet explanations on that retained path. The existing step breakdown uses
   executed local duration; the `simllm-peer-critical-path-v1` sidecar records
