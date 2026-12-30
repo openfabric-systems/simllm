@@ -44,7 +44,7 @@ claim.
   and `MixedMakespanForm` round-trip (`B4`), and 28-object `ObjectStore` +
   `ObjectManifest` (`RecordIntent.EVIDENCE`) dependency closure (`B5`).
 - **Refusal controls (`R1`..`R6`):** task-order permutation refusal, all 4
-  adjacent five-visit monotonicity boundary refusals, tampered cycle/byte/count/
-  digest replay refusal, float/embedded-`record_id`/unreduced-`ExactRate`/
-  non-canonical JSON refusal, broken manifest parent-input closure refusal, and
+  adjacent five-visit monotonicity boundary refusals, tampered cycle, byte, count,
+  or digest replay refusal, float, embedded `record_id`, unreduced `ExactRate`,
+  or non-canonical JSON refusal, broken manifest parent-input closure refusal, and
   `simllm-gpu-model-artifact-v2` rejection at the `COMP-50` canonical validator.
