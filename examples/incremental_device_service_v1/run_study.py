@@ -1728,7 +1728,7 @@ def _evaluate_study(output_dir: Path) -> dict[str, Any]:
     )
     tx_r2.dispatch_granted(
         ResolvedDeviceServiceRequest(
-            "r2-ext", "mech-comp-2ms-40cta", ServiceReleaseMode.EXTERNAL_FRONTIER
+            "r2-ext", "mech-hbm-2ms-40cta", ServiceReleaseMode.EXTERNAL_FRONTIER
         ),
         1,
         0,
