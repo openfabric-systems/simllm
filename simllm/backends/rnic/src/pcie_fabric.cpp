@@ -2405,6 +2405,39 @@ private:
     std::map<PcieEndpointId, PcieDeviceKind> released_;
 };
 
+class PcieFabric::AttachedGpuRegistry {
+public:
+    void attach(PcieEndpointId endpoint_id, const GpuDevice* device) {
+        if (endpoint_id == 0 || device == nullptr) {
+            throw std::invalid_argument(
+                "RNIC PCIe GPU attachment requires a device and identity");
+        }
+        if (!devices_.emplace(endpoint_id, device).second) {
+            throw std::logic_error(
+                "RNIC PCIe GPU attachment endpoint is already registered");
+        }
+    }
+
+    void detach(PcieEndpointId endpoint_id, const GpuDevice* device) noexcept {
+        const auto found = devices_.find(endpoint_id);
+        if (found != devices_.end() && found->second == device) {
+            devices_.erase(found);
+        }
+    }
+
+    std::vector<const GpuDevice*> attached() const {
+        std::vector<const GpuDevice*> ordered;
+        ordered.reserve(devices_.size());
+        for (const auto& item : devices_) {
+            ordered.push_back(item.second);
+        }
+        return ordered;
+    }
+
+private:
+    std::map<PcieEndpointId, const GpuDevice*> devices_;
+};
+
 PcieFabric::Plan::Plan(std::unique_ptr<Plan::Impl> impl)
     : impl_(std::move(impl)) {}
 
@@ -2416,7 +2449,8 @@ PcieFabric::PcieFabric(PcieFabricConfig config)
     : impl_(std::make_unique<Impl>(std::move(config))),
       ordering_domain_claims_(std::make_unique<OrderingDomainClaims>()),
       endpoint_claims_(std::make_unique<EndpointClaims>(
-          this, impl_->config().host_endpoint_id)) {}
+          this, impl_->config().host_endpoint_id)),
+      attached_gpus_(std::make_unique<AttachedGpuRegistry>()) {}
 
 PcieFabric::~PcieFabric() = default;
 
@@ -2499,6 +2533,10 @@ PcieClassAccounting PcieFabric::totalAccounting() const {
 
 std::vector<PcieEndpointId> PcieFabric::attachedEndpoints() const {
     return endpoint_claims_->attached();
+}
+
+std::vector<const GpuDevice*> PcieFabric::attachedGpuDevices() const {
+    return attached_gpus_->attached();
 }
 
 std::vector<PcieEndpointId> PcieFabric::knownEndpoints() const {
@@ -2630,6 +2668,18 @@ bool PcieFabric::endpointClaimedBy(
     PcieEndpointOwnerToken owner,
     PcieEndpointId endpoint_id) const noexcept {
     return endpoint_claims_->claimedBy(owner, endpoint_id);
+}
+
+void PcieFabric::registerAttachedGpu(
+    PcieEndpointId endpoint_id,
+    const GpuDevice* device) {
+    attached_gpus_->attach(endpoint_id, device);
+}
+
+void PcieFabric::unregisterAttachedGpu(
+    PcieEndpointId endpoint_id,
+    const GpuDevice* device) noexcept {
+    attached_gpus_->detach(endpoint_id, device);
 }
 
 bool samePcieFabricConfig(

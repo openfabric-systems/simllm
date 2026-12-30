@@ -218,7 +218,19 @@ GpuDevice::GpuDevice(
             memory_->commit(std::move(plan));
             memory_registered_ = true;
         }
+        pcie_fabric_->registerAttachedGpu(config_.fabric.endpoint_id, this);
+        registered_on_fabric_ = true;
     } catch (...) {
+        if (registered_on_fabric_) {
+            pcie_fabric_->unregisterAttachedGpu(
+                config_.fabric.endpoint_id, this);
+            registered_on_fabric_ = false;
+        }
+        if (memory_registered_) {
+            memory_->teardownClaimedOwner(
+                this, config_.memory.device_owner_id, 0);
+            memory_registered_ = false;
+        }
         if (claimed_memory_owner_) {
             memory_->releaseDeviceOwner(
                 this, config_.memory.device_owner_id);
@@ -238,6 +250,10 @@ GpuDevice::GpuDevice(
 }
 
 GpuDevice::~GpuDevice() {
+    if (registered_on_fabric_) {
+        pcie_fabric_->unregisterAttachedGpu(config_.fabric.endpoint_id, this);
+        registered_on_fabric_ = false;
+    }
     if (memory_registered_) {
         try {
             memory_->teardownClaimedOwner(

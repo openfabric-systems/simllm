@@ -633,7 +633,12 @@ def _fabric(value: Any, path: str) -> dict[str, Any]:
         "read_completion_latency_ps",
         "read_request_overhead_bytes",
     }
-    _fields(obj, path, required=names)
+    _fields(obj, path, required=names, optional={"host_endpoint_id"})
+    host_endpoint_id: int | None = None
+    if "host_endpoint_id" in obj:
+        host_endpoint_id = _native_uint(
+            obj["host_endpoint_id"], f"{path}.host_endpoint_id", minimum=1
+        )
     paths = [
         _path(item, f"{path}.paths[{index}]")
         for index, item in enumerate(_array(obj["paths"], f"{path}.paths"))
@@ -717,6 +722,8 @@ def _fabric(value: Any, path: str) -> dict[str, Any]:
     ):
         if result[name] > (1 << 63) - 1:
             raise ValueError(f"{path}.{name}: exceeds the signed timestamp domain")
+    if host_endpoint_id is not None:
+        result["host_endpoint_id"] = host_endpoint_id
     return result
 
 
@@ -779,8 +786,32 @@ def _effective_hardware_v1(value: Any, path: str) -> dict[str, Any]:
     dma = _object(obj["dma"], f"{path}.dma")
     dma_enabled = _boolean(dma.get("enabled"), f"{path}.dma.enabled")
     if dma_enabled:
-        _fields(dma, f"{path}.dma", required={"enabled", "fabric", "fabric_scope", "work_queue"})
+        _fields(
+            dma,
+            f"{path}.dma",
+            required={"enabled", "fabric", "fabric_scope", "work_queue"},
+            optional={"fabric_endpoint_id", "gpu_devices"},
+        )
         fabric = _fabric(dma["fabric"], f"{path}.dma.fabric")
+        fabric_scope = _choice(
+            dma["fabric_scope"], {"owned", "shared"}, f"{path}.dma.fabric_scope"
+        )
+        rnic_fabric_endpoint_id: int | None = None
+        if "fabric_endpoint_id" in dma:
+            rnic_fabric_endpoint_id = _native_uint(
+                dma["fabric_endpoint_id"],
+                f"{path}.dma.fabric_endpoint_id",
+                minimum=1,
+            )
+            host_ep = fabric.get("host_endpoint_id")
+            if host_ep is None:
+                raise ValueError(
+                    f"{path}.dma.fabric_endpoint_id: requires fabric.host_endpoint_id"
+                )
+            if rnic_fabric_endpoint_id == host_ep:
+                raise ValueError(
+                    f"{path}.dma.fabric_endpoint_id: collides with fabric.host_endpoint_id"
+                )
         binding = _binding(dma["work_queue"], f"{path}.dma.work_queue")
         path_by_id = {item["path_id"]: item for item in fabric["paths"]}
         expected_endpoints = {
@@ -798,11 +829,25 @@ def _effective_hardware_v1(value: Any, path: str) -> dict[str, Any]:
         dma_value: dict[str, Any] = {
             "enabled": True,
             "fabric": fabric,
-            "fabric_scope": _choice(
-                dma["fabric_scope"], {"owned", "shared"}, f"{path}.dma.fabric_scope"
-            ),
+            "fabric_scope": fabric_scope,
             "work_queue": binding,
         }
+        if rnic_fabric_endpoint_id is not None:
+            dma_value["fabric_endpoint_id"] = rnic_fabric_endpoint_id
+        if "gpu_devices" in dma:
+            dma_value["gpu_devices"] = _gpu_devices(
+                dma["gpu_devices"],
+                f"{path}.dma.gpu_devices",
+                fabric_scope=fabric_scope,
+                host_endpoint_id=fabric.get("host_endpoint_id"),
+                rnic_fabric_endpoint_id=rnic_fabric_endpoint_id,
+                rnic_domains=(
+                    binding["pcie_submission_ordering_domain"],
+                    binding["pcie_completion_ordering_domain"],
+                ),
+                paths=path_by_id,
+                host_memory=None,
+            )
     else:
         _fields(dma, f"{path}.dma", required={"enabled"})
         dma_value = {"enabled": False}
@@ -948,27 +993,32 @@ def _submission(value: Any, path: str) -> dict[str, Any]:
     return result
 
 
-def _host_memory(
+def _peer_read_grants(
+    value: Any, path: str, *, self_owner_id: int
+) -> list[int]:
+    raw_grants = _array(value, path)
+    if not raw_grants:
+        raise ValueError(f"{path}: must be omitted when empty")
+    grants: list[int] = []
+    previous = 0
+    for index, raw_grant in enumerate(raw_grants):
+        peer = _native_uint(raw_grant, f"{path}[{index}]", minimum=1)
+        if peer == self_owner_id:
+            raise ValueError(f"{path}[{index}]: cannot name its own device owner")
+        if peer <= previous:
+            raise ValueError(f"{path}: must be unique and ascending")
+        previous = peer
+        grants.append(peer)
+    return grants
+
+
+def _host_memory_registry(
     value: Any,
     path: str,
     *,
     paths: Mapping[int, Mapping[str, Any]],
-    submission: Mapping[str, Any] | None,
-) -> dict[str, Any]:
-    obj = _object(value, path)
-    _fields(
-        obj,
-        path,
-        required={"allocations", "device_owner_id", "enabled", "registry", "work_queue"},
-    )
-    if not _boolean(obj["enabled"], f"{path}.enabled"):
-        raise ValueError(f"{path}: host memory schema must be enabled")
-    device_owner_id = _native_uint(
-        obj["device_owner_id"], f"{path}.device_owner_id", minimum=1
-    )
-
-    registry_path = f"{path}.registry"
-    registry_obj = _object(obj["registry"], registry_path)
+) -> dict[str, int]:
+    registry_obj = _object(value, path)
     registry_names = {
         "mpt_entry_bytes",
         "mpt_first_byte_offset",
@@ -978,9 +1028,9 @@ def _host_memory(
         "queue_page_list_first_byte_offset",
         "translation_path_id",
     }
-    _fields(registry_obj, registry_path, required=registry_names)
+    _fields(registry_obj, path, required=registry_names)
     registry = {
-        name: _native_uint(registry_obj[name], f"{registry_path}.{name}")
+        name: _native_uint(registry_obj[name], f"{path}.{name}")
         for name in sorted(registry_names)
     }
     for name in (
@@ -990,24 +1040,95 @@ def _host_memory(
         "translation_path_id",
     ):
         if registry[name] == 0:
-            raise ValueError(f"{registry_path}.{name}: must be positive")
+            raise ValueError(f"{path}.{name}: must be positive")
     for name in (
         "mpt_first_byte_offset",
         "mtt_first_byte_offset",
         "queue_page_list_first_byte_offset",
     ):
         if registry[name] >= 4096:
-            raise ValueError(f"{registry_path}.{name}: must be below 4096")
+            raise ValueError(f"{path}.{name}: must be below 4096")
     translation_path_id = registry["translation_path_id"]
     if translation_path_id > _UINT32_MAX:
-        raise ValueError(f"{registry_path}.translation_path_id: exceeds uint32")
+        raise ValueError(f"{path}.translation_path_id: exceeds uint32")
     translation_path = paths.get(translation_path_id)
     if (
         translation_path is None
         or not translation_path["enabled"]
         or translation_path.get("endpoint") != "host_pinned_memory"
     ):
-        raise ValueError(f"{registry_path}.translation_path_id: path must be host-pinned")
+        raise ValueError(f"{path}.translation_path_id: path must be host-pinned")
+    return registry
+
+
+def _allocation_pages(value: Any, path: str) -> dict[str, Any]:
+    pages_obj = _object(value, path)
+    _fields(
+        pages_obj,
+        path,
+        required={"page_size_bytes", "physical_page_addresses"},
+    )
+    page_size = _native_uint(
+        pages_obj["page_size_bytes"], f"{path}.page_size_bytes"
+    )
+    if page_size < 4096 or page_size & (page_size - 1):
+        raise ValueError(f"{path}.page_size_bytes: invalid page size")
+    raw_pages = _array(
+        pages_obj["physical_page_addresses"],
+        f"{path}.physical_page_addresses",
+    )
+    if not raw_pages:
+        raise ValueError(f"{path}.physical_page_addresses: must not be empty")
+    physical_pages = []
+    unique_pages = set()
+    for page_index, raw_page in enumerate(raw_pages):
+        page = _native_uint(
+            raw_page,
+            f"{path}.physical_page_addresses[{page_index}]",
+        )
+        if page % page_size or page in unique_pages:
+            raise ValueError(
+                f"{path}.physical_page_addresses: pages must be aligned and unique"
+            )
+        unique_pages.add(page)
+        physical_pages.append(page)
+    return {
+        "page_size_bytes": page_size,
+        "physical_page_addresses": physical_pages,
+    }
+
+
+def _host_memory(
+    value: Any,
+    path: str,
+    *,
+    paths: Mapping[int, Mapping[str, Any]],
+    submission: Mapping[str, Any] | None,
+    attributed_rnic: bool = False,
+) -> dict[str, Any]:
+    obj = _object(value, path)
+    _fields(
+        obj,
+        path,
+        required={"allocations", "device_owner_id", "enabled", "registry", "work_queue"},
+        optional={"peer_read_grants"},
+    )
+    if not _boolean(obj["enabled"], f"{path}.enabled"):
+        raise ValueError(f"{path}: host memory schema must be enabled")
+    device_owner_id = _native_uint(
+        obj["device_owner_id"], f"{path}.device_owner_id", minimum=1
+    )
+    peer_grants: list[int] | None = None
+    if "peer_read_grants" in obj:
+        peer_grants = _peer_read_grants(
+            obj["peer_read_grants"],
+            f"{path}.peer_read_grants",
+            self_owner_id=device_owner_id,
+        )
+
+    registry = _host_memory_registry(
+        obj["registry"], f"{path}.registry", paths=paths
+    )
 
     binding_path = f"{path}.work_queue"
     binding_obj = _object(obj["work_queue"], binding_path)
@@ -1109,6 +1230,10 @@ def _host_memory(
         endpoint = allocation["endpoint"]
         if endpoint not in {"host_pinned_memory", "gpu_memory"}:
             raise ValueError(f"{allocation_path}.endpoint: incompatible allocation endpoint")
+        if endpoint == "gpu_memory" and attributed_rnic:
+            raise ValueError(
+                f"{allocation_path}.endpoint: endpoint-attributed RNIC cannot own GPU memory"
+            )
         if object_kind == "qpc_icm" and endpoint != "host_pinned_memory":
             raise ValueError(f"{allocation_path}: QPC ICM must be host-pinned")
         path_id = allocation["path_id"]
@@ -1122,41 +1247,9 @@ def _host_memory(
         ):
             raise ValueError(f"{allocation_path}.path_id: incompatible allocation path")
 
-        pages_path = f"{allocation_path}.pages"
-        pages_obj = _object(allocation_obj["pages"], pages_path)
-        _fields(
-            pages_obj,
-            pages_path,
-            required={"page_size_bytes", "physical_page_addresses"},
+        allocation["pages"] = _allocation_pages(
+            allocation_obj["pages"], f"{allocation_path}.pages"
         )
-        page_size = _native_uint(
-            pages_obj["page_size_bytes"], f"{pages_path}.page_size_bytes"
-        )
-        if page_size < 4096 or page_size & (page_size - 1):
-            raise ValueError(f"{pages_path}.page_size_bytes: invalid page size")
-        raw_pages = _array(
-            pages_obj["physical_page_addresses"],
-            f"{pages_path}.physical_page_addresses",
-        )
-        if not raw_pages:
-            raise ValueError(f"{pages_path}.physical_page_addresses: must not be empty")
-        physical_pages = []
-        unique_pages = set()
-        for page_index, raw_page in enumerate(raw_pages):
-            page = _native_uint(
-                raw_page,
-                f"{pages_path}.physical_page_addresses[{page_index}]",
-            )
-            if page % page_size or page in unique_pages:
-                raise ValueError(
-                    f"{pages_path}.physical_page_addresses: pages must be aligned and unique"
-                )
-            unique_pages.add(page)
-            physical_pages.append(page)
-        allocation["pages"] = {
-            "page_size_bytes": page_size,
-            "physical_page_addresses": physical_pages,
-        }
         object_by_id[allocation_id] = object_kind
         owner_by_id[allocation_id] = allocation["owner_id"]
         endpoint_by_id[allocation_id] = endpoint
@@ -1194,13 +1287,295 @@ def _host_memory(
     elif submission is not None and descriptor_queue_count != 0:
         raise ValueError(f"{path}: non-proxy submission cannot carry a descriptor queue")
 
-    return {
+    result: dict[str, Any] = {
         "allocations": allocations,
         "device_owner_id": device_owner_id,
         "enabled": True,
         "registry": registry,
         "work_queue": binding,
     }
+    if peer_grants is not None:
+        result["peer_read_grants"] = peer_grants
+    return result
+
+
+def _gpu_devices(
+    value: Any,
+    path: str,
+    *,
+    fabric_scope: str,
+    host_endpoint_id: int | None,
+    rnic_fabric_endpoint_id: int | None,
+    rnic_domains: tuple[int, int],
+    paths: Mapping[int, Mapping[str, Any]],
+    host_memory: Mapping[str, Any] | None,
+) -> list[dict[str, Any]]:
+    if fabric_scope != "shared":
+        raise ValueError(f"{path}: requires a shared PCIe fabric scope")
+    if host_endpoint_id is None:
+        raise ValueError(f"{path}: requires fabric.host_endpoint_id")
+    raw_devices = _array(value, path)
+    if not raw_devices:
+        raise ValueError(f"{path}: must be omitted when no GPU is attached")
+    claimed_endpoints: set[int] = {host_endpoint_id}
+    if rnic_fabric_endpoint_id is not None:
+        claimed_endpoints.add(rnic_fabric_endpoint_id)
+    claimed_domains: set[int] = {rnic_domains[0], rnic_domains[1]}
+    shared_owners: set[int] = set()
+    shared_allocations: set[int] = set()
+    if host_memory is not None:
+        shared_owners.add(int(host_memory["device_owner_id"]))
+        shared_allocations.update(
+            int(item["allocation_id"]) for item in host_memory["allocations"]
+        )
+
+    devices: list[dict[str, Any]] = []
+    previous_endpoint_id = 0
+    for index, raw_gpu in enumerate(raw_devices):
+        gpu_path = f"{path}[{index}]"
+        gpu_obj = _object(raw_gpu, gpu_path)
+        _fields(
+            gpu_obj,
+            gpu_path,
+            required={
+                "endpoint_id",
+                "gpu_id",
+                "memory",
+                "ordering_domain",
+                "requester_id",
+            },
+        )
+        gpu_id = _native_uint(gpu_obj["gpu_id"], f"{gpu_path}.gpu_id", minimum=1)
+        requester_id = _native_uint(
+            gpu_obj["requester_id"],
+            f"{gpu_path}.requester_id",
+            minimum=1,
+            maximum=_UINT32_MAX,
+        )
+        endpoint_id = _native_uint(
+            gpu_obj["endpoint_id"], f"{gpu_path}.endpoint_id", minimum=1
+        )
+        if endpoint_id <= previous_endpoint_id:
+            raise ValueError(
+                f"{path}: must be sorted by unique ascending endpoint_id"
+            )
+        previous_endpoint_id = endpoint_id
+        if endpoint_id in claimed_endpoints:
+            raise ValueError(
+                f"{gpu_path}.endpoint_id: collides with another fabric endpoint"
+            )
+        claimed_endpoints.add(endpoint_id)
+        ordering_domain = _native_uint(
+            gpu_obj["ordering_domain"],
+            f"{gpu_path}.ordering_domain",
+            minimum=1,
+        )
+        if ordering_domain in claimed_domains:
+            raise ValueError(
+                f"{gpu_path}.ordering_domain: collides with another claimed domain"
+            )
+        claimed_domains.add(ordering_domain)
+
+        memory_path = f"{gpu_path}.memory"
+        memory_obj = _object(gpu_obj["memory"], memory_path)
+        memory_enabled = _boolean(
+            memory_obj.get("enabled"), f"{memory_path}.enabled"
+        )
+        if not memory_enabled:
+            _fields(memory_obj, memory_path, required={"enabled"})
+            devices.append(
+                {
+                    "endpoint_id": endpoint_id,
+                    "gpu_id": gpu_id,
+                    "memory": {"enabled": False},
+                    "ordering_domain": ordering_domain,
+                    "requester_id": requester_id,
+                }
+            )
+            continue
+
+        _fields(
+            memory_obj,
+            memory_path,
+            required={
+                "allocations",
+                "device_owner_id",
+                "enabled",
+                "memory_scope",
+                "registry",
+            },
+            optional={"peer_read_grants"},
+        )
+        gpu_owner_id = _native_uint(
+            memory_obj["device_owner_id"],
+            f"{memory_path}.device_owner_id",
+            minimum=1,
+        )
+        memory_scope = _choice(
+            memory_obj["memory_scope"],
+            {"owned", "shared"},
+            f"{memory_path}.memory_scope",
+        )
+        gpu_registry = _host_memory_registry(
+            memory_obj["registry"],
+            f"{memory_path}.registry",
+            paths=paths,
+        )
+        gpu_grants: list[int] | None = None
+        if "peer_read_grants" in memory_obj:
+            gpu_grants = _peer_read_grants(
+                memory_obj["peer_read_grants"],
+                f"{memory_path}.peer_read_grants",
+                self_owner_id=gpu_owner_id,
+            )
+
+        allocs_path = f"{memory_path}.allocations"
+        raw_allocs = _array(memory_obj["allocations"], allocs_path)
+        if not raw_allocs:
+            raise ValueError(f"{allocs_path}: must not be empty")
+        gpu_allocs: list[dict[str, Any]] = []
+        previous_alloc_id = 0
+        local_alloc_ids: list[int] = []
+        for alloc_idx, raw_alloc in enumerate(raw_allocs):
+            alloc_path = f"{allocs_path}[{alloc_idx}]"
+            alloc_obj = _object(raw_alloc, alloc_path)
+            _fields(
+                alloc_obj,
+                alloc_path,
+                required={
+                    "allocation_id",
+                    "device_owner_id",
+                    "endpoint",
+                    "length_bytes",
+                    "mkey",
+                    "object_kind",
+                    "owner_id",
+                    "owner_kind",
+                    "pages",
+                    "path_id",
+                    "virtual_address",
+                },
+            )
+            alloc_id = _native_uint(
+                alloc_obj["allocation_id"], f"{alloc_path}.allocation_id"
+            )
+            if alloc_id == 0 or alloc_id <= previous_alloc_id:
+                raise ValueError(
+                    f"{allocs_path}: IDs must be positive and ascending"
+                )
+            previous_alloc_id = alloc_id
+            local_alloc_ids.append(alloc_id)
+            alloc_device_owner = _native_uint(
+                alloc_obj["device_owner_id"],
+                f"{alloc_path}.device_owner_id",
+                minimum=1,
+            )
+            if alloc_device_owner != gpu_owner_id:
+                raise ValueError(
+                    f"{alloc_path}.device_owner_id: must match GPU memory device_owner_id"
+                )
+            length_bytes = _native_uint(
+                alloc_obj["length_bytes"],
+                f"{alloc_path}.length_bytes",
+                minimum=1,
+            )
+            virtual_address = _native_uint(
+                alloc_obj["virtual_address"],
+                f"{alloc_path}.virtual_address",
+            )
+            object_kind = _string(
+                alloc_obj["object_kind"], f"{alloc_path}.object_kind"
+            )
+            owner_kind = _string(
+                alloc_obj["owner_kind"], f"{alloc_path}.owner_kind"
+            )
+            if object_kind != "data_region" or owner_kind != "memory_region":
+                raise ValueError(
+                    f"{alloc_path}: GPU memory accepts data_region allocations only"
+                )
+            mkey = _native_uint(alloc_obj["mkey"], f"{alloc_path}.mkey", minimum=1)
+            owner_id = _native_uint(
+                alloc_obj["owner_id"], f"{alloc_path}.owner_id", minimum=1
+            )
+            if owner_id != mkey:
+                raise ValueError(f"{alloc_path}.owner_id: must equal mkey")
+            endpoint = _string(alloc_obj["endpoint"], f"{alloc_path}.endpoint")
+            if endpoint not in {"host_pinned_memory", "gpu_memory"}:
+                raise ValueError(
+                    f"{alloc_path}.endpoint: incompatible allocation endpoint"
+                )
+            path_id = _native_uint(
+                alloc_obj["path_id"],
+                f"{alloc_path}.path_id",
+                minimum=1,
+                maximum=_UINT32_MAX,
+            )
+            selected_path = paths.get(path_id)
+            if (
+                selected_path is None
+                or not selected_path["enabled"]
+                or selected_path.get("endpoint") != endpoint
+            ):
+                raise ValueError(
+                    f"{alloc_path}.path_id: incompatible allocation path"
+                )
+            pages = _allocation_pages(alloc_obj["pages"], f"{alloc_path}.pages")
+            gpu_allocs.append(
+                {
+                    "allocation_id": alloc_id,
+                    "device_owner_id": alloc_device_owner,
+                    "endpoint": endpoint,
+                    "length_bytes": length_bytes,
+                    "mkey": mkey,
+                    "object_kind": object_kind,
+                    "owner_id": owner_id,
+                    "owner_kind": owner_kind,
+                    "pages": pages,
+                    "path_id": path_id,
+                    "virtual_address": virtual_address,
+                }
+            )
+
+        if memory_scope == "shared":
+            if host_memory is None:
+                raise ValueError(
+                    f"{memory_path}.memory_scope: shared requires RNIC host_memory"
+                )
+            if gpu_registry != host_memory["registry"]:
+                raise ValueError(
+                    f"{memory_path}.registry: shared GPU registry disagrees with RNIC"
+                )
+            if gpu_owner_id in shared_owners:
+                raise ValueError(
+                    f"{memory_path}.device_owner_id: collides in shared registry"
+                )
+            shared_owners.add(gpu_owner_id)
+            for alloc_id in local_alloc_ids:
+                if alloc_id in shared_allocations:
+                    raise ValueError(
+                        f"{allocs_path}: allocation_id {alloc_id} collides in shared registry"
+                    )
+                shared_allocations.add(alloc_id)
+
+        gpu_memory: dict[str, Any] = {
+            "allocations": gpu_allocs,
+            "device_owner_id": gpu_owner_id,
+            "enabled": True,
+            "memory_scope": memory_scope,
+            "registry": gpu_registry,
+        }
+        if gpu_grants is not None:
+            gpu_memory["peer_read_grants"] = gpu_grants
+        devices.append(
+            {
+                "endpoint_id": endpoint_id,
+                "gpu_id": gpu_id,
+                "memory": gpu_memory,
+                "ordering_domain": ordering_domain,
+                "requester_id": requester_id,
+            }
+        )
+    return devices
 
 
 def _effective_hardware_v2_v3(value: Any, path: str) -> dict[str, Any]:
@@ -1227,17 +1602,37 @@ def _effective_hardware_v2_v3(value: Any, path: str) -> dict[str, Any]:
     dma_path = f"{path}.dma"
     dma_obj = _object(obj["dma"], dma_path)
     dma_enabled = _boolean(dma_obj.get("enabled"), f"{dma_path}.enabled")
+    rnic_fabric_endpoint_id: int | None = None
+    rnic_domains = (0, 0)
+    fabric_scope = "owned"
+    fabric: dict[str, Any] = {}
     if dma_enabled:
         _fields(
             dma_obj,
             dma_path,
             required={"enabled", "fabric", "fabric_scope", "work_queue"},
+            optional={"fabric_endpoint_id", "gpu_devices"},
         )
         fabric = _fabric(dma_obj["fabric"], f"{dma_path}.fabric")
         _validate_native_fabric_widths(fabric, f"{dma_path}.fabric")
         fabric_scope = _choice(
             dma_obj["fabric_scope"], {"owned", "shared"}, f"{dma_path}.fabric_scope"
         )
+        if "fabric_endpoint_id" in dma_obj:
+            rnic_fabric_endpoint_id = _native_uint(
+                dma_obj["fabric_endpoint_id"],
+                f"{dma_path}.fabric_endpoint_id",
+                minimum=1,
+            )
+            host_ep = fabric.get("host_endpoint_id")
+            if host_ep is None:
+                raise ValueError(
+                    f"{dma_path}.fabric_endpoint_id: requires fabric.host_endpoint_id"
+                )
+            if rnic_fabric_endpoint_id == host_ep:
+                raise ValueError(
+                    f"{dma_path}.fabric_endpoint_id: collides with fabric.host_endpoint_id"
+                )
         queue_endpoint = (
             submission["queue_endpoint"] if submission is not None else "host_pinned_memory"
         )
@@ -1245,6 +1640,10 @@ def _effective_hardware_v2_v3(value: Any, path: str) -> dict[str, Any]:
             dma_obj["work_queue"],
             f"{dma_path}.work_queue",
             native_widths=True,
+        )
+        rnic_domains = (
+            binding["pcie_submission_ordering_domain"],
+            binding["pcie_completion_ordering_domain"],
         )
         path_by_id = {item["path_id"]: item for item in fabric["paths"]}
         expected_endpoints = {
@@ -1263,6 +1662,8 @@ def _effective_hardware_v2_v3(value: Any, path: str) -> dict[str, Any]:
             "fabric_scope": fabric_scope,
             "work_queue": binding,
         }
+        if rnic_fabric_endpoint_id is not None:
+            dma["fabric_endpoint_id"] = rnic_fabric_endpoint_id
     else:
         _fields(dma_obj, dma_path, required={"enabled"})
         dma = {"enabled": False}
@@ -1274,7 +1675,19 @@ def _effective_hardware_v2_v3(value: Any, path: str) -> dict[str, Any]:
         f"{path}.host_memory",
         paths=path_by_id,
         submission=submission,
+        attributed_rnic=rnic_fabric_endpoint_id is not None,
     )
+    if dma_enabled and "gpu_devices" in dma_obj:
+        dma["gpu_devices"] = _gpu_devices(
+            dma_obj["gpu_devices"],
+            f"{dma_path}.gpu_devices",
+            fabric_scope=fabric_scope,
+            host_endpoint_id=fabric.get("host_endpoint_id"),
+            rnic_fabric_endpoint_id=rnic_fabric_endpoint_id,
+            rnic_domains=rnic_domains,
+            paths=path_by_id,
+            host_memory=host_memory,
+        )
 
     queue_path = f"{path}.work_queue"
     queue_obj = _object(obj["work_queue"], queue_path)
