@@ -1792,7 +1792,7 @@ def _evaluate_study(output_dir: Path) -> dict[str, Any]:
     before_peek = tx_r4.peek_next_event_ps()
     for _ in range(5):
         f_ok = tx_r4.admissible(
-            ResolvedDeviceServiceRequest("r4-fit", " trace-comp-zero".strip()), 0
+            ResolvedDeviceServiceRequest("r4-fit", "sweep-comp-25cta"), 0
         )
         f_blk = tx_r4.admissible(
             ResolvedDeviceServiceRequest("r4-blk", "mech-comp-2ms-64cta"), 0
