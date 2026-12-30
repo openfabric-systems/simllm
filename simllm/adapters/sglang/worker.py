@@ -1673,12 +1673,20 @@ class SimModelRunnerStub(_ModelRunnerBase):
             read, exactly as SGLang's ``_DummyKVCache`` does.
             """
 
-            def __init__(self, size: int, dtype: Any, device: str) -> None:
+            def __init__(
+                self,
+                size: int,
+                dtype: Any,
+                device: str,
+                *,
+                head_num: int = 1,
+            ) -> None:
                 self.size = size
                 self.page_size = 1
                 self.dtype = dtype
                 self.store_dtype = dtype
                 self.device = device
+                self.head_num = max(int(head_num), 1)
                 self.layer_num = 0
                 self.start_layer = 0
                 self.end_layer = 0
@@ -1702,6 +1710,12 @@ class SimModelRunnerStub(_ModelRunnerBase):
 
             def get_kv_size_bytes(self) -> tuple[int, int]:
                 return 0, 0
+
+            def get_contiguous_buf_infos(self) -> tuple[list[int], list[int], list[int]]:
+                return [], [], []
+
+            def maybe_get_custom_mem_pool(self) -> None:
+                return None
 
         try:
             from sglang.srt.runtime_context import get_exec
@@ -1735,6 +1749,16 @@ class SimModelRunnerStub(_ModelRunnerBase):
             )
 
         self.kv_cache_dtype = self.dtype
+        configure_kv_dtype = getattr(self, "configure_kv_cache_dtype", None)
+        if callable(configure_kv_dtype):
+            try:
+                configure_kv_dtype()
+            except Exception:  # noqa: BLE001 - fall back when global context is absent
+                self.kv_cache_dtype = self.dtype
+        if not getattr(self, "kv_cache_dtype_str", None):
+            self.kv_cache_dtype_str = str(
+                getattr(self.server_args, "kv_cache_dtype", "auto") or "auto"
+            )
         schedule = self._schedule_ctx()
         pool_size = getattr(schedule, "max_total_tokens", None)
         self.max_total_num_tokens = int(pool_size or self.model_config.context_len)
@@ -1754,14 +1778,43 @@ class SimModelRunnerStub(_ModelRunnerBase):
             )
             self.max_running_requests = min(per_worker, capacity_cap)
 
+        disagg_mode = str(
+            getattr(self.server_args, "disaggregation_mode", "null") or "null"
+        ).strip().lower()
+        if disagg_mode == "decode":
+            extra_slots = max(
+                0,
+                int(
+                    getattr(self.server_args, "disaggregation_decode_extra_slots", 0)
+                    or 0
+                ),
+            )
+            pool_req_slots = self.max_running_requests + extra_slots
+            pool_max_context_len = int(self.model_config.context_len) + 4
+        else:
+            pool_req_slots = self.max_running_requests
+            pool_max_context_len = int(self.model_config.context_len)
+
         self.req_to_token_pool = ReqToTokenPool(
-            size=self.max_running_requests,
-            max_context_len=self.model_config.context_len,
+            size=pool_req_slots,
+            max_context_len=pool_max_context_len,
             device="cpu",
             enable_memory_saver=False,
         )
+        attn_tp_size = max(int(getattr(self.ps, "attn_tp_size", 1) or 1), 1)
+        get_kv_heads = getattr(self.model_config, "get_num_kv_heads", None)
+        if callable(get_kv_heads):
+            kv_head_num = max(1, int(get_kv_heads(attn_tp_size)))
+        else:
+            kv_head_num = max(
+                1,
+                int(getattr(self.model_config, "num_key_value_heads", 1) or 1),
+            )
         sim_kv = _SimKVCache(
-            size=self.max_total_num_tokens, dtype=self.kv_cache_dtype, device="cpu"
+            size=self.max_total_num_tokens,
+            dtype=self.kv_cache_dtype,
+            device="cpu",
+            head_num=kv_head_num,
         )
         self.token_to_kv_pool = sim_kv
         self.token_to_kv_pool_allocator = TokenToKVPoolAllocator(

@@ -40,6 +40,7 @@ from simllm.adapters.sglang._version import PINNED_SGLANG_COMMIT
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "BatchRow": ("worker", "BatchRow"),
+    "DisaggHandoffMetadata": ("pump", "DisaggHandoffMetadata"),
     "FLOAT32": ("communicator", "FLOAT32"),
     "GROUP_COORDINATOR_EVENT_SCHEMA": (
         "communicator",
@@ -75,6 +76,11 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "SglangHttpSubmitter": ("client", "SglangHttpSubmitter"),
     "SglangOpenLoopDriver": ("client", "SglangOpenLoopDriver"),
     "SglangDisaggregatedSession": ("pd_session", "SglangDisaggregatedSession"),
+    "SGLANG_NATIVE_PD_JOIN_MODE": ("pd_session", "SGLANG_NATIVE_PD_JOIN_MODE"),
+    "SGLANG_NATIVE_PD_SEAM_STATUS": (
+        "pd_session",
+        "SGLANG_NATIVE_PD_SEAM_STATUS",
+    ),
     "SglangPdConcurrentResult": ("pd_session", "SglangPdConcurrentResult"),
     "SglangPdCurvePoint": ("pd_session", "SglangPdCurvePoint"),
     "SglangPdCurveRecord": ("pd_session", "SglangPdCurveRecord"),
@@ -126,9 +132,12 @@ __all__ = [
     "PINNED_SGLANG_COMMIT",
     "SGLANG_HOST_PROFILES",
     "SGLANG_HOST_TRANSFER_DISCLOSURE",
+    "SGLANG_NATIVE_PD_JOIN_MODE",
+    "SGLANG_NATIVE_PD_SEAM_STATUS",
     "SGLANG_TP_PAYLOAD_BYTES",
     "SGLANG_TRANSFERRED_LAUNCH_COUNTS",
     "BatchRow",
+    "DisaggHandoffMetadata",
     "GroupCoordinatorEvent",
     "GroupCoordinatorEventStream",
     "GroupCoordinatorObserver",

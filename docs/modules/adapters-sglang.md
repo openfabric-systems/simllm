@@ -645,6 +645,30 @@ handoff, token and timestamp projection retained its pre-change digest. This
 was an import-free contract qualification and not a scored flagship rerun; see
 [the decode-shape result](../../examples/sglang_decode_shape_v1/RESULTS.md).
 
+SGL-35 is complete. Frozen by expectations-only commit `d0eb36f1` and reported
+in
+[examples/sglang_native_pd_connector_v1/RESULTS.md](../../examples/sglang_native_pd_connector_v1/RESULTS.md),
+`SglangPdSessionConfig(use_native_pd_connector=True)` makes stock SGLang
+`DisaggregationMode.PREFILL` and `DisaggregationMode.DECODE` schedulers
+reachable on CPU with the bufferless `SimModelRunnerStub` (`0` allocated KV
+buffer bytes in both roles). `SimModelRunnerStub.initialize` resolves
+`kv_cache_dtype_str` via `configure_kv_cache_dtype()`, sizes decode
+`ReqToTokenPool` with `disaggregation_decode_extra_slots`, and exposes
+metadata-only contiguous buffer queries on `_SimKVCache`;
+`build_in_process_scheduler` applies a scope-limited prefill fake
+transfer-backend allowance while keeping global `ServerArgs.resolve_once()`
+strict outside the opt-in; and `SglangSchedulerPump` unrolls native prefill and
+decode disaggregation steps while seeding registered `DisaggHandoffMetadata`
+into decode `MetadataBuffers` so stock `prepare_for_prebuilt` skips prefill
+forwards on decode and steps through exact prompt-inclusive context lengths.
+Across `12` concurrent pool-ratio cells (`96` requests, `384` decode tokens),
+constant and live `htsim_rnic` packet KV handoffs, and `4` disabled-parity
+cells, all `7/7` fatal guards, `6/6` prospective relations (`0 ps` TTFT
+decomposition residual, exact `+100,000,000 ps` constant and
+`-76,918,400` / `-75,920,000 ps` packet `TTFT` shifts with `0 ps` `TPOT` delta,
+and byte-identical `use_native_pd_connector=False` records and RNG state), and
+`6/6` refusal controls held (`calibration_claim: false`).
+
 ## Open tasks
 
 Closed this milestone: SGL-1 (the worker, this module). SGL-2 (upstream
@@ -798,17 +822,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   the same pinned commit
   ([study](../../examples/sglang_declared_layout_v1/RESULTS.md)), so a declared
   geometry can be stated for a family this reader still refuses.
-- SGL-35 (Completeness; P2; M): make the pinned SGLang native
-  prefill-decode connector reachable with the bufferless simulated worker and
-  no GPU. The current prefill path rejects the fake transfer backend, while the
-  decode path requires `kv_cache_dtype_str`, registered transfer metadata and
-  key-value tensors the simulated worker does not own. Add only the metadata
-  and registration seam needed for native scheduler coordination, with no real
-  tensor operation or second timing authority. Acceptance requires one native
-  CPU-only request to conserve the stable session identity through both stock
-  schedulers and to reproduce the accepted constant and packet TTFT/TPOT
-  relations. Disabling the native connector must preserve every driver-level
-  join record, timestamp, batch and random draw exactly.
 
 - SGL-3 (Completeness; P2; M): RadixCache-aware studies: prefix-hit rate and
   re-prefill traffic vs shared-prefix workload structure.
