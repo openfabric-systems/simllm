@@ -853,7 +853,7 @@ def run_study(output_dir: Path) -> dict[str, Any]:
         warps=(
             SassWarpTrace(
                 instructions=(
-                    SassInstruction(opcode="FFMA", pipeline=PipelineKind.FP32),
+                    SassInstruction(opcode="FFMA", pipeline=PipelineKind.ALU),
                 )
             ),
         ),
