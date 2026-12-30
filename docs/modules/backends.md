@@ -134,6 +134,26 @@ backend submodules.
   records reconcile 1 to 1 into `BookkeepingLedger` `simllm-request-bookkeeping-v3`
   ([rdma_work_queue_v1](../../examples/rdma_work_queue_v1/RESULTS.md), closing
   BACK-9).
+- `QpLifecycleSession` (`simllm/rnic/qp_lifecycle.h`,
+  `simllm-rnic-qp-lifecycle-v1`): the structural Queue Pair lifecycle, two-RNIC
+  pairing, and three-tier context-placement engine. Covers verbs state
+  transitions (`RESET`, `INIT`, `RTR`, `RTS`, `SQD` draining/drained, `SQE`,
+  `ERR` with pending-WQE flush, and `TEARDOWN`) gated by firmware command
+  execution times; `PD`, `MR`, `MPT` and `MTT` ownership backed by
+  `VirtualHostMemory` (`QpcIcm`, `SqRing`, `RqRing`, `DataRegion`), where `QPC`
+  ICM fetches never take per-access `MKey`, `MPT`, `MTT` or `QueuePageList`
+  translations while `WQE` rings (`QueuePageList`) and `MR` data buffers
+  (`[Mkey, Mpt, Mtt]`) do; explicit two-endpoint pairing via both
+  `manual_oob_tcp` and `rdma_cm` or `ib_cm` (including `CM_REJ` attribute
+  mismatch and retry-budget timeouts), treating TCP strictly as host control on
+  `RoceV2` and `InfiniBand` and as data transport only on `Iwarp`; independent
+  `QPC`, `WQE-cache` and `MTT/MPT` LRU locality across `on_die_sram`, optional
+  `device_memory` (disabled by default on CX-7) and `host_pinned_memory`;
+  identical hardware `QP` objects shared across `dcqcn`, `rnic-nn` and
+  `rnic-cn` via opaque `QpPolicyContext`; and compatibility ledger migration
+  preserving strict `v1` and `v3` bookkeeping readers
+  ([rnic_qp_lifecycle_v1](../../examples/rnic_qp_lifecycle_v1/RESULTS.md),
+  closing BACK-11).
 - `RnicSubsystemBus` + `RnicSubsystemBusConfig` (`simllm/rnic/rnic_subsystem_bus.h`,
   `simllm-rnic-subsystem-bus-v1`): the Qt-style signal-slot interconnect
   reifying inter-subsystem crossings inside `RnicDevice` across a 2D
@@ -1781,24 +1801,6 @@ created" statement stands and refers to different, never-registered work.
   and failure-before-publication tests. The absent session option preserves
   the accepted stateless ideal path and physical multi-artifact refusal.
 
-- BACK-11 (Completeness; P1; L): implement QP lifecycle, RNIC pairing and
-  context placement. Cover
-  RESET, INIT, RTR, RTS, SQD/SQE, ERR and teardown; PD/MR/MPT/MTT ownership;
-  peer QPN/PSN/GID/path exchange; retry/RNR parameters; and failed or timed-out
-  pairing. Provide both manual out-of-band TCP pairing and `rdma_cm` or IB-CM
-  pairing, with TCP treated as host control for RoCE/InfiniBand and as data
-  transport only for iWARP. The generic memory hierarchy is `on_die_sram`, an
-  optional `device_memory` tier and `host_pinned_memory`. The CX-7 default is
-  an internal context cache plus host ICM over PCIe; the middle tier stays
-  disabled until public evidence or measurements justify it. Every full-RNIC
-  policy uses the same hardware QP objects; a separate opaque policy context
-  carries DCQCN or `rnic-cn` identity. Migrate the current compatibility
-  ledger without breaking its reader. Pair two RNIC endpoints explicitly;
-  model TCP connect and attribute exchange, CM events and QP firmware-command
-  time as control-path events. Model QPC, WQE-cache and MTT/MPT locality
-  separately. QPC registration, ring page lists and data-region registration
-  use the landed `VirtualHostMemory` model. QPC fetch never takes a per-access
-  MKey/MTT translation while WQE rings and data buffers do.
 - BACK-12 (Completeness; P1; L): implement the TX/RX hardware pipelines and
   cross-layer fault
   boundary. Include WQE decode, context/translation lookup, opcode-specific
