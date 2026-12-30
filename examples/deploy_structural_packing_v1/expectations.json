@@ -1,0 +1,154 @@
+{
+  "behavioral_instances": [
+    {
+      "expected": {
+        "accepted_at_max_nodes_2": true,
+        "disabled_accepted_at_max_nodes_1": true,
+        "enabled_accepted_at_max_nodes_1": false,
+        "enabled_reasons_at_max_nodes_1": [
+          "budget-nodes-exceeded"
+        ],
+        "rendered_links": 32,
+        "rendered_nodes": 2,
+        "rendered_ranks": 16,
+        "rendered_switches": 10
+      },
+      "id": "B1_multi_node_engine_budget_tightening_2node_16gpu"
+    },
+    {
+      "expected": {
+        "accepted_at_max_nodes_9": true,
+        "disabled_accepted_at_max_nodes_8": true,
+        "enabled_accepted_at_max_nodes_8": false,
+        "enabled_reasons_at_max_nodes_8": [
+          "budget-nodes-exceeded"
+        ],
+        "ep_group_width": 72,
+        "rendered_links": 144,
+        "rendered_nodes": 9,
+        "rendered_ranks": 72,
+        "rendered_switches": 17,
+        "tp_group_width": 8
+      },
+      "id": "B2_multi_node_engine_budget_tightening_9node_72gpu"
+    },
+    {
+      "expected": {
+        "cross_host_tp_pairs": 0,
+        "decode_nodes": 2,
+        "disabled_accepted": false,
+        "disabled_reasons": [
+          "budget-nodes-exceeded"
+        ],
+        "enabled_accepted": true,
+        "prefill_nodes": 2,
+        "rendered_nodes": 4,
+        "rendered_ranks": 32
+      },
+      "id": "B3_subnode_engine_packing_unlocks_4host_32gpu_disaggregated"
+    },
+    {
+      "expected": {
+        "decode_nodes": 4,
+        "enabled_accepted": false,
+        "enabled_reasons": [
+          "budget-nodes-exceeded"
+        ],
+        "prefill_nodes": 1,
+        "rendered_nodes": 5,
+        "total_gpus": 32
+      },
+      "id": "B4_role_isolated_tail_host_fragmentation_refusal"
+    },
+    {
+      "expected": {
+        "accepted_on_4gpu_hosts_max4": false,
+        "accepted_on_8gpu_hosts_max4": true,
+        "nodes_on_4gpu_hosts": 6,
+        "nodes_on_8gpu_hosts": 3
+      },
+      "id": "B5_host_width_sweep_4gpu_vs_8gpu_nodes"
+    },
+    {
+      "expected": {
+        "placement_invariant_across_rates": true,
+        "swept_link_rates_bps": [
+          100000000000,
+          200000000000,
+          400000000000
+        ]
+      },
+      "id": "B6_fabric_link_rate_projection_100g_200g_400g"
+    },
+    {
+      "expected": {
+        "off_links": 0,
+        "off_physical_rendering_enabled": false,
+        "off_switches": 0,
+        "on_physical_rendering_enabled": true,
+        "placement_equal": true
+      },
+      "id": "B7_physical_topology_off_vs_on_rendering"
+    },
+    {
+      "expected": {
+        "accepted_candidate_count": 3,
+        "candidate_key_bijection": true,
+        "rejected_candidate_count": 2,
+        "rendered_manifest_count": 3
+      },
+      "id": "B8_frontier_scan_structural_filtering_and_candidate_key_join"
+    },
+    {
+      "expected": {
+        "all_cross_role_inter_node": true,
+        "all_tp_intra_node": true
+      },
+      "id": "B9_goal_collective_locality_classification_over_packed_hosts"
+    },
+    {
+      "expected": {
+        "multinode_ep_width": 72,
+        "multinode_tp_intra_node": true,
+        "singlenode_ep_width": 8,
+        "singlenode_ep_intra_node": true
+      },
+      "id": "B10_moe_ep_group_projection_single_and_multinode"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracle_groups": [
+    "E1_target_448_disaggregated_manifests_equivalence",
+    "E2_core62_scan_exact_preservation",
+    "E3_host_packing_conservation_identities",
+    "E4_manifest_and_candidate_round_trip_determinism"
+  ],
+  "fatal_guards": [
+    "G1_external_out_dir_and_frozen_expectations_sha",
+    "G2_zero_subprocess_interception",
+    "G3_disabled_path_byte_and_equality_preservation",
+    "G4_manifest_and_mapper_totality_across_all_accepted",
+    "G5_rejected_candidates_never_emit_manifests_or_points",
+    "G6_preserved_chronology_digests"
+  ],
+  "pre_registered": true,
+  "preserved_chronology_sha256": {
+    "examples/deployment_frontier_v1/expectations.json": "54295c81cebe36ee32d12b8ab1432c9fc060094ddf98403152b0d619cc37438f",
+    "examples/deployment_frontier_v1/result.json": "f2f216068bf5ba914853c62a2ee965ede0ebfc0a6f29e3d11cfa5f45eac359ad",
+    "examples/deployment_scan_v1/results.csv": "e6d3f43fe76f2c23cc2ad099e7b3931d32803ee1de668bfd9b9e320b8e861a37",
+    "examples/deployment_scan_v1/results.json": "05a6f627a770054687d3e01d5edbd867577b0345fb1bf5a559f43e5a1cfe2ffd"
+  },
+  "refusal_controls": [
+    "R1_subnode_non_partition_width_refused",
+    "R2_multinode_non_multiple_width_refused",
+    "R3_parallel_product_mismatch_refused",
+    "R4_expert_parallel_non_divisor_refused",
+    "R5_combined_reason_ordering_deterministic",
+    "R6_invalid_boolean_or_nonpositive_options_refused"
+  ],
+  "schema": "simllm-deploy-structural-packing-expectations-v1",
+  "study_id": "deploy_structural_packing_v1",
+  "task_ids": [
+    "DEPLOY-2"
+  ]
+}
