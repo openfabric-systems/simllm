@@ -106,7 +106,7 @@ class PlacementManifest:
 
     @classmethod
     def load(cls, path: str | Path) -> PlacementManifest:
-        raw = json.loads(Path(path).read_text())
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
         if raw.get("schema") != PLACEMENT_SCHEMA:
             raise ValueError(f"unsupported schema: {raw.get('schema')!r}")
         ranks = []
@@ -503,7 +503,7 @@ class FabricTopologyManifest:
     def load(cls, path: str | Path) -> FabricTopologyManifest:
         from .peer_topology import PeerFabric
 
-        raw = json.loads(Path(path).read_text())
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
         if raw.get("schema") != FABRIC_SCHEMA:
             raise ValueError(f"unsupported schema: {raw.get('schema')!r}")
         nodes = []

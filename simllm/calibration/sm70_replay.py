@@ -129,7 +129,7 @@ def _git_identity(root: Path, expected: str) -> None:
 
 
 def _trace_headers(request: Sm70ReplayRequest) -> tuple[str, ...]:
-    commands = request.trace_list.path.read_text().splitlines()
+    commands = request.trace_list.path.read_text(encoding="utf-8").splitlines()
     listed = [line.strip() for line in commands if line.strip().startswith("kernel-")]
     expected = [trace.path.name for trace in request.traces]
     if listed != expected or len(set(listed)) != len(listed):
@@ -143,7 +143,7 @@ def _trace_headers(request: Sm70ReplayRequest) -> tuple[str, ...]:
         if trace.path.parent.resolve() != request.trace_list.path.parent.resolve():
             raise ValueError("captured traces must be siblings of the trace list")
         opener = gzip.open if trace.path.suffix == ".gz" else open
-        with opener(trace.path, "rt") as source:
+        with opener(trace.path, "rt", encoding="utf-8") as source:
             header = []
             for _ in range(64):
                 line = source.readline()
@@ -170,7 +170,10 @@ def _configuration_closure(binding: Sm70SimulatorBinding) -> None:
         raise ValueError("only the pinned QV100-SASS profile is supported")
     if binding.trace_config.path.resolve() != trace_path.resolve():
         raise ValueError("trace configuration must belong to the pinned QV100-SASS profile")
-    active = [line.split("#", 1)[0].strip() for line in binding.config.path.read_text().splitlines()]
+    active = [
+        line.split("#", 1)[0].strip()
+        for line in binding.config.path.read_text(encoding="utf-8").splitlines()
+    ]
     locked = {entry.path.resolve(): entry for entry in binding.auxiliary_files}
     for line in active:
         if not line:
@@ -230,8 +233,11 @@ class Sm70OfflineReplay:
         _git_identity(binding.gpgpu_sim_root, GPGPU_SIM_PIN)
         _configuration_closure(binding)
         names = _trace_headers(request)
-        clock = re.search(r"^-gpgpu_clock_domains\s+([0-9.]+):", binding.config.path.read_text(),
-                          re.MULTILINE)
+        clock = re.search(
+            r"^-gpgpu_clock_domains\s+([0-9.]+):",
+            binding.config.path.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
         if not clock:
             raise ValueError("simulator configuration does not declare its core clock")
         clock_hz = Decimal(clock.group(1)) * 1_000_000
@@ -248,7 +254,7 @@ class Sm70OfflineReplay:
                            stderr=subprocess.STDOUT, check=True, timeout=self.timeout_seconds)
         for locked in files:
             locked.verify()
-        kernels = parse_serial_statistics(output_path.read_text())
+        kernels = parse_serial_statistics(output_path.read_text(encoding="utf-8"))
         if tuple(kernel.kernel_name for kernel in kernels) != names:
             raise ValueError("replayed kernel identities disagree with captured inputs")
         cycles = sum(kernel.cycles for kernel in kernels)

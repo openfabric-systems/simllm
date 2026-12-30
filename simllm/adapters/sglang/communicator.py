@@ -166,9 +166,9 @@ class GroupCoordinatorEventStream:
                     )
                 self._opened_paths.add(resolved_path)
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text("")
+            self._path.write_text("", encoding="utf-8")
             self._started = True
-        with open(self._path, "a", newline="\n") as handle:
+        with open(self._path, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(
                 json.dumps(
                     coordinator_event_to_json(event),

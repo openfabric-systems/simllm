@@ -626,7 +626,7 @@ def step_records_from_jsonl(path: str | Path) -> list[StepRecord]:
     its line number so a truncated or foreign file fails with a usable error.
     """
     records: list[StepRecord] = []
-    with open(Path(path)) as handle:
+    with open(Path(path), encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             if not line.strip():
                 continue
@@ -641,7 +641,7 @@ def write_step_records(records: Sequence[StepRecord], path: str | Path) -> Path:
     """Write one JSON object per step record, newline delimited."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="\n") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.writelines(json.dumps(entry) + "\n" for entry in step_records_to_json(records))
     return path
 
@@ -666,7 +666,7 @@ class StepRecordStream:
     def append(self, record: StepRecord) -> None:
         if not self._started:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text("")
+            self._path.write_text("", encoding="utf-8")
             self._started = True
-        with open(self._path, "a", newline="\n") as handle:
+        with open(self._path, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(step_record_to_json(record)) + "\n")
