@@ -5,8 +5,38 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  test:
+  governance-and-lint:
+    name: Governance, Docs & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -e .[dev]
+      - name: Ruff lint
+        run: ruff check .
+      - name: Verify task ledger and README counts
+        run: python scripts/task_progress.py --check
+      - name: Verify module doc formatting
+        run: python scripts/check_docs_format.py docs/modules
+      - name: Verify portability, doc format, and packaging contracts
+        run: >-
+          pytest -q
+          tests/test_docs_format.py
+          tests/test_task_progress.py
+          tests/test_path_portability.py
+          tests/test_calibration_package.py
+
+  unit-tests:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -23,47 +53,88 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install
         run: pip install -e .[dev]
-      - name: Lint
-        run: ruff check .
-      - name: Test
-        run: pytest -q
+      - name: Parallel unit test suite
+        run: pytest -n auto --dist loadfile -q
 
-  native-rnic:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure RNIC model
-        run: >-
-          cmake -S simllm/backends/rnic -B build/rnic
-          -DCMAKE_BUILD_TYPE=Debug
-          -DSIMLLM_RNIC_BUILD_TESTS=ON
-          -DSIMLLM_RNIC_BUILD_TOOLS=ON
-          -DSIMLLM_RNIC_WARNINGS_AS_ERRORS=ON
-      - name: Build RNIC model
-        run: cmake --build build/rnic --parallel
-      - name: Test RNIC model
-        run: ctest --test-dir build/rnic --output-on-failure
-      - name: Validate RNIC release sweep
-        run: >-
-          python examples/rnic_wq_v1/run_rnic_wq_v1.py
-          --check
-          --build-dir build/rnic_wq_v1_ci
-
-  native-calibration-canonical:
-    runs-on: ubuntu-latest
+  native-engines:
+    name: Native C++17 Engines on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.12"
       - name: Install test dependencies
         run: pip install -e .[dev]
-      - name: Configure independent canonical verifier
+      - name: Configure RNIC model (Debug)
         run: >-
-          cmake -S tests/native/calibration_canonical
-          -B build/calibration-canonical
-          -DCMAKE_BUILD_TYPE=Release
-      - name: Build independent canonical verifier
-        run: cmake --build build/calibration-canonical --parallel
-      - name: Check cross-language canonical vectors
-        run: pytest -q tests/test_calibration_canonical_native.py
+          cmake -S simllm/backends/rnic -B build/rnic-debug
+          -DCMAKE_BUILD_TYPE=Debug
+          -DSIMLLM_RNIC_BUILD_TESTS=ON
+          -DSIMLLM_RNIC_BUILD_TOOLS=ON
+          -DSIMLLM_RNIC_WARNINGS_AS_ERRORS=ON
+      - name: Build RNIC model (Debug)
+        run: cmake --build build/rnic-debug --config Debug --parallel 4
+      - name: Run RNIC CTest suite (Debug, incl. theoretical integrity check)
+        run: ctest --test-dir build/rnic-debug -C Debug --output-on-failure
+      - name: Validate deterministic RNIC WQ v1 release sweep
+        run: >-
+          python examples/rnic_wq_v1/run_rnic_wq_v1.py
+          --check
+          --build-dir build/rnic_wq_v1_ci
+      - name: Configure & build native NVSwitch crossbar (Release, warnings-as-errors)
+        run: |
+          cmake -S simllm/backends/nvswitch -B build/nvswitch -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/nvswitch --config Release --parallel 2
+      - name: Configure & build independent canonical JSON verifier (Release)
+        run: |
+          cmake -S tests/native/calibration_canonical -B build/calibration-canonical -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/calibration-canonical --config Release --parallel 2
+      - name: Verify cross-language canonical vectors & native NVSwitch contracts
+        run: >-
+          pytest -q
+          tests/test_calibration_canonical_native.py
+          tests/test_nvswitch_native.py
+
+  e2e-theoretical-and-performance:
+    name: E2E Theoretical Closeness & Slowdown Gates (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -e .[dev]
+      - name: Build Release native RNIC tools
+        run: |
+          cmake -S simllm/backends/rnic -B build/rnic-release -DCMAKE_BUILD_TYPE=Release -DSIMLLM_RNIC_BUILD_TESTS=OFF -DSIMLLM_RNIC_BUILD_TOOLS=ON -DSIMLLM_RNIC_WARNINGS_AS_ERRORS=ON
+          cmake --build build/rnic-release --config Release --parallel 4
+      - name: Build Release native NVSwitch library
+        run: |
+          cmake -S simllm/backends/nvswitch -B build/nvswitch-release -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/nvswitch-release --config Release --parallel 2
+      - name: Verify E2E & critical-region theoretical closeness and slowdown bounds
+        run: >-
+          python scripts/ci_integrity_and_perf.py
+          --mode all
+          --rnic-build-dir build/rnic-release
+          --nvswitch-lib build/nvswitch-release
+          --report build/ci-reports/ci-integrity-${{ matrix.os }}.json
+          --summary-md build/ci-reports/ci-summary-${{ matrix.os }}.md
+      - name: Upload structured theoretical & performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-integrity-and-perf-${{ matrix.os }}
+          path: build/ci-reports/

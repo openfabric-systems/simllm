@@ -41,7 +41,7 @@ construction.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
@@ -61,6 +61,7 @@ from simllm.core import (
     CriticalPathBreakdown,
     LatencyAttribution,
     RequestMetric,
+    RequestPhase,
     StepRecord,
     StepResult,
     sampled_request_ids,
@@ -542,6 +543,410 @@ def attribute_step(
     return attribute_step_detail(result, locality).attribution
 
 
+@dataclass(frozen=True)
+class ScheduledStepMember:
+    """One scheduled member of a step recorded behind an inter-token interval."""
+
+    request_id: str
+    phase: RequestPhase
+    num_new_tokens: int
+    context_length: int
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.request_id, str) or not self.request_id.strip():
+            raise ValueError("scheduled member request_id must be nonblank")
+        if not isinstance(self.phase, RequestPhase):
+            raise TypeError("scheduled member phase must be a RequestPhase")
+        for name, value in (
+            ("num_new_tokens", self.num_new_tokens),
+            ("context_length", self.context_length),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"scheduled member {name} must be an integer")
+            if value < 0:
+                raise ValueError(f"scheduled member {name} must be nonnegative")
+
+    @property
+    def cohort_key(self) -> tuple[str, str, int]:
+        return (self.request_id, self.phase.value, self.num_new_tokens)
+
+    @property
+    def exact_key(self) -> tuple[str, str, int, int]:
+        return (
+            self.request_id,
+            self.phase.value,
+            self.num_new_tokens,
+            self.context_length,
+        )
+
+
+@dataclass(frozen=True)
+class IntervalStepComposition:
+    """The scheduled batch composition of one step inside an inter-token span."""
+
+    step_index: int
+    scheduled: tuple[ScheduledStepMember, ...]
+
+    def __post_init__(self) -> None:
+        if isinstance(self.step_index, bool) or not isinstance(self.step_index, int):
+            raise TypeError("step_index must be an integer")
+        if self.step_index < 0:
+            raise ValueError("step_index must be nonnegative")
+        if not isinstance(self.scheduled, tuple) or not self.scheduled:
+            raise ValueError("scheduled must be a nonempty tuple of members")
+        if any(not isinstance(member, ScheduledStepMember) for member in self.scheduled):
+            raise TypeError("scheduled must contain ScheduledStepMember values")
+
+    @property
+    def cohort_key(self) -> tuple[tuple[str, str, int], ...]:
+        return tuple(member.cohort_key for member in self.scheduled)
+
+    @property
+    def exact_key(self) -> tuple[tuple[str, str, int, int], ...]:
+        return tuple(member.exact_key for member in self.scheduled)
+
+    @property
+    def total_new_tokens(self) -> int:
+        return sum(member.num_new_tokens for member in self.scheduled)
+
+    @property
+    def has_prefill(self) -> bool:
+        return any(member.phase is RequestPhase.PREFILL for member in self.scheduled)
+
+
+@dataclass(frozen=True)
+class DecodeIntervalRecord:
+    """One inter-token decode interval together with its scheduled step chain."""
+
+    request_id: str
+    interval_index: int
+    from_token_index: int
+    to_token_index: int
+    started_at_ps: int
+    completed_at_ps: int
+    latency_ps: int
+    attribution: LatencyAttribution
+    media: MediumAttribution
+    steps: tuple[IntervalStepComposition, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.request_id, str) or not self.request_id.strip():
+            raise ValueError("request_id must be nonblank")
+        for name, value in (
+            ("interval_index", self.interval_index),
+            ("from_token_index", self.from_token_index),
+            ("to_token_index", self.to_token_index),
+            ("started_at_ps", self.started_at_ps),
+            ("completed_at_ps", self.completed_at_ps),
+            ("latency_ps", self.latency_ps),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{name} must be an integer")
+        if self.interval_index < 1:
+            raise ValueError("interval_index must be at least 1")
+        if self.from_token_index != self.interval_index:
+            raise ValueError("from_token_index must equal interval_index")
+        if self.to_token_index != self.interval_index + 1:
+            raise ValueError("to_token_index must equal interval_index + 1")
+        if self.started_at_ps < 0 or self.completed_at_ps < self.started_at_ps:
+            raise ValueError("decode interval timestamps must be nonnegative and ordered")
+        if self.latency_ps != self.completed_at_ps - self.started_at_ps:
+            raise ValueError("decode interval latency_ps does not conserve its timestamps")
+        if not isinstance(self.attribution, LatencyAttribution):
+            raise TypeError("attribution must be a LatencyAttribution")
+        if not isinstance(self.media, MediumAttribution):
+            raise TypeError("media must be a MediumAttribution")
+        if self.attribution.total_ps != self.latency_ps:
+            raise ValueError("decode interval attribution does not conserve latency_ps")
+        if self.media.total_ps != self.latency_ps:
+            raise ValueError("decode interval media does not conserve latency_ps")
+        if (
+            self.media.queue_ps != self.attribution.queue_ps
+            or self.media.kernel_ps != self.attribution.kernel_ps
+            or self.media.control_ps != self.attribution.control_ps
+            or self.media.collective_ps != self.attribution.collective_ps
+        ):
+            raise ValueError("decode interval media does not roll up to attribution")
+        if not isinstance(self.steps, tuple) or not self.steps:
+            raise ValueError("steps must be a nonempty tuple of step compositions")
+        for step in self.steps:
+            if not isinstance(step, IntervalStepComposition):
+                raise TypeError("steps must contain IntervalStepComposition values")
+            if all(member.request_id != self.request_id for member in step.scheduled):
+                raise ValueError(
+                    f"interval step {step.step_index} does not schedule {self.request_id!r}"
+                )
+
+    @property
+    def cohort_signature(self) -> tuple[tuple[tuple[str, str, int], ...], ...]:
+        return tuple(step.cohort_key for step in self.steps)
+
+    @property
+    def exact_signature(self) -> tuple[tuple[tuple[str, str, int, int], ...], ...]:
+        return tuple(step.exact_key for step in self.steps)
+
+
+@dataclass(frozen=True)
+class PairedDecodeIntervalComparison:
+    """Pairwise comparison of one inter-token ordinal across two runs."""
+
+    interval_index: int
+    from_token_index: int
+    to_token_index: int
+    reference: DecodeIntervalRecord
+    candidate: DecodeIntervalRecord
+    is_composition_stable: bool
+    is_exact_context_matched: bool
+    latency_delta_ps: int
+    latency_ratio: Fraction | None
+
+
+@dataclass(frozen=True)
+class RequestTpotCompositionComparison:
+    """TPOT split into composition-stable serialization and co-scheduling terms."""
+
+    request_id: str
+    token_count: int
+    interval_count: int
+    stable_interval_count: int
+    changed_interval_count: int
+    reference_decode_span_ps: int
+    candidate_decode_span_ps: int
+    stable_reference_span_ps: int
+    stable_candidate_span_ps: int
+    changed_reference_span_ps: int
+    changed_candidate_span_ps: int
+    serialization_span_delta_ps: int
+    coscheduling_span_delta_ps: int
+    reference_tpot_ps: Fraction
+    candidate_tpot_ps: Fraction
+    stable_reference_tpot_ps: Fraction | None
+    stable_candidate_tpot_ps: Fraction | None
+    changed_reference_tpot_ps: Fraction | None
+    changed_candidate_tpot_ps: Fraction | None
+    serialization_tpot_delta_ps: Fraction
+    coscheduling_tpot_delta_ps: Fraction
+    unsplit_tpot_ratio: Fraction | None
+    stable_tpot_ratio: Fraction | None
+    intervals: tuple[PairedDecodeIntervalComparison, ...]
+
+    def __post_init__(self) -> None:
+        if self.interval_count <= 0 or self.token_count != self.interval_count + 1:
+            raise ValueError("interval_count must equal token_count - 1 and be positive")
+        if self.stable_interval_count + self.changed_interval_count != self.interval_count:
+            raise ValueError("stable and changed interval counts do not partition intervals")
+        if (
+            self.stable_reference_span_ps + self.changed_reference_span_ps
+            != self.reference_decode_span_ps
+        ):
+            raise ValueError("reference class spans do not conserve reference decode span")
+        if (
+            self.stable_candidate_span_ps + self.changed_candidate_span_ps
+            != self.candidate_decode_span_ps
+        ):
+            raise ValueError("candidate class spans do not conserve candidate decode span")
+        if (
+            self.reference_decode_span_ps
+            + self.serialization_span_delta_ps
+            + self.coscheduling_span_delta_ps
+            != self.candidate_decode_span_ps
+        ):
+            raise ValueError("span deltas do not conserve candidate decode span")
+        if (
+            self.reference_tpot_ps
+            + self.serialization_tpot_delta_ps
+            + self.coscheduling_tpot_delta_ps
+            != self.candidate_tpot_ps
+        ):
+            raise ValueError("TPOT deltas do not conserve candidate TPOT")
+
+
+def _validate_request_decode_intervals(
+    totals: RequestLatencyTotals,
+    intervals: Sequence[DecodeIntervalRecord],
+    *,
+    side: str,
+) -> tuple[DecodeIntervalRecord, ...]:
+    if not isinstance(totals, RequestLatencyTotals):
+        raise TypeError(f"{side} totals must be a RequestLatencyTotals")
+    if totals.tpot_ps is None or totals.token_count < 2:
+        raise ValueError(
+            f"{side} request {totals.request_id!r} has no inter-token TPOT to split"
+        )
+    records = tuple(intervals)
+    expected_count = totals.token_count - 1
+    if len(records) != expected_count:
+        raise ValueError(
+            f"{side} request {totals.request_id!r} interval count {len(records)} "
+            f"disagrees with token_count - 1 ({expected_count})"
+        )
+    cursor_ps = totals.first_token_at_ps
+    summed_attribution = LatencyAttribution()
+    summed_media = MediumAttribution()
+    for expected_index, record in enumerate(records, start=1):
+        if not isinstance(record, DecodeIntervalRecord):
+            raise TypeError(f"{side} intervals must contain DecodeIntervalRecord values")
+        if record.request_id != totals.request_id:
+            raise ValueError(
+                f"{side} interval belongs to {record.request_id!r}, "
+                f"expected {totals.request_id!r}"
+            )
+        if record.interval_index != expected_index:
+            raise ValueError(
+                f"{side} interval ordinal {record.interval_index} is out of sequence "
+                f"at position {expected_index}"
+            )
+        if record.started_at_ps != cursor_ps:
+            raise ValueError(
+                f"{side} interval {expected_index} starts at {record.started_at_ps} ps, "
+                f"expected contiguous boundary {cursor_ps} ps"
+            )
+        cursor_ps = record.completed_at_ps
+        summed_attribution = summed_attribution + record.attribution
+        summed_media = summed_media + record.media
+    if cursor_ps != totals.last_token_at_ps:
+        raise ValueError(
+            f"{side} intervals end at {cursor_ps} ps, expected {totals.last_token_at_ps} ps"
+        )
+    if summed_attribution != totals.decode_attribution:
+        raise ValueError(
+            f"{side} interval attributions do not conserve decode_attribution"
+        )
+    if summed_media != totals.decode_media:
+        raise ValueError(f"{side} interval media do not conserve decode_media")
+    return records
+
+
+def compare_request_tpot_composition(
+    reference_totals: RequestLatencyTotals,
+    candidate_totals: RequestLatencyTotals,
+    reference_intervals: Sequence[DecodeIntervalRecord],
+    candidate_intervals: Sequence[DecodeIntervalRecord],
+) -> RequestTpotCompositionComparison:
+    """Split one request's cross-run TPOT change into serialization and co-scheduling.
+
+    An inter-token ordinal is ``composition_stable`` when both runs execute the
+    identical sequence of scheduled batch-work tuples
+    ``(request_id, phase, num_new_tokens)`` with zero intra-interval scheduler
+    deferral queue wait. Any change in which requests share the step, their
+    phases or token counts, step count, or scheduler queue delay places the
+    ordinal in the ``composition_changed`` class, whose contribution is isolated
+    in ``coscheduling_tpot_delta_ps``.
+    """
+
+    if not isinstance(reference_totals, RequestLatencyTotals) or not isinstance(
+        candidate_totals, RequestLatencyTotals
+    ):
+        raise TypeError("reference_totals and candidate_totals must be RequestLatencyTotals")
+    if reference_totals.request_id != candidate_totals.request_id:
+        raise ValueError(
+            f"cannot compare different requests: {reference_totals.request_id!r} "
+            f"vs {candidate_totals.request_id!r}"
+        )
+    if reference_totals.token_count != candidate_totals.token_count:
+        raise ValueError(
+            f"request {reference_totals.request_id!r} token_count differs across runs: "
+            f"{reference_totals.token_count} vs {candidate_totals.token_count}"
+        )
+    ref_records = _validate_request_decode_intervals(
+        reference_totals, reference_intervals, side="reference"
+    )
+    cand_records = _validate_request_decode_intervals(
+        candidate_totals, candidate_intervals, side="candidate"
+    )
+    assert reference_totals.tpot_ps is not None
+    assert candidate_totals.tpot_ps is not None
+
+    paired: list[PairedDecodeIntervalComparison] = []
+    stable_count = 0
+    changed_count = 0
+    stable_ref_span = 0
+    stable_cand_span = 0
+    changed_ref_span = 0
+    changed_cand_span = 0
+
+    for ref_iv, cand_iv in zip(ref_records, cand_records, strict=True):
+        zero_queue = ref_iv.attribution.queue_ps == 0 and cand_iv.attribution.queue_ps == 0
+        is_stable = zero_queue and ref_iv.cohort_signature == cand_iv.cohort_signature
+        is_exact = zero_queue and ref_iv.exact_signature == cand_iv.exact_signature
+        delta_ps = cand_iv.latency_ps - ref_iv.latency_ps
+        ratio = (
+            Fraction(cand_iv.latency_ps, ref_iv.latency_ps)
+            if ref_iv.latency_ps > 0
+            else None
+        )
+        if is_stable:
+            stable_count += 1
+            stable_ref_span += ref_iv.latency_ps
+            stable_cand_span += cand_iv.latency_ps
+        else:
+            changed_count += 1
+            changed_ref_span += ref_iv.latency_ps
+            changed_cand_span += cand_iv.latency_ps
+        paired.append(
+            PairedDecodeIntervalComparison(
+                interval_index=ref_iv.interval_index,
+                from_token_index=ref_iv.from_token_index,
+                to_token_index=ref_iv.to_token_index,
+                reference=ref_iv,
+                candidate=cand_iv,
+                is_composition_stable=is_stable,
+                is_exact_context_matched=is_exact,
+                latency_delta_ps=delta_ps,
+                latency_ratio=ratio,
+            )
+        )
+
+    interval_count = len(paired)
+    ref_span = reference_totals.last_token_at_ps - reference_totals.first_token_at_ps
+    cand_span = candidate_totals.last_token_at_ps - candidate_totals.first_token_at_ps
+    serialization_delta_ps = stable_cand_span - stable_ref_span
+    coscheduling_delta_ps = changed_cand_span - changed_ref_span
+
+    return RequestTpotCompositionComparison(
+        request_id=reference_totals.request_id,
+        token_count=reference_totals.token_count,
+        interval_count=interval_count,
+        stable_interval_count=stable_count,
+        changed_interval_count=changed_count,
+        reference_decode_span_ps=ref_span,
+        candidate_decode_span_ps=cand_span,
+        stable_reference_span_ps=stable_ref_span,
+        stable_candidate_span_ps=stable_cand_span,
+        changed_reference_span_ps=changed_ref_span,
+        changed_candidate_span_ps=changed_cand_span,
+        serialization_span_delta_ps=serialization_delta_ps,
+        coscheduling_span_delta_ps=coscheduling_delta_ps,
+        reference_tpot_ps=reference_totals.tpot_ps,
+        candidate_tpot_ps=candidate_totals.tpot_ps,
+        stable_reference_tpot_ps=(
+            Fraction(stable_ref_span, stable_count) if stable_count else None
+        ),
+        stable_candidate_tpot_ps=(
+            Fraction(stable_cand_span, stable_count) if stable_count else None
+        ),
+        changed_reference_tpot_ps=(
+            Fraction(changed_ref_span, changed_count) if changed_count else None
+        ),
+        changed_candidate_tpot_ps=(
+            Fraction(changed_cand_span, changed_count) if changed_count else None
+        ),
+        serialization_tpot_delta_ps=Fraction(serialization_delta_ps, interval_count),
+        coscheduling_tpot_delta_ps=Fraction(coscheduling_delta_ps, interval_count),
+        unsplit_tpot_ratio=(
+            candidate_totals.tpot_ps / reference_totals.tpot_ps
+            if reference_totals.tpot_ps > 0
+            else None
+        ),
+        stable_tpot_ratio=(
+            Fraction(stable_cand_span, stable_ref_span)
+            if stable_count and stable_ref_span > 0
+            else None
+        ),
+        intervals=tuple(paired),
+    )
+
+
 @dataclass
 class _RequestState:
     arrived_at_ps: int
@@ -553,6 +958,8 @@ class _RequestState:
     inter_token_count: int = 0
     pending: LatencyAttribution = field(default_factory=LatencyAttribution)
     pending_media: MediumAttribution = field(default_factory=MediumAttribution)
+    pending_steps: tuple[IntervalStepComposition, ...] = ()
+    decode_intervals: tuple[DecodeIntervalRecord, ...] = ()
     ttft_attribution: LatencyAttribution = field(default_factory=LatencyAttribution)
     decode_attribution: LatencyAttribution = field(default_factory=LatencyAttribution)
     ttft_media: MediumAttribution = field(default_factory=MediumAttribution)
@@ -693,6 +1100,15 @@ class HtsimRequestMetricReducer:
             if state.first_token_at_ps is not None
         }
 
+    def decode_intervals(self) -> dict[str, tuple[DecodeIntervalRecord, ...]]:
+        """Completed inter-token decode intervals with their step compositions."""
+
+        return {
+            request_id: state.decode_intervals
+            for request_id, state in self._requests.items()
+            if state.first_token_at_ps is not None
+        }
+
     def consume(
         self,
         record: StepRecord,
@@ -732,8 +1148,25 @@ class HtsimRequestMetricReducer:
             request_id: replace(state)
             for request_id, state in self._requests.items()
         }
+        step_composition = (
+            IntervalStepComposition(
+                step_index=record.step_index,
+                scheduled=tuple(
+                    ScheduledStepMember(
+                        request_id=member.request_id,
+                        phase=member.phase,
+                        num_new_tokens=member.num_new_tokens,
+                        context_length=member.context_length,
+                    )
+                    for member in record.scheduled
+                ),
+            )
+            if record.scheduled
+            else None
+        )
         metrics: list[RequestMetric] = []
         for scheduled in record.scheduled:
+            assert step_composition is not None
             request_id = scheduled.request_id
             state = states.get(request_id)
             if state is None:
@@ -761,6 +1194,7 @@ class HtsimRequestMetricReducer:
             interval_media = (
                 state.pending_media + MediumAttribution(queue_ps=queue_ps) + step_media
             )
+            interval_steps = state.pending_steps + (step_composition,)
             interval_breakdown = sum_breakdowns()
             if packet_breakdown is not None:
                 interval_breakdown = sum_breakdowns(
@@ -774,6 +1208,7 @@ class HtsimRequestMetricReducer:
             if request_id not in sampled:
                 state.pending = interval
                 state.pending_media = interval_media
+                state.pending_steps = interval_steps
                 state.pending_breakdown = interval_breakdown
                 continue
 
@@ -786,13 +1221,28 @@ class HtsimRequestMetricReducer:
                 ttft_ps = latency_ps
             else:
                 assert state.last_token_at_ps is not None
-                latency_ps = result.completed_at_ps - state.last_token_at_ps
+                started_at_ps = state.last_token_at_ps
+                latency_ps = result.completed_at_ps - started_at_ps
                 ttft_ps = state.first_token_at_ps - state.arrived_at_ps
                 state.inter_token_sum_ps += latency_ps
                 state.inter_token_count += 1
                 state.decode_attribution = state.decode_attribution + interval
                 state.decode_media = state.decode_media + interval_media
                 state.decode_breakdown = sum_breakdowns(state.decode_breakdown, interval_breakdown)
+                state.decode_intervals = state.decode_intervals + (
+                    DecodeIntervalRecord(
+                        request_id=request_id,
+                        interval_index=state.inter_token_count,
+                        from_token_index=state.token_count,
+                        to_token_index=state.token_count + 1,
+                        started_at_ps=started_at_ps,
+                        completed_at_ps=result.completed_at_ps,
+                        latency_ps=latency_ps,
+                        attribution=interval,
+                        media=interval_media,
+                        steps=interval_steps,
+                    ),
+                )
             if interval.total_ps != latency_ps:
                 raise ValueError(
                     f"request {request_id!r} interval attribution does not conserve "
@@ -823,6 +1273,7 @@ class HtsimRequestMetricReducer:
             state.latest_metric = metric
             state.pending = LatencyAttribution()
             state.pending_media = MediumAttribution()
+            state.pending_steps = ()
             state.pending_breakdown = sum_breakdowns()
             metrics.append(metric)
 
@@ -844,11 +1295,17 @@ __all__ = [
     "KERNEL_OWNER",
     "NVLINK_OWNER",
     "UNSERVICED_OWNER",
+    "DecodeIntervalRecord",
     "HtsimRequestMetricReducer",
+    "IntervalStepComposition",
     "MaskedMediumService",
     "MediumAttribution",
+    "PairedDecodeIntervalComparison",
     "RequestLatencyTotals",
+    "RequestTpotCompositionComparison",
+    "ScheduledStepMember",
     "StepAttribution",
     "attribute_step",
     "attribute_step_detail",
+    "compare_request_tpot_composition",
 ]

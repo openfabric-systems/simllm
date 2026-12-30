@@ -132,14 +132,24 @@ class NcclGpuResources:
         self._grant(rank)
 
     def service(self, block_id: str, kind: str, units: int, callback: Callable[[], None],
-                *, memory: bool = False, shared: bool = False) -> None:
+                *, memory: bool = False, shared: bool = False, target_rank: int | None = None) -> None:
         """Issue ready instruction cycles or local bytes, never a whole-CTA fit."""
         if memory and shared:
             raise ValueError("a visit must select one memory resource")
         if type(units) is not int or units < 0:
             raise ValueError("resource work units must be nonnegative integers")
-        rank, sm, _, _ = self._resident[block_id]
-        key = (rank, "memory") if memory else (rank, "shared" if shared else "sm", sm)
+        if target_rank is not None:
+            if not memory or shared:
+                raise ValueError("remote target_rank service only applies to global memory")
+            if type(target_rank) is not int or target_rank < 0:
+                raise ValueError("target_rank must be a nonnegative integer")
+            if not isinstance(block_id, str) or not block_id.strip():
+                raise ValueError("requesting block_id must be nonblank")
+            rank = target_rank
+            key = (rank, "memory")
+        else:
+            rank, sm, _, _ = self._resident[block_id]
+            key = (rank, "memory") if memory else (rank, "shared" if shared else "sm", sm)
         eligible = self.calendar.now_ps
         start = max(eligible, self._cursors.get(key, 0))
         rate = self.profile.shared_memory_bytes_per_second if shared else self.profile.memory_bytes_per_second

@@ -19,12 +19,18 @@ backend, allocating a GPU or importing a serving framework.
   while `candidate_key` is the SHA-256 of its canonical JSON object.
 - `check_feasibility` rejects pipeline-parallel pools that this rung cannot
   price, static per-rank state that meets or exceeds device high-bandwidth
-  memory capacity, and candidates above declared GPU or node budgets. The v1
-  node count is the number of declared engine slots; an engine spanning more
-  than one physical node still counts as one slot, so the node-budget
-  refusal is a lower bound until DEPLOY-2 returns rendered host packing. An
-  accepted `FeasibilityReport` has `accepted=True` and an empty reason
-  tuple; every refusal uses stable reason codes.
+  memory capacity, structurally unpackable pool geometries (when
+  `structural_rendering=True`), and candidates above declared GPU or node
+  budgets. With `structural_rendering=False` (the default), the node count is
+  the number of declared engine slots so the one-engine-per-node arithmetic is
+  preserved identically. With `structural_rendering=True`,
+  `render_host_packing` computes role-isolated physical host packing (`gpus_per_node`,
+  default `8`) for `BUDGET_NODES_EXCEEDED`, attaches `host_packing` to
+  `FeasibilityReport`, and wires accepted candidates directly into
+  `render_candidate_manifests` (`RenderedCandidateManifests` carrying validated
+  `PlacementManifest` and `FabricTopologyManifest` pairs joined by
+  `candidate_key`). An accepted `FeasibilityReport` has `accepted=True` and an
+  empty reason tuple; every refusal uses stable reason codes.
 - The capacity estimator prices prefill, decode, handoff and queue terms in
   integer picoseconds or exact fractions. `ModelWork` and `EnvelopeSpec`
   identify the content-addressed inventory and declared GPU roofline inputs.
@@ -67,10 +73,15 @@ backend, allocating a GPU or importing a serving framework.
   operation factors. Omitting the record preserves the legacy parameter path.
 - `ScanInputs` supplies the feasibility bounds plus one `EstimatorInputs`
   record or a per-point resolver. `scan` retains candidate and batch
-  declaration order, emits no points for rejected candidates, and records
-  their stable reason codes. Accepted points carry exact reduced fractions,
-  the estimator stamp, and class `ESTIMATE` or `SIMULATED` according to
-  whether tracked `SIM-DERIVED` excess terms were consumed.
+  declaration order, emits no points for rejected candidates, and records their
+  stable reason codes; `scan_with_placements` (in `simllm.deploy.structural`,
+  leaving `simllm/deploy/frontier.py` byte-locked) accepts `ScanInputs` plus
+  `structural_rendering`, `gpus_per_node`, and `render_physical_topology` and
+  returns the rendered `RenderedCandidateManifests` tuple in 1-to-1
+  `candidate_key` order across accepted candidates when
+  `structural_rendering=True`. Accepted points carry exact reduced fractions,
+  the estimator stamp, and class `ESTIMATE` or `SIMULATED` according to whether
+  tracked `SIM-DERIVED` excess terms were consumed.
 - `FrontierRecord` is the strict
   `simllm-deployment-frontier-record-v1` wire boundary. It nests every
   candidate decision and point and carries measured external context as
@@ -92,9 +103,18 @@ backend, allocating a GPU or importing a serving framework.
   y-only anchors, then adds point-class marker metadata and Pareto-front
   emphasis. The installed scan and plot preparation are in-process closed
   forms with zero subprocesses.
-- Promotion renders an accepted candidate through the repository placement,
-  execution and simulation contracts. The candidate key remains the stable
-  join between planning evidence and the promoted run.
+- Promotion (`simllm.deploy.promotion`,
+  `simllm-deployment-promotion-record-v1`) renders an accepted candidate
+  through the repository placement, execution and simulation contracts
+  (`PromotedFrontierPoint`, `PromotedExecutionRecord`,
+  `PromotedSimulationRecord`, `promote_frontier_point`,
+  `promote_surrogate_loop`, `scan_with_promotion`). The `candidate_key`
+  remains the stable five-way join between `DeploymentCandidate`,
+  `FrontierPoint` + `EstimateStamp` (`ESTIMATE` or `ESTIMATE-LOOP`),
+  `DEPLOY-2`'s `RenderedCandidateManifests`, content-addressed `ExecutionGraph`
+  records, and `StepResult` / `ExecutionResult` / `RunProvenance` simulation
+  records, while `promote=False` preserves the planning-only `FrontierRecord`
+  byte for byte with zero runner invocations.
 - `SurrogateServingLoop` is the framework-free continuous-batching estimator.
   Its immutable causal tuple fixes the scheduled-token budget, sequence cap,
   chunked-prefill mode, prefix-cache enablement, long-prefill threshold, model
@@ -103,7 +123,13 @@ backend, allocating a GPU or importing a serving framework.
   `RequestAdmissionGate`. The loop owns scheduling, preemption, recompute and
   prefix-cache decisions, emits complete `StepRecord` rows plus ordered
   `KvCacheWork`, and advances one virtual clock only to the `StepResult`
-  returned by the existing pricing sink.
+  returned by the existing pricing sink. When a C11 compiler is available
+  (`native_loop_accel_available()`), `SurrogateServingLoop.run()` compiles out
+  of tree and executes the unified CPython C-API steady-loop engine
+  `_loop_accel` over `@dataclass(slots=True)` step records
+  and an `O(1)` intrusive block-pool deque while matching the pure-Python loop
+  byte for byte across every emission, KV operation, bookkeeping fact and free
+  block order.
 
 ## Estimator model class
 
@@ -142,9 +168,8 @@ legacy plot-series forms without starting a process. The frozen
 across both 18-cell compatibility reproductions; its process guards fire zero
 times, its 72-point primary pricing takes 0.030626657 seconds and its
 6,000-point throughput grid takes 2.084882394 seconds on the disclosed study
-machine. Structural placement rendering, SGLang-side candidate construction,
-parallel scanning and promoted simulation remain explicit optional
-integrations under DEPLOY-2, DEPLOY-3, DEPLOY-7 and DEPLOY-8.
+machine. SGLang-side candidate construction and parallel scanning remain
+explicit optional integrations under DEPLOY-3 and DEPLOY-7.
 
 The single-engine `ESTIMATE-LOOP` path implements the pinned vLLM v0.27.1
 synchronous continuous-batching rules over virtual arrivals:
@@ -173,16 +198,25 @@ every F3 row exact and closes DEPLOY-18, withdrawing the phantom surrogate
 allocator defect. Cache-enabled F7 omits only FREE because VLLM-47 records
 that the bridge cannot distinguish reclaimable cached blocks from discarded
 content; its 4, 4 and 6 FREE divergences remain visible as unscored
-observations. DEPLOY-19 owns only the genuine one-step-late finished identities
-in F4. DEPLOY-20 owns the remaining prefix decision-step and exact KV-accounting
-failures in F6, with VLLM-44, VLLM-46 and VLLM-47 providing the missing native
-observability. The published wall-time median is 58,711,515 ns for the
-surrogate versus 139,552,358 ns for the live vLLM loop, a ratio of 0.420713171
-against the frozen maximum of 0.01; the superseded attempt measured
-0.438690906 and reached the same verdict, and DEPLOY-21 remains open. All 78 fatal guards
-were evaluated and passed, including a KV control that starts from a passing F3
-row and changes it to a failing row. The qualified estimator claim is limited
-to F1, F2, F3, F5 and F7.
+observations. The follow-up
+[surrogate loop precision study](../../examples/surrogate_loop_precision_v1/RESULTS.md)
+preserves every file in `surrogate_conformance_v1` unchanged and closes both the
+inter-arrival finish-step lag and the steady-loop wall-time gap on the same
+pinned vLLM 0.27.1 surface: advancing `_admit_or_advance` across idle arrival
+gaps aligns `finished_request_ids` and priced `step_index` on all three F4 cells
+and F6's prefix cell (`4/4` scored instances, `0` normalized or direct native
+`SchedulerOutput` mismatches) while reproducing all `60` published F1, F2, F3
+and F5 artifact digests byte for byte, and the CPython C-API steady-loop engine
+(`simllm.deploy._loop_accel`) reduces the frozen 128-request surrogate median
+from `58,711,515` ns (`0.420713` ratio) to `762,786` ns against `131,936,292` ns
+live (`0.005781 <= 0.01`, `172.97x` speedup) and prices a paired prefix-cached
+128-request workload at `856,273` ns against `137,016,641` ns live
+(`0.006249 <= 0.01`, `160.02x` speedup) with byte-identical C-versus-Python
+projections across all 23 F1 through F5 cells plus both 128-request workloads.
+DEPLOY-20 owns the remaining exact KV-accounting parity in F6, with VLLM-44,
+VLLM-46 and VLLM-47 providing the missing native RESERVE, WRITE and cache-enabled
+FREE observability. All 78 fatal guards in `surrogate_conformance_v1` and all 6
+fatal guards in `surrogate_loop_precision_v1` hold.
 
 The nonvoid
 [frontier comparison](../../examples/frontier_comparison_v1/RESULTS.md) binds
@@ -242,6 +276,38 @@ term. Both additive figure pairs pass visual inspection, making the projected
 aggregate counterpart literal and closing DEPLOY-22 without changing any
 protected disaggregated result.
 
+The backend-free
+[structural host-packing and rendering study](../../examples/deploy_structural_packing_v1/RESULTS.md)
+closes DEPLOY-2 with zero subprocesses (`0` intercepted `subprocess.Popen` or
+`os.posix_spawn` calls across `6/6` fatal guards, `10/10` prospective
+behavioral instances, `10/10` exact-oracle rows and `6/6` refusal controls on
+`run5`). `structural_rendering=True` tightens multi-node `16`-GPU (`2`-host) and
+`72`-GPU (`9`-host) node budgets, unlocks sub-node `TP2`/`TP4` multi-engine
+packing on `4` `8`-GPU hosts while refusing role-isolated tail-host overflows,
+projects `{100, 200, 400}` Gbit/s Clos link rates onto validated
+`FabricTopologyManifest` links, reproduces `disaggregated_manifests(16, 40)`
+across all `448` ranks and `896` links field for field, and leaves the
+`structural_rendering=False` one-engine-per-node path byte-identical.
+
+The Wave P-4
+[frontier promotion protocol study](../../examples/deploy_frontier_promotion_v1/RESULTS.md)
+closes DEPLOY-8 (`NONVOID` on `run2` with `expectations.json` unwidened: `6/6`
+fatal guards, `6/6` exact-oracle rows at `0 ps` residual, `5/6` prospective
+behavioral instances plus `1/1` post-specified `100 Gbit/s` strict Pareto
+pruning check, and `8/8` refusal controls in separate classes,
+`calibration_claim: false`). `simllm.deploy.promotion` joins accepted
+`FrontierPoint` and `EstimateStamp` (`ESTIMATE` and `ESTIMATE-LOOP`) records to
+`DEPLOY-2`'s `RenderedCandidateManifests`, pool-isolated `ExecutionGraph`
+records, and `HtsimStepSink` (`rnic-nn-fluid` and packet `rnic-nn`) /
+`CoarseDeviceRuntime` / `SurrogateServingLoop` simulation records under one
+`candidate_key` while keeping `promote=False` planning `FrontierRecord` JSON
+and locked `estimator.py` / `frontier.py` files byte-identical. Promoted
+packet `rnic-nn` execution breaks `400 Gbit/s` planning-rung memory-bound
+coordinate ties between `1`-host `TP8` (`29,064,000 ps`) and `2`-host `TP16`
+(`287,968,000 ps`, `9.91x` slower at `B = 8`). DEPLOY-25 retains the
+three-rung estimate-versus-simulation-versus-measurement residual attribution
+campaign.
+
 ## Open tasks
 
 ### Precision
@@ -259,38 +325,17 @@ protected disaggregated result.
   require every claimed agreement row to resolve its complete selection set.
   Any remaining failure or indeterminacy stays explicit; retain F-2-09 and
   every historical artifact unchanged.
-- DEPLOY-19 (Precision; P1; M): emit prefix-request finished identities in the
-  same decision step as the pinned scheduler. The corrected record withdraws
-  the former block-lifecycle attribution: every cache-enabled F7 row passes on
-  the authoritative alphabet, while the bridge's 4, 4 and 6 FREE divergences
-  are unscored observations owned by VLLM-47. The genuine surrogate finding is
-  that finished identities arrive one decision step late in all three F4
-  cells, visible in both the normalized record and retained native comparison.
-  Acceptance requires exact finish-step identity on all three cells without
-  changing F1, F2, F3, F5 or the authoritative F7 rows. Full F4 closure also
-  requires VLLM-47 to make the cache-enabled FREE projection authoritative.
-- DEPLOY-20 (Precision; P1; M): preserve native decision-step identity and
-  identical KV accounting when records enter the shared pricing chain. Frozen
-  F6 is honestly 0 of 3: all rows expose surrogate RESERVE and WRITE accounting
-  absent from the live sidecar, while the prefix cell also labels its second
-  priced row step 2 instead of step 1 and differs in FREE accounting. Keep the
-  clause exact. Use VLLM-44, VLLM-46 and VLLM-47 to observe the native service,
-  content state and pre-decision reserve identity rather than dropping any
-  compared field. Acceptance requires all three frozen F6 rows to match
-  `StepResult`, time to first token, time per output token and KV accounting
-  exactly through the identical lowerer and device runtime, with record, KV
-  and pricing mutation controls still firing.
-- DEPLOY-21 (Precision; P1; M): reduce the framework-free surrogate's steady
-  loop cost from the published 58,711,515 ns median on the frozen 128-request
-  workload. The live vLLM median is 139,552,358 ns, so the published ratio is
-  0.420713171 rather than the frozen maximum 0.01. The superseded attempts'
-  0.416430536 and 0.438690906 misses remain preserved and reach the same
-  verdict. Profile only
-  the steady loop, keep construction and capture outside the timed region, and
-  replace the identified Python hot paths without changing any decision, KV,
-  timestamp or metric byte. Acceptance is a median surrogate-to-live ratio at
-  or below 0.01 over seven runs on the same disclosed machine and pin, with
-  every exact passing family still byte-identical.
+- DEPLOY-20 (Precision; P1; M): preserve identical KV accounting when records
+  enter the shared pricing chain. Frozen F6 in `surrogate_conformance_v1`
+  exposes surrogate RESERVE and WRITE accounting absent from the live sidecar
+  and differs in cache-enabled FREE accounting (while the prefix cell's
+  decision-step `step_index == 1` alignment is now landed in
+  `surrogate_loop_precision_v1`). Keep the clause exact. Use VLLM-44, VLLM-46
+  and VLLM-47 to observe the native service, content state and pre-decision
+  reserve identity rather than dropping any compared field. Acceptance requires
+  all three frozen F6 rows to match `StepResult`, time to first token, time per
+  output token and KV accounting exactly through the identical lowerer and
+  device runtime, with record, KV and pricing mutation controls still firing.
 - DEPLOY-4 (Precision; P1; M): Replace the single input-local decode batch
   surface with content-addressed per-width coverage beyond the frozen 8, 16
   and 72 GPU shapes. Identify every width by measured entry keys and accept
@@ -314,11 +359,6 @@ protected disaggregated result.
 
 ### Completeness
 
-- DEPLOY-2 (Completeness; P1; M): Wire accepted candidates into the structural
-  placement and fabric renderers and return rendered host packing to
-  feasibility; preserve the declared one-engine-per-node arithmetic exactly
-  when structural rendering is disabled.
-  P1 since 2026-09-07: DEPLOY-25 opts in.
 - DEPLOY-3 (Completeness; P2; M): Construct strict deployment candidates from
   SGLang configuration and inventory evidence without moving scheduling
   authority into `simllm.deploy`; preserve manual candidate construction and
@@ -332,12 +372,6 @@ protected disaggregated result.
   identity off path, including candidate and batch order, exact fractions,
   stamps, rejection records and the zero-subprocess guarantee when parallel
   execution is disabled.
-- DEPLOY-8 (Completeness; P1; L): In wave P-4, define the promotion protocol
-  that joins an accepted frontier point and estimator stamp to the structural
-  placement, execution and simulation records by candidate key. Depend on
-  DEPLOY-2 for rendered host packing, and preserve the planning-only record
-  exactly when promotion is disabled.
-  P1 since 2026-09-07: DEPLOY-25 opts in.
 - DEPLOY-9 (Completeness; P2; M): Generalize deployment candidate enumeration
   beyond the frontier comparison's frozen TP2, TP4 and TP8 widths, positive
   role-worker splits and bounded decode batch ladder. Accept caller-declared,

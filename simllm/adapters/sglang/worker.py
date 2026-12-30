@@ -63,6 +63,18 @@ Environment variable            Meaning (default)
                                 JSONL path for communicator events from the
                                 scheduler process; requires the logical TP
                                 size (unset).
+``SIMLLM_SGLANG_PROJECT_COMMUNICATOR``
+                                ``1`` projects each simulated communicator
+                                ``CollectiveWork`` (with provider step compute)
+                                through an attached observation step sink;
+                                ``0`` keeps zero-time communicator events
+                                untouched (``0``).
+``SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH``
+                                ``1`` requires the worker's executed SGLang
+                                ``tp_size`` to match the attached step sink's
+                                declared ``tp_ranks`` width and per-rank
+                                ``ModelDims`` head/FFN shard; ``0`` keeps the
+                                diagnostic compatibility path (``0``).
 ==============================  ==============================================
 
 The simulated KV pool size comes from SGLang's own ``--max-total-tokens``
@@ -91,7 +103,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from numbers import Integral
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from simllm.adapters.sglang._version import PINNED_SGLANG_COMMIT
 from simllm.adapters.sglang.communicator import (
@@ -104,6 +116,9 @@ from simllm.adapters.sglang.communicator import (
     SimGroupCoordinator,
 )
 from simllm.adapters.sglang.replay import SglReplayTokenSource, sample_adapter_tokens
+from simllm.backends.communicator_step_sink import (
+    observations_from_coordinator_events,
+)
 from simllm.compute import (
     GPU_ENVELOPES,
     PS_PER_SECOND,
@@ -116,6 +131,7 @@ from simllm.compute import (
     estimate_step_latency_ps,
 )
 from simllm.core import (
+    ExecutionObservations,
     RequestPhase,
     ScheduledRequest,
     StepRecord,
@@ -123,12 +139,14 @@ from simllm.core import (
     StepResult,
     VirtualClock,
 )
+from simllm.traffic import MoeActivationPrecision
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "PINNED_SGLANG_COMMIT",
     "BatchRow",
+    "ObservationStepSink",
     "SglReplayTokenSource",
     "SglStepTranslator",
     "SimTpModelWorker",
@@ -138,14 +156,29 @@ __all__ = [
     "configure",
     "latest_worker",
     "model_dims_from_sglang",
+    "moe_activation_precision_from_sglang",
     "observe_schedule_batch",
     "reset_configuration",
     "sglang_is_available",
+    "validate_tp_shard_alignment",
 ]
+
+@runtime_checkable
+class ObservationStepSink(Protocol):
+    """Consume a step plus its framework execution observations."""
+
+    def bind_clock(self, clock: VirtualClock) -> None: ...
+
+    def __call__(
+        self,
+        record: StepRecord,
+        observations: ExecutionObservations | None,
+    ) -> StepResult: ...
+
 
 #: A step sink consumes one record and may return the simulated outcome; a
 #: sink that returns ``None`` leaves the estimate to the compute provider.
-StepSink = Callable[[StepRecord], "StepResult | None"]
+StepSink = Callable[[StepRecord], "StepResult | None"] | ObservationStepSink
 
 
 def _validate_host_model_selection(
@@ -169,6 +202,133 @@ def _validate_host_model_selection(
         return
     if sink_model != host_model:
         raise RuntimeError("adapter and step sink must select the same host model")
+
+
+def _resolve_dims_override(
+    hook_dims: ModelDims | None,
+    sim_config: SimWorkerConfig,
+    step_sink: StepSink | None,
+) -> ModelDims | None:
+    """Resolve and validate any explicit per-rank ModelDims override across hooks and sink."""
+
+    if hook_dims is not None and not isinstance(hook_dims, ModelDims):
+        raise TypeError("dims must be a ModelDims or None")
+    config_dims = sim_config.model_dims_override
+    if hook_dims is not None and config_dims is not None and hook_dims != config_dims:
+        raise ValueError(
+            "configure(dims=...) and SimWorkerConfig.model_dims_override must select the same ModelDims"
+        )
+    explicit = hook_dims if hook_dims is not None else config_dims
+    if explicit is not None and step_sink is not None:
+        sink_dims = getattr(step_sink, "dims", None)
+        if sink_dims is None:
+            sink_dims = getattr(getattr(step_sink, "config", None), "dims", None)
+        if isinstance(sink_dims, ModelDims) and sink_dims != explicit:
+            raise ValueError(
+                "adapter dims override and step sink must select the same ModelDims"
+            )
+    return explicit
+
+
+def validate_tp_shard_alignment(
+    model_config: Any,
+    executed_tp_size: int,
+    dims: ModelDims,
+    step_sink: StepSink | None,
+) -> None:
+    """Require SGLang's executed TP width to match the declared sink shard and ModelDims."""
+
+    if isinstance(executed_tp_size, bool) or not isinstance(executed_tp_size, Integral):
+        raise TypeError("executed_tp_size must be a positive integer")
+    tp_width = int(executed_tp_size)
+    if tp_width <= 0:
+        raise ValueError(f"executed_tp_size must be positive, got {tp_width}")
+    if not isinstance(dims, ModelDims):
+        raise TypeError("dims must be a ModelDims")
+
+    if step_sink is not None:
+        raw_tp_ranks = getattr(step_sink, "tp_ranks", None)
+        if raw_tp_ranks is None:
+            raw_tp_ranks = getattr(getattr(step_sink, "config", None), "tp_ranks", None)
+        if raw_tp_ranks is not None:
+            declared_ranks = tuple(raw_tp_ranks)
+            if len(declared_ranks) != tp_width:
+                raise ValueError(
+                    f"SGLang executed tp_size={tp_width} disagrees with declared "
+                    f"step-sink tp_ranks width {len(declared_ranks)} ({declared_ranks})"
+                )
+        sink_dims = getattr(step_sink, "dims", None)
+        if sink_dims is None:
+            sink_dims = getattr(getattr(step_sink, "config", None), "dims", None)
+        if isinstance(sink_dims, ModelDims) and sink_dims != dims:
+            raise ValueError(
+                "worker ModelDims and step sink ModelDims must match under "
+                "require_tp_shard_match"
+            )
+
+    hf = getattr(model_config, "hf_text_config", None) or getattr(
+        model_config, "hf_config", None
+    )
+    raw_heads = getattr(model_config, "num_attention_heads", None)
+    if raw_heads is None and hf is not None:
+        raw_heads = getattr(hf, "num_attention_heads", None)
+    if raw_heads is not None:
+        total_heads = int(raw_heads)
+        if total_heads % tp_width != 0:
+            raise ValueError(
+                f"model num_attention_heads={total_heads} is not divisible by "
+                f"executed tp_size={tp_width}"
+            )
+        expected_heads = total_heads // tp_width
+        if dims.num_heads != expected_heads:
+            raise ValueError(
+                f"ModelDims.num_heads={dims.num_heads} disagrees with executed "
+                f"tp_size={tp_width} shard {expected_heads} (total {total_heads})"
+            )
+
+    kv_getter = getattr(model_config, "get_num_kv_heads", None)
+    expected_kv: int | None = None
+    if callable(kv_getter):
+        maybe_kv = kv_getter(tp_width)
+        if maybe_kv is not None:
+            expected_kv = int(maybe_kv)
+    else:
+        raw_kv = (
+            getattr(hf, "num_key_value_heads", None)
+            if hf is not None
+            else getattr(model_config, "num_key_value_heads", None)
+        )
+        if raw_kv is None:
+            raw_kv = getattr(model_config, "num_key_value_heads", None)
+        if raw_kv is not None:
+            total_kv = int(raw_kv)
+            if total_kv >= tp_width and total_kv % tp_width != 0:
+                raise ValueError(
+                    f"model num_key_value_heads={total_kv} is not divisible by "
+                    f"executed tp_size={tp_width}"
+                )
+            if total_kv < tp_width and tp_width % total_kv != 0:
+                raise ValueError(
+                    f"executed tp_size={tp_width} is not divisible by "
+                    f"model num_key_value_heads={total_kv}"
+                )
+            expected_kv = max(total_kv // tp_width, 1)
+    if expected_kv is not None and dims.num_kv_heads != expected_kv:
+        raise ValueError(
+            f"ModelDims.num_kv_heads={dims.num_kv_heads} disagrees with executed "
+            f"tp_size={tp_width} shard {expected_kv}"
+        )
+
+    raw_inter = getattr(hf, "intermediate_size", None) if hf is not None else None
+    if raw_inter is None:
+        raw_inter = getattr(model_config, "intermediate_size", None)
+    if raw_inter is not None:
+        expected_inter = max(int(raw_inter) // tp_width, 1)
+        if dims.intermediate_size != expected_inter:
+            raise ValueError(
+                f"ModelDims.intermediate_size={dims.intermediate_size} disagrees "
+                f"with executed tp_size={tp_width} shard {expected_inter}"
+            )
 
 
 def _missing_sglang_error() -> ImportError:
@@ -268,11 +428,20 @@ class SimWorkerConfig:
     replay_run_path: str | None = None
     communicator_tp_size: int | None = None
     communicator_events_path: str | None = None
+    project_communicator: bool = False
     model_dims_override: ModelDims | None = None
+    require_tp_shard_match: bool = False
+    directional_moe_precision: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.sample_identity, bool):
             raise TypeError("sample_identity must be a bool")
+        if not isinstance(self.project_communicator, bool):
+            raise TypeError("project_communicator must be a bool")
+        if not isinstance(self.require_tp_shard_match, bool):
+            raise TypeError("require_tp_shard_match must be a bool")
+        if not isinstance(self.directional_moe_precision, bool):
+            raise TypeError("directional_moe_precision must be a bool")
         if self.model_dims_override is not None and not isinstance(
             self.model_dims_override,
             ModelDims,
@@ -295,6 +464,11 @@ class SimWorkerConfig:
                 "SIMLLM_SGLANG_COMMUNICATOR_EVENTS requires "
                 "SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE"
             )
+        if self.project_communicator and self.communicator_tp_size is None:
+            raise ValueError(
+                "SIMLLM_SGLANG_PROJECT_COMMUNICATOR requires "
+                "SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE"
+            )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SimWorkerConfig:
@@ -315,6 +489,16 @@ class SimWorkerConfig:
             ),
             communicator_events_path=_env_str(
                 env, "SIMLLM_SGLANG_COMMUNICATOR_EVENTS", None
+            ),
+            project_communicator=_env_flag(
+                env, "SIMLLM_SGLANG_PROJECT_COMMUNICATOR", False
+            ),
+            require_tp_shard_match=_env_flag(
+                env, "SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH", False
+            ),
+            directional_moe_precision=(
+                _env_flag(env, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
+                and _env_flag(env, "SIMLLM_SGLANG_MOE_DIRECTIONAL_PRECISION", True)
             ),
         )
 
@@ -345,6 +529,7 @@ class SimWorkerHooks:
     gpu: GpuSpec | None = None
     host_model: HostInitiationModel | None = None
     config: SimWorkerConfig | None = None
+    dims: ModelDims | None = None
 
 
 _HOOKS = SimWorkerHooks()
@@ -359,12 +544,15 @@ def configure(
     gpu: GpuSpec | None = None,
     host_model: HostInitiationModel | None = None,
     config: SimWorkerConfig | None = None,
+    dims: ModelDims | None = None,
 ) -> SimWorkerHooks:
     """Set the hooks the next :class:`SimTpModelWorker` in this process uses.
 
     Only arguments that are not ``None`` are applied, so repeated calls
     accumulate. Returns the live hook object.
     """
+    if dims is not None and not isinstance(dims, ModelDims):
+        raise TypeError("dims must be a ModelDims or None")
     if step_sink is not None:
         _HOOKS.step_sink = step_sink
     if compute_provider is not None:
@@ -375,6 +563,8 @@ def configure(
         _HOOKS.host_model = host_model
     if config is not None:
         _HOOKS.config = config
+    if dims is not None:
+        _HOOKS.dims = dims
     return _HOOKS
 
 
@@ -393,6 +583,7 @@ def reset_configuration() -> SimWorkerHooks:
     _HOOKS.gpu = None
     _HOOKS.host_model = None
     _HOOKS.config = None
+    _HOOKS.dims = None
     return _HOOKS
 
 
@@ -1127,6 +1318,237 @@ def model_dims_from_sglang(
     return dims
 
 
+def _dtype_bytes_from_sglang_dtype(dtype: Any, *, default: int = 2) -> int:
+    itemsize = getattr(dtype, "itemsize", None)
+    if type(itemsize) is int and itemsize > 0:
+        return itemsize
+    text = str(dtype or "").strip().lower()
+    if text in {"", "auto", "none"}:
+        return default
+    if text in {"bfloat16", "torch.bfloat16", "bf16", "float16", "torch.float16", "fp16", "half"}:
+        return 2
+    if text in {"float32", "torch.float32", "fp32", "float"}:
+        return 4
+    if text in {"fp8", "float8_e4m3fn", "torch.float8_e4m3fn", "float8_e4m3fnuz", "fp8_e4m3"}:
+        return 1
+    raise ValueError(f"unrecognized SGLang activation dtype {dtype!r}")
+
+
+def _sglang_moe_quant_kind(model_config: Any, hf: Any, server_args: Any) -> str:
+    candidates: list[Any] = []
+    if server_args is not None:
+        candidates.append(getattr(server_args, "quantization", None))
+    candidates.extend(_config_field_values(model_config, hf, "quantization"))
+    for raw in _config_field_values(model_config, hf, "quantization_config"):
+        if isinstance(raw, Mapping):
+            if raw.get("input_global_scale") is not None:
+                return "nvfp4"
+            candidates.append(raw.get("quant_method"))
+            candidates.append(raw.get("weight_dtype"))
+        elif raw is not None:
+            if getattr(raw, "input_global_scale", None) is not None:
+                return "nvfp4"
+            candidates.append(getattr(raw, "quant_method", None))
+            candidates.append(getattr(raw, "weight_dtype", None))
+    for item in candidates:
+        if item is None:
+            continue
+        text = str(item).strip().lower()
+        if text in {"", "none", "false"}:
+            continue
+        if "nvfp4" in text or "fp4" in text or "float4" in text or "mxfp4" in text:
+            return "nvfp4"
+        if "mxfp8" in text:
+            return "mxfp8"
+        if "fp8" in text or "float8" in text:
+            return "fp8"
+        if "int8" in text or "w8a8" in text:
+            return "int8"
+        if any(k in text for k in ("awq", "gptq", "marlin", "gguf", "bitsandbytes")):
+            return "weight_only"
+        return text
+    return "none"
+
+
+def moe_activation_precision_from_sglang(
+    model_config: Any,
+    server_args: Any = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    directional_enabled: bool = True,
+) -> MoeActivationPrecision | None:
+    """Resolve directional MoE dispatch and combine element widths off SGLang config.
+
+    Returns ``None`` for dense models, single-rank ``ep_size < 2``,
+    ``moe_a2a_backend="none"``, or when directional precision is explicitly
+    bypassed. Under pinned SGLang ``bfeae4e``
+    (``srt/layers/moe/utils.py:227-290``, ``token_dispatcher/deepep.py:436-468,854-865``,
+    and ``token_dispatcher/moriep.py:296-303,443-525``):
+
+    - ``deepep``, ``mooncake``, and ``nixl`` combine in ``model_dtype_bytes``
+      (``2`` bytes for BF16) while dispatching in ``1`` byte under FP8
+      (default ``deepep_dispatcher_output_dtype="auto"`` on non-CUTLASS/CuTeDSL
+      runners, or explicit ``"fp8"``/``"int8"``/``"mxfp8"``) and ``2`` bytes
+      under ``deepep_dispatcher_output_dtype="bf16"`` or
+      ``SGLANG_DEEPEP_BF16_DISPATCH=1`` / ``SGLANG_NIXL_EP_BF16_DISPATCH=1``;
+    - ``mori`` defaults to ``(1, 2)`` on FP8 checkpoints and ``(2, 2)`` on
+      unquantized BF16 checkpoints, and switches to ``1``-byte combine when
+      low-precision combine is explicitly enabled via
+      ``SGLANG_MORI_COMBINE_DTYPE`` (``fp8`` or ``fp8_direct_cast``) or
+      ``SGLANG_MORI_FP8_COMB=1``.
+
+    Sub-byte ``nvfp4``/``fp4`` modes and unknown dtype spellings fail closed.
+    """
+
+    env_map = os.environ if env is None else env
+    if (
+        not directional_enabled
+        or not _env_flag(env_map, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
+        or not _env_flag(env_map, "SIMLLM_SGLANG_MOE_DIRECTIONAL_PRECISION", True)
+    ):
+        return None
+    hf = getattr(model_config, "hf_text_config", None) or getattr(
+        model_config, "hf_config", None
+    )
+    family = _matching_moe_family(model_config, hf)
+    if family == "dense" or (family is None and not _has_moe_sentinel(model_config, hf)):
+        return None
+    if server_args is None:
+        return None
+    raw_ep = (
+        getattr(server_args, "ep_size", None)
+        or getattr(server_args, "moe_ep_size", None)
+        or 1
+    )
+    if isinstance(raw_ep, bool) or not isinstance(raw_ep, Integral):
+        raise TypeError(f"SGLang ep_size must be an integer, got {raw_ep!r}")
+    if int(raw_ep) < 2:
+        return None
+    backend = str(getattr(server_args, "moe_a2a_backend", "none") or "none").strip().lower()
+    if backend in {"", "none"}:
+        return None
+
+    model_dtype_bytes = _dtype_bytes_from_sglang_dtype(
+        getattr(model_config, "dtype", None),
+        default=2,
+    )
+    quant_kind = _sglang_moe_quant_kind(model_config, hf, server_args)
+
+    if backend in {"deepep", "mooncake", "nixl"}:
+        if _env_flag(env_map, "SGLANG_MOE_NVFP4_DISPATCH", False):
+            raise NotImplementedError(
+                "SGLang SGLANG_MOE_NVFP4_DISPATCH selects sub-byte 4-bit dispatch "
+                "that MoeActivationPrecision cannot represent as whole element bytes"
+            )
+        output_dtype = str(
+            getattr(server_args, "deepep_dispatcher_output_dtype", "auto") or "auto"
+        ).strip().lower()
+        if output_dtype in {"nvfp4", "fp4"}:
+            raise NotImplementedError(
+                f"SGLang deepep_dispatcher_output_dtype={output_dtype!r} is sub-byte "
+                "and cannot be represented as whole element bytes"
+            )
+        if output_dtype not in {"auto", "bf16", "fp8", "int8", "mxfp8"}:
+            raise ValueError(
+                f"unrecognized SGLang deepep_dispatcher_output_dtype {output_dtype!r}"
+            )
+        if output_dtype == "bf16":
+            dispatch_bytes = model_dtype_bytes
+        elif output_dtype in {"fp8", "int8", "mxfp8"}:
+            dispatch_bytes = 1
+        elif (
+            (backend == "deepep" and _env_flag(env_map, "SGLANG_DEEPEP_BF16_DISPATCH", False))
+            or (backend == "nixl" and _env_flag(env_map, "SGLANG_NIXL_EP_BF16_DISPATCH", False))
+        ):
+            dispatch_bytes = model_dtype_bytes
+        else:
+            if quant_kind == "nvfp4":
+                raise NotImplementedError(
+                    "SGLang NVFP4 DeepEP dispatch is sub-byte and cannot be "
+                    "represented as whole element bytes"
+                )
+            if quant_kind not in {"none", "weight_only", "fp8", "int8", "mxfp8"}:
+                raise NotImplementedError(
+                    f"SGLang MoE quantization {quant_kind!r} has no classified "
+                    "DeepEP dispatch precision"
+                )
+            runner_backend = str(
+                getattr(server_args, "moe_runner_backend", "auto") or "auto"
+            ).strip().lower()
+            if runner_backend in {"flashinfer_cutedsl", "cutlass", "humming"}:
+                dispatch_bytes = model_dtype_bytes
+            else:
+                dispatch_bytes = 1
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=dispatch_bytes,
+            combine_bytes_per_element=model_dtype_bytes,
+        )
+
+    if backend == "mori":
+        if quant_kind in {"fp8", "mxfp8"}:
+            dispatch_kind = "fp8"
+            combine_kind = "bf16"
+        elif quant_kind == "nvfp4":
+            dispatch_kind = "fp4"
+            combine_kind = "fp8"
+        elif quant_kind in {"none", "weight_only"}:
+            dispatch_kind = "bf16"
+            combine_kind = "bf16"
+        else:
+            raise NotImplementedError(
+                f"SGLang MoRI quantization {quant_kind!r} has no classified "
+                "activation precision"
+            )
+
+        if "SGLANG_MORI_DISPATCH_DTYPE" in env_map:
+            override_disp = env_map["SGLANG_MORI_DISPATCH_DTYPE"].strip().lower()
+            if override_disp != "auto":
+                if override_disp not in {"bf16", "fp8", "fp4"}:
+                    raise ValueError(
+                        "unrecognized SGLANG_MORI_DISPATCH_DTYPE "
+                        f"{env_map['SGLANG_MORI_DISPATCH_DTYPE']!r}"
+                    )
+                dispatch_kind = override_disp
+        else:
+            if _env_flag(env_map, "SGLANG_MORI_FP8_DISP", False):
+                dispatch_kind = "fp8"
+            if _env_flag(env_map, "SGLANG_MORI_FP4_DISP", False):
+                dispatch_kind = "fp4"
+
+        if "SGLANG_MORI_COMBINE_DTYPE" in env_map:
+            override_comb = env_map["SGLANG_MORI_COMBINE_DTYPE"].strip().lower()
+            if override_comb != "auto":
+                if override_comb not in {"bf16", "fp8", "fp8_direct_cast", "fp4"}:
+                    raise ValueError(
+                        "unrecognized SGLANG_MORI_COMBINE_DTYPE "
+                        f"{env_map['SGLANG_MORI_COMBINE_DTYPE']!r}"
+                    )
+                combine_kind = override_comb
+        elif _env_flag(env_map, "SGLANG_MORI_FP8_COMB", False):
+            combine_kind = "fp8"
+
+        if dispatch_kind == "fp4" or combine_kind == "fp4":
+            raise NotImplementedError(
+                "SGLang MoRI fp4 dispatch or combine is sub-byte and cannot be "
+                "represented as whole element bytes"
+            )
+        dispatch_bytes = 1 if dispatch_kind == "fp8" else model_dtype_bytes
+        combine_bytes = (
+            1
+            if combine_kind in {"fp8", "fp8_direct_cast"}
+            else model_dtype_bytes
+        )
+        return MoeActivationPrecision(
+            dispatch_bytes_per_element=dispatch_bytes,
+            combine_bytes_per_element=combine_bytes,
+        )
+
+    raise NotImplementedError(
+        f"SGLang moe_a2a_backend {backend!r} has no classified directional "
+        "activation precision"
+    )
+
+
 def _worker_model_dims(
     sim_config: SimWorkerConfig,
     model_config: Any,
@@ -1135,9 +1557,12 @@ def _worker_model_dims(
     moe_ep_size: Any,
     moe_dp_size: Any,
     ep_num_redundant_experts: Any,
+    dims_override: ModelDims | None = None,
 ) -> ModelDims:
     """Use an explicit study projection or retain the strict config reader."""
 
+    if dims_override is not None:
+        return dims_override
     if sim_config.model_dims_override is not None:
         return sim_config.model_dims_override
     return model_dims_from_sglang(
@@ -1248,12 +1673,20 @@ class SimModelRunnerStub(_ModelRunnerBase):
             read, exactly as SGLang's ``_DummyKVCache`` does.
             """
 
-            def __init__(self, size: int, dtype: Any, device: str) -> None:
+            def __init__(
+                self,
+                size: int,
+                dtype: Any,
+                device: str,
+                *,
+                head_num: int = 1,
+            ) -> None:
                 self.size = size
                 self.page_size = 1
                 self.dtype = dtype
                 self.store_dtype = dtype
                 self.device = device
+                self.head_num = max(int(head_num), 1)
                 self.layer_num = 0
                 self.start_layer = 0
                 self.end_layer = 0
@@ -1277,6 +1710,12 @@ class SimModelRunnerStub(_ModelRunnerBase):
 
             def get_kv_size_bytes(self) -> tuple[int, int]:
                 return 0, 0
+
+            def get_contiguous_buf_infos(self) -> tuple[list[int], list[int], list[int]]:
+                return [], [], []
+
+            def maybe_get_custom_mem_pool(self) -> None:
+                return None
 
         try:
             from sglang.srt.runtime_context import get_exec
@@ -1310,6 +1749,16 @@ class SimModelRunnerStub(_ModelRunnerBase):
             )
 
         self.kv_cache_dtype = self.dtype
+        configure_kv_dtype = getattr(self, "configure_kv_cache_dtype", None)
+        if callable(configure_kv_dtype):
+            try:
+                configure_kv_dtype()
+            except Exception:  # noqa: BLE001 - fall back when global context is absent
+                self.kv_cache_dtype = self.dtype
+        if not getattr(self, "kv_cache_dtype_str", None):
+            self.kv_cache_dtype_str = str(
+                getattr(self.server_args, "kv_cache_dtype", "auto") or "auto"
+            )
         schedule = self._schedule_ctx()
         pool_size = getattr(schedule, "max_total_tokens", None)
         self.max_total_num_tokens = int(pool_size or self.model_config.context_len)
@@ -1329,14 +1778,43 @@ class SimModelRunnerStub(_ModelRunnerBase):
             )
             self.max_running_requests = min(per_worker, capacity_cap)
 
+        disagg_mode = str(
+            getattr(self.server_args, "disaggregation_mode", "null") or "null"
+        ).strip().lower()
+        if disagg_mode == "decode":
+            extra_slots = max(
+                0,
+                int(
+                    getattr(self.server_args, "disaggregation_decode_extra_slots", 0)
+                    or 0
+                ),
+            )
+            pool_req_slots = self.max_running_requests + extra_slots
+            pool_max_context_len = int(self.model_config.context_len) + 4
+        else:
+            pool_req_slots = self.max_running_requests
+            pool_max_context_len = int(self.model_config.context_len)
+
         self.req_to_token_pool = ReqToTokenPool(
-            size=self.max_running_requests,
-            max_context_len=self.model_config.context_len,
+            size=pool_req_slots,
+            max_context_len=pool_max_context_len,
             device="cpu",
             enable_memory_saver=False,
         )
+        attn_tp_size = max(int(getattr(self.ps, "attn_tp_size", 1) or 1), 1)
+        get_kv_heads = getattr(self.model_config, "get_num_kv_heads", None)
+        if callable(get_kv_heads):
+            kv_head_num = max(1, int(get_kv_heads(attn_tp_size)))
+        else:
+            kv_head_num = max(
+                1,
+                int(getattr(self.model_config, "num_key_value_heads", 1) or 1),
+            )
         sim_kv = _SimKVCache(
-            size=self.max_total_num_tokens, dtype=self.kv_cache_dtype, device="cpu"
+            size=self.max_total_num_tokens,
+            dtype=self.kv_cache_dtype,
+            device="cpu",
+            head_num=kv_head_num,
         )
         self.token_to_kv_pool = sim_kv
         self.token_to_kv_pool_allocator = TokenToKVPoolAllocator(
@@ -1367,6 +1845,25 @@ class SimModelRunnerStub(_ModelRunnerBase):
 
     def init_cuda_graphs(self, *args: Any, **kwargs: Any) -> None:
         """No-op: nothing to capture."""
+
+    def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
+        """No-op: simulated forward passes execute no host OpenMP kernels."""
+        self.local_omp_cpuid = "all"
+
+    def init_torch_distributed(self) -> None:
+        """Initialize distributed groups without opening PyNccl on CPU workers."""
+        if str(getattr(self, "device", "")) == "cpu":
+            previous = os.environ.get("SGLANG_NCCL_SO_PATH")
+            os.environ["SGLANG_NCCL_SO_PATH"] = "/simllm-cpu-mode-no-nccl.so"
+            try:
+                super().init_torch_distributed()
+            finally:
+                if previous is None:
+                    os.environ.pop("SGLANG_NCCL_SO_PATH", None)
+                else:
+                    os.environ["SGLANG_NCCL_SO_PATH"] = previous
+            return
+        super().init_torch_distributed()
 
 
 class SimTpModelWorker(_TpWorkerBase):
@@ -1405,6 +1902,7 @@ class SimTpModelWorker(_TpWorkerBase):
                 "that the stub does not fabricate (SGL-5)."
             )
         self.sim_config = _HOOKS.config or SimWorkerConfig.from_env()
+        self.require_tp_shard_match = self.sim_config.require_tp_shard_match
         self.sim_gpu = _HOOKS.gpu or self.sim_config.gpu_spec()
         self.compute_provider: ComputeProvider = (
             _HOOKS.compute_provider or RooflineProvider(efficiency=self.sim_config.efficiency)
@@ -1422,6 +1920,11 @@ class SimTpModelWorker(_TpWorkerBase):
             self.sim_gpu,
             self.step_sink,
         )
+        explicit_dims = _resolve_dims_override(
+            _HOOKS.dims,
+            self.sim_config,
+            self.step_sink,
+        )
         self.step_records: list[StepRecord] = []
         self.step_results: list[StepResult] = []
         self._record_stream = (
@@ -1430,6 +1933,13 @@ class SimTpModelWorker(_TpWorkerBase):
             else None
         )
         self.clock = VirtualClock()
+        if self.sim_config.project_communicator:
+            if not isinstance(self.step_sink, ObservationStepSink):
+                raise TypeError(
+                    "project_communicator=True requires an ObservationStepSink"
+                )
+            self.step_sink.bind_clock(self.clock)
+        self.latest_observations: ExecutionObservations | None = None
         self.translator = SglStepTranslator(
             sample_identity=self.sim_config.sample_identity
         )
@@ -1451,6 +1961,11 @@ class SimTpModelWorker(_TpWorkerBase):
             draft_attention_backend=draft_attention_backend,
         )
         tp_size = int(getattr(self.server_args, "tp_size", 1) or 1)
+        self.executed_tp_size = int(
+            getattr(self.ps, "attn_tp_size", None)
+            or getattr(self.ps, "tp_size", None)
+            or tp_size
+        )
         self.dims = _worker_model_dims(
             self.sim_config,
             self.model_config,
@@ -1460,7 +1975,24 @@ class SimTpModelWorker(_TpWorkerBase):
             ep_num_redundant_experts=int(
                 getattr(self.server_args, "ep_num_redundant_experts", 0) or 0
             ),
+            dims_override=explicit_dims,
         )
+        self.moe_activation_precision = moe_activation_precision_from_sglang(
+            self.model_config,
+            self.server_args,
+            directional_enabled=self.sim_config.directional_moe_precision,
+        )
+        if self.moe_activation_precision is not None and self.step_sink is not None:
+            binder = getattr(self.step_sink, "bind_moe_activation_precision", None)
+            if callable(binder):
+                binder(self.moe_activation_precision)
+        if self.require_tp_shard_match:
+            validate_tp_shard_alignment(
+                self.model_config,
+                self.executed_tp_size,
+                self.dims,
+                self.step_sink,
+            )
         self.token_id = self._resolve_token_id()
         self.replay = (
             SglReplayTokenSource.from_path(
@@ -1547,6 +2079,25 @@ class SimTpModelWorker(_TpWorkerBase):
     def init_cuda_graphs(self, *args: Any, **kwargs: Any) -> None:
         """No-op: nothing to capture."""
 
+    def init_threads_binding(self, *args: Any, **kwargs: Any) -> None:
+        """No-op: simulated forward passes execute no host OpenMP kernels."""
+        self.local_omp_cpuid = "all"
+
+    def init_torch_distributed(self) -> None:
+        """Initialize distributed groups without opening PyNccl on CPU workers."""
+        if str(getattr(self, "device", "")) == "cpu":
+            previous = os.environ.get("SGLANG_NCCL_SO_PATH")
+            os.environ["SGLANG_NCCL_SO_PATH"] = "/simllm-cpu-mode-no-nccl.so"
+            try:
+                super().init_torch_distributed()
+            finally:
+                if previous is None:
+                    os.environ.pop("SGLANG_NCCL_SO_PATH", None)
+                else:
+                    os.environ["SGLANG_NCCL_SO_PATH"] = previous
+            return
+        super().init_torch_distributed()
+
     def _resolve_token_id(self) -> int:
         """Fabricated token id: mid-vocabulary, never a stop token."""
         vocab_size = max(self.dims.vocab_size, 2)
@@ -1611,11 +2162,21 @@ class SimTpModelWorker(_TpWorkerBase):
             rows=rows,
         )
         self.step_index += 1
+        event_start = len(self.coordinator_events)
         self._model_runner.observe_tp_step()
+        step_events = (
+            self.coordinator_events[event_start:]
+            if self.sim_config.project_communicator
+            else ()
+        )
         num_sampled = (
             len(rows) if record.num_sampled is None else record.num_sampled
         )
-        self._settle(record, num_sampled=num_sampled)
+        self._settle(
+            record,
+            num_sampled=num_sampled,
+            coordinator_events=step_events,
+        )
 
         device = getattr(batch, "device", None) or "cpu"
         if self.replay is None:
@@ -1635,14 +2196,60 @@ class SimTpModelWorker(_TpWorkerBase):
             can_run_cuda_graph=False,
         )
 
-    def _settle(self, record: StepRecord, num_sampled: int) -> StepResult:
+    def _settle(
+        self,
+        record: StepRecord,
+        num_sampled: int,
+        *,
+        coordinator_events: tuple[GroupCoordinatorEvent, ...] = (),
+    ) -> StepResult:
         """Record the step, ask the sink or the provider for its duration."""
         _validate_host_model_selection(
             self.host_model,
             self.sim_gpu,
             self.step_sink,
         )
-        result = self.step_sink(record) if self.step_sink is not None else None
+        if self.require_tp_shard_match:
+            validate_tp_shard_alignment(
+                self.model_config,
+                self.executed_tp_size,
+                self.dims,
+                self.step_sink,
+            )
+        if self.sim_config.project_communicator:
+            if not isinstance(self.step_sink, ObservationStepSink):
+                raise TypeError(
+                    "project_communicator=True requires an ObservationStepSink"
+                )
+            assert self.sim_config.communicator_tp_size is not None
+            compute_latency_ps = estimate_step_latency_ps(
+                self.dims,
+                record,
+                num_sampled,
+                self.compute_provider,
+                self.sim_gpu,
+                self.host_model,
+            )
+            if self.host_model.is_calibrated:
+                compute_latency_ps = ((compute_latency_ps + 999) // 1000) * 1000
+            observations = observations_from_coordinator_events(
+                record,
+                coordinator_events,
+                step_compute_ps=compute_latency_ps,
+                participant_ranks=tuple(
+                    range(self.sim_config.communicator_tp_size)
+                ),
+            )
+            self.latest_observations = observations
+            result = self.step_sink(record, observations)
+            if result is None:
+                raise RuntimeError(
+                    "ObservationStepSink must return a StepResult under "
+                    "project_communicator=True"
+                )
+        else:
+            self.latest_observations = None
+            result = self.step_sink(record) if self.step_sink is not None else None
         if result is None:
             if not self.host_model.is_ideal and self.step_sink is not None:
                 fallback = getattr(

@@ -145,6 +145,13 @@ public:
         bool rx_arrived{false};
     };
 
+    struct PlannedBusCrossing {
+        Picoseconds crossing_at_ps{0};
+        std::string source_endpoint_id;
+        std::string signal_name;
+        RnicBusPayload payload;
+    };
+
     Impl(
         WorkQueueConfig config,
         NetworkPort& network_port,
@@ -155,7 +162,9 @@ public:
         std::optional<WorkQueueHostMemoryBinding> host_memory_binding,
         HostMemoryDeviceOwnerId host_memory_device_owner_id,
         PcieEndpointId fabric_endpoint_id,
-        std::optional<RnicSubmissionProfile> submission_profile)
+        std::optional<RnicSubmissionProfile> submission_profile,
+        RnicSubsystemBus* subsystem_bus,
+        std::optional<RnicDeviceBusEndpoints> bus_endpoints)
         : config_(std::move(config)),
           network_port_(network_port),
           network_capabilities_(network_port.capabilities()),
@@ -166,7 +175,9 @@ public:
           host_memory_binding_(std::move(host_memory_binding)),
           host_memory_device_owner_id_(host_memory_device_owner_id),
           fabric_endpoint_id_(fabric_endpoint_id),
-          submission_profile_(std::move(submission_profile)) {
+          submission_profile_(std::move(submission_profile)),
+          subsystem_bus_(subsystem_bus),
+          bus_endpoints_(std::move(bus_endpoints)) {
         if (config_.version != kWorkQueueConfigVersion) {
             throw std::invalid_argument("unsupported RNIC work-queue config version");
         }
@@ -399,12 +410,16 @@ public:
         Picoseconds now_ps,
         const std::optional<RnicProducerTaskLink>& producer_task) {
         validateTime(now_ps);
+        requireBusSealed("ringDoorbell");
         if (unpublished_.empty()) {
             if (producer_task.has_value()) {
                 throw std::invalid_argument(
                     "RNIC producer task link requires an unpublished WQE");
             }
             last_observed_time_ps_ = now_ps;
+            if (hasLiveBus()) {
+                subsystem_bus_->flushThrough(now_ps);
+            }
             return DoorbellBatch{0, 0, now_ps, now_ps};
         }
         if (fatal_) {
@@ -439,6 +454,7 @@ public:
 
         std::optional<PcieFabric::Plan> pcie_plan;
         std::vector<HostMemoryAccessRecord> planned_memory_accesses;
+        std::vector<PlannedBusCrossing> planned_bus_crossings;
         Picoseconds observed_at = 0;
         if (pcie_fabric_ != nullptr) {
             pcie_plan.emplace(pcie_fabric_->beginPlan());
@@ -504,6 +520,17 @@ public:
             uar.submitted_at_ps = db_result.completed_at_ps;
             observed_at = pcie_fabric_->schedule(
                 *pcie_plan, uar).completed_at_ps;
+            if (hasLiveBus()) {
+                const std::uint64_t db_bytes = checkedAdd(
+                    pcie_binding_->pcie_doorbell_record_bytes,
+                    pcie_binding_->pcie_uar_doorbell_bytes);
+                planned_bus_crossings.push_back(PlannedBusCrossing{
+                    observed_at,
+                    bus_endpoints_->pcie_dma,
+                    "doorbell_arrived",
+                    RnicBusPayload{
+                        config_.qpn, 0, batch_id, 0, db_bytes, "doorbell"}});
+            }
         } else {
             const Picoseconds doorbell_base = std::max(
                 now_ps, doorbell_cursor_ps_);
@@ -587,6 +614,30 @@ public:
                 fetch_end = fetch.completed_at_ps;
                 planned_fetch_cursor = std::max(
                     planned_fetch_cursor, fetch_end);
+                if (hasLiveBus()) {
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        fetch_begin,
+                        bus_endpoints_->queue_core,
+                        "wqe_fetch_requested",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            pcie_binding_->pcie_wqe_bytes,
+                            "wqe_read"}});
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        fetch_end,
+                        bus_endpoints_->pcie_dma,
+                        "wqe_fetch_completed",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            pcie_binding_->pcie_wqe_bytes,
+                            "wqe_read"}});
+                }
             } else {
                 fetch_begin = std::max(
                     observed_at, planned_fetch_cursor);
@@ -597,6 +648,19 @@ public:
             std::optional<Picoseconds> qpc_ready;
             Picoseconds data_ready = fetch_end;
             if (qpc_lookup_enabled_) {
+                if (hasLiveBus()) {
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        fetch_end,
+                        bus_endpoints_->queue_core,
+                        "qpc_lookup_requested",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            16ULL,
+                            "qpc_lookup"}});
+                }
                 if (host_memory_ != nullptr) {
                     HostMemoryAccessRequest qpc_read;
                     qpc_read.allocation_id =
@@ -622,9 +686,49 @@ public:
                     qpc_ready = result.access_transaction.completed_at_ps;
                     planned_memory_accesses.push_back(
                         std::move(result.record));
+                    if (hasLiveBus()) {
+                        planned_bus_crossings.push_back(PlannedBusCrossing{
+                            fetch_end,
+                            bus_endpoints_->qpc_management,
+                            "qpc_icm_dma_requested",
+                            RnicBusPayload{
+                                config_.qpn,
+                                wqe_id,
+                                batch_id,
+                                0,
+                                host_memory_binding_->qpc_context_bytes,
+                                "qpc_icm"}});
+                        planned_bus_crossings.push_back(PlannedBusCrossing{
+                            *qpc_ready,
+                            bus_endpoints_->pcie_dma,
+                            "qpc_icm_dma_completed",
+                            RnicBusPayload{
+                                config_.qpn,
+                                wqe_id,
+                                batch_id,
+                                0,
+                                host_memory_binding_->qpc_context_bytes,
+                                "qpc_icm"}});
+                    }
                 } else {
                     qpc_ready = checkedAdd(
                         fetch_end, config_.qpc_lookup_service_ps);
+                }
+                if (hasLiveBus()) {
+                    const std::uint64_t qpc_ctx_bytes = host_memory_ != nullptr
+                        ? host_memory_binding_->qpc_context_bytes
+                        : 256ULL;
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        *qpc_ready,
+                        bus_endpoints_->qpc_management,
+                        "qpc_context_ready",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            qpc_ctx_bytes,
+                            "qpc_context"}});
                 }
                 data_ready = *qpc_ready;
             }
@@ -648,11 +752,87 @@ public:
                     data.allocation_offset_bytes;
                 payload_read.useful_bytes = record.request.payload_bytes;
                 payload_read.transfer_bytes = record.request.payload_bytes;
-                payload_read.submitted_at_ps = data_ready;
+                const Picoseconds translate_begin_ps = data_ready;
+                payload_read.submitted_at_ps = translate_begin_ps;
                 HostMemoryAccessResult result = host_memory_->scheduleAccess(
                     *pcie_fabric_, *pcie_plan, payload_read);
+                const Picoseconds mtt_done_ps =
+                    result.translation_transactions.empty()
+                    ? translate_begin_ps
+                    : result.translation_transactions.back().completed_at_ps;
                 data_ready = result.access_transaction.completed_at_ps;
                 planned_memory_accesses.push_back(std::move(result.record));
+                if (hasLiveBus()) {
+                    const std::uint64_t mtt_bytes = checkedAdd(
+                        host_memory_->config().mpt_entry_bytes,
+                        host_memory_->config().mtt_entry_bytes);
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        translate_begin_ps,
+                        bus_endpoints_->queue_core,
+                        "mkey_translate_requested",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            16ULL,
+                            "mkey_translate"}});
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        translate_begin_ps,
+                        bus_endpoints_->qpc_management,
+                        "mtt_dma_read_requested",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            mtt_bytes,
+                            "mtt_mpt"}});
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        mtt_done_ps,
+                        bus_endpoints_->pcie_dma,
+                        "mtt_dma_read_completed",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            mtt_bytes,
+                            "mtt_mpt"}});
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        mtt_done_ps,
+                        bus_endpoints_->qpc_management,
+                        "mkey_translate_ready",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            16ULL,
+                            "mkey_translate"}});
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        mtt_done_ps,
+                        bus_endpoints_->queue_core,
+                        "payload_dma_requested",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            record.request.payload_bytes,
+                            "payload_read"}});
+                    planned_bus_crossings.push_back(PlannedBusCrossing{
+                        data_ready,
+                        bus_endpoints_->pcie_dma,
+                        "payload_dma_completed",
+                        RnicBusPayload{
+                            config_.qpn,
+                            wqe_id,
+                            batch_id,
+                            0,
+                            record.request.payload_bytes,
+                            "payload_read"}});
+                }
             }
             const Picoseconds scheduler_begin =
                 std::max(
@@ -722,6 +902,17 @@ public:
         for (RnicSubmissionRecord& record : planned_submission_records) {
             submission_records_.push_back(std::move(record));
         }
+        if (hasLiveBus()) {
+            subsystem_bus_->flushThrough(now_ps);
+            for (const PlannedBusCrossing& crossing : planned_bus_crossings) {
+                subsystem_bus_->scheduleSignal(
+                    crossing.crossing_at_ps,
+                    crossing.source_endpoint_id,
+                    crossing.signal_name,
+                    crossing.payload);
+            }
+            subsystem_bus_->flushThrough(now_ps);
+        }
         ready_.swap(planned_ready);
         unpublished_.clear();
         ++next_batch_id_;
@@ -735,7 +926,11 @@ public:
     }
 
     std::size_t progress(Picoseconds now_ps) {
+        requireBusSealed("progress");
         observeTime(now_ps);
+        if (hasLiveBus()) {
+            subsystem_bus_->flushThrough(now_ps);
+        }
         if (fatal_) {
             return 0;
         }
@@ -777,6 +972,19 @@ public:
             descriptor.eligible_at_ps = *record.timeline.admitted_at_ps;
 
             ++counters_.network_submit_attempts;
+            if (hasLiveBus()) {
+                subsystem_bus_->emitSignal(
+                    now_ps,
+                    bus_endpoints_->queue_core,
+                    "tx_extent_submitted",
+                    RnicBusPayload{
+                        config_.qpn,
+                        record.wqe_id,
+                        record.doorbell_batch_id,
+                        0,
+                        32ULL,
+                        "tx_extent"});
+            }
             const NetworkSubmitResult result =
                 network_port_.trySubmit(descriptor, now_ps);
             switch (result.status) {
@@ -869,6 +1077,21 @@ public:
                 });
                 record.timeline.network_outcome_at_ps = now_ps;
                 record.state = WqeState::AwaitingOrderedRetirement;
+                if (hasLiveBus()) {
+                    subsystem_bus_->emitSignal(
+                        now_ps,
+                        bus_endpoints_->cca,
+                        "tx_extent_outcome",
+                        RnicBusPayload{
+                            config_.qpn,
+                            record.wqe_id,
+                            record.doorbell_batch_id,
+                            0,
+                            16ULL,
+                            "tx_extent_rejected"});
+                    scheduleBusCrossings(retirement_plan.bus_crossings);
+                    subsystem_bus_->flushThrough(now_ps);
+                }
                 commitRetirements(std::move(retirement_plan));
                 ++changes;
                 continue;
@@ -881,6 +1104,9 @@ public:
         }
 
         changes += publishDueCqes(now_ps);
+        if (hasLiveBus()) {
+            subsystem_bus_->flushThrough(now_ps);
+        }
         return changes;
     }
 
@@ -895,6 +1121,7 @@ public:
                 "RNIC network event carries an invalid evidence enum");
         }
         validateTime(event.event_time_ps);
+        requireBusSealed("onNetworkEvent");
         switch (event.scope) {
         case NetworkEventScope::FlowExtent:
             onFlowExtentEvent(event);
@@ -1020,6 +1247,23 @@ public:
                 event.drop_reason,
             });
         }
+        if (hasLiveBus()) {
+            subsystem_bus_->emitSignal(
+                event.event_time_ps,
+                bus_endpoints_->cca,
+                "tx_extent_outcome",
+                RnicBusPayload{
+                    config_.qpn,
+                    record.wqe_id,
+                    record.doorbell_batch_id,
+                    event.token,
+                    16ULL,
+                    event.kind == NetworkEventKind::Delivered
+                        ? "tx_extent_delivered"
+                        : "tx_extent_dropped"});
+            scheduleBusCrossings(retirement_plan.bus_crossings);
+            subsystem_bus_->flushThrough(event.event_time_ps);
+        }
         commitRetirements(std::move(retirement_plan));
     }
 
@@ -1101,6 +1345,19 @@ public:
                     timeline.first_packet_at_ps = event.event_time_ps;
                 }
                 timeline.last_packet_at_ps = event.event_time_ps;
+            }
+            if (hasLiveBus()) {
+                subsystem_bus_->emitSignal(
+                    event.event_time_ps,
+                    bus_endpoints_->cca,
+                    "tx_packet_issued",
+                    RnicBusPayload{
+                        config_.qpn,
+                        event.wqe_id,
+                        wqe(event.wqe_id).doorbell_batch_id,
+                        event.token,
+                        16ULL,
+                        "tx_packet"});
             }
             return;
         }
@@ -1207,6 +1464,18 @@ public:
             }
             if (event.kind == NetworkEventKind::EcnMarked) {
                 record->ecn_marked = true;
+            } else if (hasLiveBus()) {
+                subsystem_bus_->emitSignal(
+                    event.event_time_ps,
+                    bus_endpoints_->cca,
+                    "cc_control_applied",
+                    RnicBusPayload{
+                        config_.qpn,
+                        event.wqe_id,
+                        record->doorbell_batch_id,
+                        event.token,
+                        16ULL,
+                        "cnp"});
             }
             return;
         case NetworkEventKind::EligibilityUpdated:
@@ -1220,6 +1489,19 @@ public:
                         || event.effective_rate_bps == 0))) {
                 throw std::invalid_argument(
                     "RNIC policy update has an invalid effective payload");
+            }
+            if (event.kind == NetworkEventKind::RateUpdated && hasLiveBus()) {
+                subsystem_bus_->emitSignal(
+                    event.event_time_ps,
+                    bus_endpoints_->cca,
+                    "cc_control_applied",
+                    RnicBusPayload{
+                        config_.qpn,
+                        event.wqe_id,
+                        record->doorbell_batch_id,
+                        event.token,
+                        16ULL,
+                        "rate_update"});
             }
             return;
         case NetworkEventKind::PfcFrameSubmitted:
@@ -1236,6 +1518,23 @@ public:
                         || event.has_pause_duration))) {
                 throw std::invalid_argument(
                     "RNIC PFC event has an invalid control payload");
+            }
+            if ((event.kind == NetworkEventKind::PfcPaused
+                 || event.kind == NetworkEventKind::PfcResumed)
+                && hasLiveBus()) {
+                subsystem_bus_->emitSignal(
+                    event.event_time_ps,
+                    bus_endpoints_->cca,
+                    "cc_control_applied",
+                    RnicBusPayload{
+                        config_.qpn,
+                        event.wqe_id,
+                        0,
+                        event.token,
+                        16ULL,
+                        event.kind == NetworkEventKind::PfcPaused
+                            ? "pfc_pause"
+                            : "pfc_resume"});
             }
             return;
         case NetworkEventKind::LinkStateChanged:
@@ -1258,12 +1557,125 @@ public:
     std::vector<CompletionEntry> pollCompletionQueue(
         std::size_t max_entries,
         Picoseconds now_ps) {
+        return pollCompletionQueueImpl(max_entries, now_ps, nullptr);
+    }
+
+    std::vector<CompletionEntry> pollCompletionQueue(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>& consumer_tasks) {
+        return pollCompletionQueueImpl(max_entries, now_ps, &consumer_tasks);
+    }
+
+    std::vector<CompletionEntry> pollCompletionQueueImpl(
+        std::size_t max_entries,
+        Picoseconds now_ps,
+        const std::vector<RnicCqConsumerTaskLink>* consumer_tasks) {
+        requireBusSealed("pollCompletionQueue");
+        validateTime(now_ps);
+        if (consumer_tasks != nullptr) {
+            if (!submission_profile_.has_value()) {
+                throw std::invalid_argument(
+                    "RNIC CQ consumer task link requires a submission profile");
+            }
+            std::vector<const CompletionEntry*> preview_entries;
+            preview_entries.reserve(std::min(max_entries, config_.cq_depth));
+            for (const CompletionEntry& entry : cq_) {
+                if (preview_entries.size() == max_entries) {
+                    break;
+                }
+                preview_entries.push_back(&entry);
+            }
+            if (!fatal_ && preview_entries.size() < max_entries) {
+                std::size_t virtual_cq_size = cq_.size();
+                for (const auto& [key, entry] : pending_cqes_) {
+                    if (key.first >= now_ps
+                        || virtual_cq_size >= config_.cq_depth
+                        || preview_entries.size() == max_entries) {
+                        break;
+                    }
+                    preview_entries.push_back(&entry);
+                    ++virtual_cq_size;
+                }
+            }
+            if (consumer_tasks->empty()
+                || consumer_tasks->size() != preview_entries.size()) {
+                throw std::invalid_argument(
+                    "RNIC CQ consumer task-link count disagrees with polled CQEs");
+            }
+            std::set<std::pair<std::string, std::uint64_t>> batch_task_cqes;
+            std::map<std::string, const RnicCqConsumerTaskLink*> batch_tasks;
+            for (std::size_t idx = 0; idx < preview_entries.size(); ++idx) {
+                const CompletionEntry& preview = *preview_entries[idx];
+                const RnicCqConsumerTaskLink& link = (*consumer_tasks)[idx];
+                validateRnicCqConsumerTaskLink(
+                    *submission_profile_,
+                    preview.cqe_sequence,
+                    preview.wqe_id,
+                    preview.visible_at_ps,
+                    link,
+                    now_ps);
+                const auto duplicate = std::find_if(
+                    cq_consumption_records_.begin(),
+                    cq_consumption_records_.end(),
+                    [&link](const RnicCqConsumptionRecord& existing) {
+                        return existing.consumer_task.has_value()
+                            && existing.consumer_task->task_id == link.task_id;
+                    });
+                if (duplicate != cq_consumption_records_.end()) {
+                    throw std::invalid_argument(
+                        "RNIC CQ consumer task identity was already linked");
+                }
+                if (!batch_task_cqes.emplace(link.task_id, link.cqe_sequence)
+                         .second) {
+                    throw std::invalid_argument(
+                        "RNIC CQ consumer task link duplicates a CQE sequence");
+                }
+                const auto [item, inserted] =
+                    batch_tasks.emplace(link.task_id, &link);
+                if (!inserted) {
+                    const RnicCqConsumerTaskLink& first = *item->second;
+                    if (first.producer_shape != link.producer_shape
+                        || !sameAgent(first.consumer, link.consumer)
+                        || first.callback_instructions
+                            != link.callback_instructions
+                        || first.submitted_at_ps != link.submitted_at_ps
+                        || first.eligible_at_ps != link.eligible_at_ps
+                        || first.started_at_ps != link.started_at_ps
+                        || first.finished_at_ps != link.finished_at_ps
+                        || first.callback_completed_at_ps
+                            != link.callback_completed_at_ps
+                        || first.completed_at_ps != link.completed_at_ps) {
+                        throw std::invalid_argument(
+                            "RNIC CQ consumer task link disagrees within poll batch");
+                    }
+                }
+            }
+            if (cq_consumption_records_.size()
+                > std::numeric_limits<std::size_t>::max()
+                    - preview_entries.size()) {
+                throw std::overflow_error(
+                    "RNIC CQ-consumption record capacity overflow");
+            }
+            if (next_poll_batch_id_
+                == std::numeric_limits<std::uint64_t>::max()) {
+                throw std::overflow_error("RNIC poll batch ID overflow");
+            }
+        }
         observeTime(now_ps);
+        if (hasLiveBus()) {
+            subsystem_bus_->flushThrough(now_ps);
+        }
         if (!fatal_) {
             publishCqesBefore(now_ps);
         }
         std::vector<CompletionEntry> result;
         const std::size_t consume_count = std::min(max_entries, cq_.size());
+        if (consume_count > 0
+            && next_poll_batch_id_
+                == std::numeric_limits<std::uint64_t>::max()) {
+            throw std::overflow_error("RNIC poll batch ID overflow");
+        }
         result.reserve(consume_count);
         if (submission_profile_.has_value()) {
             if (cq_consumption_records_.size()
@@ -1274,6 +1686,9 @@ public:
             cq_consumption_records_.reserve(
                 cq_consumption_records_.size() + consume_count);
         }
+        const std::uint64_t poll_batch_id =
+            consume_count > 0 ? next_poll_batch_id_++ : 0;
+        std::size_t index = 0;
         while (result.size() < max_entries && !cq_.empty()) {
             CompletionEntry entry = cq_.front();
             cq_.pop_front();
@@ -1284,6 +1699,10 @@ public:
             reclaimThrough(entry.sq_sequence, now_ps);
             ++counters_.cqes_polled;
             if (submission_profile_.has_value()) {
+                std::optional<RnicCqConsumerTaskLink> task_link;
+                if (consumer_tasks != nullptr) {
+                    task_link = (*consumer_tasks)[index];
+                }
                 cq_consumption_records_.push_back(RnicCqConsumptionRecord{
                     kRnicCqConsumptionRecordVersion,
                     cq_consumption_records_.size() + 1U,
@@ -1291,13 +1710,16 @@ public:
                     entry.wqe_id,
                     config_.cq_id,
                     config_.qpn,
+                    poll_batch_id,
                     submission_profile_->cq_consumer,
                     submission_profile_->queue_endpoint,
                     entry.visible_at_ps,
                     now_ps,
+                    std::move(task_link),
                 });
             }
             result.push_back(entry);
+            ++index;
         }
         return result;
     }
@@ -1331,6 +1753,31 @@ public:
             }
         }
         return next;
+    }
+
+    bool peekNextAdmission(
+        Picoseconds* out_admitted_at_ps,
+        std::uint64_t* out_payload_bytes) const {
+        if (fatal_ || ready_.empty() || out_admitted_at_ps == nullptr
+            || out_payload_bytes == nullptr) {
+            return false;
+        }
+        const WqeRecord& record = wqe(ready_.front());
+        if (!record.timeline.admitted_at_ps.has_value()) {
+            throw std::logic_error("ready RNIC WQE has no admission time");
+        }
+        Picoseconds ready_at = std::max(
+            *record.timeline.admitted_at_ps,
+            last_observed_time_ps_);
+        if (network_blocked_) {
+            if (!network_retry_at_ps_.has_value()) {
+                return false;
+            }
+            ready_at = std::max(ready_at, *network_retry_at_ps_);
+        }
+        *out_admitted_at_ps = ready_at;
+        *out_payload_bytes = record.request.payload_bytes;
+        return true;
     }
 
     bool hasPendingPhysicalWork() const noexcept {
@@ -1495,6 +1942,9 @@ public:
                     "RNIC CQ-consumption ledger disagrees with polled CQEs");
             }
             std::uint64_t previous_cqe_sequence = 0;
+            std::uint64_t previous_poll_batch_id = 0;
+            std::map<std::string, std::uint64_t> consumer_task_batches;
+            std::set<std::pair<std::string, std::uint64_t>> consumer_task_cqes;
             for (std::size_t index = 0;
                  index < cq_consumption_records_.size(); ++index) {
                 const RnicCqConsumptionRecord& consumption =
@@ -1506,6 +1956,8 @@ public:
                     || consumption.cqe_sequence <= previous_cqe_sequence
                     || consumption.cq_id != config_.cq_id
                     || consumption.qpn != config_.qpn
+                    || consumption.poll_batch_id == 0
+                    || consumption.poll_batch_id < previous_poll_batch_id
                     || !sameAgent(
                         consumption.consumer, profile.cq_consumer)
                     || consumption.cq_endpoint != profile.queue_endpoint
@@ -1518,7 +1970,38 @@ public:
                     throw std::logic_error(
                         "RNIC CQ-consumption record is not a faithful projection");
                 }
+                if (consumption.consumer_task.has_value()) {
+                    try {
+                        validateRnicCqConsumerTaskLink(
+                            profile,
+                            consumption.cqe_sequence,
+                            consumption.wqe_id,
+                            consumption.visible_at_ps,
+                            *consumption.consumer_task,
+                            consumption.consumed_at_ps);
+                    } catch (const std::invalid_argument&) {
+                        throw std::logic_error(
+                            "RNIC CQ-consumption record has an invalid consumer task link");
+                    }
+                    if (!consumer_task_cqes
+                             .emplace(
+                                 consumption.consumer_task->task_id,
+                                 consumption.cqe_sequence)
+                             .second) {
+                        throw std::logic_error(
+                            "RNIC CQ consumer task link duplicates a CQE sequence");
+                    }
+                    const auto [item, inserted] = consumer_task_batches.emplace(
+                        consumption.consumer_task->task_id,
+                        consumption.poll_batch_id);
+                    if (!inserted
+                        && item->second != consumption.poll_batch_id) {
+                        throw std::logic_error(
+                            "RNIC CQ consumer task link spans poll batches");
+                    }
+                }
                 previous_cqe_sequence = consumption.cqe_sequence;
+                previous_poll_batch_id = consumption.poll_batch_id;
             }
         } else if (!submission_records_.empty()
                    || !cq_consumption_records_.empty()) {
@@ -1701,11 +2184,38 @@ private:
         std::map<PendingCqeKey, CompletionEntry> pending_cqes;
         std::optional<PcieFabric::Plan> pcie_plan;
         std::vector<HostMemoryAccessRecord> memory_accesses;
+        std::vector<PlannedBusCrossing> bus_crossings;
         Picoseconds retirement_cursor_ps{0};
         Picoseconds cqe_write_cursor_ps{0};
         std::uint64_t next_cqe_sequence{1};
         std::uint64_t next_retire_sequence{1};
     };
+
+    bool hasLiveBus() const noexcept {
+        return subsystem_bus_ != nullptr && subsystem_bus_->config().enabled
+            && bus_endpoints_.has_value();
+    }
+
+    void requireBusSealed(const char* action) const {
+        if (hasLiveBus() && !subsystem_bus_->isSealed()) {
+            throw std::logic_error(
+                std::string("unsealed RNIC subsystem bus rejects ") + action);
+        }
+    }
+
+    void scheduleBusCrossings(
+        const std::vector<PlannedBusCrossing>& crossings) {
+        if (!hasLiveBus()) {
+            return;
+        }
+        for (const PlannedBusCrossing& item : crossings) {
+            subsystem_bus_->scheduleSignal(
+                item.crossing_at_ps,
+                item.source_endpoint_id,
+                item.signal_name,
+                item.payload);
+        }
+    }
 
     void validateRequestMemory(const WorkRequest& request) const {
         if (host_memory_ == nullptr) {
@@ -1861,6 +2371,30 @@ private:
                 entry.visible_at_ps = pcie_fabric_->schedule(
                     *retirement_plan.pcie_plan,
                     cqe_write).completed_at_ps;
+            }
+            if (hasLiveBus()) {
+                retirement_plan.bus_crossings.push_back(PlannedBusCrossing{
+                    retired_at_ps,
+                    bus_endpoints_->queue_core,
+                    "cqe_dma_write_requested",
+                    RnicBusPayload{
+                        config_.qpn,
+                        record.wqe_id,
+                        record.doorbell_batch_id,
+                        cqe_sequence,
+                        pcie_binding_->pcie_cqe_bytes,
+                        "cqe_write"}});
+                retirement_plan.bus_crossings.push_back(PlannedBusCrossing{
+                    entry.visible_at_ps,
+                    bus_endpoints_->pcie_dma,
+                    "cqe_dma_write_completed",
+                    RnicBusPayload{
+                        config_.qpn,
+                        record.wqe_id,
+                        record.doorbell_batch_id,
+                        cqe_sequence,
+                        pcie_binding_->pcie_cqe_bytes,
+                        "cqe_write"}});
             }
         } else {
             const Picoseconds write_begin =
@@ -2085,6 +2619,8 @@ private:
     HostMemoryDeviceOwnerId host_memory_device_owner_id_{0};
     PcieEndpointId fabric_endpoint_id_{0};
     std::optional<RnicSubmissionProfile> submission_profile_;
+    RnicSubsystemBus* subsystem_bus_{nullptr};
+    std::optional<RnicDeviceBusEndpoints> bus_endpoints_;
     WorkQueueCounters counters_;
     std::vector<WqeRecord> records_;
     std::vector<EvidenceEvent> evidence_;
@@ -2104,6 +2640,7 @@ private:
     WqeId next_wqe_id_{1};
     std::uint64_t next_sq_sequence_{1};
     std::uint64_t next_batch_id_{1};
+    std::uint64_t next_poll_batch_id_{1};
     std::uint64_t next_cqe_sequence_{1};
     std::uint64_t next_retire_sequence_{1};
     std::uint64_t sq_reclaimed_through_{0};
@@ -2161,7 +2698,9 @@ WorkQueue::WorkQueue(
     std::optional<WorkQueueHostMemoryBinding> host_memory_binding,
     HostMemoryDeviceOwnerId host_memory_device_owner_id,
     PcieEndpointId fabric_endpoint_id,
-    std::optional<RnicSubmissionProfile> submission_profile)
+    std::optional<RnicSubmissionProfile> submission_profile,
+    RnicSubsystemBus* subsystem_bus,
+    std::optional<RnicDeviceBusEndpoints> bus_endpoints)
     : impl_(std::make_unique<Impl>(
           std::move(config),
           network_port,
@@ -2172,7 +2711,9 @@ WorkQueue::WorkQueue(
           std::move(host_memory_binding),
           host_memory_device_owner_id,
           fabric_endpoint_id,
-          std::move(submission_profile))) {}
+          std::move(submission_profile),
+          subsystem_bus,
+          std::move(bus_endpoints))) {}
 
 WorkQueue::~WorkQueue() = default;
 WorkQueue::WorkQueue(WorkQueue&&) noexcept = default;
@@ -2214,8 +2755,21 @@ std::vector<CompletionEntry> WorkQueue::pollCompletionQueue(
     return impl_->pollCompletionQueue(max_entries, now_ps);
 }
 
+std::vector<CompletionEntry> WorkQueue::pollCompletionQueue(
+    std::size_t max_entries,
+    Picoseconds now_ps,
+    const std::vector<RnicCqConsumerTaskLink>& consumer_tasks) {
+    return impl_->pollCompletionQueue(max_entries, now_ps, consumer_tasks);
+}
+
 std::optional<Picoseconds> WorkQueue::nextEventTime() const {
     return impl_->nextEventTime();
+}
+
+bool WorkQueue::peekNextAdmission(
+    Picoseconds* out_admitted_at_ps,
+    std::uint64_t* out_payload_bytes) const {
+    return impl_->peekNextAdmission(out_admitted_at_ps, out_payload_bytes);
 }
 
 bool WorkQueue::hasPendingPhysicalWork() const noexcept {

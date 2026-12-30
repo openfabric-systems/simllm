@@ -1,0 +1,329 @@
+{
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "vllm_kv_ownership_v1",
+  "tasks": [
+    "VLLM-44",
+    "VLLM-47"
+  ],
+  "calibration_claim": false,
+  "pinned_environment": {
+    "vllm_version": "0.27.1",
+    "scheduler_sha256": "c67bda2886b52865ddafabaae7d797c359e930752f374421a33e537d94a5f45a",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "block_tokens": 16,
+    "worker_cls": "simllm.adapters.vllm.SimWorker"
+  },
+  "swept_parameters": {
+    "workload_regime": [
+      "exclusive_prefix",
+      "shared_live_prefix",
+      "released_cached_prefix",
+      "pressure_preemption"
+    ],
+    "num_gpu_blocks_override": [
+      6,
+      8,
+      10
+    ]
+  },
+  "cells": [
+    {
+      "cell_id": "exclusive_prefix_b8",
+      "workload_regime": "exclusive_prefix",
+      "num_gpu_blocks_override": 8,
+      "usable_blocks": 7,
+      "prompt_tokens": 36,
+      "max_tokens": 2,
+      "request_count": 1
+    },
+    {
+      "cell_id": "shared_live_prefix_b8",
+      "workload_regime": "shared_live_prefix",
+      "num_gpu_blocks_override": 8,
+      "usable_blocks": 7,
+      "shared_prefix_tokens": 32,
+      "private_tail_tokens": 4,
+      "r0_max_tokens": 4,
+      "r1_max_tokens": 2,
+      "request_count": 2
+    },
+    {
+      "cell_id": "released_cached_prefix_b8",
+      "workload_regime": "released_cached_prefix",
+      "num_gpu_blocks_override": 8,
+      "usable_blocks": 7,
+      "shared_prefix_tokens": 32,
+      "private_tail_tokens": 4,
+      "disjoint_evictor_prompt_tokens": 64,
+      "request_count": 3
+    },
+    {
+      "cell_id": "released_cached_prefix_b6",
+      "workload_regime": "released_cached_prefix",
+      "num_gpu_blocks_override": 6,
+      "usable_blocks": 5,
+      "shared_prefix_tokens": 32,
+      "private_tail_tokens": 4,
+      "disjoint_evictor_prompt_tokens": 64,
+      "request_count": 3
+    },
+    {
+      "cell_id": "pressure_preemption_b10",
+      "workload_regime": "pressure_preemption",
+      "num_gpu_blocks_override": 10,
+      "usable_blocks": 9,
+      "prompt_tokens": 28,
+      "max_tokens": 7,
+      "request_count": 3
+    },
+    {
+      "cell_id": "pressure_preemption_b8",
+      "workload_regime": "pressure_preemption",
+      "num_gpu_blocks_override": 8,
+      "usable_blocks": 7,
+      "prompt_tokens": 28,
+      "max_tokens": 7,
+      "request_count": 3
+    }
+  ],
+  "fatal_guards": [
+    {
+      "id": "G1",
+      "name": "pinned_vllm_source_qualified",
+      "rule": "Every live subprocess cell qualifies vLLM 0.27.1, the frozen scheduler SHA-256, stock KVCacheManager and BlockPool, and zero CUDA memory bytes allocated."
+    },
+    {
+      "id": "G2",
+      "name": "oracle_disabled_and_v1_byte_identity",
+      "rule": "Across all 6 cells, step-record streams and emitted token sequences are byte-identical across oracle-disabled, v1 sidecar, and v2 sidecar runs, and default v1 normalization emits schema simllm-vllm-kv-projection-v1 with reference_count=None, correlation_id=None, and zero reserve operations."
+    },
+    {
+      "id": "G3",
+      "name": "total_one_to_one_reserve_decision_join",
+      "rule": "Across all 6 v2 cells, every allocate_slots decision emits one unique attempt_id and nonempty correlation_id; every admitted attempt with new_blocks_needed > 0 joins 1-to-1 to its RESERVE and ALLOCATE operations (plus any induced EVICT operations); and every preempted-running refused attempt joins 1-to-1 to one Scheduler._preempt_request preemption row and RECOMPUTE operation carrying the same trigger_attempt_id and correlation_id."
+    },
+    {
+      "id": "G4",
+      "name": "kv_lifecycle_ledger_consumes_all_v2_projections",
+      "rule": "Across all 6 v2 cells, KvLifecycleLedger.consume(projection.operations) completes without error, ends with live_blocks == 0 and reserved_blocks == 0, and conserves live_blocks + reclaimable_blocks + free_blocks == capacity_blocks."
+    },
+    {
+      "id": "G5",
+      "name": "metadata_only_zero_service_bytes",
+      "rule": "Every emitted v2 KvCacheWork carries byte_count == 0 and KvLifecycleLedger reports read_bytes == 0 and write_bytes == 0 across all 6 cells, inventing zero service bytes."
+    },
+    {
+      "id": "G6",
+      "name": "repeat_run_byte_determinism",
+      "rule": "Repeating pressure_preemption_b8 in a fresh subprocess reproduces identical v2 sidecar rows (modulo process_id on plugin-active) and byte-identical serialized v2 KV projection JSON."
+    }
+  ],
+  "behavioral_families": [
+    {
+      "family_id": "BF1",
+      "description": "Native BlockPool reference-count and hash-residency ownership distinguishes TOUCH vs RETAIN and FREE vs RECLAIMABLE.",
+      "instances": [
+        {
+          "id": "B1",
+          "cell_id": "exclusive_prefix_b8",
+          "expected": {
+            "allocated_blocks": 3,
+            "freed_blocks": 1,
+            "reclaimable_blocks": 2,
+            "touched_blocks": 0,
+            "retained_blocks": 0
+          }
+        },
+        {
+          "id": "B2",
+          "cell_id": "shared_live_prefix_b8",
+          "expected": {
+            "retained_blocks": 2,
+            "touched_blocks": 0,
+            "retain_reference_count": 2
+          }
+        },
+        {
+          "id": "B3",
+          "cell_id": "shared_live_prefix_b8",
+          "expected": {
+            "first_finisher_shared_release_ref_count": 1,
+            "second_finisher_shared_release_ref_count": 0,
+            "freed_blocks": 2,
+            "reclaimable_blocks": 2
+          }
+        },
+        {
+          "id": "B4",
+          "cell_id": "released_cached_prefix_b8",
+          "expected": {
+            "rc_r1_touched_blocks": 2,
+            "rc_r1_retained_blocks": 0,
+            "rc_r1_touch_reference_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "family_id": "BF2",
+      "description": "Pool-capacity sweep across num_gpu_blocks in {6, 8} governs lazy LRU prefix-cache eviction under identical request sequences.",
+      "instances": [
+        {
+          "id": "B5",
+          "cell_id": "released_cached_prefix_b8",
+          "expected": {
+            "evicted_blocks": 0,
+            "reclaimable_blocks": 6
+          }
+        },
+        {
+          "id": "B6",
+          "cell_id": "released_cached_prefix_b6",
+          "expected": {
+            "evicted_blocks": 1,
+            "eviction_cause": "prefix-cache-capacity",
+            "reclaimable_blocks": 5
+          }
+        }
+      ]
+    },
+    {
+      "family_id": "BF3",
+      "description": "Pool-capacity sweep across num_gpu_blocks in {8, 10} governs reserve refusal, preemption consequence, immediate retry, and waiting-queue deferral.",
+      "instances": [
+        {
+          "id": "B7",
+          "cell_id": "pressure_preemption_b10",
+          "expected": {
+            "refused_attempt_count": 0,
+            "preemption_count": 0,
+            "recomputed_tokens": 0
+          }
+        },
+        {
+          "id": "B8",
+          "cell_id": "pressure_preemption_b8",
+          "expected": {
+            "preempted_running_refusals": 1,
+            "preempted_request_id": "pr-r2",
+            "retry_attempt_index": 1,
+            "retry_outcome": "admitted",
+            "retry_induced_evictions": 1
+          }
+        },
+        {
+          "id": "B9",
+          "cell_id": "pressure_preemption_b8",
+          "expected": {
+            "deferred_waiting_refusals_min": 1,
+            "resumed_prefix_touched_blocks_min": 1,
+            "completed_requests": 3
+          }
+        }
+      ]
+    },
+    {
+      "family_id": "BF4",
+      "description": "Transactional KvLifecycleLedger clone rejects the observed refused decode reserve demand at usable pool capacity without mutating parent state.",
+      "instances": [
+        {
+          "id": "B10",
+          "cell_id": "pressure_preemption_b8",
+          "expected": {
+            "clone_refusal_raised": true,
+            "parent_state_unchanged": true
+          }
+        }
+      ]
+    }
+  ],
+  "exact_oracles": [
+    {
+      "id": "E1",
+      "cell_id": "exclusive_prefix_b8",
+      "check": "zero_refcount_and_final_cached_block_disagreement_against_live_block_pool"
+    },
+    {
+      "id": "E2",
+      "cell_id": "shared_live_prefix_b8",
+      "check": "zero_refcount_and_final_cached_block_disagreement_against_live_block_pool"
+    },
+    {
+      "id": "E3",
+      "cell_id": "released_cached_prefix_b8",
+      "check": "zero_refcount_and_final_cached_block_disagreement_against_live_block_pool"
+    },
+    {
+      "id": "E4",
+      "cell_id": "released_cached_prefix_b6",
+      "check": "zero_refcount_and_final_cached_block_disagreement_against_live_block_pool"
+    },
+    {
+      "id": "E5",
+      "cell_id": "pressure_preemption_b10",
+      "check": "zero_refcount_and_final_cached_block_disagreement_against_live_block_pool"
+    },
+    {
+      "id": "E6",
+      "cell_id": "pressure_preemption_b8",
+      "check": "zero_refcount_and_final_cached_block_disagreement_against_live_block_pool"
+    },
+    {
+      "id": "E7",
+      "cell_id": "exclusive_prefix_b8",
+      "check": "v1_projection_and_disabled_step_records_exact_agreement"
+    },
+    {
+      "id": "E8",
+      "cell_id": "shared_live_prefix_b8",
+      "check": "v1_projection_and_disabled_step_records_exact_agreement"
+    },
+    {
+      "id": "E9",
+      "cell_id": "released_cached_prefix_b8",
+      "check": "v1_projection_and_disabled_step_records_exact_agreement"
+    },
+    {
+      "id": "E10",
+      "cell_id": "released_cached_prefix_b6",
+      "check": "v1_projection_and_disabled_step_records_exact_agreement"
+    },
+    {
+      "id": "E11",
+      "cell_id": "pressure_preemption_b10",
+      "check": "v1_projection_and_disabled_step_records_exact_agreement"
+    },
+    {
+      "id": "E12",
+      "cell_id": "pressure_preemption_b8",
+      "check": "v1_projection_and_disabled_step_records_exact_agreement"
+    }
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1",
+      "name": "invalid_kv_detail_env_rejected"
+    },
+    {
+      "id": "R2",
+      "name": "inconsistent_touch_retain_refcount_transition_rejected"
+    },
+    {
+      "id": "R3",
+      "name": "unmatched_or_admitted_preemption_trigger_attempt_rejected"
+    },
+    {
+      "id": "R4",
+      "name": "duplicate_attempt_id_or_decreasing_epoch_rejected"
+    },
+    {
+      "id": "R5",
+      "name": "admitted_new_blocks_needed_count_mismatch_rejected"
+    },
+    {
+      "id": "R6",
+      "name": "legacy_v1_forced_touch_and_free_rejected_by_kv_lifecycle_ledger_on_shared_live_prefix"
+    }
+  ]
+}

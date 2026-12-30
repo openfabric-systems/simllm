@@ -288,3 +288,18 @@ The figure is available as [PNG](figures/minimax_ep_scaling.png) and
 superseded Family S steps, corrected and superseded Family D collective times,
 and corrected and superseded Family D ratios. Every series names its strategy
 and traffic definition.
+
+## Superseding successor-authority publication (TRAF-83)
+
+Every portable artifact above remains preserved byte for byte under its pinned
+`h200-nccl-2.26.2-aggregate-floor-v1` legacy authority. The explicit rebinding
+and superseding `Family D` publication under the completed opaque
+`h200-nccl-2.26.2-aggregate-anchor-v4` authority (`TRAF-83`, with unchanged
+`1.0` ratio band) is published in
+[minimax_successor_authority_v1/RESULTS.md](../minimax_successor_authority_v1/RESULTS.md):
+`EP 8` (`196,608` B, `65` represented layers, `1.922050` ms external arm)
+shifts from `2.131828400` ms (`1.109143050`, `PASS`) to `1.819675065` ms
+(`0.946736591 < 1.0`, `REFUTED`), while `EP 32` and `EP 128` reject direct
+unfitted successor rank queries and remain `REFUTED` rank-8 compatibility donor
+transfers (`0.435918938` and `0.847299382`), yielding `Family D` `0 of 3`
+under successor binding without silently changing any consumer default.

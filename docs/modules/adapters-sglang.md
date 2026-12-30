@@ -82,11 +82,13 @@ bookkeeping inherited, the MLX-worker pattern) and
 
 Timing has the same two modes as the vLLM adapter: `paced` (sleep the
 simulated latency) and `virtual` (return immediately). Objects (a provider,
-a host model, a sink) go through `configure()`, which reaches the worker
-when the scheduler runs in this process. `reset_configuration()` clears every
-hook and is the boundary between independent in-process runs, with the same
-semantics as the vLLM adapter's: without it a multi-cell driver leaks one
-cell's sink, device or replay configuration into the next.
+a host model, a sink, or an explicit per-rank `ModelDims` via `dims=`) go
+through `configure()`, which reaches the worker when the scheduler runs in
+this process and refuses disagreeing `SimWorkerConfig.model_dims_override` or
+`step_sink.dims` selections before running a step. `reset_configuration()`
+clears every hook and is the boundary between independent in-process runs, with
+the same semantics as the vLLM adapter's: without it a multi-cell driver leaks
+one cell's sink, device, geometry or replay configuration into the next.
 
 Per-step host cost is chosen through `select_sglang_host_model`
 (`simllm/adapters/sglang/host.py`). It resolves a profile name (`ideal`,
@@ -151,7 +153,14 @@ one, call the scheduler's idle handler when it does not, publish
 `@DynamicGradMode()`, and with `cur_batch_for_debug` assigned because the
 watchdog reads it. Ingress is the caller's own list through
 `process_input_requests`, so an arrival gate on the worker's `VirtualClock`
-decides when a request enters and the framework alone decides what to run.
+decides when a request enters and the framework alone decides what to run. For
+multi-rank tensor parallelism (`tp_size > 1`), `SglangTpCohortPump` launches
+`tp_size` real `gloo`-joined SGLang scheduler and worker processes driven in
+lockstep from rank 0 with synchronized pre-step virtual clocks, and
+`SimWorkerConfig.require_tp_shard_match` (also wired through `configure(...)`,
+`build_in_process_scheduler(...)` and `SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH`)
+fails closed whenever the executed `tp_size` or per-rank `ModelDims` disagrees
+with the sink's declared `tp_ranks`.
 
 The pump's only mutation of scheduler state is the egress socket. Generation
 results leave through `scheduler.output_streamer.send_to_detokenizer`, a
@@ -176,12 +185,13 @@ be scored as a generated token. The gate reads that state through
 scheduler builds the worker before the gate runs and the worker latches
 `sample_identity` into its translator, so a later `configure` call or
 environment change never reaches it, and the hook-or-environment derivation is
-the fallback used only when no worker exists yet. Admitting chunked prefill is
-not a safety certificate: the sampled-row rule behind it is source
-transcription plus stub batches, the gate claims no live-scheduler agreement,
-which stays SGL-22, and hazards outside that rule are outside what it
-inspects. The module imports without SGLang and without torch, and
-its ordering contract is tested against a stub scheduler.
+the fallback used only when no worker exists yet. Admitting chunked prefill is not a blanket safety certificate: the sampled-row
+rule behind it is confirmed against a live in-process SGLang `Scheduler` across
+chunked prefill, `MIXED` batches, and KV-pressure decode retraction (`SGL-22`,
+[examples/sglang_live_sampled_rows_v1/RESULTS.md](../../examples/sglang_live_sampled_rows_v1/RESULTS.md)),
+while hazards outside that rule remain outside what the gate inspects. The
+module imports without SGLang and without torch, and its ordering contract is
+tested against a stub scheduler.
 
 RadixCache prefix matching, eviction and the token/request pool accounting
 are scheduler-side index bookkeeping and stay real, so radix hit rates and
@@ -195,7 +205,17 @@ weight bytes. Any MoE sentinel on an unknown family, shared experts, a mixed
 dense/routed schedule, MLA, next-token-predict layers, or TP/EP/MoE-DP greater
 than one fails before a dense estimate can be produced. Quantized MoE weights
 also fail until their element width is sourced explicitly. Dense geometry and
-its loud fallback behavior are unchanged.
+its loud fallback behavior are unchanged. Separately,
+`moe_activation_precision_from_sglang` resolves directional MoE all-to-all
+activation widths from SGLang `model_config` and `server_args` (`deepep`,
+`mooncake` and `nixl` yielding `MoeActivationPrecision(1, 2)` under FP8 or
+`(2, 2)` under `deepep_dispatcher_output_dtype="bf16"` /
+`SGLANG_DEEPEP_BF16_DISPATCH=1`; `mori` yielding `(1, 2)` by default and
+`(1, 1)` when low-precision combine is explicitly enabled via
+`SGLANG_MORI_COMBINE_DTYPE=fp8|fp8_direct_cast` or `SGLANG_MORI_FP8_COMB=1`;
+sub-byte `fp4`/`nvfp4` and unknown dtypes rejected fail-closed; `none` or
+`directional_moe_precision=False` returning `None`) and `SimTpModelWorker`
+binds a non-null precision to `MoePrecisionStepSink` sinks.
 
 External workload driving (`simllm/adapters/sglang/client.py`) is a separate
 standard-library surface. `sglang_generate_payload` maps one immutable
@@ -268,9 +288,14 @@ metric chain in both states: all 82 scored exact-oracle rows matched to the
 picosecond and no fatal guard was violated. Without the fields a chunked
 request's reported TTFT was the completion of its first extend step, i.e. 49.9
 percent of its true TTFT with two chunks and 33.2 percent with three, and its
-token count and TPOT were inflated by the mid-prompt steps. No live SGLang
-scheduler was in that loop: the batch stubs carry the pinned attribute names,
-so observed agreement with a running scheduler is SGL-22.
+token count and TPOT were inflated by the mid-prompt steps. `SGL-22` then
+confirmed the same rule against a running in-process SGLang `Scheduler` across
+multi-chunk `EXTEND`, `MIXED` extend-plus-decode batches, and KV-pool-pressure
+`retract_decode` followed by multi-chunk re-prefill
+([examples/sglang_live_sampled_rows_v1/RESULTS.md](../../examples/sglang_live_sampled_rows_v1/RESULTS.md)),
+with `0` per-step disagreements against `Req.output_ids` growth in
+`process_batch_result` and an unchanged `sample_identity=False` compatibility
+stream.
 
 Joined pre-play token replay is implemented as `SglReplayTokenSource` with its
 fabricated-token identity off path (`PLAY-7`) and is live-qualified under an
@@ -399,10 +424,16 @@ every capture is additionally compared against the replaced model-order
 surrogate and a disagreement is fatal; the audit is off by default and adds no
 sidecar row when off.
 
-The SGL-16 replacement is frozen by expectations-only commit `f786510` and
-reported in
-[examples/sglang_layer_id_v1/RESULTS.md](../../examples/sglang_layer_id_v1/RESULTS.md).
-Two prompt shapes and one real decode-retraction cell ran twice on a live CPU
+The initial SGL-16 Granite replacement was frozen by expectations-only commit
+`f786510` and reported in
+[examples/sglang_layer_id_v1/RESULTS.md](../../examples/sglang_layer_id_v1/RESULTS.md),
+and full SGL-16 closure across the live closed-loop metric chain, a second
+`sibling.layer_id` architecture (`MixtralForCausalLM`), and a strict-subset
+decoder-layer MoE architecture (`Glm4MoeForCausalLM`, `first_k_dense_replace=2`,
+`moe_layer_indices=(2, 3)`) is frozen by expectations-only refreeze
+`4eaf06a9` and reported in
+[examples/sglang_layer_id_metric_v2/RESULTS.md](../../examples/sglang_layer_id_metric_v2/RESULTS.md).
+In the Granite phase, two prompt shapes and one real decode-retraction cell ran twice on a live CPU
 engine at the pinned commit, once with the surrogate and once with the
 framework identity. All nine frozen relation instances passed, of which 3 of 9
 are genuine-risk behavioral evidence; the run is not void, every frozen fatal
@@ -458,34 +489,37 @@ The honest summary is that SGLang is now a real frontend whose decisions reach
 the reported metric on one supported path, the in-process pump, and a real
 frontend whose decisions are only observed and recorded on every other path.
 The routing authority the SGL-8 run consumed is the SGL-16 framework-layer-id
-trace, so the live-reachability precondition SGL-16 recorded is met by that
-run. SGL-16 is not closed here: this study registered no SGL-16 acceptance
-clause and a demo cannot close a precision task by association.
+trace, and
+[examples/sglang_layer_id_metric_v2/RESULTS.md](../../examples/sglang_layer_id_metric_v2/RESULTS.md)
+subsequently closed SGL-16 end to end from `PlacementManifest` through GOAL
+emission, `htsim_rnic`, `PacketStepBreakdown` `CompletionEvent` projection,
+`StepResult`, and `HtsimRequestMetricReducer` request TTFT and TPOT across
+Granite and Mixtral, alongside live strict-subset `Glm4MoeForCausalLM` layer
+auditing against the resolved MoE sequence registered at
+`RoutedExpertsCapturer.create`.
 
-### Why SGL-14 is blocked rather than deferred
+### Native COMP communicator entries (SGL-14)
 
-SGL-14 asks for native COMP stack entries for all-gather, broadcast, send and
-receive "when those entries exist". They do not. `simllm.compute.nccl_stack`
-exports exactly one collective entry point, `ncclAllReduce`, alongside
-`ncclCommInitRank`; there is no `ncclAllGather`, `ncclBroadcast`, `ncclSend`
-or `ncclRecv` anywhere in `simllm/compute`. Creating them is COMP work: COMP-14
-owns the non-ring algorithm builders and COMP-15 owns the absent receive leg.
-The ring-layout servable-domain restriction SGL-14 also asks to remove lives
-in the same COMP module, in the layout validator every positive-payload call
-passes through, and the `ncclAllReduce`-shaped lowering itself lives in the
-shared VLLM-14 base that both adapters subclass, so removing it there would
-change the vLLM path too. No adapter-side change can satisfy the clause, and
-SGL-14 stays open with that precondition recorded rather than partially
-closed.
+`simllm.compute.nccl_stack` now exports native `ncclAllGather`, `ncclBroadcast`,
+`ncclSend` and `ncclRecv` entry points alongside `ncclAllReduce`, and both the
+shared base and the SGLang subclass route `all_gather` (including the
+SGLang-only `all_gather(input_, output_tensor_list=...)` overload), `broadcast`,
+`send` and `recv` to those entries by default (`native_stack_entries=True`),
+representing zero payloads explicitly and conserving arbitrary positive byte
+counts without the all-reduce ring-layout divisibility restriction
+([native_communicator_entries_v1](../../examples/native_communicator_entries_v1/RESULTS.md),
+closing SGL-14 and VLLM-20 while preserving the `native_stack_entries=False`
+compatibility off path byte for byte and timestamp for timestamp).
 
-While it stays open, the cost the SGLang communicator publishes for every
-mirrored collective is zero. That is a declared modeling choice, not a
-measurement and not a claim that the cost is negligible: the named alternative
-is the calibrated dispatch, custom-op routing, device-communicator selection
-and synchronization measurement that SGL-15 registers, with SGL-13 projecting
-the result onto `CompletionEvent`, `StepResult` and TTFT or TPOT. Until those
-land, any figure computed with the SGLang communicator enabled understates
-communication by exactly the whole of it.
+The cost the SGLang communicator publishes for every mirrored collective
+remains zero until runtime projection and dispatch calibration land. That is a
+declared modeling choice, not a measurement and not a claim that the cost is
+negligible: the named alternative is the calibrated dispatch, custom-op
+routing, device-communicator selection and synchronization measurement that
+SGL-15 registers, with SGL-13 projecting the result onto `CompletionEvent`,
+`StepResult` and TTFT or TPOT. Until those land, any figure computed with the
+SGLang communicator enabled understates communication by exactly the whole of
+it.
 
 The single-GPU MoE and workload-driver slice is frozen by expectations-only
 commit `c48e785` and reported in
@@ -532,17 +566,34 @@ is undetermined: matched by arm name the intra-node deployment looks cheaper
 everywhere, but the two envelopes do not share arms, and matched on the
 per-collective constant the ratio brackets one and inverts at 30,128,029 ps
 because the corrected inventory makes the intra-node cell pay 72 surcharges
-per step against 48. Nothing was calibrated and nothing was closed. SGL-27
-registers the declared tensor-parallel shard against the width SGLang actually
-executed, and TRAF-42 registers the fixed-cost surface's fabric-shaped
-self-description. That composed matrix left SGL-26's second clause, the
-fallback path a collective-free step would take, unreachable; SGL-26 has since
-closed with
+per step against 48. Nothing was calibrated and nothing was closed. TRAF-42
+registers the fixed-cost surface's fabric-shaped self-description. That
+composed matrix left SGL-26's second clause, the fallback path a
+collective-free step would take, unreachable; SGL-26 has since closed with
 [the live host-step result](../../examples/sglang_live_host_step_v1/RESULTS.md),
 which settles the serial lowerer's whole-nanosecond enclosure
 `1000 * ceil(max(C, N * g) / 1000)` as the single calibrated authority across
 `HtsimStepSink.noncollective_step_latency_ps` and `SimTpModelWorker._settle`
 while keeping `ideal` runs un-enclosed and byte-identical.
+
+SGL-27 is closed. Frozen by expectations-only commit `be44aa0` and reported in
+[examples/sglang_tp_shard_alignment_v1/RESULTS.md](../../examples/sglang_tp_shard_alignment_v1/RESULTS.md),
+`SglangTpCohortPump` runs `tp_size` real `gloo`-joined SGLang `Scheduler`,
+`RadixCache`, and `SimTpModelWorker` processes in lockstep with `0` ps
+cross-rank virtual-clock skew while `require_tp_shard_match=True` fails closed
+if SGLang's executed `tp_size` or per-rank `ModelDims` disagrees with the
+sink's declared `tp_ranks`. Across `16` live cells (`TP8+EP8`, `TP4+EP4`,
+`TP2+EP2`, pure `TP8`, `cross400` `TP1+EP8`, and collective-free `TP1+EP1`) and
+`6` compatibility and diagnostic baselines, all `6/6` fatal guards held,
+`10/10` exact-oracle rows and `5/5` refusal controls passed, and `5/6`
+unwidened prospective behavioral instances passed (`1/1` post-specified `PS1`
+capturing the `10` ns `24`-layer GOAL nanosecond truncation delta vs whole-step
+truncation on `B2`, ledgered as Finding `F1`). Moving from unsharded `tp_size=1`
+(`554,047,488` step-0 bytes) to shard-aligned `tp_size=8` (`421,582,848` bytes)
+removes exactly `132,120,576` tensor-parallel attention weight bytes plus
+`344,064` KV bytes (`132,464,640` bytes total), while single-rank
+`step-records.jsonl` streams remain byte-identical when
+`tp_size == len(tp_ranks) == 1`.
 
 SGL-32 is complete. The 2026-08-25 qualification moved the pin to SGLang
 commit `bfeae4e79a8dc4600e006f1a5fbc85321a01c1a3`, source tree
@@ -594,6 +645,51 @@ handoff, token and timestamp projection retained its pre-change digest. This
 was an import-free contract qualification and not a scored flagship rerun; see
 [the decode-shape result](../../examples/sglang_decode_shape_v1/RESULTS.md).
 
+SGL-35 is complete. Frozen by expectations-only commit `d0eb36f1` and reported
+in
+[examples/sglang_native_pd_connector_v1/RESULTS.md](../../examples/sglang_native_pd_connector_v1/RESULTS.md),
+`SglangPdSessionConfig(use_native_pd_connector=True)` makes stock SGLang
+`DisaggregationMode.PREFILL` and `DisaggregationMode.DECODE` schedulers
+reachable on CPU with the bufferless `SimModelRunnerStub` (`0` allocated KV
+buffer bytes in both roles). `SimModelRunnerStub.initialize` resolves
+`kv_cache_dtype_str` via `configure_kv_cache_dtype()`, sizes decode
+`ReqToTokenPool` with `disaggregation_decode_extra_slots`, and exposes
+metadata-only contiguous buffer queries on `_SimKVCache`;
+`build_in_process_scheduler` applies a scope-limited prefill fake
+transfer-backend allowance while keeping global `ServerArgs.resolve_once()`
+strict outside the opt-in; and `SglangSchedulerPump` unrolls native prefill and
+decode disaggregation steps while seeding registered `DisaggHandoffMetadata`
+into decode `MetadataBuffers` so stock `prepare_for_prebuilt` skips prefill
+forwards on decode and steps through exact prompt-inclusive context lengths.
+Across `12` concurrent pool-ratio cells (`96` requests, `384` decode tokens),
+constant and live `htsim_rnic` packet KV handoffs, and `4` disabled-parity
+cells, all `7/7` fatal guards, `6/6` prospective relations (`0 ps` TTFT
+decomposition residual, exact `+100,000,000 ps` constant and
+`-76,918,400` / `-75,920,000 ps` packet `TTFT` shifts with `0 ps` `TPOT` delta,
+and byte-identical `use_native_pd_connector=False` records and RNG state), and
+`6/6` refusal controls held (`calibration_claim: false`).
+
+SGL-13 is complete. Frozen by expectations-only commit `bfd843c1` alongside
+`VLLM-19`, `SimWorkerConfig.project_communicator`
+(`SIMLLM_SGLANG_PROJECT_COMMUNICATOR=1`) requires `communicator_tp_size` and an
+`ObservationStepSink` (such as `CommunicatorRuntimeStepSink`), keeps
+`simllm/adapters/sglang/communicator.py` byte-for-byte unchanged (`0`
+coordinator clock mutations), and projects each step's provider compute plus
+recorded `SimGroupCoordinator` `CollectiveWork` events (including SGLang's
+3-argument `all_gather(..., output_tensor_list=...)` overload) through the
+single `CoarseDeviceRuntime` and `CompletionReducer` authority into
+`CompletionEvent`, `StepResult`, `TTFT`, and `TPOT`. On scored `run5` driving
+live in-process SGLang `0.5.19.dev345+gbfeae4e79` `Scheduler` and
+`SimTpModelWorker` over Granite MoE, enabling `project_communicator=True`
+shifted every step's latency, `TTFT`, and `TPOT` above the `project_communicator=False`
+baseline (`[952_989_257, 953_024_365, 953_059_474, 953_094_582] ps`) by exact
+`+{0, 40_960, 61_440, 71_680} ps` at `800 Gbit/s` and exact `2.0x` at
+`400 Gbit/s` (`0 ps` residual), while `project_communicator=False` preserved
+`steps.jsonl` digests, timestamps, tokens, completion order, and tracked
+communicator fixtures byte for byte (`6/6` fatal guards, `6/6` prospective
+relations, `8/8` refusal controls, `calibration_claim: false`); see
+[the communicator runtime-projection results](../../examples/communicator_runtime_projection_v1/RESULTS.md).
+
 ## Open tasks
 
 Closed this milestone: SGL-1 (the worker, this module). SGL-2 (upstream
@@ -632,41 +728,14 @@ SGLang's own per-step launch count remains registered as SGL-24.
   event cardinality, identity and cause agreement against those objects, a
   direct comparison with VLLM-11, and byte preservation of the current v2 and
   oracle-disabled paths.
-- SGL-14 (Precision; P1; M): replace the zero-time
-  `ncclAllReduce`-shaped compatibility call for SGLang all-gather, broadcast,
-  send, and receive with native COMP stack entries when those entries exist.
-  Identify the replacement with operation names, peer roles, payloads, shape
-  results, and the SGLang-only output-list form. Remove the ring-layout
-  servable-domain restriction while preserving the compatibility off path
-  byte for byte and timestamp for timestamp.
 - SGL-15 (Precision; P1; L): complete the SGLang half of the communicator
-  bottleneck study after SGL-13 makes the call metric-live. The zero-time
+  bottleneck study now that SGL-13 has made the call metric-live. The zero-time
   surrogate is the explicit baseline. Measure pinned-SGLang Python dispatch,
   custom-op routing, device-communicator selection, and synchronization stalls
   over a frozen payload, group-size, and call-mode matrix. Hold out at least
   one model and group size, require modeled median and p95 call cost within a
   pre-registered band, then verify the signed TTFT/TPOT effect and exact
   zero-cost bypass.
-- SGL-16 (Precision; P1; M): replace the framework-oracle fallback's Granite
-  model-order layer inference with stable layer IDs supplied by SGLang. The
-  current surrogate cycles missing capture labels through the model's 24 MoE
-  modules in execution order; the identifying observable is an explicit
-  framework layer ID at the post-selection capturer. Freeze at least two
-  prompt shapes and a preemption resume before changing it. Acceptance
-  requires zero layer-label disagreements and byte-identical expert IDs,
-  request outputs and KV events relative to the current qualified Granite
-  fallback.
-- SGL-22 (Precision; P1; M): confirm the transcribed sampled-row rule against
-  a live SGLang scheduler. SGL-12 landed the rule and its exact
-  `num_sampled` and `sampled_request_ids`, but the evidence is source
-  transcription plus stub batches carrying the pinned attribute names; no
-  running scheduler has been observed agreeing with it. The identifying
-  observation is SGLang's own consumption of the worker's `next_token_ids`,
-  i.e. the per-request `output_ids` growth in `process_batch_result`.
-  Acceptance requires a live in-process run that exercises chunked prefill, a
-  MIXED batch and a decode retraction, exact per-step agreement between the
-  emitted sampled identity and the requests whose `output_ids` grew, and an
-  unchanged compatibility stream.
 - SGL-24 (Precision; P1; M): measure the per-step device-visible launch demand
   of SGLang's own model step, so the SGLang chain stops borrowing vLLM's. The
   current surrogate is the `[440, 567]` bracket enumerated statically from
@@ -695,40 +764,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   source, model, workload, backends, profiler settings, ideal control and
   launch-count acceptance. The v1 runtime remains immutable evidence and must
   never be changed in place.
-- SGL-25 (Precision; P1; S): price the end-to-end study's sink-free control
-  cell on the same model its sink cells price. The sink cells declare the
-  2-byte, 4-resident-expert per-rank geometry
-  (`examples/sglang_end_to_end_v1/run_study.py`, `_dims`), while the control
-  cell falls back to the worker's own reader, which sees the run's
-  `dtype="float32"` and, because expert parallelism is refused under SGL-18,
-  all 32 experts resident (`simllm/adapters/sglang/worker.py`,
-  `model_dims_from_sglang`). The identifying observables are the two
-  `ModelDims` the two arms actually use and their resident weight bytes:
-  553,654,272 bytes against 5,335,166,976 bytes, a 9.6x step-compute gap that
-  makes the control's scheduler-step count incomparable with the sink cells'.
-  A `dims` override hook on `configure` is the smallest candidate fix and it
-  is a new seam; the expert-residency half belongs to SGL-18. Acceptance
-  requires both arms to report identical per-rank geometry and resident bytes,
-  with the accepted sink-cell artifacts unchanged.
-- SGL-27 (Precision; P1; M): make a composed SGLang study's declared
-  tensor-parallel shard equal the width the framework actually executed. The
-  intra-node cell of
-  [examples/sglang_composed_deployment_v1](../../examples/sglang_composed_deployment_v1/RESULTS.md)
-  declares `tp_ranks=(0..7)` with the matching per-rank geometry, 2 attention
-  heads, 1 KV head and dense intermediate 64, while SGLang itself ran
-  `tp_size=1`, so every batching decision, every radix-cache outcome and the
-  whole captured routing come from a width-one engine and only the pricing is
-  width eight. This is the tensor-parallel analogue of SGL-25's
-  expert-residency gap, and it is why that study reports its two topologies as
-  two deployments rather than as one controlled locality experiment. The
-  identifying observables are SGLang's own `tp_size` and the per-rank resident
-  weight bytes the sink prices, 421,582,848 at the declared width against
-  554,047,488 at the executed one, a difference that is exactly the
-  132,120,576 bytes of tensor-parallel attention weight plus the 344,064 bytes
-  of KV the narrower head count removes. Acceptance requires one live run
-  whose declared shard equals the framework's own parallel configuration, with
-  the accepted single-rank artifacts byte-identical when the declaration
-  matches.
 
 ### Completeness
 
@@ -770,17 +805,11 @@ SGLang's own per-step launch count remains registered as SGL-24.
   signature, shape contract, enabled behavior, and exact disabled baseline
   before adding it. The landed slice mirrors `all_reduce`, `all_gather`,
   `broadcast`, `send`, and `recv`, including SGLang's added
-  `all_gather(..., output_tensor_list=None)` form, on the shared VLLM-14
-  zero-time event base. SGL-13 owns runtime projection, SGL-14 owns native
-  operation-specific lowerings, and SGL-15 preserves the real-call
-  bottleneck-study clause.
-- SGL-13 (Completeness; P1; L): now that CORE-4 and CORE-5 have landed,
-  project each
-  simulated SGLang communicator `CollectiveWork` through the single runtime
-  authority into `CompletionEvent`, `StepResult`, and TTFT/TPOT. Freeze a
-  fixed-workload signed metric relation and quantitative band first. The
-  disabled projection must preserve every accepted SGLang worker timestamp,
-  token, record byte, and completion order exactly.
+  `all_gather(..., output_tensor_list=None)` form, routed to native
+  `ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, and `ncclRecv`
+  stack entries (SGL-14 closed) and projected into `CompletionEvent`,
+  `StepResult`, and `TTFT` and `TPOT` when `project_communicator=True`
+  (SGL-13 closed). SGL-15 preserves the real-call bottleneck-study clause.
 - SGL-17 (Completeness; P2; L): add the SGLang communicator's source-backed
   observed schedule as `ExecutionObservations`, including exact per-layer
   semantic sites, logical streams, submission and program order, event-wait
@@ -808,17 +837,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   the same pinned commit
   ([study](../../examples/sglang_declared_layout_v1/RESULTS.md)), so a declared
   geometry can be stated for a family this reader still refuses.
-- SGL-35 (Completeness; P2; M): make the pinned SGLang native
-  prefill-decode connector reachable with the bufferless simulated worker and
-  no GPU. The current prefill path rejects the fake transfer backend, while the
-  decode path requires `kv_cache_dtype_str`, registered transfer metadata and
-  key-value tensors the simulated worker does not own. Add only the metadata
-  and registration seam needed for native scheduler coordination, with no real
-  tensor operation or second timing authority. Acceptance requires one native
-  CPU-only request to conserve the stable session identity through both stock
-  schedulers and to reproduce the accepted constant and packet TTFT/TPOT
-  relations. Disabling the native connector must preserve every driver-level
-  join record, timestamp, batch and random draw exactly.
 
 - SGL-3 (Completeness; P2; M): RadixCache-aware studies: prefix-hit rate and
   re-prefill traffic vs shared-prefix workload structure.
