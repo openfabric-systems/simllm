@@ -510,6 +510,22 @@ def _require_positive_integer(name: str, value: object) -> int:
     return value
 
 
+def _require_nonnegative_payload_bytes(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("payload_bytes must be an integer")
+    if value < 0:
+        raise ValueError("payload_bytes must be nonnegative")
+    return value
+
+
+def _require_member_rank(name: str, value: object, world_size: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    if not 0 <= value < world_size:
+        raise ValueError(f"{name} must be an integer in [0, {world_size})")
+    return value
+
+
 @dataclass(frozen=True)
 class NcclStackConfig:
     """Structural ring, GPU-lane, and FIFO settings."""
@@ -735,6 +751,112 @@ class _NcclTrafficPlanner:
             raise RuntimeError("ring planner chunk count disagrees with validated layout")
         return tuple(chunks)
 
+    def _construct_flexible_chunks(
+        self,
+        *,
+        step_count: int,
+        step_bytes: int,
+        phase: str,
+    ) -> tuple[tuple[_NcclChunk, ...], int]:
+        if step_count == 0 or step_bytes == 0:
+            return (), 0
+        total_lanes = self._config.channel_count * self._config.warps_per_channel
+        base_lane_bytes, rem_lanes = divmod(step_bytes, total_lanes)
+        max_lane_bytes = base_lane_bytes + (1 if rem_lanes else 0)
+        chunks: list[_NcclChunk] = []
+        chunk_id = 0
+        offset_bytes = 0
+        for ring_step in range(step_count):
+            lane_index = 0
+            for channel_id in range(self._config.channel_count):
+                for warp_id in range(self._config.warps_per_channel):
+                    share = base_lane_bytes + (1 if lane_index < rem_lanes else 0)
+                    lane_index += 1
+                    consumed = 0
+                    lane_chunk_index = 0
+                    while consumed < share:
+                        piece = min(self._config.chunk_bytes, share - consumed)
+                        chunks.append(
+                            _NcclChunk(
+                                chunk_id=chunk_id,
+                                ring_step=ring_step,
+                                phase=phase,
+                                channel_id=channel_id,
+                                warp_id=warp_id,
+                                lane_chunk_index=lane_chunk_index,
+                                offset_bytes=offset_bytes,
+                                byte_count=piece,
+                            )
+                        )
+                        offset_bytes += piece
+                        consumed += piece
+                        chunk_id += 1
+                        lane_chunk_index += 1
+        if offset_bytes != step_count * step_bytes:
+            raise RuntimeError("flexible planner chunk bytes disagree with step total")
+        return tuple(chunks), max_lane_bytes
+
+    def plan_flexible_collective(
+        self,
+        communicator: _NcclCommunicator,
+        *,
+        operation_id: str,
+        payload_bytes: int,
+        step_count: int,
+        step_bytes: int,
+        wire_bytes: int,
+        phase: str,
+        is_p2p: bool,
+        send_peer_rank: int | None,
+        receive_peer_rank: int | None,
+    ) -> _NcclCollectivePlan:
+        chunks, lane_bytes = self._construct_flexible_chunks(
+            step_count=step_count,
+            step_bytes=step_bytes,
+            phase=phase,
+        )
+        self._observer.call(
+            "ncclEnqueueCheck",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+            receive_peer_rank=receive_peer_rank,
+            value=payload_bytes,
+        )
+        self._observer.call(
+            "scheduleP2pTasksToPlan" if is_p2p else "scheduleCollTasksToPlan",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+            receive_peer_rank=receive_peer_rank,
+            value=step_count,
+        )
+        self._observer.call(
+            "calcP2pChunking" if is_p2p else "calcCollChunking",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+            receive_peer_rank=receive_peer_rank,
+            value=len(chunks),
+        )
+        return _NcclCollectivePlan(
+            payload_bytes=payload_bytes,
+            wire_bytes=wire_bytes,
+            step_count=step_count,
+            step_bytes=step_bytes,
+            lane_bytes=lane_bytes,
+            chunk_bytes=self._config.chunk_bytes,
+            channel_count=self._config.channel_count,
+            warps_per_channel=self._config.warps_per_channel,
+            chunks=chunks,
+        )
+
 
 @dataclass
 class _NcclDataFifoSlot:
@@ -801,12 +923,13 @@ class _NcclGpuChannel:
         if self.tail >= len(self.slots):
             if slot.head_signal is None:
                 raise RuntimeError("reused NCCL send FIFO slot has no head credit")
-            self._observer.poll(
-                "waitPeer",
-                NcclStackLane.GPU,
-                slot.head_signal,
-                chunk_id=chunk.chunk_id,
-            )
+            if slot.head_signal.sequence >= communicator._active_op_start_seq:
+                self._observer.poll(
+                    "waitPeer",
+                    NcclStackLane.GPU,
+                    slot.head_signal,
+                    chunk_id=chunk.chunk_id,
+                )
         slot.chunk_id = chunk.chunk_id
         slot.byte_count = chunk.byte_count
         slot.ready = True
@@ -1342,10 +1465,12 @@ class _NcclCommunicator:
     world_size: int
     logical_channels: tuple[_NcclLogicalChannel, ...]
     gpu_channels: tuple[_NcclGpuChannel, ...]
+    gpu_recv_channels: tuple[_NcclGpuRecvChannel, ...] = ()
     #: opt-in gate: a collective must name a registered buffer to run
     require_buffer_registration: bool = False
     #: channels registered per buffer identity, in registration order
     registered_buffers: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    _active_op_start_seq: int = 0
 
     def buffer_is_registered(self, buffer_id: str) -> bool:
         """Whether every channel of this communicator has registered a buffer."""
@@ -1363,6 +1488,14 @@ class _NcclCommunicator:
         channel = self.gpu_channels[channel_id]
         if channel.logical_channel.channel_id != channel_id:
             raise RuntimeError("GPU channel order no longer matches channel identity")
+        return channel
+
+    def gpu_recv_channel(self, channel_id: int) -> _NcclGpuRecvChannel:
+        if channel_id < 0 or channel_id >= len(self.gpu_recv_channels):
+            raise ValueError(f"unknown NCCL receive channel {channel_id}")
+        channel = self.gpu_recv_channels[channel_id]
+        if channel.logical_channel.channel_id != channel_id:
+            raise RuntimeError("GPU receive channel order no longer matches channel identity")
         return channel
 
     def snapshots(self) -> tuple[_NcclChannelSnapshot, ...]:
@@ -1453,6 +1586,14 @@ def ncclCommInitRank(
         )
         for channel in logical_channels
     )
+    gpu_recv_channels = tuple(
+        _NcclGpuRecvChannel(
+            channel,
+            stack.config.fifo_slots_per_channel,
+            stack._observer,
+        )
+        for channel in logical_channels
+    )
     return _NcclCommunicator(
         stack=stack,
         communicator_id=communicator_id,
@@ -1460,6 +1601,7 @@ def ncclCommInitRank(
         world_size=nranks,
         logical_channels=logical_channels,
         gpu_channels=gpu_channels,
+        gpu_recv_channels=gpu_recv_channels,
         require_buffer_registration=require_buffer_registration,
     )
 
@@ -1642,6 +1784,7 @@ def ncclAllReduce(
         config=communicator.stack.config,
     )
     start_event = len(communicator.stack.events)
+    communicator._active_op_start_seq = start_event
     communicator.stack._observer.call(
         "ncclAllReduce",
         NcclStackLane.CPU,
@@ -1677,6 +1820,918 @@ def ncclAllReduce(
     )
 
 
+@dataclass(frozen=True)
+class _PostedRecvSlot:
+    chunk: _NcclChunk
+    slot_id: int
+    receive_peer_rank: int
+
+
+@dataclass
+class _IbverbsRecvRequest:
+    request_id: str
+    communicator: _NcclCommunicator
+    operation_id: str
+    posted: _PostedRecvSlot
+    doorbell_signal: NcclStackEvent
+    completion_signal: NcclStackEvent | None = None
+    polled: bool = False
+
+
+class _NcclGpuRecvChannel:
+    """Mutable authority for one receive connector and its FIFO slots."""
+
+    def __init__(
+        self,
+        logical_channel: _NcclLogicalChannel,
+        fifo_slots: int,
+        observer: _NcclStackObserver,
+    ):
+        self.logical_channel = logical_channel
+        self.head = 0
+        self.tail = 0
+        self.high_watermark = 0
+        self.slots = [_NcclDataFifoSlot(index) for index in range(fifo_slots)]
+        self._observer = observer
+
+    @property
+    def has_credit(self) -> bool:
+        return self.tail - self.head < len(self.slots)
+
+    def reserve_for_post(
+        self,
+        communicator: _NcclCommunicator,
+        *,
+        chunk: _NcclChunk,
+        receive_peer_rank: int,
+    ) -> _PostedRecvSlot:
+        if chunk.channel_id != self.logical_channel.channel_id:
+            raise ValueError("chunk assigned to the wrong GPU receive channel")
+        if not self.has_credit:
+            raise RuntimeError("NCCL receive FIFO is full")
+        slot = self.slots[self.tail % len(self.slots)]
+        if slot.ready:
+            raise RuntimeError("NCCL receive FIFO slot is still occupied")
+        if self.tail >= len(self.slots):
+            if slot.head_signal is None:
+                raise RuntimeError("reused NCCL receive FIFO slot has no head credit")
+            if slot.head_signal.sequence >= communicator._active_op_start_seq:
+                self._observer.poll(
+                    "recvProxyProgress",
+                    NcclStackLane.CPU,
+                    slot.head_signal,
+                    chunk_id=chunk.chunk_id,
+                )
+        slot.chunk_id = chunk.chunk_id
+        slot.byte_count = chunk.byte_count
+        slot.ready = True
+        self.tail += 1
+        self.high_watermark = max(self.high_watermark, self.tail - self.head)
+        return _PostedRecvSlot(chunk, slot.slot_id, receive_peer_rank)
+
+    def deliver_to_gpu(
+        self,
+        communicator: _NcclCommunicator,
+        *,
+        operation_id: str,
+        posted: _PostedRecvSlot,
+    ) -> NcclStackEvent:
+        return self._observer.signal(
+            "recvProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            channel_id=posted.chunk.channel_id,
+            chunk_id=posted.chunk.chunk_id,
+            slot_id=posted.slot_id,
+            receive_peer_rank=posted.receive_peer_rank,
+            subject="tail_counter",
+            value=self.tail,
+        )
+
+    def consume_on_gpu(
+        self,
+        communicator: _NcclCommunicator,
+        *,
+        operation_id: str,
+        posted: _PostedRecvSlot,
+        tail_signal: NcclStackEvent,
+    ) -> None:
+        slot = self.slots[posted.slot_id]
+        if not slot.ready or slot.chunk_id != posted.chunk.chunk_id:
+            raise RuntimeError("GPU receive consumption does not match ready slot")
+        self._observer.poll(
+            "waitPeer",
+            NcclStackLane.GPU,
+            tail_signal,
+        )
+        self._observer.call(
+            "genericOp",
+            NcclStackLane.GPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            channel_id=posted.chunk.channel_id,
+            chunk_id=posted.chunk.chunk_id,
+            slot_id=posted.slot_id,
+            receive_peer_rank=posted.receive_peer_rank,
+            subject="data_fifo_slot",
+            value=posted.chunk.byte_count,
+        )
+        slot.ready = False
+        slot.chunk_id = None
+        slot.byte_count = 0
+        self.head += 1
+        slot.head_signal = self._observer.signal(
+            "postPeer",
+            NcclStackLane.GPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            channel_id=posted.chunk.channel_id,
+            chunk_id=posted.chunk.chunk_id,
+            slot_id=posted.slot_id,
+            receive_peer_rank=posted.receive_peer_rank,
+            subject="head_counter",
+            value=self.head,
+        )
+
+
+def _validate_native_entry_inputs(
+    communicator: _NcclCommunicator,
+    *,
+    payload_bytes: object,
+    operation_id: str,
+    route: NcclRoute,
+    buffer_id: str | None,
+) -> tuple[int, str]:
+    if not isinstance(communicator, _NcclCommunicator):
+        raise TypeError("communicator must be returned by ncclCommInitRank")
+    payload = _require_nonnegative_payload_bytes(payload_bytes)
+    op_id = _string(operation_id, "operation_id")
+    if not isinstance(route, NcclRoute):
+        raise TypeError("route must be an NcclRoute")
+    if communicator.require_buffer_registration:
+        if buffer_id is None:
+            raise ValueError(
+                f"communicator {communicator.communicator_id!r} requires buffer "
+                "registration, so a collective must name its destination buffer"
+            )
+        checked_buf = _string(buffer_id, "buffer_id")
+        if not communicator.buffer_is_registered(checked_buf):
+            raise ValueError(
+                f"buffer {checked_buf!r} is not registered on every channel of "
+                f"communicator {communicator.communicator_id!r}: call "
+                "ncclNetRegMr before the first collective that uses it"
+            )
+    elif buffer_id is not None:
+        raise ValueError(
+            "buffer_id names a registered buffer and requires a communicator "
+            "built with require_buffer_registration"
+        )
+    return payload, op_id
+
+
+def _publish_send_chunk_with_peer(
+    channel: _NcclGpuChannel,
+    communicator: _NcclCommunicator,
+    *,
+    operation_id: str,
+    chunk: _NcclChunk,
+    send_peer_rank: int,
+) -> _PublishedChunk:
+    if chunk.channel_id != channel.logical_channel.channel_id:
+        raise ValueError("chunk assigned to the wrong GPU channel")
+    if not channel.has_credit:
+        raise RuntimeError("NCCL send FIFO is full")
+    slot = channel.slots[channel.tail % len(channel.slots)]
+    if slot.ready:
+        raise RuntimeError("NCCL send FIFO slot is still ready")
+    if channel.tail >= len(channel.slots):
+        if slot.head_signal is None:
+            raise RuntimeError("reused NCCL send FIFO slot has no head credit")
+        if slot.head_signal.sequence >= communicator._active_op_start_seq:
+            channel._observer.poll(
+                "waitPeer",
+                NcclStackLane.GPU,
+                slot.head_signal,
+                chunk_id=chunk.chunk_id,
+            )
+    slot.chunk_id = chunk.chunk_id
+    slot.byte_count = chunk.byte_count
+    slot.ready = True
+    ready_signal = channel._observer.signal(
+        "waitPeer",
+        NcclStackLane.GPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        channel_id=chunk.channel_id,
+        chunk_id=chunk.chunk_id,
+        slot_id=slot.slot_id,
+        send_peer_rank=send_peer_rank,
+        subject="ready_flag",
+        value=1,
+    )
+    channel._observer.call(
+        "genericOp",
+        NcclStackLane.GPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        channel_id=chunk.channel_id,
+        chunk_id=chunk.chunk_id,
+        slot_id=slot.slot_id,
+        send_peer_rank=send_peer_rank,
+        subject="data_fifo_slot",
+        value=chunk.byte_count,
+    )
+    channel.tail += 1
+    channel.high_watermark = max(channel.high_watermark, channel.tail - channel.head)
+    tail_signal = channel._observer.signal(
+        "postPeer",
+        NcclStackLane.GPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        channel_id=chunk.channel_id,
+        chunk_id=chunk.chunk_id,
+        slot_id=slot.slot_id,
+        send_peer_rank=send_peer_rank,
+        subject="tail_counter",
+        value=channel.tail,
+    )
+    return _PublishedChunk(chunk, slot.slot_id, ready_signal, tail_signal)
+
+
+def _complete_send_chunk_with_peer(
+    channel: _NcclGpuChannel,
+    communicator: _NcclCommunicator,
+    *,
+    operation_id: str,
+    published: _PublishedChunk,
+    send_peer_rank: int,
+) -> None:
+    slot = channel.slots[published.slot_id]
+    if not slot.ready or slot.chunk_id != published.chunk.chunk_id:
+        raise RuntimeError("proxy completion does not match the ready FIFO slot")
+    if channel.head >= channel.tail:
+        raise RuntimeError("send connector head cannot advance beyond tail")
+    slot.ready = False
+    slot.chunk_id = None
+    slot.byte_count = 0
+    channel._observer.signal(
+        "sendProxyProgress",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        channel_id=published.chunk.channel_id,
+        chunk_id=published.chunk.chunk_id,
+        slot_id=published.slot_id,
+        send_peer_rank=send_peer_rank,
+        subject="ready_flag",
+        value=0,
+    )
+    channel.head += 1
+    slot.head_signal = channel._observer.signal(
+        "sendProxyProgress",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        channel_id=published.chunk.channel_id,
+        chunk_id=published.chunk.chunk_id,
+        slot_id=published.slot_id,
+        send_peer_rank=send_peer_rank,
+        subject="head_counter",
+        value=channel.head,
+    )
+
+
+def _run_inter_node_send_leg(
+    communicator: _NcclCommunicator,
+    *,
+    operation_id: str,
+    chunks: Sequence[_NcclChunk],
+    send_peer_rank: int,
+) -> None:
+    stack = communicator.stack
+    obs = stack._observer
+    next_idx = 0
+    total = len(chunks)
+    while next_idx < total:
+        published_batch: list[_PublishedChunk] = []
+        while next_idx < total:
+            chunk = chunks[next_idx]
+            channel = communicator.gpu_channel(chunk.channel_id)
+            if not channel.has_credit:
+                break
+            published_batch.append(
+                _publish_send_chunk_with_peer(
+                    channel,
+                    communicator,
+                    operation_id=operation_id,
+                    chunk=chunk,
+                    send_peer_rank=send_peer_rank,
+                )
+            )
+            next_idx += 1
+        if not published_batch:
+            raise RuntimeError("send leg could not publish despite drained FIFO")
+        obs.call(
+            "ncclProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+        )
+        obs.call(
+            "sendProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+        )
+        inflight: list[_InflightSend] = []
+        for pub in published_batch:
+            obs.poll("sendProxyProgress", NcclStackLane.CPU, pub.tail_signal)
+            obs.poll("sendProxyProgress", NcclStackLane.CPU, pub.ready_signal)
+            net_req = stack._nccl_net.isend(
+                communicator,
+                operation_id=operation_id,
+                published=pub,
+                send_peer_rank=send_peer_rank,
+            )
+            inflight.append(_InflightSend(pub, net_req))
+        for item in inflight:
+            stack._completion_source.complete(item.request.verbs_request)
+        obs.call(
+            "ncclProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+        )
+        obs.call(
+            "sendProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+        )
+        for item in inflight:
+            if not stack._nccl_net.test(item.request):
+                raise RuntimeError("send leg network completion was not ready")
+            channel = communicator.gpu_channel(item.published.chunk.channel_id)
+            _complete_send_chunk_with_peer(
+                channel,
+                communicator,
+                operation_id=operation_id,
+                published=item.published,
+                send_peer_rank=send_peer_rank,
+            )
+
+
+def _run_inter_node_recv_leg(
+    communicator: _NcclCommunicator,
+    *,
+    operation_id: str,
+    chunks: Sequence[_NcclChunk],
+    receive_peer_rank: int,
+) -> None:
+    stack = communicator.stack
+    obs = stack._observer
+    next_idx = 0
+    total = len(chunks)
+    while next_idx < total:
+        obs.call(
+            "ncclProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            receive_peer_rank=receive_peer_rank,
+        )
+        obs.call(
+            "recvProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            receive_peer_rank=receive_peer_rank,
+        )
+        inflight: list[_IbverbsRecvRequest] = []
+        while next_idx < total:
+            chunk = chunks[next_idx]
+            rchan = communicator.gpu_recv_channel(chunk.channel_id)
+            if not rchan.has_credit:
+                break
+            posted = rchan.reserve_for_post(
+                communicator,
+                chunk=chunk,
+                receive_peer_rank=receive_peer_rank,
+            )
+            obs.call(
+                "ncclNet.irecv",
+                NcclStackLane.CPU,
+                rank=communicator.rank,
+                communicator_id=communicator.communicator_id,
+                operation_id=operation_id,
+                channel_id=chunk.channel_id,
+                chunk_id=chunk.chunk_id,
+                slot_id=posted.slot_id,
+                receive_peer_rank=receive_peer_rank,
+                value=chunk.byte_count,
+            )
+            obs.call(
+                "wrap_ibv_post_recv",
+                NcclStackLane.CPU,
+                rank=communicator.rank,
+                communicator_id=communicator.communicator_id,
+                operation_id=operation_id,
+                channel_id=chunk.channel_id,
+                chunk_id=chunk.chunk_id,
+                slot_id=posted.slot_id,
+                receive_peer_rank=receive_peer_rank,
+                value=chunk.byte_count,
+            )
+            doorbell = obs.signal(
+                "simllmRnicRingDoorbell",
+                NcclStackLane.RNIC,
+                rank=communicator.rank,
+                communicator_id=communicator.communicator_id,
+                operation_id=operation_id,
+                channel_id=chunk.channel_id,
+                chunk_id=chunk.chunk_id,
+                slot_id=posted.slot_id,
+                receive_peer_rank=receive_peer_rank,
+                subject="doorbell",
+                value=1,
+            )
+            inflight.append(
+                _IbverbsRecvRequest(
+                    request_id=f"{operation_id}:c{chunk.channel_id}:k{chunk.chunk_id}:recv",
+                    communicator=communicator,
+                    operation_id=operation_id,
+                    posted=posted,
+                    doorbell_signal=doorbell,
+                )
+            )
+            next_idx += 1
+        if not inflight:
+            raise RuntimeError("receive leg could not post despite drained FIFO")
+        for req in inflight:
+            req.completion_signal = obs.signal(
+                "simllmNetworkComplete",
+                NcclStackLane.RNIC,
+                rank=communicator.rank,
+                communicator_id=communicator.communicator_id,
+                operation_id=operation_id,
+                channel_id=req.posted.chunk.channel_id,
+                chunk_id=req.posted.chunk.chunk_id,
+                slot_id=req.posted.slot_id,
+                receive_peer_rank=receive_peer_rank,
+                subject="completion_queue_entry",
+                value=req.posted.chunk.byte_count,
+            )
+        obs.call(
+            "ncclProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            receive_peer_rank=receive_peer_rank,
+        )
+        obs.call(
+            "recvProxyProgress",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            receive_peer_rank=receive_peer_rank,
+        )
+        delivered: list[tuple[_PostedRecvSlot, NcclStackEvent]] = []
+        for req in inflight:
+            assert req.completion_signal is not None
+            obs.call(
+                "ncclNet.test",
+                NcclStackLane.CPU,
+                rank=communicator.rank,
+                communicator_id=communicator.communicator_id,
+                operation_id=operation_id,
+                channel_id=req.posted.chunk.channel_id,
+                chunk_id=req.posted.chunk.chunk_id,
+                slot_id=req.posted.slot_id,
+                receive_peer_rank=receive_peer_rank,
+                value=req.posted.chunk.byte_count,
+            )
+            obs.poll("wrap_ibv_poll_cq", NcclStackLane.CPU, req.completion_signal)
+            req.polled = True
+            rchan = communicator.gpu_recv_channel(req.posted.chunk.channel_id)
+            tail_sig = rchan.deliver_to_gpu(
+                communicator,
+                operation_id=operation_id,
+                posted=req.posted,
+            )
+            delivered.append((req.posted, tail_sig))
+        for posted, tail_sig in delivered:
+            rchan = communicator.gpu_recv_channel(posted.chunk.channel_id)
+            rchan.consume_on_gpu(
+                communicator,
+                operation_id=operation_id,
+                posted=posted,
+                tail_signal=tail_sig,
+            )
+
+
+def _execute_flexible_plan(
+    communicator: _NcclCommunicator,
+    *,
+    operation_id: str,
+    route: NcclRoute,
+    plan: _NcclCollectivePlan,
+    device_runner: str,
+    device_runner_value: int,
+    send_peer_rank: int | None,
+    receive_peer_rank: int | None,
+) -> NcclStackEvent:
+    stack = communicator.stack
+    obs = stack._observer
+    if route is NcclRoute.INTER_NODE and plan.chunks:
+        obs.call(
+            "ncclProxySaveOp",
+            NcclStackLane.CPU,
+            rank=communicator.rank,
+            communicator_id=communicator.communicator_id,
+            operation_id=operation_id,
+            send_peer_rank=send_peer_rank,
+            receive_peer_rank=receive_peer_rank,
+            subject="proxy_operation",
+            value=len(plan.chunks),
+        )
+    obs.call(
+        "ncclLaunchKernel",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        send_peer_rank=send_peer_rank,
+        receive_peer_rank=receive_peer_rank,
+        value=len(plan.chunks),
+    )
+    obs.call(
+        "ncclKernelMain",
+        NcclStackLane.GPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        send_peer_rank=send_peer_rank,
+        receive_peer_rank=receive_peer_rank,
+        value=len(plan.chunks),
+    )
+    obs.call(
+        device_runner,
+        NcclStackLane.GPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=operation_id,
+        send_peer_rank=send_peer_rank,
+        receive_peer_rank=receive_peer_rank,
+        value=device_runner_value,
+    )
+    if plan.chunks:
+        if route is NcclRoute.INTRA_NODE:
+            for chunk in plan.chunks:
+                obs.call(
+                    "genericOp",
+                    NcclStackLane.GPU,
+                    rank=communicator.rank,
+                    communicator_id=communicator.communicator_id,
+                    operation_id=operation_id,
+                    channel_id=chunk.channel_id,
+                    chunk_id=chunk.chunk_id,
+                    send_peer_rank=send_peer_rank,
+                    receive_peer_rank=receive_peer_rank,
+                    subject="nvlink",
+                    value=chunk.byte_count,
+                )
+        else:
+            if receive_peer_rank is not None and send_peer_rank is None:
+                _run_inter_node_recv_leg(
+                    communicator,
+                    operation_id=operation_id,
+                    chunks=plan.chunks,
+                    receive_peer_rank=receive_peer_rank,
+                )
+            elif send_peer_rank is not None and receive_peer_rank is None:
+                _run_inter_node_send_leg(
+                    communicator,
+                    operation_id=operation_id,
+                    chunks=plan.chunks,
+                    send_peer_rank=send_peer_rank,
+                )
+            elif send_peer_rank is not None and receive_peer_rank is not None:
+                if device_runner == "runRing" and plan.step_count == 1:
+                    # Interior broadcast rank receives from upstream and forwards downstream.
+                    _run_inter_node_recv_leg(
+                        communicator,
+                        operation_id=operation_id,
+                        chunks=plan.chunks,
+                        receive_peer_rank=receive_peer_rank,
+                    )
+                _run_inter_node_send_leg(
+                    communicator,
+                    operation_id=operation_id,
+                    chunks=plan.chunks,
+                    send_peer_rank=send_peer_rank,
+                )
+    return stack._kernel.complete(
+        communicator,
+        operation_id=operation_id,
+        chunk_count=len(plan.chunks),
+    )
+
+
+def ncclAllGather(
+    communicator: _NcclCommunicator,
+    *,
+    payload_bytes: int,
+    operation_id: str,
+    route: NcclRoute,
+    buffer_id: str | None = None,
+) -> NcclCollectiveResult:
+    """Plan and execute one name-mirrored, zero-time ring all-gather.
+
+    ``payload_bytes`` is this rank's input slice; each rank transmits
+    ``(world_size - 1) * payload_bytes`` across ``world_size - 1`` ring steps.
+    Zero payloads and arbitrary positive byte counts are represented explicitly.
+    """
+
+    payload, op_id = _validate_native_entry_inputs(
+        communicator,
+        payload_bytes=payload_bytes,
+        operation_id=operation_id,
+        route=route,
+        buffer_id=buffer_id,
+    )
+    send_peer = communicator.logical_channels[0].send_peer
+    recv_peer = communicator.logical_channels[0].receive_peer
+    step_count = 0 if payload == 0 else (communicator.world_size - 1)
+    wire_bytes = step_count * payload
+    start_event = len(communicator.stack.events)
+    communicator._active_op_start_seq = start_event
+    communicator.stack._observer.call(
+        "ncclAllGather",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=op_id,
+        send_peer_rank=send_peer,
+        receive_peer_rank=recv_peer,
+        value=payload,
+    )
+    plan = communicator.stack._planner.plan_flexible_collective(
+        communicator,
+        operation_id=op_id,
+        payload_bytes=payload,
+        step_count=step_count,
+        step_bytes=payload,
+        wire_bytes=wire_bytes,
+        phase="all_gather",
+        is_p2p=False,
+        send_peer_rank=send_peer,
+        receive_peer_rank=recv_peer,
+    )
+    completion = _execute_flexible_plan(
+        communicator,
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        device_runner="runRing",
+        device_runner_value=step_count,
+        send_peer_rank=send_peer,
+        receive_peer_rank=recv_peer,
+    )
+    return NcclCollectiveResult(
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        events=communicator.stack.events[start_event:],
+        channel_snapshots=communicator.snapshots(),
+        completion_event=completion,
+    )
+
+
+def ncclBroadcast(
+    communicator: _NcclCommunicator,
+    *,
+    payload_bytes: int,
+    root: int,
+    operation_id: str,
+    route: NcclRoute,
+    buffer_id: str | None = None,
+) -> NcclCollectiveResult:
+    """Plan and execute one name-mirrored, zero-time pipeline-ring broadcast."""
+
+    payload, op_id = _validate_native_entry_inputs(
+        communicator,
+        payload_bytes=payload_bytes,
+        operation_id=operation_id,
+        route=route,
+        buffer_id=buffer_id,
+    )
+    checked_root = _require_member_rank("root", root, communicator.world_size)
+    ring_distance = (communicator.rank - checked_root) % communicator.world_size
+    send_peer = (
+        None
+        if ring_distance == communicator.world_size - 1
+        else (communicator.rank + 1) % communicator.world_size
+    )
+    recv_peer = (
+        None
+        if ring_distance == 0
+        else (communicator.rank - 1) % communicator.world_size
+    )
+    step_count = 0 if payload == 0 else 1
+    wire_bytes = step_count * payload
+    start_event = len(communicator.stack.events)
+    communicator._active_op_start_seq = start_event
+    communicator.stack._observer.call(
+        "ncclBroadcast",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=op_id,
+        send_peer_rank=send_peer,
+        receive_peer_rank=recv_peer,
+        value=payload,
+    )
+    plan = communicator.stack._planner.plan_flexible_collective(
+        communicator,
+        operation_id=op_id,
+        payload_bytes=payload,
+        step_count=step_count,
+        step_bytes=payload,
+        wire_bytes=wire_bytes,
+        phase="broadcast",
+        is_p2p=False,
+        send_peer_rank=send_peer,
+        receive_peer_rank=recv_peer,
+    )
+    completion = _execute_flexible_plan(
+        communicator,
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        device_runner="runRing",
+        device_runner_value=step_count,
+        send_peer_rank=send_peer,
+        receive_peer_rank=recv_peer,
+    )
+    return NcclCollectiveResult(
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        events=communicator.stack.events[start_event:],
+        channel_snapshots=communicator.snapshots(),
+        completion_event=completion,
+    )
+
+
+def ncclSend(
+    communicator: _NcclCommunicator,
+    *,
+    payload_bytes: int,
+    peer: int,
+    operation_id: str,
+    route: NcclRoute,
+    buffer_id: str | None = None,
+) -> NcclCollectiveResult:
+    """Plan and execute one name-mirrored, zero-time point-to-point send."""
+
+    payload, op_id = _validate_native_entry_inputs(
+        communicator,
+        payload_bytes=payload_bytes,
+        operation_id=operation_id,
+        route=route,
+        buffer_id=buffer_id,
+    )
+    checked_peer = _require_member_rank("peer", peer, communicator.world_size)
+    step_count = 0 if payload == 0 else 1
+    start_event = len(communicator.stack.events)
+    communicator._active_op_start_seq = start_event
+    communicator.stack._observer.call(
+        "ncclSend",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=op_id,
+        send_peer_rank=checked_peer,
+        receive_peer_rank=None,
+        value=payload,
+    )
+    plan = communicator.stack._planner.plan_flexible_collective(
+        communicator,
+        operation_id=op_id,
+        payload_bytes=payload,
+        step_count=step_count,
+        step_bytes=payload,
+        wire_bytes=payload,
+        phase="send",
+        is_p2p=True,
+        send_peer_rank=checked_peer,
+        receive_peer_rank=None,
+    )
+    completion = _execute_flexible_plan(
+        communicator,
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        device_runner="runSend",
+        device_runner_value=len(plan.chunks),
+        send_peer_rank=checked_peer,
+        receive_peer_rank=None,
+    )
+    return NcclCollectiveResult(
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        events=communicator.stack.events[start_event:],
+        channel_snapshots=communicator.snapshots(),
+        completion_event=completion,
+    )
+
+
+def ncclRecv(
+    communicator: _NcclCommunicator,
+    *,
+    payload_bytes: int,
+    peer: int,
+    operation_id: str,
+    route: NcclRoute,
+    buffer_id: str | None = None,
+) -> NcclCollectiveResult:
+    """Plan and execute one name-mirrored, zero-time point-to-point receive."""
+
+    payload, op_id = _validate_native_entry_inputs(
+        communicator,
+        payload_bytes=payload_bytes,
+        operation_id=operation_id,
+        route=route,
+        buffer_id=buffer_id,
+    )
+    checked_peer = _require_member_rank("peer", peer, communicator.world_size)
+    step_count = 0 if payload == 0 else 1
+    start_event = len(communicator.stack.events)
+    communicator._active_op_start_seq = start_event
+    communicator.stack._observer.call(
+        "ncclRecv",
+        NcclStackLane.CPU,
+        rank=communicator.rank,
+        communicator_id=communicator.communicator_id,
+        operation_id=op_id,
+        send_peer_rank=None,
+        receive_peer_rank=checked_peer,
+        value=payload,
+    )
+    plan = communicator.stack._planner.plan_flexible_collective(
+        communicator,
+        operation_id=op_id,
+        payload_bytes=payload,
+        step_count=step_count,
+        step_bytes=payload,
+        wire_bytes=payload,
+        phase="recv",
+        is_p2p=True,
+        send_peer_rank=None,
+        receive_peer_rank=checked_peer,
+    )
+    completion = _execute_flexible_plan(
+        communicator,
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        device_runner="runRecv",
+        device_runner_value=len(plan.chunks),
+        send_peer_rank=None,
+        receive_peer_rank=checked_peer,
+    )
+    return NcclCollectiveResult(
+        operation_id=op_id,
+        route=route,
+        plan=plan,
+        events=communicator.stack.events[start_event:],
+        channel_snapshots=communicator.snapshots(),
+        completion_event=completion,
+    )
+
+
 __all__ = [
     "NCCL_STACK_EVENT_SCHEMA",
     "NcclCollectiveResult",
@@ -1687,9 +2742,13 @@ __all__ = [
     "NcclStackEvent",
     "NcclStackEventKind",
     "NcclStackLane",
+    "ncclAllGather",
     "ncclAllReduce",
+    "ncclBroadcast",
     "ncclCommInitRank",
     "ncclNetRegMr",
+    "ncclRecv",
+    "ncclSend",
     "nccl_stack_event_from_json",
     "nccl_stack_event_to_json",
     "nccl_stack_events_from_json",

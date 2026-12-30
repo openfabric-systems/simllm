@@ -1,0 +1,77 @@
+{
+  "schema": "simllm-native-communicator-entries-expectations-v1",
+  "study_id": "native_communicator_entries_v1",
+  "task_ids": [
+    "VLLM-20",
+    "SGL-14"
+  ],
+  "pre_registered": true,
+  "calibration_claim": false,
+  "audited_nccl_release": {
+    "tag": "v2.30.7-1",
+    "commit": "73cf112295c33aee2b895f329f592f2a9b4b0f97",
+    "entry_points": [
+      "ncclAllReduce",
+      "ncclAllGather",
+      "ncclBroadcast",
+      "ncclSend",
+      "ncclRecv"
+    ]
+  },
+  "domain_extension_matrix": {
+    "group_sizes": [
+      2,
+      4,
+      8
+    ],
+    "non_divisible_payload_bytes": [
+      1,
+      7,
+      10,
+      13,
+      65,
+      1031
+    ],
+    "zero_payload_bytes": 0,
+    "stack_config": {
+      "channel_count": 2,
+      "chunk_bytes": 16,
+      "fifo_slots_per_channel": 2,
+      "warps_per_channel": 2
+    }
+  },
+  "fatal_guards": [
+    "G1_external_out_dir_and_frozen_expectations_sha",
+    "G2_nccl_event_stream_causality_and_zero_time_clock",
+    "G3_compatibility_off_path_byte_and_timestamp_identity",
+    "G4_frozen_sglang_step_record_fixtures_unchanged",
+    "G5_pinned_vllm_and_sglang_signature_and_ast_audit",
+    "G6_buffer_registration_gate_enforced_across_all_five_entries"
+  ],
+  "scored_behavioral_instances": [
+    "B1_all_gather_native_ring_identity_and_shape",
+    "B2_sglang_all_gather_output_list_form_native_identity",
+    "B3_broadcast_root_interior_leaf_peer_roles",
+    "B4_send_directed_p2p_identity_and_proxy_leg",
+    "B5_recv_directed_p2p_identity_and_receive_proxy_leg",
+    "B6_zero_payload_explicit_native_representation",
+    "B7_non_divisible_payload_domain_extension_and_byte_conservation",
+    "B8_shared_vllm_and_sglang_event_identity_across_native_entries",
+    "B9_live_pinned_vllm_environment_native_and_compat_execution",
+    "B10_live_pinned_sglang_environment_native_output_list_and_compat_execution"
+  ],
+  "exact_oracle_groups": [
+    "E1_all_reduce_reference_stack_preservation",
+    "E2_compatibility_off_path_json_digest_preservation",
+    "E3_native_wire_byte_conservation",
+    "E4_singleton_identity_bypass"
+  ],
+  "scored_refusal_controls": [
+    "R1_invalid_peer_or_root_refused_before_consuming_operation_id",
+    "R2_sglang_output_list_mismatch_refused_before_consuming_operation_id",
+    "R3_all_gather_invalid_dim_refused_before_consuming_operation_id",
+    "R4_negative_or_non_int_payload_refused_in_native_entries",
+    "R5_compatibility_off_path_still_refuses_non_ring_divisible_payload",
+    "R6_unregistered_buffer_refused_when_registration_gate_enabled"
+  ]
+}
