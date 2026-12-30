@@ -199,9 +199,10 @@ def _verify_crossbar_invariants(
     events = crossbar.events()
     if [ev.event_id for ev in events] != list(range(len(events))):
         return False
-    cycles = [ev.cycle for ev in events]
-    if cycles != sorted(cycles):
-        return False
+    for epoch_events in crossbar.events_by_epoch():
+        cycles = [ev.cycle for ev in epoch_events]
+        if cycles != sorted(cycles):
+            return False
     pushes_by_lane: dict[str, list[XpuCrossbarEvent]] = {}
     consumes_by_lane: dict[str, list[XpuCrossbarEvent]] = {}
     for ev in events:

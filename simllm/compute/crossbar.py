@@ -20,6 +20,7 @@ registries, or service-model fits.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from collections import deque
@@ -742,6 +743,7 @@ class XpuStreamingCrossbar:
             lanes_by_id[lane.lane_id] = lane
         self._lanes = lanes_by_id
         self._events: list[XpuCrossbarEvent] = []
+        self._epoch_offsets: list[int] = [0]
         self._next_event_id: int = 0
         self._next_descriptor_seq: int = 0
 
@@ -950,6 +952,18 @@ class XpuStreamingCrossbar:
     def events(self) -> tuple[XpuCrossbarEvent, ...]:
         return tuple(self._events)
 
+    def events_by_epoch(self) -> tuple[tuple[XpuCrossbarEvent, ...], ...]:
+        """Return recorded events partitioned by isolated replay epoch."""
+
+        if not self._events:
+            return ()
+        bounds = [*self._epoch_offsets, len(self._events)]
+        slices: list[tuple[XpuCrossbarEvent, ...]] = []
+        for start, end in itertools.pairwise(bounds):
+            if end > start:
+                slices.append(tuple(self._events[start:end]))
+        return tuple(slices)
+
     def lane_summaries(self) -> tuple[XpuCrossbarLaneSummary, ...]:
         return tuple(lane.summary() for lane in self._lanes.values())
 
@@ -968,11 +982,14 @@ class XpuStreamingCrossbar:
             )
         for lane in self._lanes.values():
             lane._last_push_cycle = 0
+        if self._events and self._epoch_offsets[-1] != len(self._events):
+            self._epoch_offsets.append(len(self._events))
 
     def reset(self) -> None:
         for lane in self._lanes.values():
             lane.reset()
         self._events.clear()
+        self._epoch_offsets = [0]
         self._next_event_id = 0
         self._next_descriptor_seq = 0
 
