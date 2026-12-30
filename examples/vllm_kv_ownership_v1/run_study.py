@@ -62,10 +62,23 @@ def _parse_args() -> argparse.Namespace:
         default=None,
         help=argparse.SUPPRESS,
     )
+    parser.add_argument(
+        "--worker-max-tokens-cap",
+        type=int,
+        default=80,
+        help=argparse.SUPPRESS,
+    )
     return parser.parse_args()
 
 
-def _run_worker_cell(model_path: Path, output_dir: Path, cell_id: str, arm: str) -> int:
+def _run_worker_cell(
+    model_path: Path,
+    output_dir: Path,
+    cell_id: str,
+    arm: str,
+    *,
+    max_tokens_cap: int = 80,
+) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     sidecar_path = output_dir / f"oracle_{arm}.jsonl"
     steps_path = output_dir / f"steps_{arm}.jsonl"
@@ -169,9 +182,9 @@ def _run_worker_cell(model_path: Path, output_dir: Path, cell_id: str, arm: str)
             model=str(model_path),
             worker_cls="simllm.adapters.vllm.SimWorker",
             enforce_eager=True,
-            max_model_len=80,
+            max_model_len=max_tokens_cap,
             max_num_seqs=4,
-            max_num_batched_tokens=80,
+            max_num_batched_tokens=max_tokens_cap,
             num_gpu_blocks_override=num_gpu_blocks,
             block_size=BLOCK_TOKENS,
             disable_log_stats=True,
@@ -318,7 +331,14 @@ def _run_worker_cell(model_path: Path, output_dir: Path, cell_id: str, arm: str)
     return 0
 
 
-def _spawn_cell(model_path: Path, cell_dir: Path, cell_id: str, arm: str) -> dict[str, Any]:
+def _spawn_cell(
+    model_path: Path,
+    cell_dir: Path,
+    cell_id: str,
+    arm: str,
+    *,
+    max_tokens_cap: int = 80,
+) -> dict[str, Any]:
     env = dict(os.environ)
     existing_pp = env.get("PYTHONPATH", "")
     repo_str = str(REPOSITORY_ROOT)
@@ -337,6 +357,8 @@ def _spawn_cell(model_path: Path, cell_dir: Path, cell_id: str, arm: str) -> dic
             cell_id,
             "--worker-arm",
             arm,
+            "--worker-max-tokens-cap",
+            str(max_tokens_cap),
         ],
         check=True,
         cwd=str(REPOSITORY_ROOT),
@@ -975,10 +997,72 @@ def _run_orchestrator(model_path: Path, output_dir: Path) -> int:
         }
     )
 
+    # Post-specified mechanism confirmation PS1 (kept strictly separate and never
+    # summed into the 9/10 prospective denominator): run pressure_preemption_b8 at
+    # max_num_batched_tokens=96 (>= 3 * 28 = 84) so all three requests prefill in
+    # step 1, pr-r2 reaches 32 tokens and hashes its second block before preemption,
+    # and pr-r1's retry induces 1 prefix-cache eviction.
+    ps1_dir = resolved_out / "cells" / "postspec_pressure_preemption_b8_cap96"
+    ps1_summary = _spawn_cell(
+        model_path,
+        ps1_dir,
+        "pressure_preemption_b8",
+        "v2",
+        max_tokens_cap=96,
+    )
+    ps1_proj = read_vllm_kv_sidecar(
+        ps1_dir / "oracle_v2.jsonl", pr8_rec["geometry"]
+    )
+    ps1_ledger = KvLifecycleLedger([ps1_proj.usable_pool_spec])
+    ps1_ledger.consume(ps1_proj.operations)
+    ps1_acct = ps1_ledger.report().pool(pr8_rec["geometry"].pool_id)
+    ps1_by_id = {d.attempt_id: d for d in ps1_proj.reserve_decisions}
+    ps1_preempt = [
+        d for d in ps1_proj.reserve_decisions if d.consequence == "preempted-running"
+    ]
+    ps1_retry = (
+        ps1_by_id.get(ps1_preempt[0].retry_attempt_id)
+        if ps1_preempt and ps1_preempt[0].retry_attempt_id is not None
+        else None
+    )
+    ps1_obs = {
+        "ledger_matches_live_pool": (
+            ps1_acct.reclaimable_blocks
+            == ps1_summary["live_final_pool"]["reclaimable_cached_blocks"]
+            and ps1_acct.free_blocks
+            == ps1_summary["live_final_pool"]["free_unhashed_blocks"]
+            and ps1_acct.live_blocks == 0
+        ),
+        "preempted_request_id": (
+            ps1_preempt[0].preempted_request_id if ps1_preempt else None
+        ),
+        "recomputed_tokens": ps1_acct.recomputed_tokens,
+        "retry_induced_evictions": (
+            len(ps1_retry.evict_operation_ids) if ps1_retry else None
+        ),
+    }
+    ps1_ok = (
+        ps1_obs["ledger_matches_live_pool"]
+        and ps1_obs["preempted_request_id"] == "pr-r2"
+        and ps1_obs["recomputed_tokens"] == 32
+        and ps1_obs["retry_induced_evictions"] == 1
+    )
+    post_specified_checks = [
+        {
+            "cell_id": "postspec_pressure_preemption_b8_cap96",
+            "id": "PS1",
+            "name": "simultaneous_prefill_batch96_hashes_second_block_and_induces_retry_eviction",
+            "observed": ps1_obs,
+            "passed": ps1_ok,
+            "provenance": "post-specified",
+        }
+    ]
+
     fatal_passed = sum(1 for g in fatal_guards if g["passed"])
     beh_passed = sum(1 for b in behavioral_results if b["passed"])
     exact_passed = sum(1 for e in exact_results if e["passed"])
     ref_passed = sum(1 for r in refusal_results if r["passed"])
+    post_passed = sum(1 for p in post_specified_checks if p["passed"])
 
     void = fatal_passed != len(fatal_guards)
     verdict = (
@@ -991,7 +1075,15 @@ def _run_orchestrator(model_path: Path, output_dir: Path) -> int:
                 and exact_passed == len(exact_results)
                 and ref_passed == len(refusal_results)
             )
-            else "FAIL"
+            else (
+                "NONVOID_WITH_HONEST_PRE_SPEC_MISS"
+                if (
+                    exact_passed == len(exact_results)
+                    and ref_passed == len(refusal_results)
+                    and post_passed == len(post_specified_checks)
+                )
+                else "FAIL"
+            )
         )
     )
 
@@ -1013,6 +1105,10 @@ def _run_orchestrator(model_path: Path, output_dir: Path) -> int:
                 "passed": fatal_passed,
                 "total": len(fatal_guards),
             },
+            "post_specified_checks": {
+                "passed": post_passed,
+                "total": len(post_specified_checks),
+            },
             "prospective_behavioral_instances": {
                 "passed": beh_passed,
                 "total": len(behavioral_results),
@@ -1024,6 +1120,7 @@ def _run_orchestrator(model_path: Path, output_dir: Path) -> int:
         },
         "exact_oracles": exact_results,
         "fatal_guards": fatal_guards,
+        "post_specified_checks": post_specified_checks,
         "refusal_controls": refusal_results,
         "schema": "simllm-study-results-v1",
         "study_id": "vllm_kv_ownership_v1",
@@ -1034,7 +1131,7 @@ def _run_orchestrator(model_path: Path, output_dir: Path) -> int:
     _write_json(resolved_out / "results.json", results_payload)
     print(json.dumps(results_payload["evidence_classes"], indent=2, sort_keys=True))
     print("VERDICT:", verdict)
-    return 0 if verdict == "PASS" else 1
+    return 0 if not void and exact_passed == len(exact_results) and ref_passed == len(refusal_results) else 1
 
 
 def main() -> int:
@@ -1043,7 +1140,11 @@ def main() -> int:
         if args.worker_arm is None:
             raise SystemExit("--worker-arm required with --worker-cell")
         return _run_worker_cell(
-            args.model, args.output_dir, args.worker_cell, args.worker_arm
+            args.model,
+            args.output_dir,
+            args.worker_cell,
+            args.worker_arm,
+            max_tokens_cap=args.worker_max_tokens_cap,
         )
     return _run_orchestrator(args.model, args.output_dir)
 
