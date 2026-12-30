@@ -125,6 +125,7 @@ def renders_expert_combine(
     ep_ranks: Sequence[int] | None,
     *,
     routed_supply: RoutedMoeSupply | None = None,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> bool:
     """Whether this step renders a combine that returns a layer's MLP output.
 
@@ -148,6 +149,10 @@ approximation: when ``total_new_tokens * top_k * hidden_size *
         raise TypeError("record must be a StepRecord")
     if not isinstance(dims, ModelDims):
         raise TypeError("dims must be ModelDims")
+    if activation_precision is not None and not isinstance(
+        activation_precision, MoeActivationPrecision
+    ):
+        raise TypeError("activation_precision must be a MoeActivationPrecision")
     ranks = () if ep_ranks is None else tuple(ep_ranks)
     if dims.num_experts <= 0 or len(ranks) < 2:
         return False
@@ -155,8 +160,16 @@ approximation: when ``total_new_tokens * top_k * hidden_size *
         return False
     if routed_supply is not None:
         return True
+    element_width = (
+        dims.dtype_bytes
+        if activation_precision is None
+        else min(
+            activation_precision.dispatch_bytes_per_element,
+            activation_precision.combine_bytes_per_element,
+        )
+    )
     per_pair = (
-        record.total_new_tokens * dims.top_k * dims.hidden_size * dims.dtype_bytes
+        record.total_new_tokens * dims.top_k * dims.hidden_size * element_width
     ) // len(ranks)
     return per_pair > 0
 
@@ -167,6 +180,7 @@ def layer_tp_allreduce_sites(
     *,
     ep_ranks: Sequence[int] | None = None,
     routed_supply: RoutedMoeSupply | None = None,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> tuple[str, ...]:
     """The tensor-parallel allreduce sites one layer of this step executes.
 
@@ -223,7 +237,11 @@ def layer_tp_allreduce_sites(
     """
 
     if renders_expert_combine(
-        record, dims, ep_ranks, routed_supply=routed_supply
+        record,
+        dims,
+        ep_ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
     ):
         return EXPERT_PARALLEL_TP_ALLREDUCE_SITES
     return TP_ALLREDUCE_SITES
@@ -235,12 +253,18 @@ def _planned_collective_work(
     tp_ranks: Sequence[int],
     ep_ranks: Sequence[int] | None,
     routed_supply: RoutedMoeSupply | None,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> dict[tuple[str, int, str], tuple[CollectiveWork, int]]:
     """Return traffic-owned collective work indexed by semantic call site."""
 
     planned: dict[tuple[str, int, str], tuple[CollectiveWork, int]] = {}
     for operation in step_tp_allreduces(
-        record, dims, tp_ranks, ep_ranks=ep_ranks, routed_supply=routed_supply
+        record,
+        dims,
+        tp_ranks,
+        ep_ranks=ep_ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
     ):
         key = ("tp", operation.layer, operation.site)
         planned[key] = (
@@ -258,6 +282,7 @@ def _planned_collective_work(
         dims,
         ep_ranks if ep_ranks is not None else (),
         routed_supply=routed_supply,
+        activation_precision=activation_precision,
     ):
         key = ("moe", operation.layer, operation.phase)
         planned[key] = (
@@ -412,6 +437,7 @@ def _planned_collective_instances(
     ep_ranks: Sequence[int] | None,
     routed_supply: RoutedMoeSupply | None,
     observations: ExecutionObservations,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> tuple[
     dict[tuple[int | None, str, int, str], tuple[CollectiveWork, int]],
     dict[int | None, StepRecord],
@@ -427,6 +453,7 @@ def _planned_collective_instances(
             tp_ranks,
             ep_ranks,
             routed_supply,
+            activation_precision=activation_precision,
         ).items():
             planned[(microbatch, *key)] = value
     return planned, batch_records
@@ -453,6 +480,7 @@ def _validate_microbatch_partition(
     routed_supply: RoutedMoeSupply | None,
     batch_records: dict[int | None, StepRecord],
     planned: dict[tuple[int | None, str, int, str], tuple[CollectiveWork, int]],
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> None:
     if set(batch_records) == {None}:
         return
@@ -462,6 +490,7 @@ def _validate_microbatch_partition(
         tp_ranks,
         ep_ranks,
         routed_supply,
+        activation_precision=activation_precision,
     )
     microbatches = tuple(sorted(key for key in batch_records if key is not None))
     for semantic_key, (full_work, _) in full.items():
@@ -547,6 +576,8 @@ def routed_moe_conservation(
     dims: ModelDims,
     ep_ranks: Sequence[int] | None,
     routed_supply: RoutedMoeSupply | None,
+    *,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> RoutedConservationReport | None:
     """Check the step's routed byte plan against independent token ownership.
 
@@ -556,6 +587,10 @@ def routed_moe_conservation(
     routing walk that produced the byte table.
     """
 
+    if activation_precision is not None and not isinstance(
+        activation_precision, MoeActivationPrecision
+    ):
+        raise TypeError("activation_precision must be a MoeActivationPrecision")
     ranks = tuple(ep_ranks) if ep_ranks is not None else ()
     if not ranks:
         return None
@@ -564,9 +599,20 @@ def routed_moe_conservation(
         dims,
         ranks,
         routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     if not operations:
         return None
+    dispatch_elem = (
+        dims.dtype_bytes
+        if activation_precision is None
+        else activation_precision.dispatch_bytes_per_element
+    )
+    combine_vector_bytes = (
+        None
+        if activation_precision is None
+        else dims.hidden_size * activation_precision.combine_bytes_per_element
+    )
     ownership = RoutedTokenOwnership(
         engine_rank=(
             routed_supply.engine_rank if routed_supply is not None else ranks[0]
@@ -578,7 +624,8 @@ def routed_moe_conservation(
         ),
         num_layers=dims.num_layers,
         top_k=dims.top_k,
-        vector_bytes=dims.hidden_size * dims.dtype_bytes,
+        vector_bytes=dims.hidden_size * dispatch_elem,
+        combine_vector_bytes=combine_vector_bytes,
     )
     return routed_moe_conservation_report(
         _routed_phase_tables(operations),
@@ -600,6 +647,7 @@ def lower_step_observations(
     *,
     ep_ranks: Sequence[int] | None = None,
     routed_supply: RoutedMoeSupply | None = None,
+    activation_precision: MoeActivationPrecision | None = None,
     attach_collective_plan: bool = True,
 ) -> ExecutionGraph:
     """Bind adapter-observed ordering to traffic-planned collective work.
@@ -646,6 +694,10 @@ def lower_step_observations(
         raise TypeError("observations.operations must be a tuple")
     if not isinstance(observations.completion_operation_ids, tuple):
         raise TypeError("observations.completion_operation_ids must be a tuple")
+    if activation_precision is not None and not isinstance(
+        activation_precision, MoeActivationPrecision
+    ):
+        raise TypeError("activation_precision must be a MoeActivationPrecision")
 
     planned, batch_records = _planned_collective_instances(
         record,
@@ -654,6 +706,7 @@ def lower_step_observations(
         ep_ranks,
         routed_supply,
         observations,
+        activation_precision=activation_precision,
     )
     _validate_microbatch_partition(
         record,
@@ -663,8 +716,15 @@ def lower_step_observations(
         routed_supply,
         batch_records,
         planned,
+        activation_precision=activation_precision,
     )
-    conservation = routed_moe_conservation(record, dims, ep_ranks, routed_supply)
+    conservation = routed_moe_conservation(
+        record,
+        dims,
+        ep_ranks,
+        routed_supply,
+        activation_precision=activation_precision,
+    )
     if conservation is not None:
         conservation.require_conserved()
     lowered: list[ExecutionOperation] = []
@@ -745,6 +805,7 @@ def step_tp_allreduces(
     *,
     ep_ranks: Sequence[int] | None = None,
     routed_supply: RoutedMoeSupply | None = None,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> list[TpAllReduce]:
     """The step's TP collectives, empty when the step produces no traffic.
 
@@ -766,7 +827,11 @@ def step_tp_allreduces(
     if payload <= 0:
         return []
     sites = layer_tp_allreduce_sites(
-        record, dims, ep_ranks=ep_ranks, routed_supply=routed_supply
+        record,
+        dims,
+        ep_ranks=ep_ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     return [
         TpAllReduce(layer=layer, site=site, ranks=ranks, payload_bytes=payload)
@@ -1256,9 +1321,15 @@ def step_routed_moe_work(
     dims: ModelDims,
     ep_ranks: Sequence[int],
     supply: RoutedMoeSupply,
+    *,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> tuple[RoutedMoeLayerWork, ...]:
     """Retain local and remote expert rows with their exact traffic projection."""
 
+    if activation_precision is not None and not isinstance(
+        activation_precision, MoeActivationPrecision
+    ):
+        raise TypeError("activation_precision must be a MoeActivationPrecision")
     validate_routed_moe_supply(supply)
     if supply.lifetimes is not None:
         for request in record.scheduled:
@@ -1269,6 +1340,12 @@ def step_routed_moe_work(
         record, dims, tuple(ep_ranks), supply, include_expert_assignments=True,
     )
     operations = _routed_moe_alltoalls_from_layers(layers)
+    if activation_precision is not None:
+        operations = _apply_moe_precision(
+            operations,
+            model_bytes_per_element=dims.dtype_bytes,
+            precision=activation_precision,
+        )
     return tuple(
         RoutedMoeLayerWork(
             layer.layer, layer.placement_epoch, layer.ranks,
@@ -1504,7 +1581,13 @@ def step_moe_alltoalls(
     elif not isinstance(activation_precision, MoeActivationPrecision):
         raise TypeError("activation_precision must be a MoeActivationPrecision")
     ranks = tuple(ep_ranks)
-    if not renders_expert_combine(record, dims, ranks, routed_supply=routed_supply):
+    if not renders_expert_combine(
+        record,
+        dims,
+        ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
+    ):
         return []
     if routed_supply is not None:
         return _apply_moe_precision(
@@ -1593,6 +1676,21 @@ def _group_routed_messages(
     )
 
 
+def _scale_routed_messages(
+    messages: tuple[RoutedMoeMessage, ...],
+    *,
+    numerator: int,
+    denominator: int,
+) -> tuple[RoutedMoeMessage, ...]:
+    scaled = []
+    for message in messages:
+        product = message.payload_bytes * numerator
+        if product % denominator:
+            raise ValueError("MoE precision does not preserve whole payload bytes")
+        scaled.append(replace(message, payload_bytes=product // denominator))
+    return tuple(scaled)
+
+
 def step_moe_message_sequences(
     record: StepRecord,
     dims: ModelDims,
@@ -1600,6 +1698,7 @@ def step_moe_message_sequences(
     *,
     routed_supply: RoutedMoeSupply,
     grouping: MoeMessageGrouping,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> list[MoeMessageSequence]:
     """Derive ordered MoE messages from captured per-token routing.
 
@@ -1615,6 +1714,10 @@ def step_moe_message_sequences(
 
     if not isinstance(grouping, MoeMessageGrouping):
         raise TypeError("grouping must be a MoeMessageGrouping")
+    if activation_precision is not None and not isinstance(
+        activation_precision, MoeActivationPrecision
+    ):
+        raise TypeError("activation_precision must be a MoeActivationPrecision")
     ranks = tuple(ep_ranks)
     layers = _routed_moe_dispatch_layers(
         record, dims, ranks, routed_supply
@@ -1623,6 +1726,12 @@ def step_moe_message_sequences(
         return []
 
     aggregate = _routed_moe_alltoalls_from_layers(layers)
+    if activation_precision is not None:
+        aggregate = _apply_moe_precision(
+            aggregate,
+            model_bytes_per_element=dims.dtype_bytes,
+            precision=activation_precision,
+        )
     aggregate_by_key = {
         (operation.layer, operation.phase): operation for operation in aggregate
     }
@@ -1634,6 +1743,17 @@ def step_moe_message_sequences(
             _transpose_routed_messages(layer.messages),
             grouping,
         )
+        if activation_precision is not None:
+            dispatch_messages = _scale_routed_messages(
+                dispatch_messages,
+                numerator=activation_precision.dispatch_bytes_per_element,
+                denominator=dims.dtype_bytes,
+            )
+            combine_messages = _scale_routed_messages(
+                combine_messages,
+                numerator=activation_precision.combine_bytes_per_element,
+                denominator=dims.dtype_bytes,
+            )
         for phase, messages in (
             ("dispatch", dispatch_messages),
             ("combine", combine_messages),
@@ -1725,6 +1845,8 @@ def compare_request_moe_fidelity(
     ep_ranks: Sequence[int],
     routed_supply: RoutedMoeSupply,
     messages: Sequence[GoalMessage],
+    *,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> RequestFidelityReport:
     """Compare rendered messages with the scheduled routed-supply authority."""
 
@@ -1733,6 +1855,7 @@ def compare_request_moe_fidelity(
         dims,
         ep_ranks,
         routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     return _compare_operations_to_messages(record, operations, messages)
 
@@ -1743,6 +1866,8 @@ def validate_request_moe_fidelity(
     ep_ranks: Sequence[int],
     routed_supply: RoutedMoeSupply,
     messages: Sequence[GoalMessage],
+    *,
+    activation_precision: MoeActivationPrecision | None = None,
 ) -> RequestFidelityReport:
     """Fail closed unless every rendered request byte matches captured routing."""
 
@@ -1752,6 +1877,7 @@ def validate_request_moe_fidelity(
         ep_ranks,
         routed_supply,
         messages,
+        activation_precision=activation_precision,
     ).require_match()
 
 
@@ -1800,7 +1926,12 @@ def render_step_goal(
     stands).
     """
     tp_ops = step_tp_allreduces(
-        record, dims, tp_ranks, ep_ranks=ep_ranks, routed_supply=routed_supply
+        record,
+        dims,
+        tp_ranks,
+        ep_ranks=ep_ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     moe_ops = step_moe_alltoalls(
         record,
@@ -1908,8 +2039,14 @@ def render_step_goal(
     for rank in range(num_goal_ranks):
         if rank not in used:
             trace.rank(rank).calc(0)
-    if moe_ops:
-        report = routed_moe_conservation(record, dims, ep_ranks, routed_supply)
+    if moe_ops and uniform_tokens_per_rank is None:
+        report = routed_moe_conservation(
+            record,
+            dims,
+            ep_ranks,
+            routed_supply,
+            activation_precision=activation_precision,
+        )
         if report is not None:
             report.require_conserved()
     if any(operation.request_pair_payload_bytes for operation in moe_ops):
@@ -1926,6 +2063,7 @@ def render_sequenced_step_goal(
     ep_ranks: Sequence[int],
     routed_supply: RoutedMoeSupply,
     message_grouping: MoeMessageGrouping,
+    activation_precision: MoeActivationPrecision | None = None,
     num_goal_ranks: int | None = None,
     base_tag: int = 1000,
 ) -> GoalTrace:
@@ -1938,7 +2076,12 @@ def render_sequenced_step_goal(
     """
 
     tp_ops = step_tp_allreduces(
-        record, dims, tp_ranks, ep_ranks=ep_ranks, routed_supply=routed_supply
+        record,
+        dims,
+        tp_ranks,
+        ep_ranks=ep_ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     moe_sequences = step_moe_message_sequences(
         record,
@@ -1946,6 +2089,7 @@ def render_sequenced_step_goal(
         ep_ranks,
         routed_supply=routed_supply,
         grouping=message_grouping,
+        activation_precision=activation_precision,
     )
     if not tp_ops and not moe_sequences:
         raise ValueError(
@@ -2055,6 +2199,7 @@ def render_sequenced_step_goal(
         dims,
         ep_ranks,
         routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     _compare_operations_to_messages(record, aggregate, trace.messages).require_match()
     for sequence in moe_sequences:
@@ -2173,7 +2318,12 @@ def step_communication_phases(
     """Expand a step into serial phases of positive directed transfers."""
 
     tp_ops = step_tp_allreduces(
-        record, dims, tp_ranks, ep_ranks=ep_ranks, routed_supply=routed_supply
+        record,
+        dims,
+        tp_ranks,
+        ep_ranks=ep_ranks,
+        routed_supply=routed_supply,
+        activation_precision=activation_precision,
     )
     moe_ops = step_moe_alltoalls(
         record,

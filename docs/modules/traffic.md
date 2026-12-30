@@ -102,17 +102,29 @@ projection without charging the analytic local duration again.
 - `step_moe_alltoalls`: the same record plus MoE
   `ModelDims` plus an expert-parallel group of W GOAL ranks maps to the
   step's MoE traffic: per MoE layer, a dispatch pairwise all-to-allv then
-  a combine pairwise all-to-allv. Without an optional `RoutedMoeSupply`,
+  a combine pairwise all-to-allv. Optional `MoeActivationPrecision`
+  (`dispatch_dtype_bytes`, `combine_dtype_bytes`) scales expert-dispatch and
+  expert-combine vector widths independently across `renders_expert_combine`,
+  `layer_tp_allreduce_sites`, `step_tp_allreduces`, `step_moe_alltoalls`,
+  `step_routed_moe_work`, `step_moe_message_sequences`,
+  `render_sequenced_step_goal`, `routed_moe_conservation`
+  (`RoutedTokenOwnership.combine_vector_bytes`), `lower_step_observations`,
+  `SerialStepLowerer`, `ObservedStepLowerer`, `lower_routed_step`,
+  `DeviceRuntimeStepSink` and `HtsimStepSink` (`TRAF-75`,
+  [examples/moe_directional_precision_v1/RESULTS.md](../../examples/moe_directional_precision_v1/RESULTS.md));
+  omitting it (`None`) retains the exact symmetric `ModelDims.dtype_bytes`
+  baseline byte for byte. Without an optional `RoutedMoeSupply`,
   the first EP rank is the one modeled engine and uses the uniform payload
-  `total_new_tokens * top_k * hidden_size * dtype_bytes // W` to every
+  `total_new_tokens * top_k * hidden_size * phase_dtype_bytes // W` to every
   other rank. The router spreads this one engine's (token, expert)
   assignments evenly over the EP group and its own 1/W share stays local,
   off the fabric. `RoutedMoeSupply` instead declares one `engine_rank`, then
   joins either the strict `simllm-routed-experts-v1` projection or the packed
   routing arena to immutable placement snapshots and a step-to-epoch map. It
   slices each scheduled prefill or decode phase, emits one hidden vector from
-  that engine per token and remote destination rank, pre-reduces combine to
-  the transposed pair table and records the selected epoch on the graph
+  that engine per token and remote destination rank at the dispatch element
+  width, pre-reduces combine to the transposed pair table scaled by the combine
+  element width and records the selected epoch on the graph
   operation. Peer EP ranks own experts but carry zero scheduled tokens in
   this isolated projection. Full peer-engine population requires explicit,
   independently routed peer workloads under TRAF-26. Dense dims, an EP world
@@ -1549,15 +1561,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   the resulting TTFT or TPOT change against held-out multi-node evidence.
   TRAF-26 owns supplying complete peer workloads; this entry owns the active
   surrogate's routing-geometry precision.
-- TRAF-75 (Precision; P1; M): propagate separate expert-dispatch and
-  expert-combine element widths from supported framework configuration through
-  the execution graph and traffic lowering. The traffic seam accepts explicit
-  directional precision, while callers that omit it retain the exact symmetric
-  model-dtype baseline. Acceptance covers FP8 dispatch with ordinary BF16
-  combine, an explicitly enabled low-precision combine mode, and the symmetric
-  bypass, then demonstrates the expected byte and TTFT or TPOT changes through
-  the supported metric chain. This entry owns combine-precision selection;
-  TRAF-78 owns destination geometry and TRAF-77 owns transport calibration.
 - TRAF-76 (Precision; P1; L): complete H200 intra-node collective precision
   beyond the selectable aggregate completion authority. The
   [completion publication](../../examples/collective_floor_calibration_v1/COMPLETION_RESULTS.md)
@@ -1588,8 +1591,9 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   visible as a 46-of-63 refutation of the paired-operation trend ratio. TRAF-76
   stays open for the packet integration in TRAF-82 and genuinely
   independent H200 validation in TRAF-84. TRAF-77 owns cross-node transport
-  calibration, TRAF-78 owns destination geometry, TRAF-75 owns directional
-  precision selection, and COMP-89 owns independent calibration of the
+  calibration, TRAF-78 owns destination geometry, directional dispatch and
+  combine precision selection landed in TRAF-75, and COMP-89 owns independent
+  calibration of the
   external NCCL extrapolation.
 - TRAF-82 (Precision; P1; L): complete the packetized H200 intra-node
   collective. The

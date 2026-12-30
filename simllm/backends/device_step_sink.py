@@ -57,6 +57,7 @@ from simllm.core import (
     with_run_provenance_ref,
     write_run_provenance_v2,
 )
+from simllm.traffic import MoeActivationPrecision
 
 
 @dataclass(frozen=True)
@@ -378,6 +379,30 @@ class DeviceRuntimeStepSink:
             raise RuntimeError("cannot bind an expert group after step execution")
         self.lowerer = ObservedStepLowerer(
             replace(self.lowerer.config, ep_ranks=ranks)
+        )
+
+    def bind_moe_activation_precision(
+        self,
+        precision: MoeActivationPrecision,
+    ) -> None:
+        """Adopt adapter-derived directional MoE widths before any step."""
+
+        if not isinstance(precision, MoeActivationPrecision):
+            raise TypeError("precision must be a MoeActivationPrecision")
+        current = self.lowerer.config.moe_activation_precision
+        if current is not None and current != precision:
+            raise RuntimeError(
+                "DeviceRuntimeStepSink already declares MoE activation precision "
+                f"{current}, which disagrees with the adapter-derived {precision}"
+            )
+        if current is not None:
+            return
+        if self._outcomes:
+            raise RuntimeError(
+                "cannot bind MoE activation precision after step execution"
+            )
+        self.lowerer = ObservedStepLowerer(
+            replace(self.lowerer.config, moe_activation_precision=precision)
         )
 
     def __call__(

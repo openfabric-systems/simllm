@@ -1,0 +1,278 @@
+{
+  "behavioral_bands": {
+    "packet_200g_over_400g_prefill_excess_ratio_band": [
+      1.95,
+      2.05
+    ],
+    "packet_rnic_nn_400g_decode_compute_plus_floor_mean_ps": 145736000,
+    "packet_rnic_nn_400g_decode_excess_ratio_dir_1_2_over_sym_2_2_band": [
+      0.77,
+      0.85
+    ],
+    "packet_rnic_nn_400g_decode_excess_ratio_low_1_1_over_sym_2_2_band": [
+      0.55,
+      0.68
+    ],
+    "packet_rnic_nn_400g_prefill_compute_plus_floor_ps": 145704000,
+    "packet_rnic_nn_400g_prefill_excess_ratio_dir_1_2_over_sym_2_2_band": [
+      0.735,
+      0.77
+    ],
+    "packet_rnic_nn_400g_prefill_excess_ratio_low_1_1_over_sym_2_2_band": [
+      0.49,
+      0.53
+    ]
+  },
+  "calibration_claim": false,
+  "evidence_classes": {
+    "exact_oracles": [
+      "E1_vllm_and_sglang_framework_config_directional_precision_extraction_exact",
+      "E2_routed_and_uniform_directional_byte_tables_and_conservation_exact",
+      "E3_symmetric_bypass_and_explicit_2_2_preserve_baseline_graph_goal_and_packet_timings_exact",
+      "E4_coarse_device_runtime_source_and_receiver_ingress_ttft_tpot_exact",
+      "E5_htsim_rnic_nn_fluid_ttft_tpot_and_86056960_ps_phase_halving_exact",
+      "E6_observed_dbo_microbatch_routed_compute_and_sequenced_goal_lowering_exact"
+    ],
+    "fatal_guards": [
+      "G1_expectations_sha256_and_freeze_commit_ancestry_verified",
+      "G2_live_pinned_vllm_and_sglang_subprocesses_execute_cleanly",
+      "G3_directional_conservation_holds_across_all_captured_and_single_engine_arms",
+      "G4_all_lowered_execution_graphs_and_collective_plans_validate_cleanly",
+      "G5_evidence_classes_reported_separately_and_never_summed",
+      "G6_worktree_clean_and_no_calibration_claim_asserted"
+    ],
+    "prospective_behavioral_instances": [
+      "B1_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_bf16_combine_in_band",
+      "B2_packet_rnic_nn_prefill_excess_ratio_fp8_dispatch_fp8_combine_in_band",
+      "B3_packet_rnic_nn_decode_excess_ratio_fp8_dispatch_bf16_combine_in_band",
+      "B4_packet_rnic_nn_decode_excess_ratio_fp8_dispatch_fp8_combine_in_band",
+      "B5_strict_ttft_and_tpot_ordering_and_200g_400g_inverse_rate_scaling_across_chains",
+      "B6_observed_two_microbatch_dbo_overlap_reduces_decode_latency_in_all_three_precisions"
+    ],
+    "refusal_controls": [
+      "R1_invalid_moe_activation_precision_widths_and_types_rejected",
+      "R2_sub_byte_nvfp4_and_fp4_framework_moe_configs_rejected_fail_closed",
+      "R3_unknown_framework_moe_dispatch_or_combine_dtype_rejected_fail_closed",
+      "R4_directional_conservation_rejects_unscaled_1_1_combine_under_1_2_ownership",
+      "R5_directional_conservation_rejects_non_vector_multiple_dispatch_or_combine_bytes",
+      "R6_lower_step_observations_rejects_stale_symmetric_observed_pair_table_under_1_2_plan"
+    ]
+  },
+  "exact_baselines_and_oracles": {
+    "captured_fixture": {
+      "ep_ranks": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56
+      ],
+      "hidden_size": 1024,
+      "local_num_experts": 4,
+      "model_dtype_bytes": 2,
+      "num_experts": 32,
+      "num_layers": 24,
+      "rnic_rate_bps": 400000000000,
+      "step0_baseline_execution_graph_sha256": "c4e4cdd917f358500b76cda63502dede0e62af62436e3b9deec99fcf41895497",
+      "step0_baseline_goal_sha256": "232910adc7f9e7aea44b3435e2384308b1cf987f51d3c61bed4557f42d359844",
+      "step_compute_ps": [
+        49704000,
+        49728000,
+        49728000,
+        49752000
+      ],
+      "top_k": 8,
+      "tp_ranks": [
+        0
+      ]
+    },
+    "coarse_device_runtime_receiver_ingress": {
+      "dir_1_2": {
+        "step_latencies_ps": [
+          307874880,
+          65886720,
+          65825280,
+          65787840
+        ],
+        "tpot_ps": 65833280,
+        "ttft_ps": 307874880
+      },
+      "low_1_1": {
+        "step_latencies_ps": [
+          221817920,
+          60500480,
+          60459520,
+          60442560
+        ],
+        "tpot_ps": 60467520,
+        "ttft_ps": 221817920
+      },
+      "sym_2_2": {
+        "step_latencies_ps": [
+          393931840,
+          71272960,
+          71191040,
+          71133120
+        ],
+        "tpot_ps": 71199040,
+        "ttft_ps": 393931840
+      }
+    },
+    "coarse_device_runtime_source_only": {
+      "dir_1_2": {
+        "step_latencies_ps": [
+          161729600,
+          57080320,
+          57059840,
+          57063360
+        ],
+        "tpot_ps": 57067840,
+        "ttft_ps": 161729600
+      },
+      "low_1_1": {
+        "step_latencies_ps": [
+          148745280,
+          56097280,
+          56076800,
+          56080320
+        ],
+        "tpot_ps": 56084800,
+        "ttft_ps": 148745280
+      },
+      "sym_2_2": {
+        "step_latencies_ps": [
+          247786560,
+          62466560,
+          62425600,
+          62408640
+        ],
+        "tpot_ps": 62433600,
+        "ttft_ps": 247786560
+      }
+    },
+    "directional_bytes": {
+      "dir_1_2": {
+        "combine_bytes": [
+          8605696,
+          538624,
+          536576,
+          534528
+        ],
+        "dispatch_bytes": [
+          4302848,
+          269312,
+          268288,
+          267264
+        ]
+      },
+      "low_1_1": {
+        "combine_bytes": [
+          4302848,
+          269312,
+          268288,
+          267264
+        ],
+        "dispatch_bytes": [
+          4302848,
+          269312,
+          268288,
+          267264
+        ]
+      },
+      "sym_2_2": {
+        "combine_bytes": [
+          8605696,
+          538624,
+          536576,
+          534528
+        ],
+        "dispatch_bytes": [
+          8605696,
+          538624,
+          536576,
+          534528
+        ]
+      }
+    },
+    "framework_config_matrix": {
+      "sglang_deepep_bf16_override": [
+        2,
+        2
+      ],
+      "sglang_deepep_fp8_dispatch_bf16_combine": [
+        1,
+        2
+      ],
+      "sglang_mori_fp8_dispatch_bf16_combine": [
+        1,
+        2
+      ],
+      "sglang_mori_low_precision_fp8_combine": [
+        1,
+        1
+      ],
+      "sglang_symmetric_bypass": null,
+      "vllm_fp8_dispatch_bf16_combine": [
+        1,
+        2
+      ],
+      "vllm_non_reducing_bypass": null,
+      "vllm_symmetric_bf16": [
+        2,
+        2
+      ],
+      "vllm_symmetric_bypass": null
+    },
+    "htsim_rnic_nn_400g_baseline": {
+      "sym_2_2_step_latencies_ps": [
+        504065600,
+        176857600,
+        176939520,
+        176881600
+      ],
+      "sym_2_2_ttft_ps": 504065600
+    },
+    "htsim_rnic_nn_fluid_400g": {
+      "dir_1_2": {
+        "step_latencies_ps": [
+          403874928,
+          161886768,
+          161825328,
+          161787888
+        ],
+        "tpot_ps": 161833328,
+        "ttft_ps": 403874928
+      },
+      "low_1_1": {
+        "step_latencies_ps": [
+          317817968,
+          156500528,
+          156459568,
+          156442608
+        ],
+        "tpot_ps": 156467568,
+        "ttft_ps": 317817968
+      },
+      "phase_halving_decode_mean_delta_ps": 5365760,
+      "phase_halving_prefill_delta_ps": 86056960,
+      "sym_2_2": {
+        "step_latencies_ps": [
+          489931888,
+          167273008,
+          167191088,
+          167133168
+        ],
+        "tpot_ps": 167199088,
+        "ttft_ps": 489931888
+      }
+    }
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "moe_directional_precision_v1",
+  "tasks": [
+    "TRAF-75"
+  ]
+}
