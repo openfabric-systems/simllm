@@ -19,7 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from simllm.core.precision import RequestOutcomeLevel
 from simllm.preplay import (
+    FRAMEWORK_PREPLAY_TRACE_SCHEMA,
     JoinedRequest,
     PreplayReplayRun,
     read_preplay_replay_run,
@@ -136,6 +138,12 @@ class SglReplayTokenSource:
     @property
     def trace_sha256(self) -> str:
         return self.run.trace.sha256
+
+    @property
+    def precision_request_outcome_level(self) -> RequestOutcomeLevel:
+        if self.run.trace.schema == FRAMEWORK_PREPLAY_TRACE_SCHEMA:
+            return RequestOutcomeLevel.FRAMEWORK_CPU_ORACLE
+        return RequestOutcomeLevel.PREPLAY_ORACLE
 
     def request(self, request_id: str) -> JoinedRequest:
         """Return the joined outcome for one exact scheduler request ID."""

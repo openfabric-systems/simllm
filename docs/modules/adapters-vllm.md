@@ -70,8 +70,8 @@ the three abstract methods (`_init_executor`, `collective_rpc`,
   `vllm/v1/core/sched/scheduler.py:1236-1259`; both refusals are VLLM-8;
 - translates each step into a `simllm.core.StepRecord` (phase, new tokens,
   prefix-cache hit at admission, context length, exact `num_sampled`, and the
-  exact sampled request identities when
-  `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1`),
+  exact sampled request identities whenever `0 < num_sampled < len(scheduled)`
+  or `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1`, closing CORE-17),
   hands it to an injected sink, and accumulates it on `step_records` for the
   offline GOAL emission (VLLM-9). The exact count is the sum of the same
   `produces_token` flags used to fabricate `ModelRunnerOutput` rows, including
@@ -102,9 +102,11 @@ the three abstract methods (`_init_executor`, `collective_rpc`,
 When `SIMLLM_VLLM_NATIVE_STEPS` names a path, the adapter appends the native
 ordered request IDs, per-request scheduled tokens, native total, preempted IDs
 and finished IDs beside the independently translated `StepRecord`. This
-capture and exact sampled identities are both default-off, so the accepted
-count-only step streams retain their bytes unless a harness selects the new
-surface.
+capture and full-step `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1` are default-off, while
+strict-subset steps (`0 < num_sampled < len(scheduled)`) populate
+`sampled_request_ids` automatically so zero-sample and all-sample step streams
+retain their exact wire bytes
+([strict_subset_sampled_ids_v1](../../examples/strict_subset_sampled_ids_v1/RESULTS.md)).
 
 `model_dims_from_vllm_config` reads the MoE geometry off vLLM's own resolved
 MoE parallel shape rather than off the raw flags. `expert_parallel_geometry`
@@ -861,6 +863,15 @@ num_gpu_blocks - 1` after `BlockPool.null_block`). Every `v2` stream replays
 cleanly through `KvLifecycleLedger` at zero live, reclaimable or free-unhashed
 block residual against live `BlockPool` state; see
 [the native KV ownership study](../../examples/vllm_kv_ownership_v1/RESULTS.md).
+Setting `SIMLLM_VLLM_ORACLE_KV_DETAIL=v3` (`simllm-vllm-framework-observation-v3`
+and `simllm-vllm-kv-projection-v3`) extends `v2` without altering `disabled`,
+`v1` or `v2` outputs: it records admitted `allocate_slots` full-table
+`slot-write` token spans, cross-checks them 1-to-1 against `SimModelRunner`
+`runner-kv-step` per-layer write byte conservation, orders `BIND_PREFIX` ahead
+of `RESERVE` on mixed prefix/allocation admissions, and groups `RELEASE` by
+homogeneous post-release reference count followed by unhashed-only `FREE`,
+closing DEPLOY-20 across all six F6 and F7 cells in
+[the surrogate F6 KV-accounting study](../../examples/surrogate_f6_kv_accounting_v1/RESULTS.md).
 
 ## Open tasks
 

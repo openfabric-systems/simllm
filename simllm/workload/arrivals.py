@@ -12,9 +12,13 @@ from pathlib import Path
 
 import numpy as np
 
+from simllm.core.precision import WorkloadLevel
+
 
 class PoissonArrivals:
     """Open-loop Poisson arrivals at ``rate_rps`` requests per second."""
+
+    precision_workload_level = WorkloadLevel.POISSON_ARRIVALS
 
     def __init__(self, rate_rps: float, seed: int = 0):
         if rate_rps <= 0:
@@ -36,6 +40,8 @@ class PoissonArrivals:
 
 class TraceArrivals:
     """Replay absolute arrival times (seconds) from a one-column text file."""
+
+    precision_workload_level = WorkloadLevel.FIXED_TRACE
 
     def __init__(self, path: str | Path):
         self.times_s = np.loadtxt(Path(path), ndmin=1)

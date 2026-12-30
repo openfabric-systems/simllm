@@ -1242,7 +1242,19 @@ void validateGpuDevices(
         requireEffectiveFields(
             gpu,
             {"endpoint_id", "gpu_id", "memory", "ordering_domain",
-             "requester_id"});
+             "requester_id"},
+            {"peer_route"});
+        const auto peer_route = gpu.find("peer_route");
+        if (peer_route != gpu.end()) {
+            const std::string& route =
+                effectiveString(peer_route->second, "GPU peer_route");
+            if (route != "pcie_switch_p2p"
+                && route != "dedicated_scale_up_port") {
+                invalidEffectiveHardware(
+                    "GPU peer_route must be pcie_switch_p2p or "
+                    "dedicated_scale_up_port when present");
+            }
+        }
         const std::uint64_t gpu_id =
             effectiveInteger(effectiveField(gpu, "gpu_id"), "gpu_id");
         requirePositive(gpu_id, "gpu_id");
@@ -1916,13 +1928,18 @@ std::string gpuDeviceConfigJson(
                 peerReadGrantsJson(config.memory.peer_read_grants));
         }
     }
-    return jsonObject({
+    JsonFields gpu_fields{
         {"endpoint_id", jsonInteger(config.fabric.endpoint_id)},
         {"gpu_id", jsonInteger(config.identity.gpu_id)},
         {"memory", jsonObject(std::move(memory_fields))},
         {"ordering_domain", jsonInteger(config.fabric.ordering_domain)},
         {"requester_id", jsonInteger(config.identity.requester_id)},
-    });
+    };
+    if (config.fabric.peer_route != GpuPeerFabricRoute::Disabled) {
+        gpu_fields.emplace_back(
+            "peer_route", jsonString(toString(config.fabric.peer_route)));
+    }
+    return jsonObject(std::move(gpu_fields));
 }
 
 std::string submissionProfileJson(const RnicSubmissionProfile& profile) {

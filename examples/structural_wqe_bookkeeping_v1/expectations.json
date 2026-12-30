@@ -1,0 +1,156 @@
+{
+  "schema": "simllm-structural-wqe-bookkeeping-expectations-v1",
+  "study_id": "structural_wqe_bookkeeping_v1",
+  "task_id": "CORE-9",
+  "pre_registered": true,
+  "calibration_claim": false,
+  "schemas": {
+    "v1": "simllm-request-bookkeeping-v1",
+    "v2": "simllm-request-bookkeeping-v2",
+    "v3": "simllm-request-bookkeeping-v3",
+    "native_rnic_projection": "simllm-rnic-bookkeeping-v1"
+  },
+  "closed_vocabularies": {
+    "wq_kinds": [
+      "receive",
+      "send",
+      "shared_receive"
+    ],
+    "opcodes": [
+      "atomic_cmp_and_swp",
+      "atomic_fetch_and_add",
+      "rdma_read",
+      "rdma_write",
+      "recv",
+      "send",
+      "send_with_imm"
+    ],
+    "one_sided_opcodes": [
+      "atomic_cmp_and_swp",
+      "atomic_fetch_and_add",
+      "rdma_read",
+      "rdma_write"
+    ],
+    "event_kinds": [
+      "cq-polled",
+      "cqe-visible",
+      "sq-reclaimed",
+      "transport-retired"
+    ],
+    "reclaim_reasons": [
+      "later_signaled_cq_poll",
+      "modeled_drain",
+      "qp_teardown",
+      "signaled_cq_poll"
+    ],
+    "completion_statuses": [
+      "flush_error",
+      "network_rejected",
+      "rnr_retry_exceeded",
+      "success",
+      "transport_error"
+    ]
+  },
+  "fatal_guards": {
+    "v1_compat_reference": {
+      "byte_length": 3780,
+      "sha256": "8810852433dd535348734ec6ce9ef2af0c35362828e0b365d89aa6778f3f02e0"
+    },
+    "v2_compat_reference": {
+      "byte_length": 4244,
+      "sha256": "564184b8a6631d8960e5708e5da3e06efe4e1f6a11ac7f51c9da1d4a2000e425"
+    }
+  },
+  "native_rnic_probe_oracle": {
+    "parameters": {
+      "wqes": 8,
+      "doorbell_batch": 4,
+      "signal_every": 4,
+      "network_capacity": 8,
+      "network_latency_ps": 0,
+      "doorbell_service_ps": 1000,
+      "fetch_service_ps": 10,
+      "sq_depth": 16,
+      "cq_depth": 16
+    },
+    "expected_counters": {
+      "posted": 8,
+      "delivered": 8,
+      "reclaimed": 8,
+      "doorbells": 2,
+      "cqes": 2,
+      "network_busy": 0,
+      "jct_ps": 2040
+    },
+    "expected_projection_counts": {
+      "structural_wqes": 8,
+      "receive_queue_objects": 0,
+      "transport_retired_events": 8,
+      "sq_reclaimed_events": 8,
+      "sq_reclaimed_later_signaled": 6,
+      "sq_reclaimed_self_signaled": 2,
+      "cqe_visible_events": 2,
+      "cq_polled_events": 2,
+      "signaled_post_sequences": [
+        4,
+        8
+      ],
+      "signaled_polled_at_ps": {
+        "4": 1040,
+        "8": 2040
+      },
+      "unsignaled_post_sequences": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        7
+      ]
+    }
+  },
+  "exact_oracle_rows": [
+    "E1_send_rq_post_and_match",
+    "E1_shared_cq_multi_wq",
+    "E2_srq_post_unbound_and_match",
+    "E2_srq_two_senders_consume_distinct_posts",
+    "E3_one_sided_rdma_write",
+    "E3_one_sided_rdma_read",
+    "E4_unsignaled_later_signaled_reclaim",
+    "E4_unsignaled_tail_modeled_drain",
+    "E4_unsignaled_transport_error_emits_mandatory_cqe",
+    "E5_reused_wr_id_distinct_post_sequence",
+    "E5_alias_invariance_on_key_projection",
+    "E5_v3_with_registered_device_resource",
+    "E6_native_probe_counters",
+    "E6_native_to_v3_key_conservation",
+    "E6_native_unsignaled_zero_cqe_facts",
+    "E6_native_signaled_cqe_and_v3_roundtrip"
+  ],
+  "refusal_families": {
+    "R_QUEUE_AND_MATCH_CARDINALITY": [
+      "R_QUEUE_SEND_WITH_RQ",
+      "R_QUEUE_SRQ_WITH_PREBOUND_TRANSPORT",
+      "R_MATCH_ONE_SIDED_WQE",
+      "R_MATCH_DUPLICATE_CONSUME"
+    ],
+    "R_UNSIGNALED_AND_LIFECYCLE_ORDER": [
+      "R_UNSIG_SUCCESS_CQE_VISIBLE",
+      "R_UNSIG_COMPLETION_EVENT_ON_CQ",
+      "R_POLL_WITHOUT_CQE_VISIBLE",
+      "R_RECV_SQ_RECLAIMED",
+      "R_LATER_SIGNALED_UNPOLLED_OR_EARLIER"
+    ],
+    "R_CONSERVATION_KEY_AUTHORITY": [
+      "R_DUPLICATE_STRUCTURAL_KEY",
+      "R_UNKNOWN_KEY_DESPITE_WR_ID_ALIAS",
+      "R_CONFLICTING_WQ_REF_FOR_KEY_PREFIX"
+    ],
+    "R_SCHEMA_BOUNDARY": [
+      "R_V1_WRITER_REJECTS_STRUCTURAL",
+      "R_V2_WRITER_REJECTS_STRUCTURAL",
+      "R_V1_V2_READERS_REJECT_V3_AND_SRQ",
+      "R_V3_READER_REJECTS_V1_V2_AND_UNKNOWN_FIELDS"
+    ]
+  }
+}

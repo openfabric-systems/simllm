@@ -118,6 +118,49 @@ backend submodules.
   stage-selective sub-cohort ping-pong plus unified-pass single-queue overlap
   (`simllm_sched_selective_stage_overlap_simulate`) without altering any
   existing ABI v1 `rnic_cm_*` structure size or preset hash.
+- `RdmaWorkQueueSession` (`simllm/rnic/rdma_work_queue.h`) +
+  `RNIC_BOOKKEEPING_V2_SCHEMA` (`simllm-rnic-bookkeeping-v2`): the structural
+  multi-queue RDMA work-queue and standalone completion-queue registry. One
+  native session owns endpoint-scoped `SQ`, `RQ`, `SRQ` and standalone shared
+  `CQ` objects while keeping the single-SQ `WorkQueue` (`work_queue.h`) byte
+  locked. Send work requests encode control, RDMA/atomic transport, inline
+  payload and SGE segments into 64-byte `WQEBB`s across circular rings, accept
+  verbs WR chains by prefix (`bad_wr_index`), serialize fenced operations behind
+  prior `SQ` transport retirement, suppress requester CQEs on successful
+  unsignaled sends, and reclaim `SQ` ring capacity through `signaled_cq_poll`,
+  `later_signaled_cq_poll`, `drainUnsignaledTail` (`modeled_drain`) or
+  `teardownSq` (`qp_teardown`). Two-sided sends match posted `RQ` or dynamically
+  bound `SRQ` receives (`SRQ` low-watermark limit events, `RNR` error CQEs on
+  exhaustion, responder `LocalLengthError` on undersized buffers) while
+  one-sided operations consume no receive WQE. Standalone `CQ`s model `64 B` and
+  `128 B` format profiles, `MiniCqeSameQueue` compression, owner-phase wrap,
+  count/period moderation, solicited or any-CQE completion-channel arming,
+  optional `PcieFabric` CQE posted writes, and fatal overrun. Capture-joined
+  `ibverbs_entry_at_ps` stays optional (`null` when unjoined), NIC start is
+  defined at `first_packet_at_ps`, and quiescent `simllm-rnic-bookkeeping-v2`
+  records reconcile 1 to 1 into `BookkeepingLedger` `simllm-request-bookkeeping-v3`
+  ([rdma_work_queue_v1](../../examples/rdma_work_queue_v1/RESULTS.md), closing
+  BACK-9).
+- `QpLifecycleSession` (`simllm/rnic/qp_lifecycle.h`,
+  `simllm-rnic-qp-lifecycle-v1`): the structural Queue Pair lifecycle, two-RNIC
+  pairing, and three-tier context-placement engine. Covers verbs state
+  transitions (`RESET`, `INIT`, `RTR`, `RTS`, `SQD` draining/drained, `SQE`,
+  `ERR` with pending-WQE flush, and `TEARDOWN`) gated by firmware command
+  execution times; `PD`, `MR`, `MPT` and `MTT` ownership backed by
+  `VirtualHostMemory` (`QpcIcm`, `SqRing`, `RqRing`, `DataRegion`), where `QPC`
+  ICM fetches never take per-access `MKey`, `MPT`, `MTT` or `QueuePageList`
+  translations while `WQE` rings (`QueuePageList`) and `MR` data buffers
+  (`[Mkey, Mpt, Mtt]`) do; explicit two-endpoint pairing via both
+  `manual_oob_tcp` and `rdma_cm` or `ib_cm` (including `CM_REJ` attribute
+  mismatch and retry-budget timeouts), treating TCP strictly as host control on
+  `RoceV2` and `InfiniBand` and as data transport only on `Iwarp`; independent
+  `QPC`, `WQE-cache` and `MTT/MPT` LRU locality across `on_die_sram`, optional
+  `device_memory` (disabled by default on CX-7) and `host_pinned_memory`;
+  identical hardware `QP` objects shared across `dcqcn`, `rnic-nn` and
+  `rnic-cn` via opaque `QpPolicyContext`; and compatibility ledger migration
+  preserving strict `v1` and `v3` bookkeeping readers
+  ([rnic_qp_lifecycle_v1](../../examples/rnic_qp_lifecycle_v1/RESULTS.md),
+  closing BACK-11).
 - `RnicSubsystemBus` + `RnicSubsystemBusConfig` (`simllm/rnic/rnic_subsystem_bus.h`,
   `simllm-rnic-subsystem-bus-v1`): the Qt-style signal-slot interconnect
   reifying inter-subsystem crossings inside `RnicDevice` across a 2D
@@ -176,6 +219,26 @@ backend submodules.
   strict ISO C11 driver in native `ctest` without a SystemVerilog simulator
   ([DPI-C trace replay study](../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md),
   closing BACK-59).
+- `RnicHwTxRxSession` (`simllm/rnic/rnic_hw_pipeline.h`,
+  `simllm-rnic-hw-tx-rx-pipeline-results-v1`): the structural TX and RX hardware
+  pipeline and three-boundary fault-injection session. Models WQE decode,
+  context and translation lookup, opcode-specific DMA (`SEND` and `RDMA_WRITE`
+  requester payload read DMA vs zero requester payload read on `RDMA_READ` and
+  `ATOMIC` request issue), 24-bit `PSN` MTU packetization, round-robin multi-QP
+  MAC arbitration, `DCQCN` reaction and notification gating (`RnicCcReactionPoint`
+  and `RnicCcNotificationPoint`), per-priority (`0..7`) IEEE 802.1Qbb `PFC`
+  (`XOFF` and `XON` hysteresis, `512`-bit pause quanta, pre-expiry `XOFF`
+  refresh, headroom capacity and overflow drops, and `HTSIM-9` `0x8808` `64 B`
+  frames), `SEND`-to-`RQ` consumption vs `RNR NAK` backoff, one-sided
+  `RDMA_WRITE`, `RDMA_READ` response generation, and `ATOMIC` RMW + `ATOMIC_ACK`,
+  `PSN_SEQ_NAK` Go-Back-N and `RTO` recovery, `QP -> ERR` transitions, and
+  deterministic, SplitMix64 Bernoulli (`drop_ppm`), and contiguous burst fault
+  injection across `tx_pipeline`, `wire_switch`, and `rx_pipeline` where every
+  loss emits location, reason, and `controlled`, `asserted`, or `inferred`
+  evidence while keeping `rnic_tx_pipeline.h`, `rnic_rx_pipeline.h`, and
+  `rnic_cc.h` byte-identical
+  ([rnic_hw_tx_rx_pipeline_v1](../../examples/rnic_hw_tx_rx_pipeline_v1/RESULTS.md),
+  closing BACK-12).
 - `RnicTxPipeline` + `RnicNicPacer` (BACK-56): the opt-in transmit slice, selected by
   `RnicNetworkConfig::abi_version = 2` with an enabled packetization block.
   The default stays ABI v1 with packetization off, which is the same code path
@@ -419,7 +482,10 @@ backend submodules.
 - `SerialStepLowererConfig.routed_compute` explicitly selects the causal routed
   schedule: attention, dispatch, per-owner expert projections, combine and
   output. `DeviceRuntimeStepSink` executes this graph through its existing
-  runtime and request reducer. The selected path has no scalar layer timing;
+  runtime and request reducer (with optional `bookkeeping` forwarding and
+  `latest_request_metrics` inspection for client-arrival-anchored `TTFT` and
+  `TPOT` reduction while `bookkeeping=None` preserves release-anchored identity).
+  The selected path has no scalar layer timing;
   callers consume operation service from the graph. Conflicting observed
   schedules and unsupported host/parallel composition reject before execution.
   An absent option preserves complete serial and observed results. The
@@ -443,7 +509,15 @@ backend submodules.
   carries NVLink work without them is refused rather than approximated, and an
   all-remote outcome without them keeps its exact historical partition. A
   registration cost without the medium projection is refused for the same
-  reason. `HtsimRequestMetricReducer.decode_intervals` and
+  reason. `inspect_step_crossing` (`StepCrossingReport`,
+  `ArtifactCrossingPoint`, `DEFAULT_NEAR_CROSSING_FACTOR`) and
+  `compare_step_ownership_flip` (`StepOwnershipFlipComparison`,
+  `ArtifactOwnershipFlip`) inspect exact rational mixed-media dominance ratios
+  (`max(local, fabric) / min(local, fabric)`) and directional ownership
+  transitions (`nvlink`, `co-critical`, `fabric`) across matched steps without
+  binary-float rounding
+  ([mixed_ownership_crossing_v1](../../examples/mixed_ownership_crossing_v1/RESULTS.md),
+  closing BACK-45). `HtsimRequestMetricReducer.decode_intervals` and
   `compare_request_tpot_composition` additionally project each inter-token
   decode interval's scheduled-step chain and split cross-run TPOT deltas into
   composition-stable serialization and composition-changed co-scheduling terms
@@ -760,10 +834,17 @@ composition rules mirror the RNIC's and its differences from one are deliberate.
 - **Charging.** An endpoint pair names the two ends of one link traversal. A
   `HostStore` moves no link bytes and carries no pair; the two identities must
   differ; and a transfer inside any device's own memory is rejected rather than
-  charged, including a granted GPU-to-GPU device-local transfer, which is the
-  unmodeled peer-to-peer leg BACK-51 registers. An endpoint-attributed RNIC
-  therefore cannot own device-local memory at all: that region belongs to a
-  modeled GPU.
+  charged. A granted GPU-to-GPU device-local transfer follows
+  `GpuFabricConfig::peer_route`: `Disabled` (the default) fails closed as
+  unmodeled; `DedicatedScaleUpPort` records scale-up ownership in the
+  effective-hardware snapshot while failing closed on `PcieFabric` (because
+  NVLink, xGMI, and UALink belong to `COMP-34` and `COMP-35`); and
+  `PcieSwitchP2p` schedules a two-leg `PcieDirection::DeviceToDevice`
+  traversal across the upstream and downstream links and peer device-local
+  switch path, charging both peer GPU endpoints while charging zero
+  transactions and zero bytes to the host endpoint. An endpoint-attributed
+  RNIC therefore cannot own device-local memory at all: that region belongs to
+  a modeled GPU.
 - **No MKey path for a copy engine.** A `GpuDevice` transfer deliberately
   bypasses `VirtualHostMemory::scheduleAccess`. A copy engine addresses the
   region directly, so the transfer emits no MKey, MPT or MTT read and never
@@ -992,10 +1073,30 @@ version constant moved and `defaultPcieFabricConfig()` is unchanged. Six defect
 fixes to the enabled paths landed after the study's first publication, all
 disclosed in its record, and the frozen rows reproduce byte for byte through
 every one of them, which is the evidence that the study never exercised the
-paths they close. BACK-46 stays open for its last clause, the end-to-end metric,
-whose schema prerequisite is BACK-49; BACK-50 has closed on the shape-dependent
-second-device effective-hardware projection, leaving BACK-51 on the unmodeled
-peer-to-peer leg and BACK-52 on released ordering-domain reuse.
+paths they close. BACK-46, BACK-49, BACK-50, BACK-51, and BACK-52 have all
+since closed on composed DMA metric projection, second-device
+effective-hardware snapshots, the explicit GPU-to-GPU peer fabric leg, and
+released ordering-domain retirement.
+
+On 2026-12-30 BACK-51 closed. `GpuFabricConfig::peer_route` now declares
+`Disabled` (identity off-path), `PcieSwitchP2p`, or `DedicatedScaleUpPort`
+(recording `COMP-34` and `COMP-35` scale-up ownership while failing closed on
+`PcieFabric`), and `PcieDirection::DeviceToDevice` (`"device_to_device"`)
+schedules pipelined two-leg `PostedWrite` and chronological four-stage
+`NonPostedRead` (`MRd` + `CplD`) traversals across the shared `PcieFabric`
+without charging the host endpoint or emitting RNIC translation reads.
+`renderEffectiveHardwareConfigJson` projects `"peer_route"` strictly when
+non-default, validated identically in C++ and Python. Its
+[pre-registered study](../../examples/rnic_gpu_peer_fabric_v1/RESULTS.md)
+passed (`run3` under pre-run freeze `51934d35` over initial freeze `38aaaefb`,
+reproducing `VOID` `run2`'s `probe_output.json` byte for byte after fixing
+`G5`'s single-WQE `HostMemoryAccessRecord` count check and preserving
+pre-scoring `run1`) with `6/6` fatal guards (`14/14` `-Werror` Release
+`ctest` and `9/9` baseline RNIC digests), `5/5` exact-oracle rows at `0 ps`
+and `0 byte` residual, `4/4` prospective behavioral instances (including the
+`{1, 2, 64}` read-tag window ladder and `+4,445 ps` vs `-41,555 ps`
+`gpu_p2p_direct` vs Root Complex `host_bounce` crossover), and `8/8` refusal
+controls.
 
 On 2026-12-30 BACK-50 closed. Shared-fabric `PcieFabric` attachments now track
 live `GpuDevice` instances in ascending `endpoint_id` order, and
@@ -1035,8 +1136,7 @@ against both a pytest regression lock and an in-run replay of the pre-BACK-43
 input shape. Measured fabric and NVLink services reproduce their closed forms
 to the picosecond. Every artifact carrying a fabric segment was fabric owned,
 because the model's 2.000 us per-phase propagation term is 150x to 400x above
-the local serialization at these payloads, so BACK-45 owns qualification near
-the ownership crossing point.
+the local serialization at these payloads.
 
 On 2026-12-30 BACK-44 closed. `project_execution_graph_goal` now admits
 causal-level transitions from a pure per-rank `ComputeWork` stage to a proper
@@ -1060,6 +1160,25 @@ inside `EP=8`, `0 ps` node-`b` subgroup symmetry, `2`-token scaling and
 `120`-stage two-site TP chains), `6/6` prospective behavioral relations
 (including two-domain retained `PeerPacketConfig` + live `htsim_rnic` `TTFT`
 and `TPOT`), and `6/6` pre-artifact refusal controls (`calibration_claim: false`).
+
+On 2026-12-30 BACK-45 closed. `inspect_step_crossing` and
+`compare_step_ownership_flip` qualify per-artifact mixed-media ownership across
+the crossing boundary where local NVLink and remote fabric services sit within
+a small rational factor (`<= 2/1`), comparing matched endpoint egress and
+ingress capacities across `rnic-nn-fluid`, packetized `rnic-nn` and
+ingress-blind `LogGOPSim`. In the
+[frozen crossing study](../../examples/mixed_ownership_crossing_v1/RESULTS.md)
+(`run3`, after preserving a pre-scoring `run1` loop-variable abort and `run2`'s
+`R1` fan-out invocation-count check), all `8/8` fatal guards held, all `6/6`
+exact-oracle rows matched to `0 ps` (including `0 ps` reproduction of all five
+far-from-crossing `mixed_attribution_v1` baselines at dominance ratios
+`408.192x` and `204.096x`), all `6/6` prospective behavioral instances passed
+(ingress-aware `nvlink -> fabric` combine flips eliminating LogGOPSim's
+`4,999,000 ps` fan-in undercharge, the fluid `fabric -> co-critical -> nvlink`
+rate ladder with `co_critical_ps = 64,000,000 ps` at `1/1`, packetized
+`25653/25000` tie-breaking at `18.75 GB/s` and `fabric -> nvlink` packetization
+masking at `15 GB/s`, and `AABB -> AAAB` node-consolidation flips), and all
+`6/6` refusal controls fired.
 
 `htsim_rnic` invocation, completion parsing and FCT normalization landed
 with M1 (BACK-1, BACK-3 closed). The end-to-end test runs them for real
@@ -1569,20 +1688,6 @@ created" statement stands and refers to different, never-registered work.
   Acceptance includes per-class attribution, calibrated queue and tag knees,
   and defended p50 through p99.9 latency. Until those mechanisms land,
   analytical incidence must not be described as detected hardware behavior.
-- BACK-45 (Precision; P1; M): qualify per-artifact ownership near the crossing
-  point where the NVLink and fabric services of one artifact are comparable.
-  Every artifact `examples/mixed_attribution_v1` measured sat 150x to 400x away
-  from that boundary, so the argmax rule is evidenced only in its extremes and
-  the `co_critical_ps` component has unit evidence alone. The comparison is
-  also requires matched receiving-capacity semantics: the local term charges
-  the maximum of endpoint egress and ingress since CORE-41. CORE-48 supplies
-  an opt-in coarse joint source and receiver reservation, closing the missing
-  coarse service; its qualification does not change the packet/artifact path
-  or establish this ownership crossing. Acceptance: a cell whose two media sit within
-  a small factor, run with the ingress-aware fabric term, shows ownership
-  flipping in the registered direction and reports the flip through the
-  per-request components, while the far-from-crossing cells keep their measured
-  values exactly.
 - BACK-54 (Precision; P1; M): calibrate the RoCEv2 DCQCN endpoint against the
   measured ConnectX-5 Ex 100 GbE campaign, using `simllm.backends.nic_profile`
   as the carrier. The profile's `link_bps` and `t_eff_ps` are the two fields
@@ -1723,79 +1828,6 @@ created" statement stands and refers to different, never-registered work.
   and failure-before-publication tests. The absent session option preserves
   the accepted stateless ideal path and physical multi-artifact refusal.
 
-- BACK-9 (Completeness; P1; L): replace the timing-neutral WQE ledger with
-  the structural **RDMA
-  Work Queue**, merging the old WQE lifecycle and per-WQE-start work. Model
-  verbs WR chains, WQE construction, SQ/RQ/SRQ rings, many-WQ CQ sharing,
-  doorbell batches, WQEBB and WR indices, fences, inline data, signaled and
-  unsignaled sends, receive consumption, finite depth, wrap and reclamation.
-  The native RNIC session owns a registry of SQ, RQ, SRQ and standalone CQ
-  objects. A send WQE has one SQ and send CQ; a receive WQE has one RQ or SRQ
-  and receive CQ. Matching is a later event, not a remote-RQ parent on the send
-  WQE. Multiple WQs may share one CQ, so CQ state must not remain embedded in
-  one SQ object. Canonical result records use the stable endpoint, owning-WQ
-  and post-sequence key and project exactly into the public bookkeeping
-  schema. Successful unsignaled sends emit no CQE. One-sided operations emit
-  no receive WQE, while SEND consumes one posted receive WQE or produces the
-  modeled RNR outcome.
-  CQ is a real host-memory queue with requester/responder/error CQEs, owner
-  phase, producer/consumer indices, 64/128-byte format profiles, compression,
-  moderation policy, polling, completion-channel notification requests and
-  overrun. BACK-17 owns optional BlueFlame transport and MSI-X delivery, not
-  the CQ's logical moderation, arming or polling policy.
-  Normalized CQE content includes WR ID, QPN/source QP, opcode, status,
-  opcode-valid byte count, immediate/invalidate data, flags, syndrome and
-  vendor syndrome; provider-derived fields and valid bits stay explicit.
-  Record optional capture-provenance `ibverbs_entry_at`, then native
-  `posted_at`, `doorbelled_at`, `doorbell_seen_at`, WQE-fetch begin/end,
-  `qpc_ready_at`, `admitted_at`, first/last packet, transport retirement, CQE
-  visibility and poll time. Define NIC start as first-packet issue, never as
-  `ibv_post_send` return. Reported per-WQE start latency is a derived difference
-  over available timestamps, not a separately scheduled constant. The native
-  model never fabricates an `ibverbs_entry_at` value when no capture is joined.
-  The first one-SQ/one-CQ send slice is complete, including prefix acceptance,
-  finite depth, batching, ordered retirement, signaling, poll-time reclaim,
-  CQ wrap/owner generation and controlled first-failure evidence. Remaining
-  scope includes RQ/SRQ, multiple WQs and shared CQs, WQEBB encoding, fences,
-  inline WQE encodings, CQE format profiles, compression, moderation and
-  completion-channel notification semantics, including an explicit modeled
-  drain or teardown rule for an all-unsignaled tail. Acceptance includes two
-  WQs sharing one CQ, RQ and SRQ receive matching, a one-sided no-RQ case, an
-  unsignaled no-CQE case, later-signaled and modeled-drain or teardown
-  reclamation, and exact native-result to public-projection reconciliation at
-  quiescence.
-- BACK-11 (Completeness; P1; L): implement QP lifecycle, RNIC pairing and
-  context placement. Cover
-  RESET, INIT, RTR, RTS, SQD/SQE, ERR and teardown; PD/MR/MPT/MTT ownership;
-  peer QPN/PSN/GID/path exchange; retry/RNR parameters; and failed or timed-out
-  pairing. Provide both manual out-of-band TCP pairing and `rdma_cm` or IB-CM
-  pairing, with TCP treated as host control for RoCE/InfiniBand and as data
-  transport only for iWARP. The generic memory hierarchy is `on_die_sram`, an
-  optional `device_memory` tier and `host_pinned_memory`. The CX-7 default is
-  an internal context cache plus host ICM over PCIe; the middle tier stays
-  disabled until public evidence or measurements justify it. Every full-RNIC
-  policy uses the same hardware QP objects; a separate opaque policy context
-  carries DCQCN or `rnic-cn` identity. Migrate the current compatibility
-  ledger without breaking its reader. Pair two RNIC endpoints explicitly;
-  model TCP connect and attribute exchange, CM events and QP firmware-command
-  time as control-path events. Model QPC, WQE-cache and MTT/MPT locality
-  separately. QPC registration, ring page lists and data-region registration
-  use the landed `VirtualHostMemory` model. QPC fetch never takes a per-access
-  MKey/MTT translation while WQE rings and data buffers do.
-- BACK-12 (Completeness; P1; L): implement the TX/RX hardware pipelines and
-  cross-layer fault
-  boundary. Include WQE decode, context/translation lookup, opcode-specific
-  DMA, packetization, per-QP eligibility, arbitration, rate and PFC gates, MAC
-  queues, RX matching/reassembly, SEND-to-RQ consumption, one-sided access,
-  ACK/NAK/RNR, retry/timeout, error transition and CQE production. BACK-9 owns
-  CQ and poll semantics; BACK-17 owns optional MSI-X delivery.
-  Add deterministic, Bernoulli and burst injection at named TX,
-  wire/switch and RX boundaries; every loss reports location, reason and
-  controlled/asserted/inferred evidence. RNIC PFC covers per-priority
-  headroom, XOFF/XON hysteresis, pause quanta/refresh, paused-egress gating and
-  insufficient-headroom drops; HTSIM-9 transports the frames through the
-  fabric. The DCQCN policy adapter is delivered and calibrated before wider
-  PFC and programmable-CC work.
 - BACK-17 (Completeness; P2; L): add optional PCIe mechanisms behind explicit
   enable, disable and rejection profiles. Cover mlx5 BlueFlame write-combining
   semantics and WQE-fetch bypass; ATS negotiation, ATC translation caching and
@@ -1819,19 +1851,6 @@ created" statement stands and refers to different, never-registered work.
   its operation, WQE, byte range and terminal delivery or drop. The disabled
   path keeps packet identities backend-private and must preserve every
   accepted routing-lifetime, GOAL, completion and metric byte exactly.
-- BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
-  A `GpuDevice` transfer whose completer is another device's device-local memory
-  is rejected today, because charging it on the host link would invent a
-  traversal that never reaches the host: the request direction, the two ports it
-  crosses and the switch path between them are all different from a host-pinned
-  staging write. A granted peer region in device-local memory therefore fails
-  closed with an explicit rejection rather than a wrong number. Land the leg with
-  its own direction and path handling, and decide explicitly whether it belongs
-  on the PCIe fabric at all or on the NVLink or xGMI peer port that COMP-34
-  registers. Acceptance: a peer device-local transfer is charged with both
-  endpoints named and a direction that matches the modeled route, the rejection
-  stays the off path for any route not modeled, and every accepted endpoint-ledger
-  row stays byte-identical.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N

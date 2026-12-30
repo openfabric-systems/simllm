@@ -132,12 +132,16 @@ from simllm.compute import (
 )
 from simllm.core import (
     ExecutionObservations,
+    FrameworkLevel,
+    PrecisionConfig,
+    RequestOutcomeLevel,
     RequestPhase,
     ScheduledRequest,
     StepRecord,
     StepRecordStream,
     StepResult,
     VirtualClock,
+    check_precision_selection,
 )
 from simllm.traffic import MoeActivationPrecision
 
@@ -413,6 +417,8 @@ class SimWorkerConfig:
     module docstring for the full table.
     """
 
+    precision_framework_level = FrameworkLevel.MODEL_RUNNER
+
     mode: str = "virtual"
     gpu: str = "b100"
     peak_flops: float | None = None
@@ -469,6 +475,23 @@ class SimWorkerConfig:
                 "SIMLLM_SGLANG_PROJECT_COMMUNICATOR requires "
                 "SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE"
             )
+
+    def selected_precision_levels(
+        self,
+        precision: PrecisionConfig | None = None,
+    ) -> dict[str, Any]:
+        """Report the SGLang worker's framework seam and non-replay outcome seam."""
+
+        return check_precision_selection(
+            precision,
+            framework=FrameworkLevel.MODEL_RUNNER,
+            request_outcome=(
+                RequestOutcomeLevel.FABRICATED
+                if self.replay_run_path is None
+                else None
+            ),
+            selection_source="SimWorkerConfig",
+        )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SimWorkerConfig:
@@ -529,6 +552,7 @@ class SimWorkerHooks:
     gpu: GpuSpec | None = None
     host_model: HostInitiationModel | None = None
     config: SimWorkerConfig | None = None
+    precision: PrecisionConfig | None = None
     dims: ModelDims | None = None
 
 
@@ -544,6 +568,7 @@ def configure(
     gpu: GpuSpec | None = None,
     host_model: HostInitiationModel | None = None,
     config: SimWorkerConfig | None = None,
+    precision: PrecisionConfig | None = None,
     dims: ModelDims | None = None,
 ) -> SimWorkerHooks:
     """Set the hooks the next :class:`SimTpModelWorker` in this process uses.
@@ -563,6 +588,8 @@ def configure(
         _HOOKS.host_model = host_model
     if config is not None:
         _HOOKS.config = config
+    if precision is not None:
+        _HOOKS.precision = precision
     if dims is not None:
         _HOOKS.dims = dims
     return _HOOKS
@@ -583,6 +610,7 @@ def reset_configuration() -> SimWorkerHooks:
     _HOOKS.gpu = None
     _HOOKS.host_model = None
     _HOOKS.config = None
+    _HOOKS.precision = None
     _HOOKS.dims = None
     return _HOOKS
 
@@ -1593,6 +1621,7 @@ class SimModelRunnerStub(_ModelRunnerBase):
     #: unconditionally on every prefill admission), so pin them here.
     canary_manager = None
     prefill_aware_swa = False
+    precision_framework_level = FrameworkLevel.MODEL_RUNNER
 
     def bind_simulated_tp_group(
         self,
@@ -1875,6 +1904,8 @@ class SimTpModelWorker(_TpWorkerBase):
     overrides model-runner construction and the forward itself.
     """
 
+    precision_framework_level = FrameworkLevel.MODEL_RUNNER
+
     def __init__(
         self,
         server_args: Any,
@@ -1902,6 +1933,17 @@ class SimTpModelWorker(_TpWorkerBase):
                 "that the stub does not fabricate (SGL-5)."
             )
         self.sim_config = _HOOKS.config or SimWorkerConfig.from_env()
+        self.precision = _HOOKS.precision
+        self.selected_precision_levels = check_precision_selection(
+            self.precision,
+            framework=FrameworkLevel.MODEL_RUNNER,
+            request_outcome=(
+                RequestOutcomeLevel.FABRICATED
+                if self.sim_config.replay_run_path is None
+                else None
+            ),
+            selection_source="SimTpModelWorker",
+        )
         self.require_tp_shard_match = self.sim_config.require_tp_shard_match
         self.sim_gpu = _HOOKS.gpu or self.sim_config.gpu_spec()
         self.compute_provider: ComputeProvider = (
@@ -2002,6 +2044,13 @@ class SimTpModelWorker(_TpWorkerBase):
             if self.sim_config.replay_run_path
             else None
         )
+        if self.replay is not None:
+            self.selected_precision_levels = check_precision_selection(
+                self.precision,
+                framework=FrameworkLevel.MODEL_RUNNER,
+                request_outcome=self.replay.precision_request_outcome_level,
+                selection_source="SimTpModelWorker",
+            )
         self._configure_simulated_communicator()
         _LATEST[:] = [self]
         logger.info(

@@ -1,0 +1,221 @@
+{
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "mixed_ownership_crossing_v1",
+  "tasks": [
+    "BACK-45"
+  ],
+  "calibration_claim": false,
+  "fixture": {
+    "near_crossing": {
+      "request_id": "crossing-req",
+      "step_count": 3,
+      "num_new_tokens_per_step": 25,
+      "num_sampled_per_step": 1,
+      "num_layers": 4,
+      "hidden_size": 3000,
+      "intermediate_size": 6000,
+      "num_heads": 12,
+      "num_kv_heads": 4,
+      "head_size": 64,
+      "vocab_size": 49152,
+      "dtype_bytes": 2,
+      "num_experts": 16,
+      "top_k": 4,
+      "moe_intermediate_size": 1500,
+      "local_num_experts": 4,
+      "tp_ranks": [0],
+      "ep_ranks": [0, 1, 2, 3],
+      "num_goal_ranks": 4,
+      "pair_payload_bytes": 150000,
+      "compute_estimate_ps": 4000,
+      "linkspeed_bps": 400000000000,
+      "loggopsim_latency_ns": 2000,
+      "near_factor": "2/1",
+      "hosts": {
+        "AABB": ["a", "a", "b", "b"],
+        "AAAB": ["a", "a", "a", "b"]
+      },
+      "nvlink_rates_bytes_per_second": {
+        "nv25": 25000000000,
+        "nv1875": 18750000000,
+        "nv15": 15000000000
+      },
+      "cells": [
+        "fluid-aabb-nv25",
+        "fluid-aabb-nv1875",
+        "fluid-aabb-nv15",
+        "packet-aabb-nv25",
+        "packet-aabb-nv1875",
+        "packet-aabb-nv15",
+        "loggopsim-noingress-aabb-nv25",
+        "fluid-aaab-nv25"
+      ]
+    },
+    "far_from_crossing_baseline": {
+      "source_study": "examples/mixed_attribution_v1",
+      "cells": {
+        "all-local-450": {
+          "ttft_ps": 656000,
+          "tpot_ps": "656000",
+          "kernel_ps": 24000,
+          "nvlink_ps": 632000,
+          "fabric_ps": 0,
+          "co_critical_ps": 0,
+          "masked_nvlink_ps": 0
+        },
+        "all-local-225": {
+          "ttft_ps": 1278000,
+          "tpot_ps": "1278000",
+          "kernel_ps": 24000,
+          "nvlink_ps": 1254000,
+          "fabric_ps": 0,
+          "co_critical_ps": 0,
+          "masked_nvlink_ps": 0
+        },
+        "mixed-450": {
+          "ttft_ps": 50028160,
+          "tpot_ps": "95106000",
+          "kernel_ps": 24000,
+          "nvlink_ps": 120000,
+          "fabric_ps": 49884160,
+          "co_critical_ps": 0,
+          "masked_nvlink_ps": 110000
+        },
+        "mixed-225": {
+          "ttft_ps": 50148160,
+          "tpot_ps": "95116000",
+          "kernel_ps": 24000,
+          "nvlink_ps": 240000,
+          "fabric_ps": 49884160,
+          "co_critical_ps": 0,
+          "masked_nvlink_ps": 220000
+        },
+        "all-remote-450": {
+          "ttft_ps": 101512678,
+          "tpot_ps": "101512678",
+          "kernel_ps": 24000,
+          "nvlink_ps": 0,
+          "fabric_ps": 101488678,
+          "co_critical_ps": 0,
+          "masked_nvlink_ps": 0
+        }
+      }
+    }
+  },
+  "closed_forms": {
+    "fluid-aabb-nv25": {
+      "local_per_collective_ps": 6000000,
+      "fabric_per_collective_ps": 8000000,
+      "dominance_ratio": "4/3",
+      "owner": "fabric",
+      "ttft_ps": 64004000,
+      "tpot_ps": "64004000",
+      "kernel_ps": 4000,
+      "nvlink_ps": 0,
+      "fabric_ps": 64000000,
+      "co_critical_ps": 0,
+      "masked_nvlink_ps": 48000000,
+      "masked_fabric_ps": 0
+    },
+    "fluid-aabb-nv1875": {
+      "local_per_collective_ps": 8000000,
+      "fabric_per_collective_ps": 8000000,
+      "dominance_ratio": "1/1",
+      "owner": "co-critical",
+      "ttft_ps": 64004000,
+      "tpot_ps": "64004000",
+      "kernel_ps": 4000,
+      "nvlink_ps": 0,
+      "fabric_ps": 0,
+      "co_critical_ps": 64000000,
+      "masked_nvlink_ps": 0,
+      "masked_fabric_ps": 0
+    },
+    "fluid-aabb-nv15": {
+      "local_per_collective_ps": 10000000,
+      "fabric_per_collective_ps": 8000000,
+      "dominance_ratio": "5/4",
+      "owner": "nvlink",
+      "ttft_ps": 80004000,
+      "tpot_ps": "80004000",
+      "kernel_ps": 4000,
+      "nvlink_ps": 80000000,
+      "fabric_ps": 0,
+      "co_critical_ps": 0,
+      "masked_nvlink_ps": 0,
+      "masked_fabric_ps": 64000000
+    },
+    "loggopsim-noingress-aabb-nv25": {
+      "local_per_collective_ps": 6000000,
+      "dispatch_fabric_ps": 7998000,
+      "combine_fabric_ps": 4999000,
+      "dispatch_owner": "fabric",
+      "combine_owner": "nvlink",
+      "ttft_ps": 55996000,
+      "tpot_ps": "55996000",
+      "kernel_ps": 4000,
+      "nvlink_ps": 24000000,
+      "fabric_ps": 31992000,
+      "co_critical_ps": 0,
+      "masked_nvlink_ps": 24000000,
+      "masked_fabric_ps": 19996000
+    },
+    "fluid-aaab-nv25": {
+      "local_per_collective_ps": 12000000,
+      "fabric_per_collective_ps": 5000000,
+      "dominance_ratio": "12/5",
+      "owner": "nvlink",
+      "ttft_ps": 96004000,
+      "tpot_ps": "96004000",
+      "kernel_ps": 4000,
+      "nvlink_ps": 96000000,
+      "fabric_ps": 0,
+      "co_critical_ps": 0,
+      "masked_nvlink_ps": 0,
+      "masked_fabric_ps": 40000000
+    },
+    "packet_rnic_nn_bounds": {
+      "fabric_per_collective_exclusive_lower_ps": 8000000,
+      "fabric_per_collective_upper_ps": 9000000,
+      "nv15_ttft_ps": 80004000,
+      "nv15_tpot_ps": "80004000",
+      "nv15_nvlink_ps": 80000000,
+      "nv15_fabric_ps": 0,
+      "nv15_masked_fabric_exclusive_lower_ps": 64000000
+    }
+  },
+  "fatal_guards": [
+    "G1_expectations_sha256_and_freeze_ancestry_verified",
+    "G2_all_intervals_and_steps_conserve_realized_latency_and_rollup",
+    "G3_inactive_latency_buckets_are_identically_zero",
+    "G4_backend_quiescence_and_three_step_request_completion",
+    "G5_per_artifact_medium_tuples_match_length_and_conserve_nvlink_service",
+    "G6_far_from_crossing_all_remote_legacy_stripped_byte_identity",
+    "G7_far_from_crossing_all_local_cells_invoke_zero_backends",
+    "G8_clean_worktree_and_no_writes_outside_output_dir"
+  ],
+  "exact_oracles": [
+    "E1_stdlib_independent_recomputation_across_all_13_cells",
+    "E2_far_from_crossing_mixed_attribution_v1_five_cells_exact_to_zero_ps",
+    "E3_fluid_near_crossing_three_arm_closed_forms_exact",
+    "E4_ingress_blind_loggopsim_combine_undercharge_exact",
+    "E5_local_ingress_aaab_placement_closed_form_exact",
+    "E6_inspect_step_crossing_exact_rational_ratios_and_counts"
+  ],
+  "prospective_behavioral_instances": [
+    "B1_ingress_aware_fabric_flips_combine_ownership_from_nvlink_to_fabric",
+    "B2_fluid_nvlink_rate_ladder_flips_fabric_to_co_critical_to_nvlink",
+    "B3_packetized_headers_and_slots_break_fluid_tie_toward_fabric_at_nv1875",
+    "B4_packetized_rnic_nn_flips_to_nvlink_and_masks_packetization_overhead_at_nv15",
+    "B5_node_consolidation_aabb_to_aaab_flips_ownership_via_matched_receiving_capacity",
+    "B6_masked_service_non_additivity_across_crossing_boundary"
+  ],
+  "refusal_controls": [
+    "R1_unacknowledged_loggopsim_fan_in_refused_before_invocation",
+    "R2_near_factor_below_unity_or_non_rational_rejected",
+    "R3_unsimulated_none_locality_rejected_by_crossing_inspector",
+    "R4_nvlink_outcome_missing_medium_projection_rejected",
+    "R5_ownership_flip_comparison_rejects_mismatched_artifact_count_or_operations",
+    "R6_composed_makespan_disagreement_rejected"
+  ]
+}

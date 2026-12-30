@@ -1637,6 +1637,49 @@ int runRnicSessionRecordChecks() {
     testProjection(test);
     testUnsignaledErrorProjection(test);
     testSecondDeviceProjection(test);
+    {
+        auto build_route_sha = [](simllm::rnic::GpuPeerFabricRoute route) {
+            auto fab = std::make_shared<PcieFabric>(
+                secondDeviceFabricConfig(16, 4000));
+            GpuDeviceAttachments gatt;
+            gatt.shared_pcie_fabric = fab;
+            GpuDeviceConfig gcfg = buildSecondDeviceGpuConfig(
+                16, 4000, 1, 9101, 4002, 31, true, 930, 81, 277, true, {920});
+            gcfg.fabric.peer_route = route;
+            GpuDevice gpu(gcfg, gatt);
+            RnicDeviceConfig cfg = dmaConfig();
+            cfg.dma.fabric = secondDeviceFabricConfig(16, 4000);
+            cfg.dma.fabric_endpoint_id = 4001;
+            cfg.dma.shared_ordering_domain_namespace = 7;
+            cfg.dma.work_queue.pcie_submission_ordering_domain = 0;
+            cfg.dma.work_queue.pcie_completion_ordering_domain = 0;
+            RnicDeviceAttachments att;
+            att.shared_pcie_fabric = fab;
+            RnicDevice nic(cfg, att);
+            const auto rec = makeStructuralSessionConfigRecord(
+                "route-check", "rnic-nn", nic);
+            return std::make_pair(
+                *rec.effective_hardware_json, *rec.hardware_config_sha256);
+        };
+        const auto disabled = build_route_sha(
+            simllm::rnic::GpuPeerFabricRoute::Disabled);
+        const auto p2p = build_route_sha(
+            simllm::rnic::GpuPeerFabricRoute::PcieSwitchP2p);
+        const auto scale_up = build_route_sha(
+            simllm::rnic::GpuPeerFabricRoute::DedicatedScaleUpPort);
+        test.check(
+            disabled.first.find("peer_route") == std::string::npos
+                && p2p.first.find("\"peer_route\":\"pcie_switch_p2p\"")
+                    != std::string::npos
+                && scale_up.first.find(
+                    "\"peer_route\":\"dedicated_scale_up_port\"")
+                    != std::string::npos
+                && disabled.second != p2p.second
+                && disabled.second != scale_up.second
+                && p2p.second != scale_up.second,
+            "effective-hardware JSON omits Disabled peer_route and separates "
+            "active route hashes");
+    }
     return test.failures();
 }
 
