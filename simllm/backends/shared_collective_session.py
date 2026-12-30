@@ -434,6 +434,7 @@ class SharedCollectiveFabricRuntime:
     """One persistent native ``FlowSession`` shared across overlapping engines."""
 
     authority = SHARED_COLLECTIVE_FABRIC_AUTHORITY
+    _EPOCH_MAX_FLOWS = 1_000
 
     def __init__(
         self,
@@ -483,6 +484,9 @@ class SharedCollectiveFabricRuntime:
         self._environment = None if environment is None else dict(environment)
         self._clock: VirtualClock | None = None
         self._session: FlowSession | None = None
+        self._epoch_index = 0
+        self._history_rows: list[Mapping[str, Any]] = []
+        self._history_events: list[Mapping[str, Any]] = []
         self._active_artifacts: list[_IncrementalGoalArtifact] = []
         self._active_envelopes: dict[tuple[int, int, int], int] = {}
         self._engine_sequences: dict[str, set[int]] = {k: set() for k in endpoints}
@@ -575,6 +579,35 @@ class SharedCollectiveFabricRuntime:
         self._active_envelopes[envelope] = seq
         return seq
 
+    def _rotate_quiescent_epoch(self, time_origin_ps: int) -> None:
+        """Drain and rotate the framed child at a strictly quiescent boundary.
+
+        ``htsim_rnic --flow-session`` bounds each terminal ``drain`` response
+        frame to 1 MiB (~2,100 flow rows). Rotating only when zero artifacts
+        and zero native sequences are pending preserves exact physical wire and
+        queue state while keeping each verified terminal ``drain`` below 1 MiB.
+        """
+        assert self._session is not None
+        try:
+            self._drain = self._session.close()
+            self._history_rows.extend(self._session.completion_rows)
+            self._history_events.extend(self._session.events)
+            for seqs in self._engine_sequences.values():
+                seqs.clear()
+            self._epoch_index += 1
+            next_session = FlowSession(
+                self.config,
+                self.command,
+                session_id=f"{self.session_id}:e{self._epoch_index}",
+                time_origin_ps=time_origin_ps,
+                environment=self._environment,
+            )
+            next_session.open()
+            self._session = next_session
+        except BaseException:
+            self.abort()
+            raise
+
     def start_artifact(
         self,
         *,
@@ -590,6 +623,13 @@ class SharedCollectiveFabricRuntime:
         if self._session is None or self._clock is None:
             raise RuntimeError("shared collective fabric runtime has not been bound")
         self.validate_engine(engine_id, tp_ranks)
+        if (
+            not self._active_artifacts
+            and self._staged_completions is None
+            and not self._session.pending_sequences
+            and self._session.last_accepted_sequence >= self._EPOCH_MAX_FLOWS
+        ):
+            self._rotate_quiescent_epoch(released_at_ps)
         rank_map = dict(
             zip(tuple(tp_ranks), self._engine_endpoints[engine_id], strict=True)
         )
@@ -734,11 +774,13 @@ class SharedCollectiveFabricRuntime:
 
     @property
     def native_rows(self) -> tuple[Mapping[str, Any], ...]:
-        return () if self._session is None else self._session.completion_rows
+        tail = () if self._session is None else self._session.completion_rows
+        return tuple(self._history_rows) + tail
 
     @property
     def native_events(self) -> tuple[Mapping[str, Any], ...]:
-        return () if self._session is None else self._session.events
+        tail = () if self._session is None else self._session.events
+        return tuple(self._history_events) + tail
 
     @property
     def drain_summary(self) -> FlowSessionDrain | None:
