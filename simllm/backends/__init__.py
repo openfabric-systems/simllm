@@ -18,6 +18,7 @@ from simllm.backends.dependency_cross_check import (
     plan_dependency_cross_check,
 )
 from simllm.backends.device_step_sink import (
+    CompactDeviceServiceConfig,
     CompactDeviceStepProvenanceInput,
     DeviceRuntimeStepSink,
     DeviceStepOutcome,
@@ -273,6 +274,7 @@ __all__ = [
     "CollectiveArtifactTiming",
     "CollectiveFloorArtifactTiming",
     "CollectiveFloorTransferError",
+    "CompactDeviceServiceConfig",
     "CompactDeviceStepProvenanceInput",
     "ComposedRnicCell",
     "ComposedRnicObservationError",

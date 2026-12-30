@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -10,21 +10,35 @@ from typing import Any
 from simllm.backends.step_lowerer import ObservedStepLowerer, SerialStepLowererConfig
 from simllm.calibration.bindings import (
     DEVICE_DISPATCH_CONTEXT_SCHEMA,
+    IMPLEMENTATION_SELECTOR_SCHEMA,
     RESOLVED_COLLECTIVE_STAGE_SET_SCHEMA,
     RESOLVED_DEVICE_BINDING_CLOSURE_SCHEMA,
     RESOLVED_OPERATION_BINDING_SET_SCHEMA,
     DeviceDispatchContext,
+    ImplementationSelector,
+    RankDeviceAssignment,
     ResolvedCollectiveDeviceStageSet,
     ResolvedDeviceBindingClosure,
     ResolvedOperationServiceBindingSet,
+    SelectedDeviceModel,
     validate_resolved_binding_closure,
     validate_resolved_operation_bindings,
 )
+from simllm.calibration.canonical import canonical_sha256
 from simllm.calibration.graph_identity import unbound_execution_graph_record
 from simllm.calibration.manifests import ManifestError
+from simllm.calibration.resolver import OperationServiceResolver
 from simllm.calibration.store import ObjectStore, ObjectStoreError
-from simllm.compute import HostInitiationModel
-from simllm.compute.device_model import DEVICE_MODEL_SCHEMA
+from simllm.compute import (
+    BatchKernelService,
+    HostInitiationModel,
+    IncrementalDeviceService,
+)
+from simllm.compute.device_model import (
+    DEVICE_MODEL_SCHEMA,
+    DeviceModel,
+    DeviceModelAcceptanceStatus,
+)
 from simllm.compute.device_model_io import device_model_from_obj
 from simllm.core import (
     EXECUTION_GRAPH_SOURCE_SCHEMA,
@@ -58,6 +72,40 @@ from simllm.core import (
     write_run_provenance_v2,
 )
 from simllm.traffic import MoeActivationPrecision
+
+
+@dataclass(frozen=True)
+class CompactDeviceServiceConfig:
+    """Content-addressed live BatchKernelService and provenance configuration."""
+
+    store: ObjectStore
+    rank_device_assignments: tuple[RankDeviceAssignment, ...]
+    selected_device_models: tuple[SelectedDeviceModel, ...]
+    clock_domains_hz_by_device: Mapping[str, Mapping[str, int]] | None = None
+    allow_candidate_models: bool = False
+    execution_mode: str = "batch"
+    precision: PrecisionConfig | None = None
+    provenance_output_dir: Path | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.store, ObjectStore):
+            raise TypeError("store must be an ObjectStore")
+        if type(self.allow_candidate_models) is not bool:
+            raise TypeError("allow_candidate_models must be boolean")
+        if self.execution_mode not in {"batch", "incremental"}:
+            raise ValueError("execution_mode must be 'batch' or 'incremental'")
+        if not isinstance(self.rank_device_assignments, tuple):
+            raise TypeError("rank_device_assignments must be a tuple")
+        if not isinstance(self.selected_device_models, tuple):
+            raise TypeError("selected_device_models must be a tuple")
+        if not self.rank_device_assignments:
+            raise ValueError("rank_device_assignments must not be empty")
+        # Validate sorting, uniqueness, and exact device coverage via a probe context.
+        DeviceDispatchContext(
+            instance_graph_sha256="0" * 64,
+            rank_device_assignments=self.rank_device_assignments,
+            selected_device_models=self.selected_device_models,
+        )
 
 
 @dataclass(frozen=True)
@@ -98,6 +146,9 @@ class DeviceStepOutcome:
     step_result: StepResult
     provenance: RunProvenanceV2 | None = None
     published_batch: PublishedProvenanceStepBatch | None = None
+    resolved_operation_bindings: ResolvedOperationServiceBindingSet | None = None
+    operation_service_binding_set_sha256: str | None = None
+    resolved_device_binding_closure_sha256: str | None = None
 
 
 def bind_live_device_model_provenance(
@@ -297,6 +348,7 @@ class DeviceRuntimeStepSink:
             [ExecutionGraph], CompactDeviceStepProvenanceInput
         ]
         | None = None,
+        device_service_config: CompactDeviceServiceConfig | None = None,
         on_published_batch: Callable[[PublishedProvenanceStepBatch], None]
         | None = None,
     ) -> None:
@@ -308,18 +360,161 @@ class DeviceRuntimeStepSink:
             raise TypeError("emit_bottleneck_report must be boolean")
         if provenance_binder is not None and not callable(provenance_binder):
             raise TypeError("provenance_binder must be callable or None")
+        if device_service_config is not None and not isinstance(
+            device_service_config,
+            CompactDeviceServiceConfig,
+        ):
+            raise TypeError(
+                "device_service_config must be CompactDeviceServiceConfig or None"
+            )
+        if provenance_binder is not None and device_service_config is not None:
+            raise ValueError(
+                "cannot supply both provenance_binder and device_service_config"
+            )
         if on_published_batch is not None and not callable(on_published_batch):
             raise TypeError("on_published_batch must be callable or None")
         self.emit_bottleneck_report = emit_bottleneck_report
         self.bottleneck_kernel_cells = bottleneck_kernel_cells
         self.bottleneck_reports = []
         self.provenance_binder = provenance_binder
+        self.device_service_config = device_service_config
         self.on_published_batch = on_published_batch
         self.lowerer = ObservedStepLowerer(config)
         self.runtime = runtime or CoarseDeviceRuntime()
+        self._loaded_device_models: dict[str, DeviceModel] = {}
+        self._loaded_selectors: dict[str, ImplementationSelector] = {}
+        if device_service_config is not None:
+            self._configure_batch_device_services(device_service_config)
         self._clock: VirtualClock | None = None
         self._reducer: CompletionReducer | None = None
         self._outcomes: list[DeviceStepOutcome] = []
+
+    def _configure_batch_device_services(
+        self,
+        cfg: CompactDeviceServiceConfig,
+    ) -> None:
+        store = cfg.store
+        explicit_clocks = cfg.clock_domains_hz_by_device or {}
+        batch_services_by_device: dict[str, BatchKernelService] = {}
+        inc_services_by_device: dict[str, IncrementalDeviceService] = {}
+
+        for selection in cfg.selected_device_models:
+            try:
+                model_obj = store.read(
+                    selection.device_model_sha256,
+                    expected_schema=DEVICE_MODEL_SCHEMA,
+                )
+            except (ObjectStoreError, ManifestError, ValueError) as exc:
+                raise ValueError(
+                    "selected DeviceModel is unreachable or corrupted in store: "
+                    f"{exc}"
+                ) from exc
+            model = device_model_from_obj(model_obj.value)
+            if model.device_model_id != selection.device_model_id:
+                raise ValueError(
+                    "selected device_model_id disagrees with stored DeviceModel"
+                )
+            if (
+                selection.dispatch_signature_sha256
+                not in model.dispatch_signature_sha256s
+            ):
+                raise ValueError(
+                    "selected dispatch_signature_sha256 is not supported by DeviceModel"
+                )
+            if (
+                model.acceptance_status is DeviceModelAcceptanceStatus.CANDIDATE
+                and not cfg.allow_candidate_models
+            ):
+                raise ValueError(
+                    f"DeviceModel {model.device_model_id!r} has status 'candidate'; "
+                    "pass allow_candidate_models=True to opt in explicitly"
+                )
+            try:
+                envelope_obj = store.read(model.operating_envelope_sha256)
+            except (ObjectStoreError, ManifestError, ValueError) as exc:
+                raise ValueError(
+                    "selected operating-envelope record is unreachable or corrupted "
+                    f"in store: {exc}"
+                ) from exc
+            if not envelope_obj.schema:
+                raise ValueError("operating-envelope record has empty schema")
+
+            try:
+                sel_obj = store.read(
+                    model.implementation_selector_sha256,
+                    expected_schema=IMPLEMENTATION_SELECTOR_SCHEMA,
+                )
+            except (ObjectStoreError, ManifestError, ValueError) as exc:
+                raise ValueError(
+                    "selected ImplementationSelector is unreachable or corrupted "
+                    f"in store: {exc}"
+                ) from exc
+            selector = ImplementationSelector.from_obj(sel_obj.value)
+            if selector.device_kind_id != model.device_kind_id:
+                raise ValueError(
+                    "ImplementationSelector.device_kind_id disagrees with DeviceModel"
+                )
+
+            clocks: dict[str, int] = {}
+            env_val = envelope_obj.value
+            if isinstance(env_val, Mapping):
+                if type(env_val.get("sm_clock_hz")) is int:
+                    clocks["sm-clock"] = int(env_val["sm_clock_hz"])
+                elif type(env_val.get("sm_clock_mhz")) is int:
+                    clocks["sm-clock"] = int(env_val["sm_clock_mhz"]) * 1_000_000
+                if type(env_val.get("hbm_clock_hz")) is int:
+                    clocks["hbm-clock"] = int(env_val["hbm_clock_hz"])
+                elif type(env_val.get("hbm_clock_mhz")) is int:
+                    clocks["hbm-clock"] = int(env_val["hbm_clock_mhz"]) * 1_000_000
+            if selection.device_instance_id in explicit_clocks:
+                clocks.update(explicit_clocks[selection.device_instance_id])
+
+            reg_sha = canonical_sha256(model.resource_registry.to_obj())
+            if cfg.execution_mode == "incremental":
+                inc_services_by_device[selection.device_instance_id] = (
+                    IncrementalDeviceService(
+                        model,
+                        device_model_sha256=selection.device_model_sha256,
+                        registry_sha256=reg_sha,
+                        clock_domains_hz=clocks,
+                    )
+                )
+            else:
+                batch_services_by_device[selection.device_instance_id] = (
+                    BatchKernelService(
+                        model,
+                        device_model_sha256=selection.device_model_sha256,
+                        registry_sha256=reg_sha,
+                        clock_domains_hz=clocks,
+                    )
+                )
+            self._loaded_device_models[selection.device_instance_id] = model
+            self._loaded_selectors[model.implementation_selector_sha256] = selector
+
+        rank_instances = {
+            assignment.rank: assignment.device_instance_id
+            for assignment in cfg.rank_device_assignments
+        }
+        if cfg.execution_mode == "incremental":
+            rank_inc_services = {
+                assignment.rank: inc_services_by_device[assignment.device_instance_id]
+                for assignment in cfg.rank_device_assignments
+            }
+            self.runtime.bind_incremental_device_services(
+                rank_inc_services,
+                device_instance_ids=rank_instances,
+            )
+        else:
+            rank_batch_services = {
+                assignment.rank: batch_services_by_device[
+                    assignment.device_instance_id
+                ]
+                for assignment in cfg.rank_device_assignments
+            }
+            self.runtime.bind_batch_kernel_services(
+                rank_batch_services,
+                device_instance_ids=rank_instances,
+            )
 
     @property
     def clock(self) -> VirtualClock | None:
@@ -426,7 +621,74 @@ class DeviceRuntimeStepSink:
         graph = self.lowerer.lower(record, observations)
         provenance_input: CompactDeviceStepProvenanceInput | None = None
         provenance: RunProvenanceV2 | None = None
-        if self.provenance_binder is not None:
+        resolved_op_set: ResolvedOperationServiceBindingSet | None = None
+        op_set_sha256: str | None = None
+        closure_sha256: str | None = None
+
+        if self.device_service_config is not None and graph.operations:
+            svc_cfg = self.device_service_config
+            store = svc_cfg.store
+            graph_rec = unbound_execution_graph_record(graph)
+            store.write(graph_rec)
+            participant_ranks: set[int] = set()
+            for operation in graph.operations:
+                participant_ranks.update(operation_participant_ranks(operation))
+            active_assignments = tuple(
+                assignment
+                for assignment in svc_cfg.rank_device_assignments
+                if assignment.rank in participant_ranks
+            )
+            used_devices = {item.device_instance_id for item in active_assignments}
+            active_models = tuple(
+                selection
+                for selection in svc_cfg.selected_device_models
+                if selection.device_instance_id in used_devices
+            )
+            dispatch_ctx = DeviceDispatchContext(
+                instance_graph_sha256=graph_rec.record_id,
+                rank_device_assignments=active_assignments,
+                selected_device_models=active_models,
+            )
+            ctx_obj = store.write(dispatch_ctx.to_obj())
+            resolved_op_set = OperationServiceResolver.resolve(
+                graph,
+                self._loaded_device_models,
+                dispatch_ctx,
+                selectors_by_sha256=self._loaded_selectors,
+                store=store,
+                dispatch_context_sha256=ctx_obj.record_id,
+            )
+            op_obj = store.write(resolved_op_set.to_obj())
+            op_set_sha256 = op_obj.record_id
+            closure = ResolvedDeviceBindingClosure(
+                instance_graph_sha256=graph_rec.record_id,
+                operation_service_binding_set_sha256=op_set_sha256,
+                collective_device_stage_set_sha256=None,
+            )
+            closure_obj = store.write(closure.to_obj())
+            closure_sha256 = closure_obj.record_id
+
+            has_collectives = any(
+                isinstance(op.work, CollectiveWork) for op in graph.operations
+            )
+            if not has_collectives:
+                provenance_input = CompactDeviceStepProvenanceInput(
+                    store=store,
+                    dispatch_context_sha256=ctx_obj.record_id,
+                    operation_service_binding_set_sha256=op_set_sha256,
+                    resolved_device_binding_closure_sha256=closure_sha256,
+                    collective_device_stage_set_sha256=None,
+                    precision=svc_cfg.precision,
+                    provenance_output_dir=svc_cfg.provenance_output_dir,
+                )
+                provenance = bind_live_device_model_provenance(
+                    graph=graph,
+                    observations=observations,
+                    lowerer_config=self.lowerer.config,
+                    runtime=self.runtime,
+                    provenance_input=provenance_input,
+                )
+        elif self.provenance_binder is not None:
             provenance_input = self.provenance_binder(graph)
             provenance = bind_live_device_model_provenance(
                 graph=graph,
@@ -436,7 +698,13 @@ class DeviceRuntimeStepSink:
                 provenance_input=provenance_input,
             )
 
-        execution_result = self.runtime.execute(graph)
+        if resolved_op_set is not None:
+            execution_result = self.runtime.execute(
+                graph,
+                resolved_operation_bindings=resolved_op_set,
+            )
+        else:
+            execution_result = self.runtime.execute(graph)
         runtime_report = self.runtime.last_report
         if runtime_report is None:
             raise RuntimeError("device runtime returned no RuntimeReport")
@@ -504,6 +772,9 @@ class DeviceRuntimeStepSink:
                 step_result=step_result,
                 provenance=provenance,
                 published_batch=published_batch,
+                resolved_operation_bindings=resolved_op_set,
+                operation_service_binding_set_sha256=op_set_sha256,
+                resolved_device_binding_closure_sha256=closure_sha256,
             )
         )
         if published_batch is not None and self.on_published_batch is not None:
@@ -512,6 +783,7 @@ class DeviceRuntimeStepSink:
 
 
 __all__ = [
+    "CompactDeviceServiceConfig",
     "CompactDeviceStepProvenanceInput",
     "DeviceRuntimeStepSink",
     "DeviceStepOutcome",
