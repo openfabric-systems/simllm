@@ -133,13 +133,14 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
             num_local_experts=8,
             num_experts_per_tok=2,
             max_position_embeddings=512,
-            eos_token_id=49154,
-            bos_token_id=1,
+            eos_token_id=0,
+            bos_token_id=0,
             pad_token_id=0,
         )
         m_model = MixtralForCausalLM(m_cfg)
         with torch.no_grad():
-            m_model.lm_head.weight[49154].fill_(-1e4)
+            m_model.lm_head.weight[0].fill_(-1e4)
+            m_model.lm_head.weight[49152:49155].fill_(-1e4)
         m_model.save_pretrained(mixtral_dir, safe_serialization=True)
         _copy_tokenizer_assets(granite_model, mixtral_dir)
 
@@ -161,13 +162,14 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
             decoder_sparse_step=1,
             norm_topk_prob=True,
             max_position_embeddings=512,
-            eos_token_id=49154,
-            bos_token_id=1,
+            eos_token_id=0,
+            bos_token_id=0,
             pad_token_id=0,
         )
         q_model = Qwen3MoeForCausalLM(q_cfg)
         with torch.no_grad():
-            q_model.lm_head.weight[49154].fill_(-1e4)
+            q_model.lm_head.weight[0].fill_(-1e4)
+            q_model.lm_head.weight[49152:49155].fill_(-1e4)
         q_model.save_pretrained(qwen3_dir, safe_serialization=True)
         _copy_tokenizer_assets(granite_model, qwen3_dir)
 
