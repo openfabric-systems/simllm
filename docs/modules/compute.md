@@ -139,6 +139,18 @@ tensor-parallel width; it never picks a format itself.
   once at construction, then serves O(1) cached estimates behind the existing
   `ComputeProvider` interface. `gpu_model_artifact_to_profile_table` compiles
   validated replays into the smaller immutable online table artifact.
+- `GpuConcurrentInputRecord` + `GpuConcurrentOutputRecord` +
+  `GpuConcurrentTaskVisitRecord` (`simllm.compute.concurrent_records`,
+  `simllm-gpu-concurrent-input-v1` and `simllm-gpu-concurrent-output-v1`):
+  narrow, floating-point-free, content-addressed `COMP-50` input and output
+  records for ordered `GpuTask` tuples and `GpuConcurrentEstimate` replays,
+  preserving exact caller submission order, all five queue-visit cycles
+  (`submitted`, `eligible`, `started`, `finished`, `completed`), requested and
+  transacted HBM and NVLink bytes and request instruction counts, and
+  deterministic replay verification (`record_concurrent_replay`,
+  `validate_concurrent_replay`) while keeping `simllm-gpu-model-artifact-v2`
+  import-only ([concurrent records study](../../examples/gpu_concurrent_records_v1/RESULTS.md),
+  closing COMP-13).
 - `ModelDims`: per-rank transformer geometry, dense or MoE. MoE fields
   (`num_experts`, `top_k`, `moe_intermediate_size`, `local_num_experts`)
   default to the dense model; when declared, per-token MLP flops count
@@ -806,8 +818,10 @@ uses task index to break admission and issue ties. Producer-last order lets the
 frozen residency-saturated background claim the full SM before the producer,
 which creates the registered +20 and +23 cycle submission delays. Reversing
 that order admits the producer first and does not preserve those rows. The
-COMP-13 concurrent artifact must therefore serialize and validate the exact
-task order rather than reconstruct it from task kind or identity.
+landed `COMP-13` concurrent records (`simllm-gpu-concurrent-input-v1` and
+`simllm-gpu-concurrent-output-v1`) serialize and validate that exact task order
+rather than reconstructing it from task kind or identity
+([`examples/gpu_concurrent_records_v1`](../../examples/gpu_concurrent_records_v1/RESULTS.md)).
 
 NCCL collectives enter through `simllm.compute.nccl`, which builds
 double-buffered per-GPU egress kernels chunked across channel CTAs and their
@@ -1704,6 +1718,23 @@ byte unchanged (`GpuVendorPortReport` / `device.vendor_port_reports()` publishes
 refusal controls (including AMD's `directions = 2` bidirectional-sum trap and
 UALink 1.0's `212.5` GT/s raw layer-1 and FEC signalling-rate trap) passed on
 the first run. First-party measured per-port ceilings remain COMP-41.
+
+`simllm.compute.crossbar.XpuStreamingCrossbar` reifies the xPU device's
+inter-subsystem communication as contention-free point-to-point streaming FIFO
+lanes across `hardware_scheduler`, `hbm`, `copy_engine`, `pcie_host_port`, and
+`scale_up_port`, closing COMP-49. Producers push typed HBM, peer-store,
+copy-segment, or resource-vector descriptors into dedicated `(source ->
+destination)` lanes, destinations consume them in strict FIFO order with paired
+`push` and `consume` records (`simllm-xpu-crossbar-event-v1`) or zero-retention
+lane summaries, and the crossbar owns zero calibration coefficients, resource
+registries, or service-model fits while adding zero cycles and zero picoseconds.
+The pre-registered
+[xPU streaming crossbar study](../../examples/xpu_streaming_crossbar_v1/RESULTS.md)
+passes `6/6` fatal guards, `6/6` exact-oracle rows (including `78,872` active
+crossbar events emitted across byte-identical `gpu_service_model` and
+`gpu_task_mix` CSV baselines), `6/6` prospective behavioral instances, and
+`10/10` refusal controls in separate evidence classes. BACK-53 closed the RNIC
+NoC-like signal-slot event-bus counterpart.
 
 The
 [A100 environment qualification](../../examples/a100_environment_qualification_v1/RESULTS.md)
@@ -2726,15 +2757,6 @@ semantic comparison remains DEPLOY-12's scope.
   unsupported opcodes and launch forms to reject, and preserve every accepted
   synchronous record and timestamp exactly. SimLLM replay remains distinct
   from the external Accel-Sim sidecar and never patches or substitutes for it.
-- COMP-13 (Completeness; P1; M): add narrow content-addressed COMP-50
-  concurrent input and output records for `GpuTask` and
-  `GpuConcurrentEstimate`. Preserve exact task order and the five queue-visit
-  times (submitted, eligible, started, finished and completed), requested and
-  transacted HBM/NVLink bytes, request counts and deterministic replay
-  validation. `simllm-gpu-model-artifact-v2` remains import-only and every
-  accepted legacy artifact stays byte-identical. Until the new records land,
-  concurrent demo CSVs are reviewed evidence but are not calibration-bundle
-  records.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,
@@ -2860,21 +2882,6 @@ semantic comparison remains DEPLOY-12's scope.
   comparison against the current kernel on the identical grid; and the off path
   reproducing the published constants of this study exactly. This is P2 while
   no study consumes a decode attention constant and becomes P1 when one does.
-- COMP-49 (Completeness; P1; M): reify the xPU's inter-subsystem
-  communication as a streaming crossbar behind the common interface. The
-  README states the device as pluggable subsystems, the hardware scheduler,
-  HBM, the copy engines, the PCIe host port and the scale-up ports,
-  communicating over one common interface. Today the service model couples
-  them through direct cursor and budget references with no reified
-  interconnect object. Add a crossbar of point-to-point streaming lanes: a
-  subsystem pushes work descriptors down a lane and consumes them from the
-  far end, with no shared bus, since the model deliberately has no NoC on
-  the GPU; the crossbar is contention-free by design and every crossing
-  emits an observability event. The default composition must preserve every
-  accepted baseline byte for byte. It may transport typed resource-vector
-  descriptors, but it owns no calibration coefficients, resource registry or
-  service-model fit. BACK-53 owns the RNIC counterpart, a
-  NoC-like signal-slot bus whose contention is a registered future upgrade.
 - COMP-50 (Completeness; P1; L): deliver the vendor-neutral offline calibration
   package and compact device-model contract. Own
   `simllm-device-calibration-bundle-v1`, `simllm-device-model-v1`, canonical

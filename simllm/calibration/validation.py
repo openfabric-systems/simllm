@@ -114,6 +114,9 @@ def _read_regular_file(path: Path, *, max_record_bytes: int) -> bytes:
 
 
 def _typed_handlers() -> dict[str, Callable[[object], object]]:
+    from simllm.compute.concurrent_records import (
+        TYPED_RECORD_READERS as CONCURRENT_RECORD_READERS,
+    )
     from simllm.compute.device_model_io import (
         TYPED_RECORD_READERS as DEVICE_MODEL_READERS,
     )
@@ -124,6 +127,7 @@ def _typed_handlers() -> dict[str, Callable[[object], object]]:
 
     handlers: dict[str, Callable[[object], object]] = {}
     for source in (
+        CONCURRENT_RECORD_READERS,
         DEVICE_MODEL_READERS,
         BINDING_READERS,
         DOCTOR_READERS,

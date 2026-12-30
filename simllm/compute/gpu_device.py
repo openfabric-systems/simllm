@@ -71,6 +71,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum
 
+from simllm.compute.crossbar import (
+    XpuCrossbarConfig,
+    XpuStreamingCrossbar,
+    XpuSubsystemEndpoint,
+    XpuSubsystemKind,
+)
 from simllm.compute.gpu_model import (
     CopyDirection,
     CopyEngineProfile,
@@ -468,6 +474,9 @@ class GpuPortConfig:
         return capability in self.capabilities
 
 
+_DEFAULT_CROSSBAR_CONFIG = XpuCrossbarConfig()
+
+
 @dataclass(frozen=True, kw_only=True)
 class GpuDeviceConfig:
     """One versioned GPU device composition entry point."""
@@ -475,6 +484,7 @@ class GpuDeviceConfig:
     device_id: str
     version: int = GPU_DEVICE_CONFIG_VERSION
     ports: tuple[GpuPortConfig, ...] = ()
+    crossbar: XpuCrossbarConfig = _DEFAULT_CROSSBAR_CONFIG
     collective_producer: GpuCollectiveProducer | None = None
 
     def __post_init__(self) -> None:
@@ -487,6 +497,8 @@ class GpuDeviceConfig:
         _require_text("device_id", self.device_id)
         if any(not isinstance(port, GpuPortConfig) for port in self.ports):
             raise TypeError("ports must contain GpuPortConfig records")
+        if not isinstance(self.crossbar, XpuCrossbarConfig):
+            raise TypeError("crossbar must be an XpuCrossbarConfig")
         if self.collective_producer is not None:
             _require_enum(
                 "collective_producer",
@@ -723,6 +735,13 @@ class GpuDevice:
         self._ports = tuple(self._resolve(port) for port in config.ports)
         self._ports_by_id = {port.port_id: port for port in self._ports}
         self.architecture = self._effective_architecture()
+        (
+            self.crossbar,
+            self._hbm_lane_id,
+            self._peer_store_lane_id,
+            self._peer_store_port_id,
+            self._copy_lanes_by_engine,
+        ) = self._build_crossbar()
 
     @property
     def device_id(self) -> str:
@@ -754,7 +773,13 @@ class GpuDevice:
     def sm_scheduler_model(self) -> SmSchedulerModel:
         """Return the kernel replay over this device's effective architecture."""
 
-        return SmSchedulerModel(self.architecture)
+        return SmSchedulerModel(
+            self.architecture,
+            crossbar=self.crossbar,
+            hbm_lane_id=self._hbm_lane_id,
+            peer_store_lane_id=self._peer_store_lane_id,
+            peer_store_port_id=self._peer_store_port_id,
+        )
 
     def copy_engine_service(self, engine_id: str) -> CopyEngineServiceModel:
         """Return the copy service over this device's effective architecture.
@@ -764,7 +789,162 @@ class GpuDevice:
         not a mechanism.
         """
 
-        return CopyEngineServiceModel(self.architecture, engine_id)
+        return CopyEngineServiceModel(
+            self.architecture,
+            engine_id,
+            crossbar=self.crossbar,
+            copy_lanes=self._copy_lanes_by_engine.get(engine_id),
+        )
+
+    def _build_crossbar(
+        self,
+    ) -> tuple[
+        XpuStreamingCrossbar,
+        str,
+        str,
+        str,
+        dict[str, dict[CopyDirection, tuple[str, str, str]]],
+    ]:
+        sched_ep = XpuSubsystemEndpoint(
+            kind=XpuSubsystemKind.HARDWARE_SCHEDULER,
+            instance_id="sm_scheduler",
+        )
+        hbm_ep = XpuSubsystemEndpoint(
+            kind=XpuSubsystemKind.HBM,
+            instance_id="hbm0",
+        )
+        endpoints: dict[str, XpuSubsystemEndpoint] = {
+            sched_ep.endpoint_id: sched_ep,
+            hbm_ep.endpoint_id: hbm_ep,
+        }
+        lanes: list[tuple[XpuSubsystemEndpoint, XpuSubsystemEndpoint]] = [
+            (sched_ep, hbm_ep),
+        ]
+        seen_lanes: set[tuple[str, str]] = {(sched_ep.endpoint_id, hbm_ep.endpoint_id)}
+
+        def add_ep(ep: XpuSubsystemEndpoint) -> XpuSubsystemEndpoint:
+            endpoints.setdefault(ep.endpoint_id, ep)
+            return endpoints[ep.endpoint_id]
+
+        def add_lane(
+            src: XpuSubsystemEndpoint,
+            dst: XpuSubsystemEndpoint,
+        ) -> str:
+            key = (src.endpoint_id, dst.endpoint_id)
+            if key not in seen_lanes:
+                seen_lanes.add(key)
+                lanes.append((src, dst))
+            return f"{src.endpoint_id}->{dst.endpoint_id}"
+
+        port_eps: dict[str, XpuSubsystemEndpoint] = {}
+        peer_store_ep: XpuSubsystemEndpoint | None = None
+        peer_store_port_id = "peer-store-default"
+        copy_port_by_key: dict[tuple[str, CopyDirection], tuple[XpuSubsystemEndpoint, str]] = {}
+        for port in self._ports:
+            sub_kind = (
+                XpuSubsystemKind.PCIE_HOST_PORT
+                if port.role is GpuPortRole.HOST_LINK
+                else XpuSubsystemKind.SCALE_UP_PORT
+            )
+            ep = add_ep(XpuSubsystemEndpoint(kind=sub_kind, instance_id=port.port_id))
+            port_eps[port.port_id] = ep
+            if port.advertises(GpuPortCapability.PEER_STORE_EGRESS) and (
+                peer_store_ep is None or port.enabled
+            ):
+                peer_store_ep = ep
+                peer_store_port_id = port.port_id
+            if port.copy_engine_id is not None:
+                for direction in port.copy_directions:
+                    key = (port.copy_engine_id, direction)
+                    if key not in copy_port_by_key or port.enabled:
+                        copy_port_by_key[key] = (ep, port.port_id)
+
+        if peer_store_ep is None and self.architecture.calibration.nvlink is not None:
+            peer_store_ep = add_ep(
+                XpuSubsystemEndpoint(
+                    kind=XpuSubsystemKind.SCALE_UP_PORT,
+                    instance_id=peer_store_port_id,
+                )
+            )
+        peer_store_lane_id = (
+            add_lane(sched_ep, peer_store_ep) if peer_store_ep is not None else ""
+        )
+
+        copy_lanes_by_engine: dict[
+            str, dict[CopyDirection, tuple[str, str, str]]
+        ] = {}
+        for engine in self.architecture.copy_engines:
+            ce_ep = add_ep(
+                XpuSubsystemEndpoint(
+                    kind=XpuSubsystemKind.COPY_ENGINE,
+                    instance_id=engine.engine_id,
+                )
+            )
+            add_lane(sched_ep, ce_ep)
+            engine_map: dict[CopyDirection, tuple[str, str, str]] = {}
+            for direction in engine.directions:
+                if direction is CopyDirection.DEVICE_TO_DEVICE:
+                    in_lane = add_lane(hbm_ep, ce_ep)
+                    out_lane = add_lane(ce_ep, hbm_ep)
+                    engine_map[direction] = (in_lane, out_lane, "")
+                elif direction is CopyDirection.HOST_TO_DEVICE:
+                    if (engine.engine_id, direction) in copy_port_by_key:
+                        p_ep, p_id = copy_port_by_key[(engine.engine_id, direction)]
+                    else:
+                        p_id = f"host-ingress-{engine.engine_id}"
+                        p_ep = add_ep(
+                            XpuSubsystemEndpoint(
+                                kind=XpuSubsystemKind.PCIE_HOST_PORT,
+                                instance_id=p_id,
+                            )
+                        )
+                    in_lane = add_lane(p_ep, ce_ep)
+                    out_lane = add_lane(ce_ep, hbm_ep)
+                    engine_map[direction] = (in_lane, out_lane, p_id)
+                elif direction is CopyDirection.DEVICE_TO_HOST:
+                    if (engine.engine_id, direction) in copy_port_by_key:
+                        p_ep, p_id = copy_port_by_key[(engine.engine_id, direction)]
+                    else:
+                        p_id = f"host-egress-{engine.engine_id}"
+                        p_ep = add_ep(
+                            XpuSubsystemEndpoint(
+                                kind=XpuSubsystemKind.PCIE_HOST_PORT,
+                                instance_id=p_id,
+                            )
+                        )
+                    in_lane = add_lane(hbm_ep, ce_ep)
+                    out_lane = add_lane(ce_ep, p_ep)
+                    engine_map[direction] = (in_lane, out_lane, p_id)
+                elif direction is CopyDirection.PEER_TO_PEER:
+                    if (engine.engine_id, direction) in copy_port_by_key:
+                        p_ep, p_id = copy_port_by_key[(engine.engine_id, direction)]
+                    else:
+                        p_id = f"peer-copy-{engine.engine_id}"
+                        p_ep = add_ep(
+                            XpuSubsystemEndpoint(
+                                kind=XpuSubsystemKind.SCALE_UP_PORT,
+                                instance_id=p_id,
+                            )
+                        )
+                    in_lane = add_lane(hbm_ep, ce_ep)
+                    out_lane = add_lane(ce_ep, p_ep)
+                    engine_map[direction] = (in_lane, out_lane, p_id)
+            copy_lanes_by_engine[engine.engine_id] = engine_map
+
+        crossbar = XpuStreamingCrossbar(
+            device_id=self.device_id,
+            config=self.config.crossbar,
+            endpoints=tuple(endpoints.values()),
+            lanes=tuple(lanes),
+            default_clock_hz=self.architecture.clock_hz,
+        )
+        return (
+            crossbar,
+            f"{sched_ep.endpoint_id}->{hbm_ep.endpoint_id}",
+            peer_store_lane_id,
+            peer_store_port_id,
+            copy_lanes_by_engine,
+        )
 
     def port_reports(self) -> tuple[GpuPortReport, ...]:
         return tuple(

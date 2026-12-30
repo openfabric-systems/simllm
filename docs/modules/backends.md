@@ -412,7 +412,10 @@ backend submodules.
 - `SerialStepLowererConfig.routed_compute` explicitly selects the causal routed
   schedule: attention, dispatch, per-owner expert projections, combine and
   output. `DeviceRuntimeStepSink` executes this graph through its existing
-  runtime and request reducer. The selected path has no scalar layer timing;
+  runtime and request reducer (with optional `bookkeeping` forwarding and
+  `latest_request_metrics` inspection for client-arrival-anchored `TTFT` and
+  `TPOT` reduction while `bookkeeping=None` preserves release-anchored identity).
+  The selected path has no scalar layer timing;
   callers consume operation service from the graph. Conflicting observed
   schedules and unsupported host/parallel composition reject before execution.
   An absent option preserves complete serial and observed results. The
@@ -436,7 +439,15 @@ backend submodules.
   carries NVLink work without them is refused rather than approximated, and an
   all-remote outcome without them keeps its exact historical partition. A
   registration cost without the medium projection is refused for the same
-  reason. `HtsimRequestMetricReducer.decode_intervals` and
+  reason. `inspect_step_crossing` (`StepCrossingReport`,
+  `ArtifactCrossingPoint`, `DEFAULT_NEAR_CROSSING_FACTOR`) and
+  `compare_step_ownership_flip` (`StepOwnershipFlipComparison`,
+  `ArtifactOwnershipFlip`) inspect exact rational mixed-media dominance ratios
+  (`max(local, fabric) / min(local, fabric)`) and directional ownership
+  transitions (`nvlink`, `co-critical`, `fabric`) across matched steps without
+  binary-float rounding
+  ([mixed_ownership_crossing_v1](../../examples/mixed_ownership_crossing_v1/RESULTS.md),
+  closing BACK-45). `HtsimRequestMetricReducer.decode_intervals` and
   `compare_request_tpot_composition` additionally project each inter-token
   decode interval's scheduled-step chain and split cross-run TPOT deltas into
   composition-stable serialization and composition-changed co-scheduling terms
@@ -753,10 +764,17 @@ composition rules mirror the RNIC's and its differences from one are deliberate.
 - **Charging.** An endpoint pair names the two ends of one link traversal. A
   `HostStore` moves no link bytes and carries no pair; the two identities must
   differ; and a transfer inside any device's own memory is rejected rather than
-  charged, including a granted GPU-to-GPU device-local transfer, which is the
-  unmodeled peer-to-peer leg BACK-51 registers. An endpoint-attributed RNIC
-  therefore cannot own device-local memory at all: that region belongs to a
-  modeled GPU.
+  charged. A granted GPU-to-GPU device-local transfer follows
+  `GpuFabricConfig::peer_route`: `Disabled` (the default) fails closed as
+  unmodeled; `DedicatedScaleUpPort` records scale-up ownership in the
+  effective-hardware snapshot while failing closed on `PcieFabric` (because
+  NVLink, xGMI, and UALink belong to `COMP-34` and `COMP-35`); and
+  `PcieSwitchP2p` schedules a two-leg `PcieDirection::DeviceToDevice`
+  traversal across the upstream and downstream links and peer device-local
+  switch path, charging both peer GPU endpoints while charging zero
+  transactions and zero bytes to the host endpoint. An endpoint-attributed
+  RNIC therefore cannot own device-local memory at all: that region belongs to
+  a modeled GPU.
 - **No MKey path for a copy engine.** A `GpuDevice` transfer deliberately
   bypasses `VirtualHostMemory::scheduleAccess`. A copy engine addresses the
   region directly, so the transfer emits no MKey, MPT or MTT read and never
@@ -985,10 +1003,30 @@ version constant moved and `defaultPcieFabricConfig()` is unchanged. Six defect
 fixes to the enabled paths landed after the study's first publication, all
 disclosed in its record, and the frozen rows reproduce byte for byte through
 every one of them, which is the evidence that the study never exercised the
-paths they close. BACK-46 stays open for its last clause, the end-to-end metric,
-whose schema prerequisite is BACK-49; BACK-50 has closed on the shape-dependent
-second-device effective-hardware projection, leaving BACK-51 on the unmodeled
-peer-to-peer leg and BACK-52 on released ordering-domain reuse.
+paths they close. BACK-46, BACK-49, BACK-50, BACK-51, and BACK-52 have all
+since closed on composed DMA metric projection, second-device
+effective-hardware snapshots, the explicit GPU-to-GPU peer fabric leg, and
+released ordering-domain retirement.
+
+On 2026-12-30 BACK-51 closed. `GpuFabricConfig::peer_route` now declares
+`Disabled` (identity off-path), `PcieSwitchP2p`, or `DedicatedScaleUpPort`
+(recording `COMP-34` and `COMP-35` scale-up ownership while failing closed on
+`PcieFabric`), and `PcieDirection::DeviceToDevice` (`"device_to_device"`)
+schedules pipelined two-leg `PostedWrite` and chronological four-stage
+`NonPostedRead` (`MRd` + `CplD`) traversals across the shared `PcieFabric`
+without charging the host endpoint or emitting RNIC translation reads.
+`renderEffectiveHardwareConfigJson` projects `"peer_route"` strictly when
+non-default, validated identically in C++ and Python. Its
+[pre-registered study](../../examples/rnic_gpu_peer_fabric_v1/RESULTS.md)
+passed (`run3` under pre-run freeze `51934d35` over initial freeze `38aaaefb`,
+reproducing `VOID` `run2`'s `probe_output.json` byte for byte after fixing
+`G5`'s single-WQE `HostMemoryAccessRecord` count check and preserving
+pre-scoring `run1`) with `6/6` fatal guards (`14/14` `-Werror` Release
+`ctest` and `9/9` baseline RNIC digests), `5/5` exact-oracle rows at `0 ps`
+and `0 byte` residual, `4/4` prospective behavioral instances (including the
+`{1, 2, 64}` read-tag window ladder and `+4,445 ps` vs `-41,555 ps`
+`gpu_p2p_direct` vs Root Complex `host_bounce` crossover), and `8/8` refusal
+controls.
 
 On 2026-12-30 BACK-50 closed. Shared-fabric `PcieFabric` attachments now track
 live `GpuDevice` instances in ascending `endpoint_id` order, and
@@ -1028,8 +1066,7 @@ against both a pytest regression lock and an in-run replay of the pre-BACK-43
 input shape. Measured fabric and NVLink services reproduce their closed forms
 to the picosecond. Every artifact carrying a fabric segment was fabric owned,
 because the model's 2.000 us per-phase propagation term is 150x to 400x above
-the local serialization at these payloads, so BACK-45 owns qualification near
-the ownership crossing point.
+the local serialization at these payloads.
 
 On 2026-12-30 BACK-44 closed. `project_execution_graph_goal` now admits
 causal-level transitions from a pure per-rank `ComputeWork` stage to a proper
@@ -1053,6 +1090,25 @@ inside `EP=8`, `0 ps` node-`b` subgroup symmetry, `2`-token scaling and
 `120`-stage two-site TP chains), `6/6` prospective behavioral relations
 (including two-domain retained `PeerPacketConfig` + live `htsim_rnic` `TTFT`
 and `TPOT`), and `6/6` pre-artifact refusal controls (`calibration_claim: false`).
+
+On 2026-12-30 BACK-45 closed. `inspect_step_crossing` and
+`compare_step_ownership_flip` qualify per-artifact mixed-media ownership across
+the crossing boundary where local NVLink and remote fabric services sit within
+a small rational factor (`<= 2/1`), comparing matched endpoint egress and
+ingress capacities across `rnic-nn-fluid`, packetized `rnic-nn` and
+ingress-blind `LogGOPSim`. In the
+[frozen crossing study](../../examples/mixed_ownership_crossing_v1/RESULTS.md)
+(`run3`, after preserving a pre-scoring `run1` loop-variable abort and `run2`'s
+`R1` fan-out invocation-count check), all `8/8` fatal guards held, all `6/6`
+exact-oracle rows matched to `0 ps` (including `0 ps` reproduction of all five
+far-from-crossing `mixed_attribution_v1` baselines at dominance ratios
+`408.192x` and `204.096x`), all `6/6` prospective behavioral instances passed
+(ingress-aware `nvlink -> fabric` combine flips eliminating LogGOPSim's
+`4,999,000 ps` fan-in undercharge, the fluid `fabric -> co-critical -> nvlink`
+rate ladder with `co_critical_ps = 64,000,000 ps` at `1/1`, packetized
+`25653/25000` tie-breaking at `18.75 GB/s` and `fabric -> nvlink` packetization
+masking at `15 GB/s`, and `AABB -> AAAB` node-consolidation flips), and all
+`6/6` refusal controls fired.
 
 `htsim_rnic` invocation, completion parsing and FCT normalization landed
 with M1 (BACK-1, BACK-3 closed). The end-to-end test runs them for real
@@ -1562,20 +1618,6 @@ created" statement stands and refers to different, never-registered work.
   Acceptance includes per-class attribution, calibrated queue and tag knees,
   and defended p50 through p99.9 latency. Until those mechanisms land,
   analytical incidence must not be described as detected hardware behavior.
-- BACK-45 (Precision; P1; M): qualify per-artifact ownership near the crossing
-  point where the NVLink and fabric services of one artifact are comparable.
-  Every artifact `examples/mixed_attribution_v1` measured sat 150x to 400x away
-  from that boundary, so the argmax rule is evidenced only in its extremes and
-  the `co_critical_ps` component has unit evidence alone. The comparison is
-  also requires matched receiving-capacity semantics: the local term charges
-  the maximum of endpoint egress and ingress since CORE-41. CORE-48 supplies
-  an opt-in coarse joint source and receiver reservation, closing the missing
-  coarse service; its qualification does not change the packet/artifact path
-  or establish this ownership crossing. Acceptance: a cell whose two media sit within
-  a small factor, run with the ingress-aware fabric term, shows ownership
-  flipping in the registered direction and reports the flip through the
-  per-request components, while the far-from-crossing cells keep their measured
-  values exactly.
 - BACK-54 (Precision; P1; M): calibrate the RoCEv2 DCQCN endpoint against the
   measured ConnectX-5 Ex 100 GbE campaign, using `simllm.backends.nic_profile`
   as the carrier. The profile's `link_bps` and `t_eff_ps` are the two fields
@@ -1812,19 +1854,6 @@ created" statement stands and refers to different, never-registered work.
   its operation, WQE, byte range and terminal delivery or drop. The disabled
   path keeps packet identities backend-private and must preserve every
   accepted routing-lifetime, GOAL, completion and metric byte exactly.
-- BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
-  A `GpuDevice` transfer whose completer is another device's device-local memory
-  is rejected today, because charging it on the host link would invent a
-  traversal that never reaches the host: the request direction, the two ports it
-  crosses and the switch path between them are all different from a host-pinned
-  staging write. A granted peer region in device-local memory therefore fails
-  closed with an explicit rejection rather than a wrong number. Land the leg with
-  its own direction and path handling, and decide explicitly whether it belongs
-  on the PCIe fabric at all or on the NVLink or xGMI peer port that COMP-34
-  registers. Acceptance: a peer device-local transfer is charged with both
-  endpoints named and a direction that matches the modeled route, the rejection
-  stays the off path for any route not modeled, and every accepted endpoint-ledger
-  row stays byte-identical.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N
