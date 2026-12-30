@@ -28,6 +28,7 @@ from simllm.core import (
     ComputeWork,
     ExecutionGraph,
     ExecutionOperation,
+    OperationCorrelation,
     RequestPhase,
     ScheduledRequest,
     StepRecord,
@@ -298,22 +299,25 @@ def test_two_site_tp_chain_projects_and_violation_controls_reject():
         "tp-0",
         0,
         "cuda:0:nccl:tp",
-        CollectiveWork("all-reduce", (0, 1), 16, "ring"),
+        CollectiveWork("all-reduce", (0, 1), 16, "ring", channel_hint="attention"),
         participant_local_depends_on=("c-0", "c-1"),
+        correlation=OperationCorrelation(layer=0),
     )
     tp1 = ExecutionOperation(
         "tp-1",
         0,
         "cuda:0:nccl:tp",
-        CollectiveWork("all-reduce", (0, 1), 16, "ring"),
+        CollectiveWork("all-reduce", (0, 1), 16, "ring", channel_hint="mlp"),
         participant_local_depends_on=("tp-0",),
+        correlation=OperationCorrelation(layer=0),
     )
     ep = ExecutionOperation(
         "ep-0",
         0,
         "cuda:0:nccl:ep",
-        CollectiveWork("all-to-allv", (0, 1, 2, 3), 16, "pairwise"),
+        CollectiveWork("all-to-allv", (0, 1, 2, 3), 16, "pairwise", channel_hint="dispatch"),
         participant_local_depends_on=("tp-1", "c-2", "c-3"),
+        correlation=OperationCorrelation(layer=0),
     )
     valid_graph = plan_execution_graph_collectives(
         ExecutionGraph("two-site", 0, 0, (*computes, tp0, tp1, ep), ("ep-0",))
@@ -325,6 +329,13 @@ def test_two_site_tp_chain_projects_and_violation_controls_reject():
         ("tp-1",),
         ("ep-0",),
     ]
+    two_site_loc = plan_execution_graph_locality(
+        valid_graph,
+        rank_mapper=RankMapper(_placement(("a", "a", "b", "b"))),
+        nvlink_bandwidth_bytes_per_second=450_000_000_000,
+    )
+    assert len([p for p in two_site_loc.phases if not p.fabric_segments]) == 4
+    assert len([p for p in two_site_loc.phases if p.fabric_segments]) == 1
 
     # R2: Un-dominated non-TP sibling compute (10,000 ps > 1,000 ps) rejects.
     long_c2 = replace(computes[2], work=ComputeWork("k", nominal_duration_ps=10_000))

@@ -33,6 +33,7 @@ from simllm.core import (
     ComputeWork,
     ExecutionGraph,
     ExecutionOperation,
+    OperationCorrelation,
     RequestBookkeeper,
     RequestPhase,
     ScheduledRequest,
@@ -674,6 +675,7 @@ def main() -> None:
                     participant_local_depends_on=(tails[0], tails[1])
                     if site == "attention"
                     else (tails[0],),
+                    correlation=OperationCorrelation(layer=layer),
                 )
             )
             tails[0] = tails[1] = tid
@@ -697,6 +699,7 @@ def main() -> None:
                         pair_payload_bytes=pairs,
                     ),
                     participant_local_depends_on=deps,
+                    correlation=OperationCorrelation(layer=layer),
                 )
             )
             for r in range(4):
