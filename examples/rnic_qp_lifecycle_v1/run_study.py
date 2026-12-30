@@ -39,6 +39,10 @@ def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _lf_sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _is_inside_repo(candidate: Path) -> bool:
     resolved = candidate.resolve()
     root = REPO_ROOT.resolve()
@@ -170,9 +174,9 @@ def run_study(output_dir: Path, *, allow_dirty: bool = False) -> dict[str, Any]:
     g2_exp = expectations["fatal_guards"][
         "G2_compatibility_ledger_and_host_memory_byte_locks"
     ]
-    obs_hm_h = _sha256_file(HOST_MEMORY_H)
-    obs_hm_cpp = _sha256_file(HOST_MEMORY_CPP)
-    obs_sr_h = _sha256_file(SESSION_RECORD_H)
+    obs_hm_h = _lf_sha256_file(HOST_MEMORY_H)
+    obs_hm_cpp = _lf_sha256_file(HOST_MEMORY_CPP)
+    obs_sr_h = _lf_sha256_file(SESSION_RECORD_H)
     g2_pass = (
         obs_hm_h == g2_exp["host_memory_h_sha256"]
         and obs_hm_cpp == g2_exp["host_memory_cpp_sha256"]

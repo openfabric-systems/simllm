@@ -29,13 +29,18 @@ def test_back11_expectations_and_host_memory_byte_locks_match():
     assert exp["owner"] == "BACK-11"
     assert exp["calibration_claim"] is False
 
+    def _lf_sha256(path: Path) -> str:
+        return hashlib.sha256(
+            path.read_bytes().replace(b"\r\n", b"\n")
+        ).hexdigest()
+
     g2 = exp["fatal_guards"]["G2_compatibility_ledger_and_host_memory_byte_locks"]
     hm_h = REPO_ROOT / "simllm" / "backends" / "rnic" / "include" / "simllm" / "rnic" / "host_memory.h"
     hm_cpp = REPO_ROOT / "simllm" / "backends" / "rnic" / "src" / "host_memory.cpp"
     sr_h = REPO_ROOT / "simllm" / "backends" / "rnic" / "include" / "simllm" / "rnic" / "session_record.h"
-    assert hashlib.sha256(hm_h.read_bytes()).hexdigest() == g2["host_memory_h_sha256"]
-    assert hashlib.sha256(hm_cpp.read_bytes()).hexdigest() == g2["host_memory_cpp_sha256"]
-    assert hashlib.sha256(sr_h.read_bytes()).hexdigest() == g2["session_record_h_sha256"]
+    assert _lf_sha256(hm_h) == g2["host_memory_h_sha256"]
+    assert _lf_sha256(hm_cpp) == g2["host_memory_cpp_sha256"]
+    assert _lf_sha256(sr_h) == g2["session_record_h_sha256"]
 
 
 def test_migrated_qp_compatibility_v1_bookkeeping_projects_to_v3():
