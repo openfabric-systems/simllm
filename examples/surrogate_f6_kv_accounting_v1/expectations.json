@@ -1,0 +1,273 @@
+{
+  "behavioral_instances": [
+    {
+      "cell_id": "f1-budget16-seqs2",
+      "description": "Frozen F6 row 1 (budget=16, max_num_seqs=2, prefix_caching=false): live vLLM v3 KV sidecar and SurrogateServingLoop match StepResult sequence, release-anchored and arrival-anchored TTFT and TPOT, and complete KV accounting (reserve, allocate, write, release, free) through the identical SerialStepLowererConfig and DeviceRuntimeStepSink.",
+      "expected": {
+        "arrival_anchored_request_metrics": {
+          "r0": {
+            "first_token_at_ps": 1000000,
+            "last_token_at_ps": 2000000,
+            "queue_ps": 0,
+            "token_count": 2,
+            "tpot_ps": "1000000",
+            "ttft_ps": 1000000
+          },
+          "r1": {
+            "first_token_at_ps": 2000000,
+            "last_token_at_ps": 3000000,
+            "queue_ps": 0,
+            "token_count": 2,
+            "tpot_ps": "1000000",
+            "ttft_ps": 2000000
+          },
+          "r2": {
+            "first_token_at_ps": 3000000,
+            "last_token_at_ps": 4000000,
+            "queue_ps": 2000000,
+            "token_count": 2,
+            "tpot_ps": "1000000",
+            "ttft_ps": 3000000
+          }
+        },
+        "decision_step_count": 4,
+        "kv_accounting": {
+          "action_counts": {
+            "allocate": 3,
+            "free": 3,
+            "release": 3,
+            "reserve": 3,
+            "write": 7
+          },
+          "block_visits": {
+            "allocate": 3,
+            "free": 3,
+            "release": 3,
+            "reserve": 0,
+            "write": 7
+          },
+          "token_spans": {
+            "allocate": 48,
+            "free": 48,
+            "release": 48,
+            "reserve": 48,
+            "write": 30
+          }
+        },
+        "runner_aggregate_write_bytes": 1474560
+      },
+      "id": "B1_f6_f1_budget16_seqs2_exact_pricing_and_kv_accounting"
+    },
+    {
+      "cell_id": "f3-blocks3-seqs2",
+      "description": "Frozen F6 row 2 (num_kv_blocks=3, usable=2, max_num_seqs=2, prefix_caching=false, preemption and recompute): live vLLM v3 KV sidecar and SurrogateServingLoop match StepResult sequence, TTFT, preemption-widened TPOT (2,000,000 ps on b vs 1,000,000 ps on a), and complete KV accounting.",
+      "expected": {
+        "arrival_anchored_request_metrics": {
+          "a": {
+            "first_token_at_ps": 1000000,
+            "last_token_at_ps": 3000000,
+            "queue_ps": 0,
+            "token_count": 3,
+            "tpot_ps": "1000000",
+            "ttft_ps": 1000000
+          },
+          "b": {
+            "first_token_at_ps": 1000000,
+            "last_token_at_ps": 5000000,
+            "queue_ps": 0,
+            "token_count": 3,
+            "tpot_ps": "2000000",
+            "ttft_ps": 1000000
+          }
+        },
+        "decision_step_count": 5,
+        "kv_accounting": {
+          "action_counts": {
+            "allocate": 4,
+            "free": 3,
+            "recompute": 1,
+            "release": 3,
+            "reserve": 4,
+            "write": 6
+          },
+          "block_visits": {
+            "allocate": 5,
+            "free": 5,
+            "recompute": 0,
+            "release": 5,
+            "reserve": 0,
+            "write": 10
+          },
+          "token_spans": {
+            "allocate": 80,
+            "free": 80,
+            "recompute": 16,
+            "release": 80,
+            "reserve": 80,
+            "write": 52
+          }
+        },
+        "runner_aggregate_write_bytes": 2555904
+      },
+      "id": "B2_f6_f3_blocks3_seqs2_exact_pricing_and_kv_accounting"
+    },
+    {
+      "cell_id": "f4-one-full-prefix-block",
+      "description": "Frozen F6 row 3 (num_kv_blocks=8, usable=7, max_num_seqs=1, prefix_caching=true, staggered arrival at 2,000,000 ps): live vLLM v3 KV sidecar and SurrogateServingLoop match StepResult sequence (step_index 0 and 1), TTFT, TPOT, and complete KV accounting including unhashed-only FREE (2 blocks, 32 tokens) and full-table WRITE (2 ops, 4 block visits, 18 tokens).",
+      "expected": {
+        "arrival_anchored_request_metrics": {
+          "first": {
+            "first_token_at_ps": 1000000,
+            "last_token_at_ps": 1000000,
+            "queue_ps": 0,
+            "token_count": 1,
+            "tpot_ps": null,
+            "ttft_ps": 1000000
+          },
+          "repeat": {
+            "first_token_at_ps": 3000000,
+            "last_token_at_ps": 3000000,
+            "queue_ps": 0,
+            "token_count": 1,
+            "tpot_ps": null,
+            "ttft_ps": 1000000
+          }
+        },
+        "decision_step_count": 2,
+        "kv_accounting": {
+          "action_counts": {
+            "allocate": 2,
+            "bind-prefix": 1,
+            "free": 2,
+            "release": 2,
+            "reserve": 2,
+            "touch": 1,
+            "write": 2
+          },
+          "block_visits": {
+            "allocate": 3,
+            "bind-prefix": 1,
+            "free": 2,
+            "release": 4,
+            "reserve": 0,
+            "touch": 1,
+            "write": 4
+          },
+          "token_spans": {
+            "allocate": 48,
+            "bind-prefix": 16,
+            "free": 32,
+            "release": 64,
+            "reserve": 48,
+            "touch": 16,
+            "write": 18
+          }
+        },
+        "runner_aggregate_write_bytes": 884736
+      },
+      "id": "B3_f6_f4_one_full_prefix_block_exact_pricing_and_kv_accounting"
+    },
+    {
+      "cells": [
+        "f1-budget16-seqs2",
+        "f3-blocks3-seqs2",
+        "f3-blocks5-seqs2",
+        "f4-zero-full-prefix-blocks",
+        "f4-one-full-prefix-block",
+        "f4-several-full-prefix-blocks"
+      ],
+      "description": "Complete 10-action ordered KV stream equivalence (including reserve, write, and cache-enabled free with zero actions excluded) under one stable block-identity bijection across all 6 F6 and F7 cells, plus field-identical KvLifecycleLedger KvPoolAccounting reports.",
+      "expected_full_alphabet": [
+        "allocate",
+        "bind-prefix",
+        "evict",
+        "free",
+        "recompute",
+        "release",
+        "reserve",
+        "retain",
+        "touch",
+        "write"
+      ],
+      "id": "B4_full_10_action_stream_bijection_and_ledger_equality_across_6_f6_f7_cells"
+    }
+  ],
+  "calibration_claim": false,
+  "cells": [
+    "f1-budget16-seqs2",
+    "f3-blocks3-seqs2",
+    "f3-blocks5-seqs2",
+    "f4-zero-full-prefix-blocks",
+    "f4-one-full-prefix-block",
+    "f4-several-full-prefix-blocks"
+  ],
+  "exact_oracles": [
+    {
+      "description": "Live vLLM step-record streams and emitted output tokens remain byte-identical across oracle-disabled, v1, v2, and v3 sidecar runs on all 6 cells, and v1/v2 projections retain their exact historical schemas and fields.",
+      "id": "E1_disabled_v1_v2_v3_step_and_legacy_projection_byte_preservation"
+    },
+    {
+      "description": "All 23 frozen F1..F5 surrogate cells retain byte-identical C-accelerated and Python-reference outputs and match all 60 published F1, F2, F3, and F5 SHA-256 digests from surrogate_conformance_v1.",
+      "id": "E2_surrogate_c_vs_python_and_published_60_digest_preservation"
+    },
+    {
+      "description": "Across all 6 cells, SimModelRunner runner-kv-step observations match admitted slot-write intervals 1-to-1 and conserve per-layer x 24 aggregate KV write bytes (49,152 bytes per written token).",
+      "id": "E3_runner_kv_step_one_to_one_slot_write_and_byte_conservation"
+    },
+    {
+      "description": "Across all 6 cells, final KvLifecycleLedger live, reclaimable, and free block counts on usable_pool_spec match the inspected live vLLM BlockPool state with zero residual.",
+      "id": "E4_zero_block_and_refcount_residual_against_live_block_pool"
+    }
+  ],
+  "f6_source_cells": [
+    "f1-budget16-seqs2",
+    "f3-blocks3-seqs2",
+    "f4-one-full-prefix-block"
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+    "G2_preserved_surrogate_conformance_and_byte_locked_deploy_sha256",
+    "G3_pinned_vllm_0271_scheduler_and_granite_model_config_sha256",
+    "G4_native_scheduler_output_and_causal_tuple_conserved_across_all_6_cells",
+    "G5_kv_lifecycle_ledger_consumes_live_v3_and_surrogate_streams_cleanly",
+    "G6_repeat_subprocess_v3_sidecar_and_projection_byte_determinism"
+  ],
+  "mutation_and_refusal_controls": [
+    "M1_record_num_new_tokens_corruption_transitions_pass_to_fail",
+    "M2_kv_stream_and_accounting_corruption_transitions_pass_to_fail",
+    "M3_pricing_step_latency_corruption_transitions_pass_to_fail",
+    "R1_v3_bridge_refuses_runner_kv_step_token_mismatch",
+    "R2_v3_bridge_refuses_slot_write_span_or_unowned_block_corruption",
+    "R3_oracle_kv_detail_rejects_unknown_selector"
+  ],
+  "oracle": {
+    "kv_bytes_per_token": 49152,
+    "kv_block_bytes": 786432,
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "num_layers": 24,
+    "pricing_duration_ps": 1000000,
+    "scheduler_block_size": 16,
+    "scheduler_sha256": "c67bda2886b52865ddafabaae7d797c359e930752f374421a33e537d94a5f45a",
+    "simulated_token_id": 512,
+    "version": "0.27.1"
+  },
+  "pre_registered": true,
+  "preserved_chronology_sha256": {
+    "examples/surrogate_conformance_v1/RESULTS.md": "9e77941ec261886a277efecb544cbd515ebcb88c7b45a8b6f65ace9ad28d50ad",
+    "examples/surrogate_conformance_v1/expectations.md": "b9087511cf482201b7d6a0b619f9454101de06bb22ec7df7c0531f2a75a0d4cc",
+    "examples/surrogate_conformance_v1/freeze_amendment.md": "3df4f3319126381f4603b2ceef6d941da5f586764e604ba14543f44d30d7e813",
+    "examples/surrogate_conformance_v1/record.json": "42aa5c6cf723f11412a96f9d803f55ea4992072e86ce30611bcff013053ece22",
+    "examples/surrogate_conformance_v1/results.csv": "71cf92ddf36fe25754e93436e76829d0b56e7c4f6b6fccebc342a541e1451ccf",
+    "examples/surrogate_conformance_v1/run_study.py": "4bcfa63e9de706c5a393ff98770ebde46423e865f25881ef75acaa50bbf554c8",
+    "examples/surrogate_conformance_v1/study_config.json": "6c8271d8ef0061665cea5d5eddf72097e24408fe451531d10572fb1fd64be3d4",
+    "simllm/deploy/estimator.py": "e0cc9540b72090d490b3babcd71dbd4c5f946e16407aa1e52c233a93ac3678b2",
+    "simllm/deploy/frontier.py": "31e827288d8adcd4a48978b2f8d1295824e8497bc560c2e0a6a50680b853ef5e"
+  },
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "surrogate_f6_kv_accounting_v1",
+  "task_ids": [
+    "DEPLOY-20"
+  ]
+}
