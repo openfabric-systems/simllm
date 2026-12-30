@@ -346,9 +346,10 @@ TTFT and TPOT.
 ```
 
 The subsystems talk over a Qt-style signal-slot event bus shaped like
-a NoC, so bus contention can be priced later; today the bus is
-contention-free by construction, and reifying it is
-[BACK-53](docs/modules/backends.md#open-tasks). The device feeds a
+a 2D XY-routed NoC
+([rnic_subsystem_bus_v1](examples/rnic_subsystem_bus_v1/RESULTS.md),
+closing BACK-53), contention-free with zero bus cost today so bus
+arbitration and contention can be priced later. The device feeds a
 two-tier Clos fabric with detailed switch models; a Slingshot-class
 dragonfly is hosted, with multi-switch adaptive routing owned by
 [TRAF-51](docs/modules/traffic.md#open-tasks). The reference
@@ -386,7 +387,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, split MoE layer ordering and shared-expert overlap (`MoeLayerComputeSplit`), directional MoE dispatch/combine activation precision (`MoeActivationPrecision`), locality and switched NVLink packet domains, explicit H200 collective-completion authority selection (`floor-v1` vs `anchor-v4`), locality-aware collective fixed-cost brackets, per-collective evidence ledgers, and opt-in backend-propagation deduplication (`*-dedup-v1`), Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
-| `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`) with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
+| `simllm/backends` | Modular RNIC device (`WQ`, `QPC`, `PCIe/DMA`, `CC`) over a Qt-style signal-slot NoC subsystem bus with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, native `BlockPool` KV reserve-decision and reference-count ownership projection, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker` with live-confirmed sampled-row identity, `SglangTpCohortPump` live multi-rank `gloo` shard alignment (`require_tp_shard_match`), `configure(dims=...)` per-rank geometry alignment, live nonideal host-step composition, multi-architecture `framework-layer-id` MoE routing audit to TTFT/TPOT, `SglangDisaggregatedSession` across pool arrangements, `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
@@ -462,12 +463,13 @@ fidelity plan).
       snapshots (BACK-50), the flagged vLLM model-runner skeleton, the
       zero-time vLLM and SGLang communicators wired to native operation-specific
       NCCL collective and point-to-point entries (VLLM-20, SGL-14), the NCCL
-      protocol and channel-FIFO send/receive slices, and the opt-in mlx5-class
+      protocol and channel-FIFO send/receive slices, the Qt-style signal-slot
+      NoC subsystem bus (BACK-53), and the opt-in mlx5-class
       golden C-model TX/RX/CC slices with complete C-facade control events and
       shared multi-QP per-NIC pacer arbitration (BACK-55, BACK-56) have landed;
       structural RDMA work queues
       (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
-      pipelines (BACK-12), the signal-slot subsystem bus (BACK-53), the
+      pipelines (BACK-12), the
       GPU-owned completion-queue callback (BACK-37), metric-live
       communicator projection (VLLM-19, SGL-13) and the model-runner seam
       under a real GPU worker (VLLM-13) remain

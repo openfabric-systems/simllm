@@ -105,6 +105,21 @@ backend submodules.
   stage-selective sub-cohort ping-pong plus unified-pass single-queue overlap
   (`simllm_sched_selective_stage_overlap_simulate`) without altering any
   existing ABI v1 `rnic_cm_*` structure size or preset hash.
+- `RnicSubsystemBus` + `RnicSubsystemBusConfig` (`simllm/rnic/rnic_subsystem_bus.h`,
+  `simllm-rnic-subsystem-bus-v1`): the Qt-style signal-slot interconnect
+  reifying inter-subsystem crossings inside `RnicDevice` across a 2D
+  dimension-order XY-routed NoC mesh (`queue_core` at `(0, 0)`, `pcie_dma` at
+  `(1, 0)`, `qpc_management` at `(0, 1)` and `cca` at `(1, 1)` by default, plus
+  caller-declared custom tiles). Subsystems declare typed boundary signals and
+  slots (`RnicBusMessageClass`), wire connections over four deadlock-separated
+  virtual channels (`vc0_control`, `vc1_context`, `vc2_dma`, `vc3_completion`)
+  before `seal()`, and emit paired `signal_emitted` and `slot_invoked`
+  `simllm-rnic-bus-event-v1` records (or stream across multiple QPs via
+  `RnicDeviceAttachments::shared_subsystem_bus`) with exact flit and XY link
+  accounting, `0 ps` contention-free bus cost, and byte-identical preservation
+  of all accepted effective-hardware hashes and study outputs
+  ([rnic_subsystem_bus_v1](../../examples/rnic_subsystem_bus_v1/RESULTS.md),
+  BACK-53).
 - `RnicHwProfile` + the RNIC anomaly table + `rnic_cmodel_c.h`: the
   golden-model surface of the native endpoint, specified in
   [the golden-model design](../design/rnic-cmodel.md). The profile is the
@@ -1832,20 +1847,6 @@ created" statement stands and refers to different, never-registered work.
   Refuse reuse of a released domain, or retire its cursors with the claim.
   Acceptance: a reclaimed domain cannot inherit a cursor, the rejection or
   retirement is tested, and every accepted timestamp stays byte-identical.
-- BACK-53 (Completeness; P1; L): reify the RNIC's inter-subsystem
-  communication as a signal-slot event bus behind the common interface. The
-  README states the device at the top level as three pluggable subsystems,
-  the congestion-control algorithm (CCA), the PCIe engine with the DMA
-  controller, and QPC management, communicating over one common interface.
-  Today the landed modular entry point composes those modules, but their
-  interactions ride direct calls with no reified interconnect object. Add a
-  Qt-style signal-slot bus: each subsystem declares named signals and slots
-  at its boundary, connections are declared at composition time, and every
-  crossing emits an observability event on the existing stream. Shape the
-  bus like a NoC so a later precision task can price arbitration and
-  contention; this landing is contention-free by construction with zero bus
-  cost, and the default composition must preserve every accepted artifact
-  byte for byte. COMP-49 owns the xPU counterpart, a streaming crossbar.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N
