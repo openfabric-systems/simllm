@@ -486,10 +486,13 @@ void recordSerializedRxTrace(
     p1.service = RNIC_CM_SERVICE_UD;
     p1.qpn = 7;
     p1.psn = 0;
-    p1.payload_bytes = 64;
-    p1.wire_bytes = 64;
+    p1.payload_bytes = 85;
+    p1.wire_bytes = 85;
     rnic_dpi_rx_result r1{};
-    require(rnic_dpi_rx_packet(dev, &p1, 2500, &r1) == RNIC_CM_OK, "E3 p1");
+    require(
+        rnic_dpi_rx_packet(dev, &p1, 2500, &r1) == RNIC_CM_OK
+            && r1.outcome == RNIC_CM_RX_DELIVERED,
+        "E3 p1");
     require(
         rnic_dpi_next_event_ps(dev, out_d1) == RNIC_CM_OK
             && *out_d1 == 12500,
@@ -498,18 +501,28 @@ void recordSerializedRxTrace(
     require(
         rnic_dpi_progress(dev, *out_d1, &ch) == RNIC_CM_OK,
         "E3 progress 12500");
+    require(
+        rnic_dpi_next_event_ps(dev, out_d2) == RNIC_CM_OK
+            && *out_d2 == 17500,
+        "E3 second deadline");
+    require(
+        rnic_dpi_progress(dev, *out_d2, &ch) == RNIC_CM_OK,
+        "E3 progress 17500");
 
     rnic_dpi_packet p2 = p1;
     p2.psn = 1;
     p2.payload_bytes = 64;
     p2.wire_bytes = 64;
     rnic_dpi_rx_result r2{};
-    require(rnic_dpi_rx_packet(dev, &p2, 12500, &r2) == RNIC_CM_OK, "E3 p2");
     require(
-        rnic_dpi_next_event_ps(dev, out_d2) == RNIC_CM_OK
-            && *out_d2 == 17500,
-        "E3 second deadline");
-    require(rnic_dpi_progress(dev, *out_d2, &ch) == RNIC_CM_OK, "E3 drain");
+        rnic_dpi_rx_packet(dev, &p2, 202500, &r2) == RNIC_CM_OK
+            && r2.outcome == RNIC_CM_RX_DELIVERED,
+        "E3 p2");
+    std::uint64_t d3 = 0;
+    require(
+        rnic_dpi_next_event_ps(dev, &d3) == RNIC_CM_OK && d3 == 212500,
+        "E3 p2 deadline");
+    require(rnic_dpi_progress(dev, d3, &ch) == RNIC_CM_OK, "E3 drain");
     require(
         rnic_dpi_write_trace(dev, trace_path.string().c_str()) == RNIC_CM_OK,
         "E3 trace write");
@@ -568,11 +581,12 @@ void recordFullDuplexCcPfcTrace(
     };
     snap(); /* Line 1: create */
 
+    std::uint64_t now_ps = 1000;
     /* Rate update to 20 Gb/s at t = 1,000 ps. */
     rnic_dpi_event_info rate_ev{};
     rate_ev.kind = RNIC_CM_EVENT_RATE_UPDATED;
     rate_ev.token = 20000000000ULL;
-    require(rnic_dpi_event(dev, &rate_ev, 1000) == RNIC_CM_OK, "E4 rate");
+    require(rnic_dpi_event(dev, &rate_ev, now_ps) == RNIC_CM_OK, "E4 rate");
     snap();
 
     /* Post + doorbell 16,384 B WQE (4 packets, PSNs 0..3) at t = 1,000 ps. */
@@ -583,16 +597,18 @@ void recordFullDuplexCcPfcTrace(
     wqe.sge_count = 1;
     wqe.signaled = 1;
     std::uint64_t wqe_id = 0;
-    require(rnic_dpi_post(dev, &wqe, 1000, &wqe_id) == RNIC_CM_OK, "E4 post");
+    require(rnic_dpi_post(dev, &wqe, now_ps, &wqe_id) == RNIC_CM_OK, "E4 post");
     snap();
     rnic_dpi_doorbell_batch db{};
-    require(rnic_dpi_doorbell(dev, 1000, &db) == RNIC_CM_OK, "E4 doorbell");
+    require(rnic_dpi_doorbell(dev, now_ps, &db) == RNIC_CM_OK, "E4 doorbell");
     snap();
 
     std::vector<rnic_dpi_packet> issued;
     auto step_and_pop = [&](std::uint64_t t) {
+        now_ps = std::max(now_ps, t);
         std::uint64_t ch = 0;
-        require(rnic_dpi_progress(dev, t, &ch) == RNIC_CM_OK, "E4 progress");
+        require(
+            rnic_dpi_progress(dev, now_ps, &ch) == RNIC_CM_OK, "E4 progress");
         snap();
         for (;;) {
             uint32_t has_pkt = 0;
@@ -608,46 +624,62 @@ void recordFullDuplexCcPfcTrace(
         }
     };
 
-    /* Packet 0 at 2,341,000 ps; Packet 1 at 4,005,000 ps. */
-    step_and_pop(2341000);
-    step_and_pop(4005000);
+    auto advance_to = [&](std::uint64_t target_ps) {
+        std::uint64_t next_ev = 0;
+        while (rnic_dpi_next_event_ps(dev, &next_ev) == RNIC_CM_OK
+               && next_ev <= target_ps) {
+            step_and_pop(next_ev);
+        }
+        now_ps = std::max(now_ps, target_ps);
+    };
+
+    /* Advance through first two packets (2,341,000 and 4,005,000 ps) to 4,100,000 ps. */
+    advance_to(4100000);
     require(issued.size() == 2, "E4 first two packets issued");
 
     /* PFC pause at 4,100,000 ps and early resume at 5,000,000 ps. */
     rnic_dpi_event_info pause_ev{};
     pause_ev.kind = RNIC_CM_EVENT_PFC_PAUSED;
     pause_ev.token = 5000000ULL;
-    require(rnic_dpi_event(dev, &pause_ev, 4100000) == RNIC_CM_OK, "E4 pause");
+    require(rnic_dpi_event(dev, &pause_ev, now_ps) == RNIC_CM_OK, "E4 pause");
     snap();
+    advance_to(5000000);
     rnic_dpi_event_info res_ev{};
     res_ev.kind = RNIC_CM_EVENT_PFC_RESUMED;
-    require(rnic_dpi_event(dev, &res_ev, 5000000) == RNIC_CM_OK, "E4 resume");
+    require(rnic_dpi_event(dev, &res_ev, now_ps) == RNIC_CM_OK, "E4 resume");
     snap();
 
-    /* Packet 2 at 5,669,000 ps; Packet 3 at 7,333,000 ps. */
-    std::uint64_t next_ps = 0;
-    while (issued.size() < 4
-           && rnic_dpi_next_event_ps(dev, &next_ps) == RNIC_CM_OK) {
-        step_and_pop(next_ps);
-    }
+    /* Advance to 8,000,000 ps so packets 2 and 3 emit cleanly. */
+    advance_to(8000000);
     require(issued.size() == 4, "E4 all four initial packets issued");
 
-    /* Deliver wire events on tokens 0..3 at t = 8,000,000 ps. */
-    for (const auto& pkt : issued) {
-        for (std::uint32_t k :
-             {static_cast<std::uint32_t>(RNIC_CM_EVENT_PACKET_TX_FINISHED),
-              static_cast<std::uint32_t>(RNIC_CM_EVENT_PACKET_RX_ARRIVED),
-              static_cast<std::uint32_t>(RNIC_CM_EVENT_PACKET_DELIVERED)}) {
-            rnic_dpi_event_info ev{};
-            ev.kind = k;
-            ev.token = pkt.token;
-            require(
-                rnic_dpi_event(dev, &ev, 8000000) == RNIC_CM_OK, "E4 wire");
-            snap();
+    /* Deliver wire events at t = 8,000,000 ps: PSN 0 completes, while PSNs 1..3
+     * finish TX without delivery so they remain live for go-back-N NAK recovery. */
+    for (std::size_t idx = 0; idx < issued.size(); ++idx) {
+        rnic_dpi_event_info tx_fin{};
+        tx_fin.kind = RNIC_CM_EVENT_PACKET_TX_FINISHED;
+        tx_fin.token = issued[idx].token;
+        require(
+            rnic_dpi_event(dev, &tx_fin, now_ps) == RNIC_CM_OK,
+            "E4 wire tx_fin");
+        snap();
+        if (idx == 0) {
+            for (std::uint32_t k :
+                 {static_cast<std::uint32_t>(RNIC_CM_EVENT_PACKET_RX_ARRIVED),
+                  static_cast<std::uint32_t>(RNIC_CM_EVENT_PACKET_DELIVERED)}) {
+                rnic_dpi_event_info ev{};
+                ev.kind = k;
+                ev.token = issued[idx].token;
+                require(
+                    rnic_dpi_event(dev, &ev, now_ps) == RNIC_CM_OK,
+                    "E4 wire psn0");
+                snap();
+            }
         }
     }
 
     /* Inbound RC packet PSN 0 (in-order) + PSN 2 (out-of-sequence -> NAK). */
+    advance_to(8200000);
     rnic_dpi_packet rx0{};
     rx0.kind = RNIC_CM_PACKET_DATA;
     rx0.service = RNIC_CM_SERVICE_RC;
@@ -656,33 +688,37 @@ void recordFullDuplexCcPfcTrace(
     rx0.payload_bytes = 4096;
     rx0.wire_bytes = 4160;
     rnic_dpi_rx_result rx_res{};
-    require(rnic_dpi_rx_packet(dev, &rx0, 8200000, &rx_res) == RNIC_CM_OK, "rx0");
+    require(rnic_dpi_rx_packet(dev, &rx0, now_ps, &rx_res) == RNIC_CM_OK, "rx0");
     snap();
 
+    advance_to(8800000);
     rnic_dpi_packet rx_gap = rx0;
     rx_gap.psn = 2;
     require(
-        rnic_dpi_rx_packet(dev, &rx_gap, 8800000, &rx_res) == RNIC_CM_OK
+        rnic_dpi_rx_packet(dev, &rx_gap, now_ps, &rx_res) == RNIC_CM_OK
             && rx_res.outcome == RNIC_CM_RX_DISCARDED_OUT_OF_SEQUENCE,
         "rx gap NAK");
     snap();
 
     /* Inbound CNP frame at t = 9,000,000 ps. */
+    advance_to(9000000);
     rnic_dpi_packet cnp{};
     cnp.kind = RNIC_CM_PACKET_CNP;
     cnp.qpn = 11;
-    require(rnic_dpi_rx_packet(dev, &cnp, 9000000, &rx_res) == RNIC_CM_OK, "cnp");
+    require(rnic_dpi_rx_packet(dev, &cnp, now_ps, &rx_res) == RNIC_CM_OK, "cnp");
     snap();
 
     /* Inbound NAK for PSN 1 on requester -> triggers go-back-N replay of PSNs 1..3. */
+    advance_to(9200000);
     rnic_dpi_packet nak{};
     nak.kind = RNIC_CM_PACKET_NAK;
     nak.qpn = 11;
     nak.psn = 1;
-    require(rnic_dpi_rx_packet(dev, &nak, 9200000, &rx_res) == RNIC_CM_OK, "nak");
+    require(rnic_dpi_rx_packet(dev, &nak, now_ps, &rx_res) == RNIC_CM_OK, "nak");
     snap();
 
     const std::size_t before_retrans = issued.size();
+    std::uint64_t next_ps = 0;
     while (issued.size() < before_retrans + 3
            && rnic_dpi_next_event_ps(dev, &next_ps) == RNIC_CM_OK) {
         if (next_ps > 40000000ULL) {
@@ -692,7 +728,7 @@ void recordFullDuplexCcPfcTrace(
     }
     require(issued.size() == 7, "E4 three packets retransmitted");
 
-    const std::uint64_t settle_ps = issued.back().issued_at_ps + 500000ULL;
+    advance_to(issued.back().issued_at_ps + 500000ULL);
     for (std::size_t idx = before_retrans; idx < issued.size(); ++idx) {
         for (std::uint32_t k :
              {static_cast<std::uint32_t>(RNIC_CM_EVENT_PACKET_TX_FINISHED),
@@ -702,32 +738,29 @@ void recordFullDuplexCcPfcTrace(
             ev.kind = k;
             ev.token = issued[idx].token;
             require(
-                rnic_dpi_event(dev, &ev, settle_ps) == RNIC_CM_OK,
+                rnic_dpi_event(dev, &ev, now_ps) == RNIC_CM_OK,
                 "E4 retrans wire");
             snap();
         }
     }
 
     /* Cumulative ACK for PSN 3 retires the WQE. */
+    advance_to(now_ps + 100000ULL);
     rnic_dpi_packet ack{};
     ack.kind = RNIC_CM_PACKET_ACK;
     ack.qpn = 11;
     ack.psn = 3;
     require(
-        rnic_dpi_rx_packet(dev, &ack, settle_ps + 100000ULL, &rx_res)
-            == RNIC_CM_OK,
+        rnic_dpi_rx_packet(dev, &ack, now_ps, &rx_res) == RNIC_CM_OK,
         "E4 ack");
     snap();
 
-    while (rnic_dpi_next_event_ps(dev, &next_ps) == RNIC_CM_OK
-           && next_ps <= settle_ps + 5000000ULL) {
-        step_and_pop(next_ps);
-    }
-    const std::uint64_t poll_ps = settle_ps + 5000000ULL;
+    const std::uint64_t poll_ps = now_ps + 5000000ULL;
+    advance_to(poll_ps);
     uint32_t has_cqe = 0;
     rnic_dpi_cqe cqe{};
     require(
-        rnic_dpi_poll_one(dev, poll_ps, &has_cqe, &cqe) == RNIC_CM_OK
+        rnic_dpi_poll_one(dev, now_ps, &has_cqe, &cqe) == RNIC_CM_OK
             && has_cqe == 1,
         "E4 poll completion");
     /* poll_one writes both `cqe ...` and `poll count=1` with identical counters. */
@@ -1087,12 +1120,16 @@ int main(int argc, char** argv) {
                     "E5 cqe fault detected");
                 record_localization(cqe0_idx + 1, rep.first_diff_line);
             }
-            /* 4: delete packet token=1 line so new line pkt0_idx+1 fails */
+            /* 4: trace claims an extra packet transition right after pkt0_idx
+             * where the golden model has no emitted packet to pop */
             {
                 auto mut = base_lines;
-                mut.erase(mut.begin() + static_cast<std::ptrdiff_t>(pkt0_idx));
+                const std::size_t ins_idx = pkt0_idx + 1;
+                mut.insert(
+                    mut.begin() + static_cast<std::ptrdiff_t>(ins_idx),
+                    mut[pkt0_idx]);
                 if (paired) {
-                    inject_secondary(mut, pkt0_idx + 3);
+                    inject_secondary(mut, ins_idx + 3);
                 }
                 const fs::path p =
                     scratch / ("e5_miss_" + std::to_string(paired) + ".trace");
@@ -1108,9 +1145,10 @@ int main(int argc, char** argv) {
                         &rep,
                         nullptr,
                         nullptr)
-                        != RNIC_CM_OK,
-                    "E5 missing packet detected");
-                record_localization(pkt0_idx + 1, rep.first_diff_line);
+                        != RNIC_CM_OK
+                        && rep.diff_kind == RNIC_DPI_DIFF_MISSING_TRANSITION,
+                    "E5 missing packet transition detected");
+                record_localization(ins_idx + 1, rep.first_diff_line);
             }
             /* 5: inline counter assertion mismatch inserted after pkt0_idx */
             {

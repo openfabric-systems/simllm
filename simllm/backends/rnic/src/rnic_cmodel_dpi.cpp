@@ -594,7 +594,7 @@ public:
                 out_step->line_number = tl.line_number;
                 out_step->timestamp_ps = rec.timestamp_ps;
                 out_step->op_kind = op_kind;
-                out_step->at_eof = (cursor_ >= lines_.size()) ? 1u : 0u;
+                out_step->at_eof = 0u;
                 out_step->counters = last_counters_;
                 out_step->nic_counters = last_nic_counters_;
             }
@@ -1860,7 +1860,18 @@ private:
 
         if (check_token_wqe) {
             const auto it = token_to_wqe_.find(ev.token);
-            if (it != token_to_wqe_.end() && it->second != exp_wqe) {
+            if (it == token_to_wqe_.end()) {
+                fail(
+                    RNIC_CM_ERROR_STATE,
+                    RNIC_DPI_DIFF_MISSING_TRANSITION,
+                    line_no,
+                    "token",
+                    ev.token,
+                    0,
+                    "wire event references a packet token whose packet transition is missing");
+                return;
+            }
+            if (it->second != exp_wqe) {
                 fail(
                     RNIC_CM_ERROR_STATE,
                     RNIC_DPI_DIFF_FIELD,
