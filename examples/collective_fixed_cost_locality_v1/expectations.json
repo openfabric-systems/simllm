@@ -11,7 +11,7 @@
       "family": "BF1_realized_local_floor_and_arm_ordering",
       "id": "B2",
       "metric": "closed_loop_ttft_tpot_arm_ordering",
-      "rule": "on locality-bearing cells (all_intra_nvlink and mixed_2node_tp4_ep4), closed-loop mean TTFT and mean TPOT order strictly as intra-off < intra-lower < intra-upper < cross-upper, while on all_remote_compat intra-off == intra-lower < intra-upper < cross-upper"
+      "rule": "on locality-bearing all_intra_nvlink, closed-loop mean TTFT and mean TPOT order strictly as intra-off < intra-lower < intra-upper < cross-upper, while on all_remote_compat intra-off == intra-lower < intra-upper < cross-upper"
     },
     {
       "family": "BF2_per_collective_evidence_partition",
@@ -22,14 +22,14 @@
     {
       "family": "BF2_per_collective_evidence_partition",
       "id": "B4",
-      "metric": "calibrated_vs_fabric_crossing_collective_progression",
-      "rule": "on 24-layer MoE under intra-upper, moving from 1-node all_intra_nvlink (TP8+EP8) to 2-node mixed_2node_tp4_ep4 (intra-node TP4 + cross-node EP4) to 2-node cross_tp4_ep4 (cross-node TP4 + cross-node EP4) monotonically decreases calibrated collective count (24 -> 24 -> 0) and strictly increases fabric-crossing collective count (0 -> 48 -> 72)"
+      "metric": "calibrated_and_fabric_crossing_collective_progression",
+      "rule": "on 24-layer MoE under intra-upper, moving from 1-node all_intra_nvlink (TP8+EP8) to 2-node mixed_aabb_node_local_even (24 node-local even-layer all-to-allvs + 48 fabric-crossing collectives) to 2-node cross_2node_tp4_ep4 (all 72 collectives crossing fabric) monotonically reduces calibrated count (24 -> 0 -> 0) and strictly increases fabric-crossing count (0 < 48 < 72) and realized propagation sum (0 < 96,000,000 < 144,000,000 ps)"
     },
     {
       "family": "BF3_bandwidth_sensitivity_under_mixed_locality",
       "id": "B5",
-      "metric": "mixed_locality_fabric_halving_isolates_transferred_collectives",
-      "rule": "halving fabric link rate from 400G to 200G on mixed_2node_tp4_ep4 under intra-upper moves the 24 calibrated intra-node TP4 all-reduce services and realized fixed costs by 0 ps while strictly increasing the 48 transferred-at-use cross-fabric EP4 all-to-allv services, step latencies, and per-request TTFT and TPOT"
+      "metric": "mixed_locality_fabric_halving_isolates_fabric_crossing_collectives",
+      "rule": "halving fabric link rate from 400G to 200G on mixed_aabb_node_local_even under intra-upper moves the 24 intra-node NVLink-only collective services and realized fixed costs (377,884,008 ps) by 0 ps while strictly increasing the 48 fabric-crossing collective transport services and step latency"
     },
     {
       "family": "BF3_bandwidth_sensitivity_under_mixed_locality",
@@ -148,13 +148,14 @@
       "id": "E5"
     },
     {
-      "cell": "mixed_2node_tp4_ep4_moe_intra_upper_w4",
-      "expected_calibrated_count": 24,
-      "expected_calibrated_realized_fixed_cost_sum_ps": 377884008,
-      "expected_calibrated_surcharge_ps": 377884008,
-      "expected_transferred_count": 48,
-      "expected_transferred_realized_fixed_cost_sum_ps": 851768016,
-      "expected_transferred_surcharge_ps": 755768016,
+      "cell": "mixed_aabb_node_local_even_moe_intra_upper_w4",
+      "expected_fabric_crossing_count": 48,
+      "expected_fabric_realized_fixed_cost_sum_ps": 851768016,
+      "expected_local_only_count": 24,
+      "expected_local_realized_fixed_cost_sum_ps": 377884008,
+      "expected_total_realized_fixed_cost_sum_ps": 1229652024,
+      "expected_total_surcharge_ps": 1133652024,
+      "expected_transferred_count": 72,
       "id": "E6"
     },
     {
@@ -185,7 +186,7 @@
     },
     {
       "id": "E12",
-      "rule": "4-request staggered closed-loop cells conserve step_latency_ps into HtsimRequestMetricReducer TTFT and TPOT at 0 ps residual across all_intra_nvlink, mixed_2node_tp4_ep4, and all_remote_compat"
+      "rule": "4-request staggered closed-loop cells conserve step_latency_ps into HtsimRequestMetricReducer TTFT and TPOT at 0 ps residual across all_intra_nvlink, cross_2node_tp4_ep4, and all_remote_compat"
     }
   ],
   "fatal_guards": [
