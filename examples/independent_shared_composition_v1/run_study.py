@@ -704,7 +704,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             r0_ind.timeline.decode_token_completed_at_ps[0]
             - r0_ind.timeline.decode_eligible_at_ps
         ),
-        "handoff_ps": r0_ind.timeline.handoff.duration_ps,
+        "handoff_ps": r0_ind.timeline.handoff.total_ps,
         "ttft_ps": r0_ind.timeline.ttft_ps,
         "tpot_ps": int(r0_ind.timeline.tpot_ps),
         "independent_2p2d_last_completion_ps": e1_ind_end,
@@ -942,7 +942,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                 workdir=output_dir / f"work/b1_live_{rate_key}_l{load}",
                 dims=granite,
                 handoff_geometry=geom,
-                handoff_policy=DeclaredKvHandoffPolicy(0),
+                handoff_policy=DeclaredKvHandoffPolicy.off(),
                 prefill_engines=load,
                 decode_engines=load,
                 tensor_parallel_size=4,
@@ -1246,7 +1246,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             workdir=output_dir / f"work/b2_live_l{load}",
             dims=granite,
             handoff_geometry=geom,
-            handoff_policy=DeclaredKvHandoffPolicy(0),
+            handoff_policy=DeclaredKvHandoffPolicy.off(),
             prefill_engines=load,
             decode_engines=load,
             tensor_parallel_size=4,
@@ -1699,8 +1699,8 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         > tight_cells_obs["8_400g"]["r1_ttft_shift_vs_unretained_ps"]
     )
     b3_4_ok = (
-        res_2p1d_share.requests[0].timeline.handoff.duration_ps
-        > res_2p2d_share.requests[0].timeline.handoff.duration_ps
+        res_2p1d_share.requests[0].timeline.handoff.total_ps
+        > res_2p2d_share.requests[0].timeline.handoff.total_ps
         and res_2p1d_share.requests[2].timeline.prefill_eligible_at_ps
         > res_2p2d_share.requests[2].timeline.prefill_eligible_at_ps
     )
@@ -2620,10 +2620,10 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                 },
                 "B3_destination_sharing_2p1d_vs_2p2d": {
                     "disjoint_2p2d_r0_handoff_duration_ps": (
-                        res_2p2d_share.requests[0].timeline.handoff.duration_ps
+                        res_2p2d_share.requests[0].timeline.handoff.total_ps
                     ),
                     "shared_2p1d_r0_handoff_duration_ps": (
-                        res_2p1d_share.requests[0].timeline.handoff.duration_ps
+                        res_2p1d_share.requests[0].timeline.handoff.total_ps
                     ),
                     "disjoint_2p2d_r2_prefill_eligible_at_ps": (
                         res_2p2d_share.requests[2].timeline.prefill_eligible_at_ps
