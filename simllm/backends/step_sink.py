@@ -184,6 +184,7 @@ from simllm.traffic import (
     resolve_collective_fixed_cost_envelope,
     resolve_collective_latency_profile,
     resolve_collective_registration,
+    resolve_h200_collective_authority,
     validate_execution_graph_locality_projection,
 )
 
@@ -324,10 +325,21 @@ class HtsimStepSinkConfig:
     collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
     ) = None
+    #: explicit named H200 collective authority ID or 'off'; None defers to collective_floor_calibration
+    collective_floor_authority: str | None = None
     #: source dtype named explicitly because a byte width cannot distinguish half
     collective_floor_dtype: str | None = None
     #: deliberate acceptance required before a transferred estimate reaches metrics
     acknowledge_collective_floor_transfer: bool = False
+    #: immutable collective-floor authority resolved during validation, never set by a caller
+    resolved_collective_floor_calibration: (
+        CollectiveFloorCalibration | CollectiveCompletionCalibration | None
+    ) = field(
+        init=False,
+        repr=False,
+        compare=False,
+        default=None,
+    )
     #: immutable registration model resolved during validation, never set by a caller
     resolved_collective_registration: CollectiveRegistrationModel | None = field(
         init=False,
@@ -428,6 +440,7 @@ class HtsimStepSinkConfig:
             if self.flow_session is not None:
                 raise ValueError("retained physical wire and local composition remains BACK-72")
             if (self.collective_floor_calibration is not None
+                    or self.collective_floor_authority not in (None, "off")
                     or self.collective_latency_profile not in (None, "legacy")
                     or self.collective_fixed_cost_arm != "off"):
                 raise ValueError("peer packet service cannot also charge aggregate or calibrated transport timing")
@@ -442,6 +455,7 @@ class HtsimStepSinkConfig:
             if (self.placement_manifest is not None or self.topology is not None
                     or self.dependency_cross_check is not None
                     or self.collective_floor_calibration is not None
+                    or self.collective_floor_authority not in (None, "off")
                     or self.collective_registration is not None
                     or self.collective_latency_profile not in (None, "legacy")
                     or self.collective_fixed_cost_arm != "off"
@@ -488,7 +502,38 @@ class HtsimStepSinkConfig:
                 "collective_floor_calibration must be a collective completion "
                 "authority or None"
             )
-        if self.collective_floor_calibration is None:
+        if self.collective_floor_authority is None:
+            self.resolved_collective_floor_calibration = (
+                self.collective_floor_calibration
+            )
+        else:
+            resolved_by_id = resolve_h200_collective_authority(
+                self.collective_floor_authority
+            )
+            if resolved_by_id is None:
+                if self.collective_floor_calibration is not None:
+                    raise ValueError(
+                        "collective_floor_authority='off' conflicts with an "
+                        "active collective_floor_calibration"
+                    )
+                self.resolved_collective_floor_calibration = None
+            elif self.collective_floor_calibration is not None:
+                if (
+                    self.collective_floor_calibration.calibration_id
+                    != self.collective_floor_authority
+                ):
+                    raise ValueError(
+                        "collective_floor_authority "
+                        f"{self.collective_floor_authority!r} disagrees with "
+                        "collective_floor_calibration.calibration_id "
+                        f"{self.collective_floor_calibration.calibration_id!r}"
+                    )
+                self.resolved_collective_floor_calibration = (
+                    self.collective_floor_calibration
+                )
+            else:
+                self.resolved_collective_floor_calibration = resolved_by_id
+        if self.resolved_collective_floor_calibration is None:
             if self.collective_floor_dtype is not None:
                 raise ValueError(
                     "collective_floor_dtype requires collective_floor_calibration"
@@ -563,7 +608,7 @@ class HtsimStepSinkConfig:
                 else self.resolved_collective_latency_profile.evidence_class
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_latency_profile is not None
         ):
             raise ValueError(
@@ -572,20 +617,23 @@ class HtsimStepSinkConfig:
                 "surcharge"
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_registration is not None
         ):
             raise ValueError(
                 "aggregate collective-floor calibration already contains timed "
                 "collective setup; disable the registration charge"
             )
-        if self.collective_floor_calibration is not None and not self.host_model.is_ideal:
+        if (
+            self.resolved_collective_floor_calibration is not None
+            and not self.host_model.is_ideal
+        ):
             raise ValueError(
                 "aggregate collective-floor calibration already contains launch "
                 "service; select the ideal host model"
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.nvlink_bandwidth_bytes_per_second
             != DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND
         ):
@@ -1816,7 +1864,7 @@ class HtsimStepSink:
         if not collectives:
             return None
         collective_profile = cfg.resolved_collective_latency_profile
-        collective_floor = cfg.collective_floor_calibration
+        collective_floor = cfg.resolved_collective_floor_calibration
         effective_nvlink_bandwidth = (
             collective_profile.bandwidth_bytes_per_second
             if collective_profile is not None

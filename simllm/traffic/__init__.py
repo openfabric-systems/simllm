@@ -23,6 +23,7 @@ patterns rather than abstract ops.
 COLLECTIVE_TRACE_SCHEMA = "simllm-collective-trace-v1"
 
 from simllm.traffic.collective_floor import (
+    COLLECTIVE_AUTHORITY_OFF,
     COLLECTIVE_COMPLETION_GEOMETRIC_TRANSITION,
     COLLECTIVE_COMPLETION_MODEL_FORMS,
     COLLECTIVE_COMPLETION_PAIRED_TREND,
@@ -31,6 +32,9 @@ from simllm.traffic.collective_floor import (
     COLLECTIVE_FLOOR_DTYPE_WIDTH_BYTES,
     COLLECTIVE_FLOOR_EVIDENCE_CLASSES,
     COLLECTIVE_FLOOR_TRANSFERRED,
+    H200_COLLECTIVE_AUTHORITY_CHOICES,
+    LEGACY_H200_COLLECTIVE_FLOOR_ID,
+    SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID,
     CollectiveCompletionCalibration,
     CollectiveCompletionEstimate,
     CollectiveFloorCalibration,
@@ -47,6 +51,7 @@ from simllm.traffic.collective_floor import (
     compare_collective_service_to_floor,
     distribute_collective_serialization_ps,
     fit_collective_floor_calibration,
+    resolve_h200_collective_authority,
     source_elements_for_bytes,
 )
 from simllm.traffic.collective_latency import (
@@ -226,6 +231,7 @@ __all__ = [
     "B200_NCCL_2_27_LOCAL_DEDUP_PROFILE",
     "B200_NCCL_2_27_LOCAL_PROFILE",
     "CAPTURED_ONLY_RULES",
+    "COLLECTIVE_AUTHORITY_OFF",
     "COLLECTIVE_BUFFER_POLICIES",
     "COLLECTIVE_COMPLETION_GEOMETRIC_TRANSITION",
     "COLLECTIVE_COMPLETION_MODEL_FORMS",
@@ -257,9 +263,11 @@ __all__ = [
     "FABRIC_RING_STEP_LOW_PS",
     "FABRIC_RING_STEP_POINT_PS",
     "FIRST_USE_REASON",
+    "H200_COLLECTIVE_AUTHORITY_CHOICES",
     "INTRA_NODE_COLLECTIVE_FIXED_COST_DEDUP_ENVELOPE",
     "INTRA_NODE_COLLECTIVE_FIXED_COST_ENVELOPE",
     "LEGACY_COLLECTIVE_LATENCY_PROFILE",
+    "LEGACY_H200_COLLECTIVE_FLOOR_ID",
     "MOE_A2A_PHASES",
     "NCCL_CHANNEL_REGISTRATION_MODEL",
     "NEW_BUFFER_REASON",
@@ -275,6 +283,7 @@ __all__ = [
     "ROUTED_EVIDENCE_MODES",
     "ROUTED_EVIDENCE_UNIFORM",
     "SEMANTIC_SITE_BUFFER_POLICY",
+    "SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID",
     "TP_ALLREDUCE_SITES",
     "ArmRatioEnvelope",
     "ClassifiedCommunicationPhase",
@@ -367,6 +376,7 @@ __all__ = [
     "resolve_collective_fixed_cost_envelope",
     "resolve_collective_latency_profile",
     "resolve_collective_registration",
+    "resolve_h200_collective_authority",
     "ring_allreduce",
     "ring_geometry",
     "routed_moe_conservation",

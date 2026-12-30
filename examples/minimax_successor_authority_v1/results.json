@@ -1,0 +1,389 @@
+{
+  "authority_sha256": "04b694b18c9ccd02963617d71bbdddbed4b0873eab5cc64354126ea3cdb85f09",
+  "behavioral_instances": {
+    "B1": true,
+    "B2": true,
+    "B3": false,
+    "B4": true,
+    "B5": true,
+    "B6": true
+  },
+  "calibration_claim": false,
+  "closed_loop_tp8": {
+    "default": {
+      "decode_floor_ps": 0,
+      "tpot_ps": 534000,
+      "ttft_floor_ps": 0,
+      "ttft_ps": 1542000
+    },
+    "legacy": {
+      "decode_floor_ps": 41986714,
+      "tpot_ps": 69009396,
+      "ttft_floor_ps": 48042758,
+      "ttft_ps": 65596720
+    },
+    "off": {
+      "decode_floor_ps": 0,
+      "tpot_ps": 534000,
+      "ttft_floor_ps": 0,
+      "ttft_ps": 1542000
+    },
+    "successor": {
+      "decode_floor_ps": 56305878,
+      "tpot_ps": 56307878,
+      "ttft_floor_ps": 55990002,
+      "ttft_ps": 55992002
+    }
+  },
+  "evidence_tallies": {
+    "behavioral_instances": {
+      "passed": 5,
+      "total": 6
+    },
+    "exact_oracles": {
+      "passed": 8,
+      "total": 8
+    },
+    "fatal_guards": {
+      "held": 6,
+      "total": 6
+    },
+    "refusal_controls": {
+      "passed": 8,
+      "total": 8
+    }
+  },
+  "exact_oracles": {
+    "E1_successor_authority_identity": true,
+    "E2_ep8_all_gather_estimate": true,
+    "E3_ep8_reduce_scatter_estimate": true,
+    "E4_ep8_65_layer_minimax_totals": true,
+    "E5_compatibility_donor_transfer_wider_widths": true,
+    "E6_step_sink_tp8_196608b_single_step_delta": true,
+    "E7_in_situ_all_gather_comparison": true,
+    "E8_in_situ_reduce_scatter_comparison": true
+  },
+  "expectations_lf_sha256": "ee94c40e0fa54be3485b309e158a10ec1c6a23a79d27508852dd258f21a28ddf",
+  "family_d_superseding_publication": {
+    "legacy_authority_id": "h200-nccl-2.26.2-aggregate-floor-v1",
+    "legacy_family_d_passed": 1,
+    "rows": [
+      {
+        "direct_estimates": [
+          {
+            "calibration_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+            "completion_ps": 14808334,
+            "evidence_class": "calibrated",
+            "floor_charge_ps": 14808334,
+            "message_bytes": 196608,
+            "requested_dtype": "half",
+            "requested_operation": "all_gather",
+            "requested_ranks": 8,
+            "rule": "same-operation-affine",
+            "serialization_ps": 0,
+            "source": {
+              "aiconfigurator_core_version": "0.11.0",
+              "aiconfigurator_version": "0.11.0",
+              "artifact_sha256": "e432db694195110aa39c1e1eccf1accda012e69ef68e95210d049809bb93f015",
+              "backend": "nccl",
+              "database_version": "2.26.2",
+              "duplicate_resolution": "first source row at each coordinate wins",
+              "row_version": "2.29.2",
+              "system": "h200_sxm",
+              "tool": "NVIDIA AIConfigurator"
+            },
+            "training_cell_ids": [
+              "half/all_gather/r8/i08",
+              "half/all_gather/r8/i10"
+            ],
+            "transfer_reason": null
+          },
+          {
+            "calibration_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+            "completion_ps": 13186667,
+            "evidence_class": "calibrated",
+            "floor_charge_ps": 13186667,
+            "message_bytes": 196608,
+            "requested_dtype": "half",
+            "requested_operation": "reduce_scatter",
+            "requested_ranks": 8,
+            "rule": "same-operation-affine",
+            "serialization_ps": 0,
+            "source": {
+              "aiconfigurator_core_version": "0.11.0",
+              "aiconfigurator_version": "0.11.0",
+              "artifact_sha256": "e432db694195110aa39c1e1eccf1accda012e69ef68e95210d049809bb93f015",
+              "backend": "nccl",
+              "database_version": "2.26.2",
+              "duplicate_resolution": "first source row at each coordinate wins",
+              "row_version": "2.29.2",
+              "system": "h200_sxm",
+              "tool": "NVIDIA AIConfigurator"
+            },
+            "training_cell_ids": [
+              "half/reduce_scatter/r8/i07",
+              "half/reduce_scatter/r8/i09"
+            ],
+            "transfer_reason": null
+          }
+        ],
+        "expert_parallel": 8,
+        "external_ms": 1.92205,
+        "fabric_jct_ps_per_phase": [
+          0,
+          0
+        ],
+        "legacy_authority_id": "h200-nccl-2.26.2-aggregate-floor-v1",
+        "legacy_outcome": "PASS",
+        "legacy_packet_ms": 2.1318284,
+        "legacy_packet_ps": 2131828400,
+        "legacy_quotient": 1.1091430503889075,
+        "operation_buffer_bytes": 196608,
+        "represented_layers": 65,
+        "scored": true,
+        "successor_authority_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+        "successor_binding_mode": "calibrated-direct-anchor",
+        "successor_compatibility_donor_packet_ms": null,
+        "successor_compatibility_donor_packet_ps": null,
+        "successor_direct_packet_ms": 1.819675065,
+        "successor_direct_packet_ps": 1819675065,
+        "successor_direct_rejected": false,
+        "successor_direct_rejection_reason": null,
+        "successor_effective_packet_ms": 1.819675065,
+        "successor_effective_quotient": 0.9467365911396686,
+        "successor_evidence_class": "calibrated",
+        "successor_outcome": "REFUTED"
+      },
+      {
+        "direct_estimates": [],
+        "expert_parallel": 32,
+        "external_ms": 19.82220267857143,
+        "fabric_jct_ps_per_phase": [
+          53827200,
+          53827200
+        ],
+        "legacy_authority_id": "h200-nccl-2.26.2-aggregate-floor-v1",
+        "legacy_outcome": "REFUTED",
+        "legacy_packet_ms": 8.64087354,
+        "legacy_packet_ps": 8640873540,
+        "legacy_quotient": 0.4359189379766114,
+        "operation_buffer_bytes": 786432,
+        "represented_layers": 65,
+        "scored": true,
+        "successor_authority_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+        "successor_binding_mode": "direct-unfitted-rank-rejected; explicit-rank8-compatibility-donor-transfer",
+        "successor_compatibility_donor_packet_ms": 8.64087354,
+        "successor_compatibility_donor_packet_ps": 8640873540,
+        "successor_direct_packet_ms": null,
+        "successor_direct_packet_ps": null,
+        "successor_direct_rejected": true,
+        "successor_direct_rejection_reason": "collective-completion curve ('half', 'all_gather', 32) is not fitted",
+        "successor_effective_packet_ms": 8.64087354,
+        "successor_effective_quotient": 0.4359189379766114,
+        "successor_evidence_class": "transferred-at-use",
+        "successor_outcome": "REFUTED"
+      },
+      {
+        "direct_estimates": [],
+        "expert_parallel": 128,
+        "external_ms": 36.77934174107143,
+        "fabric_jct_ps_per_phase": [
+          227075200,
+          227075200
+        ],
+        "legacy_authority_id": "h200-nccl-2.26.2-aggregate-floor-v1",
+        "legacy_outcome": "REFUTED",
+        "legacy_packet_ms": 31.16311354,
+        "legacy_packet_ps": 31163113540,
+        "legacy_quotient": 0.8472993823377813,
+        "operation_buffer_bytes": 3145728,
+        "represented_layers": 65,
+        "scored": true,
+        "successor_authority_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+        "successor_binding_mode": "direct-unfitted-rank-rejected; explicit-rank8-compatibility-donor-transfer",
+        "successor_compatibility_donor_packet_ms": 31.16311354,
+        "successor_compatibility_donor_packet_ps": 31163113540,
+        "successor_direct_packet_ms": null,
+        "successor_direct_packet_ps": null,
+        "successor_direct_rejected": true,
+        "successor_direct_rejection_reason": "collective-completion curve ('half', 'all_gather', 128) is not fitted",
+        "successor_effective_packet_ms": 31.16311354,
+        "successor_effective_quotient": 0.8472993823377813,
+        "successor_evidence_class": "transferred-at-use",
+        "successor_outcome": "REFUTED"
+      },
+      {
+        "direct_estimates": [],
+        "expert_parallel": 256,
+        "external_ms": 51.39544921875,
+        "fabric_jct_ps_per_phase": [],
+        "legacy_authority_id": "h200-nccl-2.26.2-aggregate-floor-v1",
+        "legacy_outcome": "UNSCORED DIAGNOSTIC",
+        "legacy_packet_ms": 62.65087460666667,
+        "legacy_packet_ps": null,
+        "legacy_quotient": 1.2189965368336635,
+        "operation_buffer_bytes": 6291456,
+        "represented_layers": 65,
+        "scored": false,
+        "successor_authority_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+        "successor_binding_mode": "direct-unfitted-rank-rejected; explicit-rank8-compatibility-donor-transfer",
+        "successor_compatibility_donor_packet_ms": 62.65087460666667,
+        "successor_compatibility_donor_packet_ps": null,
+        "successor_direct_packet_ms": null,
+        "successor_direct_packet_ps": null,
+        "successor_direct_rejected": true,
+        "successor_direct_rejection_reason": "collective-completion curve ('half', 'all_gather', 256) is not fitted",
+        "successor_effective_packet_ms": 62.65087460666667,
+        "successor_effective_quotient": 1.2189965368336635,
+        "successor_evidence_class": "transferred-at-use",
+        "successor_outcome": "UNSCORED DIAGNOSTIC"
+      }
+    ],
+    "scored_denominator": 3,
+    "successor_authority_id": "h200-nccl-2.26.2-aggregate-anchor-v4",
+    "successor_family_d_passed": 0,
+    "unchanged_ratio_floor": 1.0
+  },
+  "fatal_guards": {
+    "G1_expectation_chronology_and_digest": {
+      "expectations_lf_sha256": "ee94c40e0fa54be3485b309e158a10ec1c6a23a79d27508852dd258f21a28ddf",
+      "freeze_commit": "4c9931380ad553973be31a08171118d043c61ef1",
+      "held": true,
+      "run_commit": "a98917442d31b8ec54af3212e0932557fcfb4300"
+    },
+    "G2_two_fresh_process_determinism": {
+      "count": 2,
+      "first_sha256": "bc6f598b06a6d8cf6d5166f0bd13fce593b0014f6f667c015ef65f363ff7a63d",
+      "held": true,
+      "second_sha256": "bc6f598b06a6d8cf6d5166f0bd13fce593b0014f6f667c015ef65f363ff7a63d"
+    },
+    "G3_legacy_minimax_publication_and_16_queries_preserved": {
+      "checked_queries": 16,
+      "held": true,
+      "mismatches": [],
+      "pin_digests": {
+        "minimax_csv_sha256": "0fe423d2e0639791864eb69ffec5e1da2ec45e2dc2d3cf813a8aadfca3d8ecad",
+        "minimax_first_freeze_sha256": "9b355278c779c7834d18eaf3b19d16929f7b1800926e0ba1ba271f14a5d613ed",
+        "minimax_metadata_sha256": "7050def9357ba24b20cbbc9719d0f5944c1bc1d7bf6e638c5e4758f53372d1e5",
+        "minimax_pdf_sha256": "ee0d12bb8e21f5a7e644fc36f573617a849d44d3daac6bad2c19cb8c31db66c2",
+        "minimax_png_sha256": "babc1559c8e5baa60dc8d76aee93d49b5db0e3152d433190110f910f215370a3",
+        "minimax_record_sha256": "7f8a3a07867faf18a4f7f307889a9f90e6780eb7c06591a05fad6163ca381f02",
+        "minimax_second_freeze_sha256": "b237945a945e1b1500ab299cf81faf20e704541f6c3e591b1cf90c418b5bb116"
+      }
+    },
+    "G4_pre_wave_default_and_explicit_off_bypass_exact": {
+      "golden_record_sha256": "55320508b3e5361b141aa2ff223db338b195e4557722c0390029a4786b6544b2",
+      "held": true
+    },
+    "G5_live_external_sdk_family_e_and_c_exact": {
+      "held": true,
+      "live_decode_hex": [
+        "0x1.bf7e045e39b5ep+3",
+        "0x1.b8461d65dacafp+4",
+        "0x1.66f4a5e546b06p+5",
+        "0x1.e83b3cbf224b2p+5"
+      ],
+      "live_dispatch_hex": [
+        "0x1.ec0b780346dc6p+0",
+        "0x1.3d27bdfef25dcp+4",
+        "0x1.263c1785d279dp+5",
+        "0x1.9b29e147ae148p+5"
+      ]
+    },
+    "G6_live_htsim_clos_packet_execution_and_physical_floor": {
+      "fabric_jct_ps_by_ep": {
+        "128": [
+          227075200,
+          227075200
+        ],
+        "32": [
+          53827200,
+          53827200
+        ],
+        "8": [
+          0,
+          0
+        ]
+      },
+      "held": true
+    }
+  },
+  "freeze_commit": "4c9931380ad553973be31a08171118d043c61ef1",
+  "in_situ_comparisons": {
+    "all_gather_196608b_r8": {
+      "delta_ps": -834301,
+      "legacy_residual_ps": 1025967,
+      "successor_residual_ps": 191666
+    },
+    "reduce_scatter_196608b_r8": {
+      "delta_ps": 5636660,
+      "legacy_residual_ps": -3823327,
+      "successor_residual_ps": 1813333
+    }
+  },
+  "intra_node_grid_step_latency_ps": {
+    "default": {
+      "w2_p1048576": 4666000,
+      "w2_p196608": 878000,
+      "w2_p65536": 294000,
+      "w4_p1048576": 6998000,
+      "w4_p196608": 1322000,
+      "w4_p65536": 446000,
+      "w8_p1048576": 8178000,
+      "w8_p196608": 1542000,
+      "w8_p65536": 534000
+    },
+    "legacy": {
+      "w2_p1048576": 42886966,
+      "w2_p196608": 28466620,
+      "w2_p65536": 24255130,
+      "w4_p1048576": 50687698,
+      "w4_p196608": 35040630,
+      "w4_p65536": 36385420,
+      "w8_p1048576": 67599736,
+      "w8_p196608": 65596720,
+      "w8_p65536": 69009396
+    },
+    "off": {
+      "w2_p1048576": 4666000,
+      "w2_p196608": 878000,
+      "w2_p65536": 294000,
+      "w4_p1048576": 6998000,
+      "w4_p196608": 1322000,
+      "w4_p65536": 446000,
+      "w8_p1048576": 8178000,
+      "w8_p196608": 1542000,
+      "w8_p65536": 534000
+    },
+    "successor": {
+      "w2_p1048576": 42133010,
+      "w2_p196608": 27182002,
+      "w2_p65536": 24111502,
+      "w4_p1048576": 48590332,
+      "w4_p196608": 35345336,
+      "w4_p65536": 33244368,
+      "w8_p1048576": 67998468,
+      "w8_p196608": 55992002,
+      "w8_p65536": 56307878
+    }
+  },
+  "refusal_controls": {
+    "R1_registry_rejects_implicit_or_unknown_authority_aliases": true,
+    "R2_step_sink_config_rejects_implicit_or_conflicting_off_authority": true,
+    "R3_step_sink_config_rejects_authority_id_vs_object_mismatch": true,
+    "R4_step_sink_successor_rejects_cross_node_and_unfitted_tp16": true,
+    "R5_successor_direct_estimate_rejects_unfitted_ranks_and_sparse_ops": true,
+    "R6_in_situ_comparison_successor_enforces_env_range_and_rank_refusals": true,
+    "R7_compatibility_donor_transfer_rejects_unacknowledged_ep32": true,
+    "R8_minimax_runner_rejects_implicit_or_unknown_authority_flag": true
+  },
+  "run_commit": "a98917442d31b8ec54af3212e0932557fcfb4300",
+  "runtime_environment": {
+    "external_aic_venv": "${SIMLLM_EXTERNAL_AIC_VENV}",
+    "htsim_rnic": "${SIMLLM_HTSIM_RNIC}",
+    "txt2bin": "${SIMLLM_TXT2BIN}"
+  },
+  "schema": "simllm-minimax-successor-authority-results-v1",
+  "task_id": "TRAF-83",
+  "verdict": "NONVOID"
+}
