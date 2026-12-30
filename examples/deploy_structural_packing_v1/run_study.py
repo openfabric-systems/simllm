@@ -244,7 +244,7 @@ def run_study(out_dir: Path) -> dict[str, Any]:
         for row in published_frontier["points"]:
             pub_by_cfg.setdefault(row["configuration_id"], {})[
                 row["batch_per_gpu"]
-            ] = row["analytical_step_ps"]
+            ] = row["accounting"]["analytical_step_ps"]
         for c_front in rec_on.candidates:
             ok = all(
                 pt.step_ps == pub_by_cfg[c_front.configuration_id][pt.batch_per_gpu]
