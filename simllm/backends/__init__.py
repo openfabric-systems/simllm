@@ -1,13 +1,29 @@
 """Network-backend invocation: htsim (packet-level) and LogGOPSim (flow-level)."""
 
+from simllm.backends.communicator_step_sink import (
+    CommunicatorRuntimeStepSink,
+    CommunicatorStepOutcome,
+    CoordinatorWorkEvent,
+    observations_from_coordinator_events,
+)
 from simllm.backends.composed_rnic import (
+    COMPOSED_CELL_FAMILIES,
     NATIVE_AUTHORITY,
+    TIER_A_DMA_OBSERVATION_SCHEMA,
+    ComposedDmaEvidence,
     ComposedRnicCell,
+    ComposedRnicDmaObservations,
     ComposedRnicObservationError,
     ComposedRnicObservations,
     ComposedRnicSession,
     ComposedWqeObservation,
     invoke_composed_tier_a_producer,
+)
+from simllm.backends.cosim_htsim import (
+    NATIVE_COSIM_AUTHORITY,
+    HtsimCosimBackend,
+    HtsimCosimSessionConfig,
+    HtsimCosimStepSink,
 )
 from simllm.backends.dependency_cross_check import (
     DependencyCrossCheckPlan,
@@ -18,6 +34,7 @@ from simllm.backends.dependency_cross_check import (
     plan_dependency_cross_check,
 )
 from simllm.backends.device_step_sink import (
+    CompactDeviceServiceConfig,
     CompactDeviceStepProvenanceInput,
     DeviceRuntimeStepSink,
     DeviceStepOutcome,
@@ -214,6 +231,7 @@ from simllm.backends.step_sink import (
     CollectiveArtifactTiming,
     CollectiveFloorArtifactTiming,
     CollectiveFloorTransferError,
+    ExecutedCollectiveFixedCost,
     FabricSegmentCompletion,
     HtsimPersistentStepSink,
     HtsimStepSink,
@@ -228,6 +246,7 @@ from simllm.backends.step_sink import (
 
 __all__ = [
     "A100_NVLINK3_PACKET_FORMAT_CANDIDATE",
+    "COMPOSED_CELL_FAMILIES",
     "CO_CRITICAL_OWNER",
     "CX5_100G",
     "CX7_400G",
@@ -252,6 +271,7 @@ __all__ = [
     "LOGGOPSIM_NETWORK_TYPES",
     "MODEL_FIELDS",
     "NATIVE_AUTHORITY",
+    "NATIVE_COSIM_AUTHORITY",
     "NVLINK_ALIGNED_PROFILE_IMPLEMENTATION",
     "NVLINK_CANDIDATE_EVIDENCE_CLASS",
     "NVLINK_CANDIDATE_PROFILE_IMPLEMENTATION",
@@ -265,6 +285,7 @@ __all__ = [
     "RECOVERY_MODES",
     "RNIC_PROFILES",
     "SCALED_FIELDS",
+    "TIER_A_DMA_OBSERVATION_SCHEMA",
     "UNSERVICED_OWNER",
     "BypassArtifactComparison",
     "BypassArtifactPaths",
@@ -272,12 +293,18 @@ __all__ = [
     "CollectiveArtifactTiming",
     "CollectiveFloorArtifactTiming",
     "CollectiveFloorTransferError",
+    "CommunicatorRuntimeStepSink",
+    "CommunicatorStepOutcome",
+    "CompactDeviceServiceConfig",
     "CompactDeviceStepProvenanceInput",
+    "ComposedDmaEvidence",
     "ComposedRnicCell",
+    "ComposedRnicDmaObservations",
     "ComposedRnicObservationError",
     "ComposedRnicObservations",
     "ComposedRnicSession",
     "ComposedWqeObservation",
+    "CoordinatorWorkEvent",
     "DeclaredLoggpParameter",
     "DecodeIntervalRecord",
     "DependencyCrossCheckPlan",
@@ -287,6 +314,7 @@ __all__ = [
     "DerivedLoggpParams",
     "DeviceRuntimeStepSink",
     "DeviceStepOutcome",
+    "ExecutedCollectiveFixedCost",
     "FabricProfile",
     "FabricSegmentCompletion",
     "FlowCompletion",
@@ -295,6 +323,9 @@ __all__ = [
     "FlowSessionDrain",
     "FlowSessionError",
     "FlowSessionUpdate",
+    "HtsimCosimBackend",
+    "HtsimCosimSessionConfig",
+    "HtsimCosimStepSink",
     "HtsimDcqcnConfig",
     "HtsimPersistentStepSink",
     "HtsimRequestMetricReducer",
@@ -406,6 +437,7 @@ __all__ = [
     "load_nvlink_candidate_profile",
     "normalized_fct",
     "nvlink_candidate_profile_from_mapping",
+    "observations_from_coordinator_events",
     "parse_completion_csv",
     "parse_loggopsim_stdout",
     "plan_dependency_cross_check",

@@ -1,0 +1,153 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "Native 2-WQE contended DMA cells (P=4096 B, Gen5 x16, gpu_direct, R in {200, 400} Gbps, emitted in both ABI v1 flow-extent and ABI v2 packetized forms) carry doorbell_service_ps == 0, strictly increasing PCIe admission timestamps 0 < wqe[0].eligible_at_ps < wqe[1].eligible_at_ps, strict FIFO completion wqe[0].completed_at_ps < wqe[1].completed_at_ps, positive CQE DMA visibility completion_delivery_ps == 2223 ps per WQE, and drive CoarseDeviceRuntime (STRUCTURAL) + CompletionReducer to StepResult, TTFT, and TPOT with exact ABI v2 packet TX-start projection.",
+      "expected": {
+        "abi_versions": [
+          1,
+          2
+        ],
+        "cqe_dma_visibility_ps": 2223,
+        "doorbell_service_ps": 0,
+        "first_wqe_eligible_ps": 80811,
+        "link_rates_gbps": [
+          200,
+          400
+        ],
+        "wqe_count": 2
+      },
+      "id": "B1_two_wqe_contended_dma_fifo_and_abi_v2_packet_projection"
+    },
+    {
+      "description": "Halving PCIe link width from 16 to 8 Gen5 lanes strictly increases projected TTFT and TPOT in all 8 (arm, P, R) configurations and doubles the host_bounce minus gpu_direct TTFT and TPOT penalty (71,094 -> 142,188 ps at 4 KiB; 284,375 -> 568,750 ps at 16 KiB).",
+      "expected": {
+        "cells_strictly_slower_at_x8": 8,
+        "penalty_ratio_x8_over_x16_16k": 2.0,
+        "penalty_ratio_x8_over_x16_4k_band": [
+          1.9999,
+          2.0001
+        ]
+      },
+      "id": "B2_pcie_lane_halving_amplifies_both_arms_and_doubles_bounce_penalty"
+    },
+    {
+      "description": "Across the 3-step chained prefill-plus-decode trajectory (steps k = 0, 1, 2 starting at T0 = 7,000 ps), absolute token completion separation completed_at_ps(host_bounce, k) - completed_at_ps(gpu_direct, k) equals (k + 1) * T_stage(P, L) across all 8 (P, L, R) pairs (24 of 24 token completions at 0 ps residual).",
+      "expected": {
+        "max_residual_ps": 0,
+        "token_completions_checked": 24
+      },
+      "id": "B3_multi_step_chained_decode_accumulates_staging_penalty_linearly"
+    },
+    {
+      "description": "Running the complete frozen rnic_live_v1 Tier B (32/32 genuine-risk instances) and Tier C (8/8 genuine-risk instances) checkers in the same process alongside DMA-family ComposedRnicSession projection passes every scalar invariant and negative control without drift.",
+      "expected": {
+        "tier_b_passed": true,
+        "tier_c_passed": true
+      },
+      "id": "B4_scalar_and_dma_families_coexist_with_tier_b_and_tier_c_unperturbed"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "Tearing down a GpuDevice (endpoint 4002, ordering_domain 31, 16,384 B VisibilityDependency write on Gen5 x8 reaching 568,750 ps at caller clock 0) or RnicDevice (domains 21, 20) retires its ordering domains and clears their fabric ordering cursors: subsequent GpuDevice or RnicDevice claims of a released domain throw std::invalid_argument with unchanged fabric generation, aborted constructor rollback still allows domain retry, and direct fabric->submit on domain 31 at 10,000 ps observes waits.ordering_ps == 0.",
+      "expected": {
+        "aborted_ctor_retry_allowed": true,
+        "direct_submit_inherited_ordering_wait_ps": 0,
+        "released_gpu_domain_reclaim_rejected": true,
+        "released_rnic_domain_reclaim_rejected": true,
+        "retired_horizon_ps": 568750
+      },
+      "id": "E1_released_pcie_ordering_domain_retired_and_horizon_cleared"
+    },
+    {
+      "description": "Across all 16 single-WQE DMA cells (arm in {host_bounce, gpu_direct} x P in {4096, 16384} B x L in {8, 16} Gen5 lanes x R in {200, 400} Gbps), native observations emit doorbell_service_ps == 0, eligible_at_ps == T_stage + T_admit > 0, and completed_at_ps == J(arm, P, L, R) = T_stage + T_admit + T_wire + T_cqe, and 3-step CoarseDeviceRuntime (STRUCTURAL) + CompletionReducer projection produces step_latency_ps == J, ttft_ps == J, and tpot_ps == J across all 48 steps at 0 ps residual.",
+      "expected": {
+        "admit_direct_ps": {
+          "16384_16": 291045,
+          "16384_8": 582085,
+          "4096_16": 80811,
+          "4096_8": 161617
+        },
+        "cell_count": 16,
+        "cqe_dma_ps": {
+          "16": 2223,
+          "8": 4444
+        },
+        "max_residual_ps": 0,
+        "step_count": 48
+      },
+      "id": "E2_dma_cell_closed_form_wqe_and_step_projection"
+    },
+    {
+      "description": "Across all 8 paired (P, L, R) comparisons ({4096, 16384} B x {8, 16} Gen5 lanes x {200, 400} Gbps), projected TTFT(host_bounce) > TTFT(gpu_direct) and TPOT(host_bounce) > TPOT(gpu_direct), and both metric differences equal the exact closed-form PCIe Gen5 staging serialization {71,094, 142,188, 284,375, 568,750} ps at 0 ps residual.",
+      "expected": {
+        "max_residual_ps": 0,
+        "paired_comparisons": 8,
+        "staging_closed_form_ps": {
+          "16384_16": 284375,
+          "16384_8": 568750,
+          "4096_16": 71094,
+          "4096_8": 142188
+        }
+      },
+      "id": "E3_host_bounce_minus_gpu_direct_ttft_and_tpot_equals_staging_serialization"
+    },
+    {
+      "description": "Across all 16 single-WQE DMA cells, gpu_direct attributes payload_bytes to GPU endpoint 4002 as completer (gpu_completer_useful_bytes == P, gpu_requester_useful_bytes == 0, 8 attributed crossings) while host_bounce attributes payload_bytes to GPU endpoint 4002 as staging requester and host endpoint 4000 as payload-read completer (gpu_completer_useful_bytes == 0, gpu_requester_useful_bytes == P, 9 attributed crossings).",
+      "expected": {
+        "direct_attributed_crossings": 8,
+        "gpu_endpoint_id": 4002,
+        "host_bounce_attributed_crossings": 9,
+        "host_endpoint_id": 4000,
+        "matched_cells": 16,
+        "nic_endpoint_id": 4001
+      },
+      "id": "E4_endpoint_completer_byte_attribution_preserved_through_dma_observations"
+    },
+    {
+      "description": "Across all 8 (arm, P, L) triples comparing R=200 vs R=400 Gbps, projected TTFT(200) - TTFT(400) == TPOT(200) - TPOT(400) == 81,920 ps at P=4096 B and 327,680 ps at P=16384 B (0 ps residual), confirming wire-rate serialization composes orthogonally with PCIe admission and CQE DMA.",
+      "expected": {
+        "max_residual_ps": 0,
+        "triples_checked": 8,
+        "wire_delta_16384_ps": 327680,
+        "wire_delta_4096_ps": 81920
+      },
+      "id": "E5_wire_rate_halving_delta_invariant_across_arms_and_lanes"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_output_root",
+    "G2_native_rnic_ctest_release_werror_all_green",
+    "G3_accepted_back10_back19_back20_and_back46_artifacts_byte_identical_on_disk_and_live_regeneration",
+    "G4_default_scalar_composed_family_and_tier_a_b_c_contracts_unchanged",
+    "G5_sole_native_rnic_session_authority_completion_projection_and_zero_rng_draws",
+    "G6_transactional_cross_device_and_ordering_domain_rejections_leave_fabric_and_registry_unchanged"
+  ],
+  "frozen_artifact_sha256": {
+    "examples/rnic_device_v1/native_tests.csv": "969963477314bfb723770556a02e4f038c7220820d522ae60dfa8c80744a202d",
+    "examples/rnic_device_v1/results.csv": "7a0b8423d0a99de9538047f307bb7fd2f20c8d19bd408ef90fe02199da868934",
+    "examples/rnic_gpu_endpoint_v1/results.csv": "fdd37c933d079aa945b9b626d21545af4acb0852ca2c203b921cc0c780a8eb9e",
+    "examples/rnic_hostmem_v1/results.csv": "1bc7bcc8e72b7aef9fda1ed7e6ca2078d60c48a00377cbf8dfded75ff4d2fa53",
+    "examples/rnic_pcie_v1/results.csv": "464b92fd5327287db6b5e71a5449add5b893285bc3c4bcdf6a4950355339a5e2",
+    "examples/rnic_session_records_v1/results.json": "d83575d1c873d3375bc24819c4d6eca0b85ea3a414fe8578f30262268a39fdf6",
+    "examples/rnic_submission_v1/results.csv": "8f74c6fd92d012f2c70c1c2b09d6f49a4d99bcc35fd418a239f7b577777edbc7",
+    "examples/rnic_wq_v1/results.csv": "598f0e10ca4e5a83a9dfb8ed8289e25cdc4c80fc24f92f2f70db967724be5682"
+  },
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_dma_cell_with_nonzero_doorbell_service_rejected",
+    "R2_dma_cell_with_zero_nonmonotonic_or_pre_staging_wqe_eligibility_rejected",
+    "R3_scalar_family_rejects_dma_positive_eligibility_at_zero_doorbell",
+    "R4_reclaiming_released_gpu_or_rnic_ordering_domain_fails_closed",
+    "R5_dma_observation_schema_or_endpoint_conservation_mismatch_rejected",
+    "R6_composed_dma_transaction_payload_or_wqe_count_mismatch_aborts_cleanly"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_dma_gpu_projection_v1",
+  "task_ids": [
+    "BACK-46",
+    "BACK-49",
+    "BACK-52"
+  ]
+}

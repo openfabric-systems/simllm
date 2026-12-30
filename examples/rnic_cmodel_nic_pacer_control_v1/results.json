@@ -1,0 +1,339 @@
+{
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "id": "E1_cx5_rx_pps_per_nic_restated_declared_and_cx7_unchanged",
+      "observed": {
+        "cx5_rx_pps_per_nic_declared_in_json": true,
+        "cx5_rx_pps_per_nic_value": 9650000,
+        "cx5_sha256": "6c0e87b190d283b40b7a55d52f0eb2fd0dc7a41980431824ea49810fccc315fe",
+        "cx5_ud_calibrated_opaque_in_json": true,
+        "cx7_rx_pps_per_nic_declared_in_json": true,
+        "cx7_rx_pps_per_nic_value": 38600000,
+        "cx7_sha256": "343f4f9aecbf6181e90fee3a76ef490ec4fdd5286e2a9fec1b9e76df0986e896",
+        "sha256_facade_matches_native": true
+      },
+      "passed": true
+    },
+    {
+      "id": "E2_rate_updated_control_event_sets_exact_reaction_rate_and_packet_spacing",
+      "observed": {
+        "packet_timestamps_ps": [
+          2341000,
+          4005000,
+          5669000,
+          7333000,
+          8997000,
+          10661000,
+          12325000,
+          13989000
+        ],
+        "rp_cnp_handled": 0,
+        "rp_cnp_ignored": 0,
+        "rp_current_rate_bps": 20000000000,
+        "rp_min_rate_bps": 20000000000
+      },
+      "passed": true
+    },
+    {
+      "id": "E3_pfc_paused_and_resumed_control_events_hold_and_release_exact_timestamps",
+      "observed": {
+        "expired_packet_timestamps_ps": [
+          2340000,
+          2677466,
+          7800000,
+          8137466,
+          8474933,
+          8812399,
+          9149866,
+          9487332
+        ],
+        "resumed_packet_timestamps_ps": [
+          2340000,
+          2677466,
+          5000000,
+          5337466,
+          5674933,
+          6012399,
+          6349866,
+          6687332
+        ],
+        "rx_pause_ctrl_phy": 1
+      },
+      "passed": true
+    },
+    {
+      "id": "E4_rx_packet_cnp_and_pfc_control_frames_match_event_entry_point_timestamps",
+      "observed": {
+        "cnp_cut_rate_bps": 73866590942,
+        "cnp_packet_matches_event": true,
+        "pfc_packet_matches_event": true
+      },
+      "passed": true
+    },
+    {
+      "id": "E5_exact_rational_multi_qp_nic_pacer_closed_form_timestamp_and_round_robin",
+      "observed": {
+        "first_packet_ps": 2340000,
+        "last_packet_ps": 301681317,
+        "per_qp_packets": [
+          1000,
+          1000,
+          1000,
+          1000,
+          1000
+        ],
+        "strict_round_robin": true,
+        "total_packets": 5000
+      },
+      "passed": true
+    }
+  ],
+  "expectations_freeze_commit": "26f9d09a403cfcd341541c40ec3d1de6f1ad18b8",
+  "expectations_sha256": "06d0c5cdf0baaebf620a6cb30c9b1804631c7bca1e8e8e5d7e7f36dde7187331",
+  "fatal_guards": [
+    {
+      "id": "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+      "observed": {
+        "allow_dirty": false,
+        "ancestor_rc": 0,
+        "clean_worktree": true,
+        "expectations_sha256": "06d0c5cdf0baaebf620a6cb30c9b1804631c7bca1e8e8e5d7e7f36dde7187331",
+        "last_expectations_commit": "26f9d09a403cfcd341541c40ec3d1de6f1ad18b8"
+      },
+      "passed": true
+    },
+    {
+      "id": "G2_native_rnic_ctest_and_anomaly_table_projection_clean",
+      "observed": {
+        "build_rc": 0,
+        "configure_rc": 0,
+        "ctest_rc": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "G3_zero_late_releases_and_byte_conservation_across_all_study_cells",
+      "observed": {
+        "byte_conservation_ok": true,
+        "total_errors": 0,
+        "total_late_releases": 0,
+        "trace_and_order_determinism_ok": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G4_trace_determinism_guard_on_control_events_and_multi_qp_pacer",
+      "observed": {
+        "trace_and_order_determinism_ok": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G5_abi1_struct_sizes_and_single_qp_identity_preserved",
+      "observed": {
+        "config_bytes": 72,
+        "counter_set_bytes": 208,
+        "cqe_bytes": 72,
+        "event_info_bytes": 24,
+        "nic_counter_set_bytes": 352,
+        "packet_bytes": 80,
+        "profile_bytes": 368,
+        "rx_result_bytes": 48,
+        "single_qp_shared_vs_unshared_identical": true
+      },
+      "passed": true
+    },
+    {
+      "id": "G6_existing_slice_b_c_d_probe_modes_preserved",
+      "observed": {
+        "legacy_cells": [
+          {
+            "cell": "tx_8kib_depth64",
+            "late_releases": 0,
+            "ok": true,
+            "replay_identical": 1
+          },
+          {
+            "cell": "gap_8kib_4us",
+            "late_releases": 0,
+            "ok": true,
+            "replay_identical": 1
+          },
+          {
+            "cell": "ud_4qp_12mpps",
+            "late_releases": 0,
+            "ok": true,
+            "replay_identical": 1
+          },
+          {
+            "cell": "cc_lone_80gbps",
+            "late_releases": 0,
+            "ok": true,
+            "replay_identical": 1
+          }
+        ]
+      },
+      "passed": true
+    }
+  ],
+  "prospective_behavioral_instances": [
+    {
+      "id": "B1_multi_qp_512b_tx_pps_per_nic_ceiling_binds_while_per_qp_does_not",
+      "observed": [
+        {
+          "aggregate_pps": 3870000.013,
+          "per_qp_pps": [
+            3870000.013
+          ],
+          "qps": 1
+        },
+        {
+          "aggregate_pps": 7742077.959,
+          "per_qp_pps": [
+            3870000.013,
+            3869999.998
+          ],
+          "qps": 2
+        },
+        {
+          "aggregate_pps": 15480848.331,
+          "per_qp_pps": [
+            3870000.013,
+            3869999.998,
+            3869999.983,
+            3869999.968
+          ],
+          "qps": 4
+        },
+        {
+          "aggregate_pps": 16700000.02,
+          "per_qp_pps": [
+            3340000.005,
+            3340000.005,
+            3340000.005,
+            3339999.993,
+            3339999.993
+          ],
+          "qps": 5
+        },
+        {
+          "aggregate_pps": 16700000.032,
+          "per_qp_pps": [
+            2087500.001,
+            2087500.001,
+            2087500.001,
+            2087500.001,
+            2087499.997,
+            2087500.001,
+            2087500.001,
+            2087500.001
+          ],
+          "qps": 8
+        }
+      ],
+      "passed": true
+    },
+    {
+      "id": "B2_multi_qp_4kib_wire_bps_per_nic_fair_split_and_idle_capacity_borrowing",
+      "observed": {
+        "equal_load_aggregate_goodput_bps": 97100000081.79,
+        "equal_load_per_qp_goodput_bps": [
+          24275000034.975,
+          24274999999.783,
+          24274999999.783,
+          24274999999.783
+        ],
+        "shared_pacer_solo_tail_goodput_bps": 97099928206.893,
+        "static_standin_solo_tail_goodput_bps": 24274999999.783
+      },
+      "passed": true
+    },
+    {
+      "id": "B3_multi_qp_ud_rx_pps_per_nic_binds_end_to_end_while_per_qp_tx_and_rx_do_not",
+      "observed": {
+        "rx_delivered_pps": 9636544.133,
+        "rx_discards_meter": 0,
+        "rx_discards_rate": 1530,
+        "rx_out_of_sequence": 0,
+        "rx_packets_delivered": 7470,
+        "rx_packets_offered": 9000
+      },
+      "passed": true
+    },
+    {
+      "id": "B4_per_qp_selective_congestion_control_under_shared_nic_pacer",
+      "observed": {
+        "aggregate_goodput_bps": 97099929080.972,
+        "congested_qp0_rate_bps": 1000000000,
+        "qp0_window_packets": 15,
+        "qp1_window_packets": 1467,
+        "uncongested_over_congested_ratio": 97.8
+      },
+      "passed": true
+    },
+    {
+      "id": "B5_rate_updated_ladder_monotonically_scales_goodput_on_c_facade",
+      "observed": {
+        "measured_wire_bps": [
+          10000000000.0,
+          25000000000.0,
+          50000000000.0,
+          80000000000.0
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "B6_cx7_400g_multi_qp_nic_pacer_scales_4x",
+      "observed": {
+        "cx7_4qp_4kib_goodput_bps": 388400000889.411,
+        "cx7_5qp_512b_pps": 66800000.305,
+        "goodput_ratio_over_cx5": 4.0,
+        "pps_ratio_over_cx5": 4.0
+      },
+      "passed": true
+    }
+  ],
+  "refusal_controls": [
+    {
+      "id": "R1_rate_updated_refused_without_congestion_control",
+      "passed": true
+    },
+    {
+      "id": "R2_rate_updated_refuses_zero_or_out_of_bounds_rate",
+      "passed": true
+    },
+    {
+      "id": "R3_pfc_events_and_packets_refused_when_profile_pfc_disabled",
+      "passed": true
+    },
+    {
+      "id": "R4_ecn_marked_remains_refused_and_marking_counter_inert",
+      "passed": true
+    },
+    {
+      "id": "R5_pfc_resumed_rejects_nonzero_duration_and_cnp_packet_refused_without_cc",
+      "passed": true
+    },
+    {
+      "id": "R6_nic_pacer_rejects_mismatched_profile_or_non_packetized_endpoint",
+      "passed": true
+    }
+  ],
+  "run_commit": "8dbc896af9d3825485b918963c5b5ffb041db347",
+  "schema": "simllm-study-results-v1",
+  "study_id": "rnic_cmodel_nic_pacer_control_v1",
+  "summary": {
+    "exact_oracles_passed": "5/5",
+    "fatal_guards_held": "6/6",
+    "prospective_behavioral_passed": "6/6",
+    "refusal_controls_passed": "6/6"
+  },
+  "tasks": [
+    "BACK-55",
+    "BACK-56"
+  ],
+  "verdict": "PASS",
+  "void": false
+}

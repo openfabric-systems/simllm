@@ -103,9 +103,18 @@ backend, allocating a GPU or importing a serving framework.
   y-only anchors, then adds point-class marker metadata and Pareto-front
   emphasis. The installed scan and plot preparation are in-process closed
   forms with zero subprocesses.
-- Promotion renders an accepted candidate through the repository placement,
-  execution and simulation contracts. The candidate key remains the stable
-  join between planning evidence and the promoted run.
+- Promotion (`simllm.deploy.promotion`,
+  `simllm-deployment-promotion-record-v1`) renders an accepted candidate
+  through the repository placement, execution and simulation contracts
+  (`PromotedFrontierPoint`, `PromotedExecutionRecord`,
+  `PromotedSimulationRecord`, `promote_frontier_point`,
+  `promote_surrogate_loop`, `scan_with_promotion`). The `candidate_key`
+  remains the stable five-way join between `DeploymentCandidate`,
+  `FrontierPoint` + `EstimateStamp` (`ESTIMATE` or `ESTIMATE-LOOP`),
+  `DEPLOY-2`'s `RenderedCandidateManifests`, content-addressed `ExecutionGraph`
+  records, and `StepResult` / `ExecutionResult` / `RunProvenance` simulation
+  records, while `promote=False` preserves the planning-only `FrontierRecord`
+  byte for byte with zero runner invocations.
 - `SurrogateServingLoop` is the framework-free continuous-batching estimator.
   Its immutable causal tuple fixes the scheduled-token budget, sequence cap,
   chunked-prefill mode, prefix-cache enablement, long-prefill threshold, model
@@ -159,9 +168,8 @@ legacy plot-series forms without starting a process. The frozen
 across both 18-cell compatibility reproductions; its process guards fire zero
 times, its 72-point primary pricing takes 0.030626657 seconds and its
 6,000-point throughput grid takes 2.084882394 seconds on the disclosed study
-machine. Structural placement rendering, SGLang-side candidate construction,
-parallel scanning and promoted simulation remain explicit optional
-integrations under DEPLOY-2, DEPLOY-3, DEPLOY-7 and DEPLOY-8.
+machine. SGLang-side candidate construction and parallel scanning remain
+explicit optional integrations under DEPLOY-3 and DEPLOY-7.
 
 The single-engine `ESTIMATE-LOOP` path implements the pinned vLLM v0.27.1
 synchronous continuous-batching rules over virtual arrivals:
@@ -293,6 +301,25 @@ projects `{100, 200, 400}` Gbit/s Clos link rates onto validated
 across all `448` ranks and `896` links field for field, and leaves the
 `structural_rendering=False` one-engine-per-node path byte-identical.
 
+The Wave P-4
+[frontier promotion protocol study](../../examples/deploy_frontier_promotion_v1/RESULTS.md)
+closes DEPLOY-8 (`NONVOID` on `run2` with `expectations.json` unwidened: `6/6`
+fatal guards, `6/6` exact-oracle rows at `0 ps` residual, `5/6` prospective
+behavioral instances plus `1/1` post-specified `100 Gbit/s` strict Pareto
+pruning check, and `8/8` refusal controls in separate classes,
+`calibration_claim: false`). `simllm.deploy.promotion` joins accepted
+`FrontierPoint` and `EstimateStamp` (`ESTIMATE` and `ESTIMATE-LOOP`) records to
+`DEPLOY-2`'s `RenderedCandidateManifests`, pool-isolated `ExecutionGraph`
+records, and `HtsimStepSink` (`rnic-nn-fluid` and packet `rnic-nn`) /
+`CoarseDeviceRuntime` / `SurrogateServingLoop` simulation records under one
+`candidate_key` while keeping `promote=False` planning `FrontierRecord` JSON
+and locked `estimator.py` / `frontier.py` files byte-identical. Promoted
+packet `rnic-nn` execution breaks `400 Gbit/s` planning-rung memory-bound
+coordinate ties between `1`-host `TP8` (`29,064,000 ps`) and `2`-host `TP16`
+(`287,968,000 ps`, `9.91x` slower at `B = 8`). DEPLOY-25 retains the
+three-rung estimate-versus-simulation-versus-measurement residual attribution
+campaign.
+
 ## Open tasks
 
 ### Precision
@@ -346,12 +373,6 @@ across all `448` ranks and `896` links field for field, and leaves the
   identity off path, including candidate and batch order, exact fractions,
   stamps, rejection records and the zero-subprocess guarantee when parallel
   execution is disabled.
-- DEPLOY-8 (Completeness; P1; L): In wave P-4, define the promotion protocol
-  that joins an accepted frontier point and estimator stamp to the structural
-  placement, execution and simulation records by candidate key atop DEPLOY-2's
-  rendered host packing and candidate manifests, and preserve the planning-only
-  record exactly when promotion is disabled.
-  P1 since 2026-09-07: DEPLOY-25 opts in.
 - DEPLOY-9 (Completeness; P2; M): Generalize deployment candidate enumeration
   beyond the frontier comparison's frozen TP2, TP4 and TP8 widths, positive
   role-worker splits and bounded decode batch ladder. Accept caller-declared,

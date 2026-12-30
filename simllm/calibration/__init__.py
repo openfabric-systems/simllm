@@ -11,6 +11,7 @@ from importlib import import_module
 from typing import Any
 
 __all__ = [
+    "IMPLEMENTATION_SELECTOR_SCHEMA",
     "KERNEL_CYCLE_INPUT_SCHEMA",
     "KERNEL_CYCLE_LUT_SCHEMA",
     "KERNEL_CYCLE_PRICING_PROVENANCE_SCHEMA",
@@ -34,6 +35,8 @@ __all__ = [
     "ExternalQwen32BPassModel",
     "ExternalSourceIdentity",
     "HardwareCollector",
+    "ImplementationSelector",
+    "ImplementationSelectorRule",
     "KernelCycleLookupBinding",
     "LocalShardCaptureError",
     "LocalShardCaptureRequest",
@@ -41,6 +44,7 @@ __all__ = [
     "LocalShardCaptureRun",
     "ModelKernelInventory",
     "OfflineKernelSimulator",
+    "OperationServiceResolver",
     "RootKind",
     "RootResolutionError",
     "RootSelection",
@@ -199,6 +203,22 @@ _EXPORTS = {
     "OfflineKernelSimulator": (
         "simllm.calibration.protocols",
         "OfflineKernelSimulator",
+    ),
+    "IMPLEMENTATION_SELECTOR_SCHEMA": (
+        "simllm.calibration.bindings",
+        "IMPLEMENTATION_SELECTOR_SCHEMA",
+    ),
+    "ImplementationSelector": (
+        "simllm.calibration.bindings",
+        "ImplementationSelector",
+    ),
+    "ImplementationSelectorRule": (
+        "simllm.calibration.bindings",
+        "ImplementationSelectorRule",
+    ),
+    "OperationServiceResolver": (
+        "simllm.calibration.resolver",
+        "OperationServiceResolver",
     ),
     "RootKind": ("simllm.calibration.registry", "RootKind"),
     "RootResolutionError": (
