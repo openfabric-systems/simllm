@@ -345,8 +345,9 @@ def test_kv_detail_selector_defaults_to_v1_and_rejects_invalid():
     assert oracle_kv_detail({ORACLE_KV_DETAIL_ENV: ""}) == "v1"
     assert oracle_kv_detail({ORACLE_KV_DETAIL_ENV: "v1"}) == "v1"
     assert oracle_kv_detail({ORACLE_KV_DETAIL_ENV: "v2"}) == "v2"
-    with pytest.raises(ValueError, match="must be v1 or v2"):
-        oracle_kv_detail({ORACLE_KV_DETAIL_ENV: "v3"})
+    assert oracle_kv_detail({ORACLE_KV_DETAIL_ENV: "v3"}) == "v3"
+    with pytest.raises(ValueError, match="must be v1, v2 or v3"):
+        oracle_kv_detail({ORACLE_KV_DETAIL_ENV: "v4"})
 
 
 def test_v2_projection_replays_cleanly_in_kv_lifecycle_ledger():

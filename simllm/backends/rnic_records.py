@@ -1344,7 +1344,15 @@ def _gpu_devices(
                 "ordering_domain",
                 "requester_id",
             },
+            optional={"peer_route"},
         )
+        peer_route: str | None = None
+        if "peer_route" in gpu_obj:
+            peer_route = _choice(
+                gpu_obj["peer_route"],
+                {"pcie_switch_p2p", "dedicated_scale_up_port"},
+                f"{gpu_path}.peer_route",
+            )
         gpu_id = _native_uint(gpu_obj["gpu_id"], f"{gpu_path}.gpu_id", minimum=1)
         requester_id = _native_uint(
             gpu_obj["requester_id"],
@@ -1383,15 +1391,16 @@ def _gpu_devices(
         )
         if not memory_enabled:
             _fields(memory_obj, memory_path, required={"enabled"})
-            devices.append(
-                {
-                    "endpoint_id": endpoint_id,
-                    "gpu_id": gpu_id,
-                    "memory": {"enabled": False},
-                    "ordering_domain": ordering_domain,
-                    "requester_id": requester_id,
-                }
-            )
+            nomem_entry: dict[str, Any] = {
+                "endpoint_id": endpoint_id,
+                "gpu_id": gpu_id,
+                "memory": {"enabled": False},
+                "ordering_domain": ordering_domain,
+                "requester_id": requester_id,
+            }
+            if peer_route is not None:
+                nomem_entry["peer_route"] = peer_route
+            devices.append(nomem_entry)
             continue
 
         _fields(
@@ -1566,15 +1575,16 @@ def _gpu_devices(
         }
         if gpu_grants is not None:
             gpu_memory["peer_read_grants"] = gpu_grants
-        devices.append(
-            {
-                "endpoint_id": endpoint_id,
-                "gpu_id": gpu_id,
-                "memory": gpu_memory,
-                "ordering_domain": ordering_domain,
-                "requester_id": requester_id,
-            }
-        )
+        gpu_entry: dict[str, Any] = {
+            "endpoint_id": endpoint_id,
+            "gpu_id": gpu_id,
+            "memory": gpu_memory,
+            "ordering_domain": ordering_domain,
+            "requester_id": requester_id,
+        }
+        if peer_route is not None:
+            gpu_entry["peer_route"] = peer_route
+        devices.append(gpu_entry)
     return devices
 
 

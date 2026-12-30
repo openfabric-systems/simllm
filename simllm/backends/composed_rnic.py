@@ -27,7 +27,7 @@ from simllm.core.runtime import (
 
 NATIVE_AUTHORITY = "SimllmNativeRnicSession"
 COMPOSED_CELL_FAMILIES = ("scalar", "dma")
-DMA_OBSERVATION_ARMS = ("host_bounce", "gpu_direct", "host_dma")
+DMA_OBSERVATION_ARMS = ("host_bounce", "gpu_direct", "gpu_p2p_direct", "host_dma")
 DMA_PAYLOAD_COMPLETER_KINDS = ("host", "gpu")
 TIER_A_EXPECTATION_SCHEMA = "simllm-rnic-tier-a-expectations-v1"
 TIER_A_OBSERVATION_SCHEMA = "simllm-rnic-tier-a-observations-v1"
@@ -229,6 +229,14 @@ class ComposedDmaEvidence:
                 and self.payload_completer_kind == "host"
                 and self.staging_transfers > 0,
                 "composed DMA host_bounce evidence disagrees with staged host completion",
+            )
+        elif self.arm == "gpu_p2p_direct":
+            _require(
+                self.gpu_endpoint_id > 0
+                and self.payload_completer_endpoint_id == self.gpu_endpoint_id
+                and self.payload_completer_kind == "gpu"
+                and self.staging_transfers > 0,
+                "composed DMA gpu_p2p_direct evidence disagrees with peer-staged GPU completion",
             )
 
 
@@ -552,6 +560,13 @@ def _parse_dma_evidence(
             and evidence.gpu_requester_useful_bytes == total_payload
             and evidence.staging_transfers == wqe_count,
             f"{name} host_bounce useful byte attribution disagrees with payload",
+        )
+    elif evidence.arm == "gpu_p2p_direct":
+        _require(
+            evidence.gpu_completer_useful_bytes == 2 * total_payload
+            and evidence.gpu_requester_useful_bytes == total_payload
+            and evidence.staging_transfers == wqe_count,
+            f"{name} gpu_p2p_direct useful byte attribution disagrees with peer-staged payload",
         )
     return evidence
 

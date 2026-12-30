@@ -213,10 +213,22 @@ live (`0.005781 <= 0.01`, `172.97x` speedup) and prices a paired prefix-cached
 128-request workload at `856,273` ns against `137,016,641` ns live
 (`0.006249 <= 0.01`, `160.02x` speedup) with byte-identical C-versus-Python
 projections across all 23 F1 through F5 cells plus both 128-request workloads.
-DEPLOY-20 owns the remaining exact KV-accounting parity in F6, with VLLM-44,
-VLLM-46 and VLLM-47 providing the missing native RESERVE, WRITE and cache-enabled
-FREE observability. All 78 fatal guards in `surrogate_conformance_v1` and all 6
-fatal guards in `surrogate_loop_precision_v1` hold.
+The follow-up
+[surrogate F6 KV-accounting study](../../examples/surrogate_f6_kv_accounting_v1/RESULTS.md)
+closes DEPLOY-20 without touching any `surrogate_conformance_v1` file: opt-in
+`SIMLLM_VLLM_ORACLE_KV_DETAIL=v3` (`simllm-vllm-kv-projection-v3`) records
+admitted `allocate_slots` full-table `slot-write` intervals, cross-checks them
+1-to-1 against `SimModelRunner` 24-layer service writes (`49,152` B/token),
+orders `BIND_PREFIX` ahead of `RESERVE`, and emits homogeneous-reference
+`RELEASE` plus unhashed-only `FREE`, achieving `0` mismatches across all three
+frozen F6 pricing and KV-accounting rows (including client-arrival-anchored
+`TTFT`/`TPOT` through `DeviceRuntimeStepSink(..., bookkeeping=...)`) and `0`
+mismatches across the complete 10-action `KvCacheAction` alphabet and
+`KvLifecycleLedger` pool reports on all six F6 and F7 cells (`6/6` fatal
+guards, `4/4` exact oracles, `4/4` prospective behavioral instances, `6/6`
+mutation and refusal controls on `run3`). All 78 fatal guards in
+`surrogate_conformance_v1`, all 6 in `surrogate_loop_precision_v1`, and all 6
+in `surrogate_f6_kv_accounting_v1` hold.
 
 The nonvoid
 [frontier comparison](../../examples/frontier_comparison_v1/RESULTS.md) binds
@@ -325,17 +337,6 @@ campaign.
   require every claimed agreement row to resolve its complete selection set.
   Any remaining failure or indeterminacy stays explicit; retain F-2-09 and
   every historical artifact unchanged.
-- DEPLOY-20 (Precision; P1; M): preserve identical KV accounting when records
-  enter the shared pricing chain. Frozen F6 in `surrogate_conformance_v1`
-  exposes surrogate RESERVE and WRITE accounting absent from the live sidecar
-  and differs in cache-enabled FREE accounting (while the prefix cell's
-  decision-step `step_index == 1` alignment is now landed in
-  `surrogate_loop_precision_v1`). Keep the clause exact. Use VLLM-44, VLLM-46
-  and VLLM-47 to observe the native service, content state and pre-decision
-  reserve identity rather than dropping any compared field. Acceptance requires
-  all three frozen F6 rows to match `StepResult`, time to first token, time per
-  output token and KV accounting exactly through the identical lowerer and
-  device runtime, with record, KV and pricing mutation controls still firing.
 - DEPLOY-4 (Precision; P1; M): Replace the single input-local decode batch
   surface with content-addressed per-width coverage beyond the frozen 8, 16
   and 72 GPU shapes. Identify every width by measured entry keys and accept
