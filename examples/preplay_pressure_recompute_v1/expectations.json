@@ -1,0 +1,140 @@
+{
+  "schema": "simllm-preplay-pressure-recompute-expectations-v1",
+  "study_id": "preplay_pressure_recompute_v1",
+  "task_id": "PLAY-9",
+  "pre_registered": true,
+  "calibration_claim": false,
+  "reconciliation_schema": "simllm-preplay-pressure-reconciliation-v1",
+  "model": {
+    "model_id": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "model_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "dtype": "float32",
+    "engine_seed": 173,
+    "block_size": 16,
+    "reserved_null_blocks": 1,
+    "context_length": 64,
+    "max_running_requests": 4
+  },
+  "capacities": {
+    "low_kv_token_capacity": 80,
+    "low_usable_token_capacity": 64,
+    "high_kv_token_capacity": 256,
+    "high_usable_token_capacity": 240
+  },
+  "preserved_chronology_sha256": {
+    "examples/framework_oracle_v1/RESULTS.md": "b2c0fc0ee490ed687b0bc9a4d7b3bd4ebd5576bcf3ee5e4d89baa98ce50cd2db",
+    "examples/framework_oracle_v1/expectations.md": "615ff6d4a49343cc176a25692f8dd004a285c420b193695c670cd7505cbc0ad2"
+  },
+  "workload_families": {
+    "decode_growth_recompute": [
+      {
+        "request_id": "recompute-a",
+        "prompt": "Alpha sequence: 1 2 3 4 5",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 13,
+        "max_new_tokens": 16,
+        "admission_blocks": 1,
+        "completion_blocks": 2
+      },
+      {
+        "request_id": "recompute-b",
+        "prompt": "Bravo sequence: 1 2 3 4 5",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 14,
+        "max_new_tokens": 16,
+        "admission_blocks": 1,
+        "completion_blocks": 2
+      },
+      {
+        "request_id": "recompute-c",
+        "prompt": "Charlie sequence: 1 2 3 4 5",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 14,
+        "max_new_tokens": 16,
+        "admission_blocks": 1,
+        "completion_blocks": 2
+      },
+      {
+        "request_id": "recompute-d",
+        "prompt": "Delta sequence: 1 2 3 4 5",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 13,
+        "max_new_tokens": 16,
+        "admission_blocks": 1,
+        "completion_blocks": 2
+      }
+    ],
+    "admission_deferral_control": [
+      {
+        "request_id": "deferral-a",
+        "prompt": "Alpha long sequence: 1 2 3 4 5 6 7 8 9",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 22,
+        "max_new_tokens": 8,
+        "admission_blocks": 2,
+        "completion_blocks": 2
+      },
+      {
+        "request_id": "deferral-b",
+        "prompt": "Bravo long sequence: 1 2 3 4 5 6 7 8 9",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 23,
+        "max_new_tokens": 8,
+        "admission_blocks": 2,
+        "completion_blocks": 2
+      },
+      {
+        "request_id": "deferral-c",
+        "prompt": "Charlie long sequence: 1 2 3 4 5 6 7 8 9",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 23,
+        "max_new_tokens": 8,
+        "admission_blocks": 2,
+        "completion_blocks": 2
+      },
+      {
+        "request_id": "deferral-d",
+        "prompt": "Delta long sequence: 1 2 3 4 5 6 7 8 9",
+        "prompt_format": "text",
+        "expected_prompt_tokens": 22,
+        "max_new_tokens": 8,
+        "admission_blocks": 2,
+        "completion_blocks": 2
+      }
+    ]
+  },
+  "behavioral_instances": [
+    "B1_recompute_low_has_preemptions",
+    "B2_recompute_low_has_recompute_surplus",
+    "B3_recompute_high_zero_preemptions",
+    "B4_deferral_low_zero_preemptions",
+    "B5_deferral_high_zero_preemptions",
+    "B6_paired_low_capacity_separation"
+  ],
+  "exact_oracle_rows": [
+    "E1_reconcile_recompute_80",
+    "E1_reconcile_recompute_256",
+    "E1_reconcile_deferral_80",
+    "E1_reconcile_deferral_256",
+    "E2_cross_capacity_tokens_recompute_a",
+    "E2_cross_capacity_tokens_recompute_b",
+    "E2_cross_capacity_tokens_recompute_c",
+    "E2_cross_capacity_tokens_recompute_d",
+    "E3_transformers_match_recompute_a",
+    "E3_transformers_match_recompute_b",
+    "E3_transformers_match_recompute_c",
+    "E3_transformers_match_recompute_d",
+    "E3_transformers_match_deferral_a",
+    "E3_transformers_match_deferral_b",
+    "E3_transformers_match_deferral_c",
+    "E3_transformers_match_deferral_d"
+  ],
+  "refusal_and_defect_controls": [
+    "R1_preemption_counter_mismatch_detected",
+    "R2_initial_prefix_hit_mismatch_detected",
+    "R3_unexplained_surplus_without_preemption_detected",
+    "R4_unreleased_blocks_at_quiescence_detected",
+    "R5_capacity_overrun_detected",
+    "R6_strict_wire_schema_rejection"
+  ]
+}
