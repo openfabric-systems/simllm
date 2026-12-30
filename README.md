@@ -381,7 +381,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/core` | Virtual clock, scheduler-step records, execution graphs, v2 registered-device resource projections, disaggregated sessions, independent-engine completion, KV lifecycle accounting, precision/provenance stamps, and bottleneck attribution | [core](docs/modules/core.md) |
 | `simllm/deploy` | The planning rung: declared deployment candidates, closed-form capacity estimates, Pareto frontier scans, and the C-accelerated `ESTIMATE-LOOP` continuous-batching surrogate (`<= 0.0063` of live vLLM steady-loop time) in sub-millisecond runs, with every number labeled as an estimate, never a simulation result | [deploy](docs/modules/deploy.md) |
 | `simllm/workload` | Arrival processes, length distributions, deterministic generation requests, shared-prefix structure | [workload](docs/modules/workload.md) |
-| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe/NVLink device ports, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL stack skeleton | [compute](docs/modules/compute.md) |
+| `simllm/compute` | Pluggable compute-time providers, exact integer/rational step work conservation, typed xPU PCIe/NVLink device ports, concurrent SM/HBM/copy task service, hardware envelopes, offline kernel extraction and lookup compilation, and the NCCL collective/P2P stack (`ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, `ncclRecv`) | [compute](docs/modules/compute.md) |
 | `simllm/placement` | **The mapper**: placement and fabric manifests, rank-to-endpoint/GOAL-rank resolution, role-aware 448-rank disaggregated Clos and pinned SGLang layout builders | [placement](docs/modules/placement.md) |
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan`, locality and switched NVLink packet domains, Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
@@ -454,9 +454,11 @@ fidelity plan).
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including
       GPU-initiated rings, the flagged vLLM model-runner skeleton, the
-      zero-time vLLM and SGLang communicators, the NCCL protocol and
-      channel-FIFO slices, and the opt-in mlx5-class golden C-model
-      TX/RX/CC first slices have landed; structural RDMA work queues
+      zero-time vLLM and SGLang communicators wired to native operation-specific
+      NCCL collective and point-to-point entries (VLLM-20, SGL-14), the NCCL
+      protocol and channel-FIFO send/receive slices, and the opt-in mlx5-class
+      golden C-model TX/RX/CC first slices have landed; structural RDMA work
+      queues
       (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
       pipelines (BACK-12), the signal-slot subsystem bus (BACK-53), the
       GPU-owned completion-queue callback (BACK-37), metric-live
