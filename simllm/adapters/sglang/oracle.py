@@ -12,7 +12,7 @@ import importlib
 import json
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,12 @@ DISPATCH_LAYER_MAPPING = "framework-layer-id"
 _ALLOC_EXTEND_TARGET = "sglang.srt.mem_cache.allocation.alloc_for_extend"
 _ALLOC_DECODE_TARGET = "sglang.srt.mem_cache.allocation.alloc_for_decode"
 _PREFIX_TARGET = "sglang.srt.mem_cache.radix_cache.RadixCache.match_prefix"
-_REMOVE_TARGET = "sglang.srt.mem_cache.events.KVCacheEventMixin._record_remove_event"
+_UNIFIED_PREFIX_TARGET = (
+    "sglang.srt.mem_cache.unified_radix_cache.UnifiedRadixCache.match_prefix"
+)
+_REMOVE_TARGET = (
+    "sglang.srt.mem_cache.events.KVCacheEventRecorder.record_remove"
+)
 _RETRACT_TARGET = "sglang.srt.managers.schedule_batch.ScheduleBatch.retract_decode"
 _HOST_CACHE_TARGET = "sglang.srt.state_capturer.base.BaseHostCache.__init__"
 _ROUTED_CAPTURE_TARGET = (
@@ -58,8 +63,12 @@ _worker_qualified_emitted = False
 # strong reference to the routers so CPython cannot recycle an id() key.
 _topk_config_layer_ids: dict[int, int] = {}
 _layer_id_modules: list[Any] = []
-# Audit-only mirror of the replaced surrogate, keyed by capturer identity.
+# Audit-only mirror of the replaced execution-order MoE counter, keyed by
+# capturer identity. ``_capturer_moe_layer_ids`` records the model's ordered MoE
+# layer indices so strict-subset MoE models audit actual MoE visits rather than
+# dense decoder layers.
 _audit_next_layer: dict[int, int] = {}
+_capturer_moe_layer_ids: dict[int, tuple[int, ...]] = {}
 _MODULE_LAYER_INDEX = re.compile(r"(?:^|\.)layers\.(\d+)(?:\.|$)")
 
 
@@ -267,10 +276,22 @@ def _observe_match_prefix(
     return result
 
 
+def _node_slot_values(node: Any) -> list[int]:
+    direct = getattr(node, "value", None)
+    if direct is not None:
+        return _jsonable_ints(direct)
+    components = getattr(node, "component_data", None)
+    if isinstance(components, Sequence) and components:
+        comp_value = getattr(components[0], "value", None)
+        if comp_value is not None:
+            return _jsonable_ints(comp_value)
+    return []
+
+
 def _observe_remove_event(
     original: Callable[..., Any], cache: Any, node: Any, *args: Any, **kwargs: Any
 ) -> Any:
-    slots = _jsonable_ints(getattr(node, "value", None))
+    slots = _node_slot_values(node)
     result = original(cache, node, *args, **kwargs)
     if slots:
         _emit(
@@ -467,8 +488,10 @@ def _observe_capturer_create(original: Callable[..., Any], **kwargs: Any) -> Any
     _topk_config_layer_ids.clear()
     _layer_id_modules.clear()
     _audit_next_layer.clear()
+    _capturer_moe_layer_ids.clear()
     resolved = _resolve_router_layer_ids(kwargs["model"])
     layer_count = int(capturer.num_layers)
+    ordered_moe_layers: list[int] = []
     sources = set()
     for module, layer_id, source in resolved:
         if not 0 <= layer_id < layer_count:
@@ -477,7 +500,9 @@ def _observe_capturer_create(original: Callable[..., Any], **kwargs: Any) -> Any
             )
         _topk_config_layer_ids[id(module.topk_config)] = layer_id
         _layer_id_modules.append(module)
+        ordered_moe_layers.append(layer_id)
         sources.add(source)
+    _capturer_moe_layer_ids[id(capturer)] = tuple(ordered_moe_layers)
     _emit(
         "dispatch-layer-qualified",
         layer_count=layer_count,
@@ -533,9 +558,15 @@ def _observe_routed_capture(
         )
     if layer_audit_enabled():
         identity = id(capturer)
-        layer_count = int(capturer.num_layers)
-        expected = _audit_next_layer.get(identity, 0)
-        _audit_next_layer[identity] = (expected + 1) % layer_count
+        ordered_moe_layers = _capturer_moe_layer_ids.get(identity)
+        if ordered_moe_layers is not None:
+            cursor = _audit_next_layer.get(identity, 0)
+            expected = ordered_moe_layers[cursor]
+            _audit_next_layer[identity] = (cursor + 1) % len(ordered_moe_layers)
+        else:
+            layer_count = int(capturer.num_layers)
+            expected = _audit_next_layer.get(identity, 0)
+            _audit_next_layer[identity] = (expected + 1) % layer_count
         agrees = expected == layer_id
         _emit(
             "dispatch-layer-agreement",
@@ -565,6 +596,7 @@ def register_oracle_hooks() -> None:
         (_ALLOC_EXTEND_TARGET, _observe_alloc_for_extend),
         (_ALLOC_DECODE_TARGET, _observe_alloc_for_decode),
         (_PREFIX_TARGET, _observe_match_prefix),
+        (_UNIFIED_PREFIX_TARGET, _observe_match_prefix),
         (_REMOVE_TARGET, _observe_remove_event),
         (_RETRACT_TARGET, _observe_retract_decode),
         (_WORKER_TARGET, _observe_worker_forward),
