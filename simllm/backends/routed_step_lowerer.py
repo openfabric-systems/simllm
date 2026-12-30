@@ -55,7 +55,13 @@ def lower_routed_step(
         )
         validate_execution_graph(graph)
         return graph
-    layers = step_routed_moe_work(record, config.dims, config.ep_ranks, supply)
+    layers = step_routed_moe_work(
+        record,
+        config.dims,
+        config.ep_ranks,
+        supply,
+        activation_precision=config.moe_activation_precision,
+    )
     if len(layers) != config.dims.num_layers:
         raise ValueError("routed compute must cover every declared MoE layer")
     requests = tuple(request.request_id for request in record.scheduled)

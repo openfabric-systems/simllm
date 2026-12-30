@@ -1,0 +1,152 @@
+{
+  "behavioral_instances": {
+    "B1": true,
+    "B2": true,
+    "B3": true,
+    "B4": true,
+    "B5": false,
+    "B6": true
+  },
+  "calibration_claim": false,
+  "evidence_tallies": {
+    "behavioral_instances": {
+      "passed": 5,
+      "total": 6
+    },
+    "exact_oracles": {
+      "passed": 6,
+      "total": 6
+    },
+    "fatal_guards": {
+      "held": 6,
+      "total": 6
+    },
+    "refusal_controls": {
+      "passed": 8,
+      "total": 8
+    }
+  },
+  "exact_oracles": {
+    "E1_intra_node_promoted_step_ps_b8": true,
+    "E2_cross_node_tp16_b8_fluid_step_ps": true,
+    "E3_cross_node_tp16_b8_packet_nn_step_ps": true,
+    "E4_packet_minus_fluid_tp16_b8_delta_ps": true,
+    "E5_disaggregated_p1tp4_d1tp8_pool_rank_isolation": true,
+    "E6_exact_rational_coordinate_and_ratio_conservation": true
+  },
+  "expectations_lf_sha256": "55c8205caf641b897d2d7dd21a0e00918f9131d1bb8657232442060b49368d50",
+  "fatal_guards": {
+    "G1_expectation_chronology_and_digest": {
+      "expectations_lf_sha256": "55c8205caf641b897d2d7dd21a0e00918f9131d1bb8657232442060b49368d50",
+      "freeze_commit": "d3d72563a30671a9aa7e3d2afc59626d05e44bac",
+      "held": true,
+      "run_commit": "cf76f2c016502d847422a6d377213a0217e1136d"
+    },
+    "G2_promote_disabled_byte_identical_frontier_record_and_zero_runner_calls": {
+      "held": true
+    },
+    "G3_locked_deploy_estimator_and_frontier_sha256_preserved": {
+      "held": true
+    },
+    "G4_canonical_json_roundtrip_and_5way_contract_validation": {
+      "held": true
+    },
+    "G5_two_fresh_process_determinism": {
+      "first_sha256": "f5131ccd95a6dcf734784ff001a396125fa6df6a73395b1c55b9c928a7f64347",
+      "held": true,
+      "second_sha256": "f5131ccd95a6dcf734784ff001a396125fa6df6a73395b1c55b9c928a7f64347"
+    },
+    "G6_real_txt2bin_and_htsim_rnic_quiescent_execution": {
+      "held": true
+    }
+  },
+  "freeze_commit": "d3d72563a30671a9aa7e3d2afc59626d05e44bac",
+  "measurements": {
+    "all_points_count": 6,
+    "batch_sweep_400g_nn": {
+      "batch-tp16-400g": {
+        "1": {
+          "estimate_step_ps": 21000000,
+          "simulated_step_ps": 272366400
+        },
+        "32": {
+          "estimate_step_ps": 52000000,
+          "simulated_step_ps": 341920000
+        },
+        "8": {
+          "estimate_step_ps": 28000000,
+          "simulated_step_ps": 287968000
+        }
+      },
+      "batch-tp8-400g": {
+        "1": {
+          "estimate_step_ps": 21000000,
+          "simulated_step_ps": 21168000
+        },
+        "32": {
+          "estimate_step_ps": 52000000,
+          "simulated_step_ps": 56088000
+        },
+        "8": {
+          "estimate_step_ps": 28000000,
+          "simulated_step_ps": 29064000
+        }
+      }
+    },
+    "disaggregated_pd_step_ps": {
+      "decode": 37175040,
+      "prefill": 28873816
+    },
+    "pareto_count": 6,
+    "surrogate_loop_promoted_steps": 4,
+    "tp16_2node_b8_fluid_by_rate_ps": {
+      "100000000000": 307321600,
+      "200000000000": 287660800,
+      "400000000000": 277830400
+    },
+    "tp16_2node_b8_nn_by_rate_ps": {
+      "100000000000": 347872000,
+      "200000000000": 307936000,
+      "400000000000": 287968000
+    },
+    "tp16_2node_b8_packet_minus_fluid_ps": {
+      "100000000000": 40550400,
+      "200000000000": 20275200,
+      "400000000000": 10137600
+    },
+    "tp8_1node_b8_nn_by_rate_ps": {
+      "100000000000": 29064000,
+      "200000000000": 29064000,
+      "400000000000": 29064000
+    },
+    "tp8_1node_backend_runs_by_rate": {
+      "100000000000": 0,
+      "200000000000": 0,
+      "400000000000": 0
+    },
+    "width_sweep_b8_400g_nn_step_ps": {
+      "tp16-400g": 287968000,
+      "tp2-400g": 28584000,
+      "tp4-400g": 28888000,
+      "tp8-400g": 29064000
+    }
+  },
+  "refusal_controls": {
+    "R1_rejects_candidate_key_mismatch_across_candidate_point_stamp_or_manifests": true,
+    "R2_rejects_promoting_infeasible_or_unaccepted_candidate": true,
+    "R3_rejects_execution_graph_ranks_outside_rendered_pool_placement": true,
+    "R4_rejects_simulation_record_execution_id_step_index_or_completion_mismatch": true,
+    "R5_rejects_batch_per_gpu_mismatch_between_point_and_promoted_execution": true,
+    "R6_rejects_empty_executions_or_unpaired_simulations": true,
+    "R7_rejects_tampered_content_sha256_on_promotion_wire_deserialization": true,
+    "R8_rejects_packet_fabric_promotion_when_physical_topology_rendering_disabled": true
+  },
+  "run_commit": "cf76f2c016502d847422a6d377213a0217e1136d",
+  "runtime_environment": {
+    "htsim_rnic": "${SIMLLM_HTSIM_RNIC}",
+    "txt2bin": "${SIMLLM_TXT2BIN}"
+  },
+  "schema": "simllm-deploy-frontier-promotion-results-v1",
+  "task_id": "DEPLOY-8",
+  "verdict": "NONVOID"
+}

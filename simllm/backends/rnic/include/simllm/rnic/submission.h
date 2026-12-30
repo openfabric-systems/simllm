@@ -13,8 +13,9 @@ inline constexpr std::uint32_t kRnicSubmissionConfigVersion = 1;
 inline constexpr std::uint32_t kRnicSubmissionProfileVersion = 1;
 inline constexpr std::uint32_t kRnicSubmissionAgentVersion = 1;
 inline constexpr std::uint32_t kRnicProducerTaskLinkVersion = 1;
+inline constexpr std::uint32_t kRnicCqConsumerTaskLinkVersion = 1;
 inline constexpr std::uint32_t kRnicSubmissionRecordVersion = 2;
-inline constexpr std::uint32_t kRnicCqConsumptionRecordVersion = 1;
+inline constexpr std::uint32_t kRnicCqConsumptionRecordVersion = 2;
 
 enum class RnicProducerShape : std::uint8_t {
     HostCpuDriver,
@@ -98,6 +99,22 @@ struct RnicSubmissionRecord {
     Picoseconds visible_to_rnic_at_ps{0};
 };
 
+struct RnicCqConsumerTaskLink {
+    std::uint32_t version{kRnicCqConsumerTaskLinkVersion};
+    std::string task_id;
+    std::uint64_t cqe_sequence{0};
+    WqeId wqe_id{0};
+    RnicProducerShape producer_shape{RnicProducerShape::HostCpuDriver};
+    RnicSubmissionAgent consumer;
+    std::uint32_t callback_instructions{0};
+    Picoseconds submitted_at_ps{0};
+    Picoseconds eligible_at_ps{0};
+    Picoseconds started_at_ps{0};
+    Picoseconds finished_at_ps{0};
+    Picoseconds callback_completed_at_ps{0};
+    Picoseconds completed_at_ps{0};
+};
+
 struct RnicCqConsumptionRecord {
     std::uint32_t version{kRnicCqConsumptionRecordVersion};
     std::uint64_t sequence{0};
@@ -105,10 +122,12 @@ struct RnicCqConsumptionRecord {
     WqeId wqe_id{0};
     std::uint64_t cq_id{0};
     std::uint32_t qpn{0};
+    std::uint64_t poll_batch_id{0};
     RnicSubmissionAgent consumer;
     PcieEndpointKind cq_endpoint{PcieEndpointKind::HostPinnedMemory};
     Picoseconds visible_at_ps{0};
     Picoseconds consumed_at_ps{0};
+    std::optional<RnicCqConsumerTaskLink> consumer_task;
 };
 
 bool isDefaultRnicSubmissionConfig(
@@ -120,6 +139,13 @@ void validateRnicProducerTaskLink(
     const RnicSubmissionProfile& profile,
     const RnicProducerTaskLink& link,
     Picoseconds record_submitted_at_ps);
+void validateRnicCqConsumerTaskLink(
+    const RnicSubmissionProfile& profile,
+    std::uint64_t expected_cqe_sequence,
+    WqeId expected_wqe_id,
+    Picoseconds cqe_visible_at_ps,
+    const RnicCqConsumerTaskLink& link,
+    Picoseconds record_consumed_at_ps);
 
 const char* toString(RnicProducerShape shape) noexcept;
 const char* toString(RnicSubmissionAgentKind kind) noexcept;

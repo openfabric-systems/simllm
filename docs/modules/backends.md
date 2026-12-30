@@ -16,7 +16,13 @@ backend submodules.
   time per output token (TPOT). `peer_evidence` retains phase boundaries, packet
   observations, physical resource visits, reservations and unfinished transport
   state; `close_peer_packets()` drains that state at the final request boundary.
-  Absent selection preserves the analytic artifacts exactly.
+  `NvlinkCausalEngine` and `GpuPeerPacketSession` also support retained
+  `PEER_READ` extents with pre-visibility `install_response_gate` /
+  `release_response_gate` holds so `NcclChannelRuntime` executes
+  `connection_mode="buffered_read"` Simple sender-local FIFOs and post-request
+  owner-memory service (`NcclGpuResources.service(..., target_rank=...)`) on the
+  same calendar without a second clock ([Simple buffered-read study](../../examples/nccl_simple_read_v1/RESULTS.md),
+  closing TRAF-93). Absent selection preserves the analytic artifacts exactly.
 - `emit_packet_breakdown` and `emit_bottleneck_report` select exact local
   packet explanations on that retained path. The existing step breakdown uses
   executed local duration; the `simllm-peer-critical-path-v1` sidecar records
@@ -83,7 +89,10 @@ backend submodules.
   consumer. The native reader retains strict v2 compatibility, and disabled
   devices retain the accepted v1 bytes. The Python reader ingests and
   recursively freezes strict v1, v2 and v3 objects with native-matched
-  allocation, page, submission, ownership and canonical-hash rejection. The
+  allocation, page, submission, ownership, endpoint-identity, peer-read-grant,
+  shared-fabric `dma.gpu_devices` and canonical-hash rejection while keeping
+  every added attribution and second-device key shape-dependent so
+  unattributed single-device records stay byte-identical (BACK-50). The
   reusable bypass checker guards the full reference input tuple and compares
   the four frozen behavioral artifact classes byte for byte.
 - `RnicRxServiceConfig` and additive `rnic_cm_create_with_rx_service` select
@@ -102,6 +111,21 @@ backend submodules.
   stage-selective sub-cohort ping-pong plus unified-pass single-queue overlap
   (`simllm_sched_selective_stage_overlap_simulate`) without altering any
   existing ABI v1 `rnic_cm_*` structure size or preset hash.
+- `RnicSubsystemBus` + `RnicSubsystemBusConfig` (`simllm/rnic/rnic_subsystem_bus.h`,
+  `simllm-rnic-subsystem-bus-v1`): the Qt-style signal-slot interconnect
+  reifying inter-subsystem crossings inside `RnicDevice` across a 2D
+  dimension-order XY-routed NoC mesh (`queue_core` at `(0, 0)`, `pcie_dma` at
+  `(1, 0)`, `qpc_management` at `(0, 1)` and `cca` at `(1, 1)` by default, plus
+  caller-declared custom tiles). Subsystems declare typed boundary signals and
+  slots (`RnicBusMessageClass`), wire connections over four deadlock-separated
+  virtual channels (`vc0_control`, `vc1_context`, `vc2_dma`, `vc3_completion`)
+  before `seal()`, and emit paired `signal_emitted` and `slot_invoked`
+  `simllm-rnic-bus-event-v1` records (or stream across multiple QPs via
+  `RnicDeviceAttachments::shared_subsystem_bus`) with exact flit and XY link
+  accounting, `0 ps` contention-free bus cost, and byte-identical preservation
+  of all accepted effective-hardware hashes and study outputs
+  ([rnic_subsystem_bus_v1](../../examples/rnic_subsystem_bus_v1/RESULTS.md),
+  BACK-53).
 - `RnicHwProfile` + the RNIC anomaly table + `rnic_cmodel_c.h`: the
   golden-model surface of the native endpoint, specified in
   [the golden-model design](../design/rnic-cmodel.md). The profile is the
@@ -127,11 +151,25 @@ backend submodules.
   timestamps, counters and a replayable transaction trace; it reproduces the
   C++ device's completion timestamps exactly, and two identical stimulus
   sequences trace identically.
-  Its receive entry point takes wire packets and its
-  congestion-notification event reaches the reaction point; the marking event
-  stays refused, because no measured switch makes one, and the pause and rate
-  kinds stay refused because no block consumes them.
-- `RnicTxPipeline` (BACK-56): the opt-in transmit slice, selected by
+  Its receive entry point takes wire data, ACK/NAK, CNP and (on `pfc_enabled`
+  caller profiles) PFC control frames, while `rnic_cm_event` routes
+  `CNP_RECEIVED`, explicit `RATE_UPDATED` standing-rate updates, and
+  `PFC_PAUSED`/`PFC_RESUMED` pause holds under the same trace-determinism guard
+  while keeping `ECN_MARKED` (`ANOM-07`) and disabled-profile pause stimuli
+  failing closed ([control & NIC-pacer study](../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md),
+  closing BACK-55). `rnic_cmodel_dpi.h` and `rnic_cmodel_dpi.svh`
+  (`package rnic_cmodel_dpi_pkg`) add the IEEE 1800-2017 SystemVerilog DPI-C
+  import declarations (`28` `extern "C"` functions over `chandle`, `string`,
+  fixed-width scalars, and `14` flat `8`-byte-aligned zero-padding structs with
+  zero unpacked arrays) plus the append-only stimulus trace reader and
+  transaction-by-transaction timestamp and `68`-counter comparator
+  (`rnic_dpi_replay_open`, `rnic_dpi_replay_step`, `rnic_dpi_replay_compare_dut`,
+  `rnic_dpi_replay_trace_file`, `rnic_dpi_counter_by_name`), localizing any
+  divergence to the exact `1`-based first differing line and running from a
+  strict ISO C11 driver in native `ctest` without a SystemVerilog simulator
+  ([DPI-C trace replay study](../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md),
+  closing BACK-59).
+- `RnicTxPipeline` + `RnicNicPacer` (BACK-56): the opt-in transmit slice, selected by
   `RnicNetworkConfig::abi_version = 2` with an enabled packetization block.
   The default stays ABI v1 with packetization off, which is the same code path
   as before the field existed, so every accepted v1 timestamp, counter and
@@ -140,12 +178,16 @@ backend submodules.
   still submits one flow extent per WQE, and the pipeline segments it at the
   MTU with wire header bytes and a per-QP PSN, bounds in-flight WQEs, bytes
   and packets per QP from first packet issue to last packet terminal, and
-  paces issue against per-QP and per-NIC bit-rate and message-rate ceilings
-  with exact rational arithmetic. It stamps the TX start at the paced issue
-  instant, which is what fills `first_packet_at_ps` and `last_packet_at_ps`,
-  and it emits the one extent terminal when the last packet of a WQE retires.
-  Its measured behavior is in
-  [the golden-model slice-B study](../../examples/rnic_cmodel_v1/RESULTS.md).
+  paces issue against per-QP and shared per-NIC (`RnicNicPacer` /
+  `rnic_cm_nic_pacer` via `rnic_cm_create_on_nic`) bit-rate and message-rate
+  ceilings with exact rational arithmetic, caller-order-independent round-robin
+  multi-QP arbitration, and work-conserving idle-capacity borrowing (`kConnectX5_100G`
+  `rx_pps_per_nic = 9,650,000` restated `declared`). It stamps the TX start at
+  the paced issue instant, which is what fills `first_packet_at_ps` and
+  `last_packet_at_ps`, and it emits the one extent terminal when the last
+  packet of a WQE retires. Its measured behavior is in
+  [the golden-model slice-B study](../../examples/rnic_cmodel_v1/RESULTS.md)
+  and [the multi-QP NIC-pacer and control-facade study](../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md).
 - `RnicRxPipeline` (BACK-57): the opt-in receive slice, selected by an enabled
   receive block on the same ABI v2 network configuration. The default leaves it
   off, which is the slice-B code path unchanged. Selected, it is three blocks
@@ -178,11 +220,20 @@ backend submodules.
   marking and no pause, so incast loss emerges from a queue. Its sweeps, bands
   and fatal guards are frozen in
   [the slice-D expectations](../../examples/rnic_cmodel_cc_v1/expectations.md).
-- `ComposedRnicObservations` + `ComposedRnicSession`: strict validation and
-  transactional projection of the frozen composed native rows into the core
-  structural RNIC seam. The external native session owns WQE lifecycle and
-  timing. The adapter tracks only atomic observation consumption and cannot
-  advance a WQE or simulator resource.
+- `ComposedRnicObservations` + `ComposedRnicDmaObservations` +
+  `ComposedDmaEvidence` + `ComposedRnicSession` (BACK-49, BACK-46): strict
+  validation and transactional projection of the frozen composed native scalar
+  rows (`cell_family="scalar"`) and fabric-attached DMA rows
+  (`cell_family="dma"`, `simllm-rnic-dma-observations-v1`, where
+  `doorbell_service_ps == 0` and WQE `eligible_at_ps > 0` plus CQE visibility
+  derive from shared-fabric PCIe transactions) into the core structural RNIC
+  seam (`StepResult`, `TTFT`, and `TPOT`). Validated with retired PCIe
+  ordering-domain lifecycle enforcement (BACK-52) and the two-arm GPU-direct vs
+  host-bounce projection in
+  [rnic_dma_gpu_projection_v1](../../examples/rnic_dma_gpu_projection_v1/RESULTS.md).
+  The external native session owns WQE lifecycle and timing; the adapter tracks
+  only atomic observation consumption and cannot advance a WQE or simulator
+  resource.
 - `simllm.backends.fct.normalized_fct`: per-flow FCT normalized to the
   `rnic-nn` baseline of the identical GOAL, matched by
   (source, destination, tag). An aligned-start ratio is a lower bound only
@@ -404,6 +455,17 @@ backend submodules.
   `rebuild_collective_communicators` models the destroy-and-init cycle that
   forces a re-registration. The charge changes no emitted byte: it is time, not
   traffic.
+- `HtsimCosimSessionConfig`, `HtsimCosimBackend`, `HtsimCosimStepSink` and the
+  `python -m simllm.backends.cosim_htsim` stdio worker implement the backend
+  half of `simllm-cosim-session-v1` (BRIDGE-2,
+  [cosim_session_v1](../../examples/cosim_session_v1/RESULTS.md)): one native
+  `htsim_rnic --flow-session` child is retained across incoming step frames,
+  lowering each `ExecutionGraph` through `project_execution_graph_goal` and
+  `GoalSessionExecutor`, projecting checked `WqeLifecycleProjection`,
+  `QueueVisit`, `CompletionEvent` and `BookkeepingEntry` batches, optionally
+  binding compact-device `RunProvenanceV2` ahead of `simllm-step-result-v3`,
+  and reporting physical fabric quiescence separately from logical step
+  completion.
 
 ## Pinned submodules
 
@@ -741,9 +803,19 @@ remains an explicit bypass for non-host shapes, and host-CPU submission stays
 compute-free. The
 [GPU producer study](../../examples/rnic_gpu_producer_v1/RESULTS.md) measures
 exact issue-sharing and residency-delay relations while retaining all accepted
-default bytes. BACK-37 owns the remaining GPU CQ-consumer and runner-callback
-work. VLLM-13 and CORE-5 consume the recorded CQ-owner decision once that path
-is live. COMP-28's fixed CPU-proxy and GPU-initiated constants remain the
+default bytes. BACK-37 now connects GPU-owned CQ polling and its model-runner
+callback (`RnicProducerShape::GpuInitiated`) to timed tasks on
+`SmSchedulerModel`, joins compute-owned consumption timestamps back to
+`RnicCqConsumptionRecord` v2 by stable `(cqe_sequence, wqe_id)` identity without
+advancing CQE visibility independently of the native RNIC authority, and
+projects the resulting completion timing through `CoarseDeviceRuntime` into
+`CompletionEvent`, `StepResult`, `TTFT` and `TPOT` at `0 ps` residual across all
+`72` sweep cells
+([GPU CQ consumer study](../../examples/rnic_gpu_cq_consumer_v1/RESULTS.md)),
+preserving every `BACK-20` row and predecessor artifact under
+`host_cpu_driver`, `cpu_proxy` and the explicit caller-timestamp bypass.
+VLLM-13 consumes the recorded CQ-owner decision once the GPU-present model
+runner is live. COMP-28's fixed CPU-proxy and GPU-initiated constants remain the
 analytical fallback while structural submission is disabled.
 
 ### WQE authority and projection contract
@@ -914,9 +986,24 @@ fixes to the enabled paths landed after the study's first publication, all
 disclosed in its record, and the frozen rows reproduce byte for byte through
 every one of them, which is the evidence that the study never exercised the
 paths they close. BACK-46 stays open for its last clause, the end-to-end metric,
-whose schema prerequisite is BACK-49; BACK-50 records that the effective-hardware
-projection describes none of the second-device composition, BACK-51 the unmodeled
-peer-to-peer leg and BACK-52 released ordering-domain reuse.
+whose schema prerequisite is BACK-49; BACK-50 has closed on the shape-dependent
+second-device effective-hardware projection, leaving BACK-51 on the unmodeled
+peer-to-peer leg and BACK-52 on released ordering-domain reuse.
+
+On 2026-12-30 BACK-50 closed. Shared-fabric `PcieFabric` attachments now track
+live `GpuDevice` instances in ascending `endpoint_id` order, and
+`renderEffectiveHardwareConfigJson` projects `dma.fabric.host_endpoint_id`,
+`dma.fabric_endpoint_id`, `host_memory.peer_read_grants`, and
+`dma.gpu_devices` (`endpoint_id`, `gpu_id`, `ordering_domain`, `requester_id`,
+and `memory` regions, scope, and `peer_read_grants`) strictly when active,
+with matched native C++ and Python recursive-freeze validation. Its
+[pre-registered study](../../examples/rnic_effective_hardware_second_device_v1/RESULTS.md)
+passed (`run2`, disclosing `VOID` `run1` on `G5`'s `--out` CLI omission) with
+`6/6` fatal guards, `4/4` exact-oracle rows (all unattributed `v1`, `v2`, `v3`,
+and `bypass` digests byte-identical and `100/100` `rnic_records_v3` rejection
+rows preserved), `7/7` prospective behavioral instances separating endpoint
+identities, `BACK-46` peer-grant WQE legality, and every `GpuDeviceConfig`
+axis, and `30/30` malformed-block rejection mutations in both readers.
 
 On 2026-08-14 BACK-43 closed. Per-request attribution used to refuse every
 step whose locality projection carried NVLink bytes or NVLink service, so any
@@ -942,8 +1029,30 @@ input shape. Measured fabric and NVLink services reproduce their closed forms
 to the picosecond. Every artifact carrying a fabric segment was fabric owned,
 because the model's 2.000 us per-phase propagation term is 150x to 400x above
 the local serialization at these payloads, so BACK-45 owns qualification near
-the ownership crossing point and BACK-44 owns the tensor-parallel plus
-expert-parallel graph the study could not plan.
+the ownership crossing point.
+
+On 2026-12-30 BACK-44 closed. `project_execution_graph_goal` now admits
+causal-level transitions from a pure per-rank `ComputeWork` stage to a proper
+subgroup collective (such as intra-node `tp_ranks=(0, 1)` inside cross-node
+`ep_ranks=(0, 1, 2, 3)`) when the non-participating sibling compute is
+duration-dominated by the subgroup's prerequisite compute and its ranks remain
+strictly idle until a downstream synchronization join that depends on both
+branches (`_is_dominated_idle_sibling_compute`), while continuing to reject
+independent serializations, un-dominated parallel compute, rank overlaps,
+non-compute bypassed operations and unjoined trailing branches. In addition,
+`validate_peer_fabric_result` now aligns LogGOPSim's whole-nanosecond stdout
+completion floor against exact picosecond CSV flow completions on mixed
+`PeerPacketConfig` + live `htsim_rnic` steps, and
+`plan_dependency_cross_check` allows silent zero-byte ranks in sparse
+`pair_payload_bytes` collectives. Its
+[pre-registered study](../../examples/mixed_tp_ep_step_v1/RESULTS.md) passed
+(`run3`, preserving `VOID` `run1` and `run2`) with `6/6` fatal guards, `6/6`
+exact-oracle rows at `0 ps` residual (`+144,000` and `+240,000 ps` `TP=2`
+NVLink shifts at `450` and `225 GB/s`, `+288,000` and `+432,000 ps` `TP=4`
+inside `EP=8`, `0 ps` node-`b` subgroup symmetry, `2`-token scaling and
+`120`-stage two-site TP chains), `6/6` prospective behavioral relations
+(including two-domain retained `PeerPacketConfig` + live `htsim_rnic` `TTFT`
+and `TPOT`), and `6/6` pre-artifact refusal controls (`calibration_claim: false`).
 
 `htsim_rnic` invocation, completion parsing and FCT normalization landed
 with M1 (BACK-1, BACK-3 closed). The end-to-end test runs them for real
@@ -1676,33 +1785,6 @@ created" statement stands and refers to different, never-registered work.
   BACK-11 and BACK-12 own when semantic lookup, DMA, CQE and fault events
   occur; BACK-17 only lowers optional events not already represented by the
   landed base transaction path into shared-fabric PCIe service classes.
-- BACK-37 (Completeness; P1; L): connect the GPU-owned CQ consumer and its
-  runner callback to explicitly submitted work on the concurrent compute
-  service. The current enabled producer path stops at the immutable submission
-  task link; CQ polling and callback work still use caller-supplied native
-  timestamps. Join compute-owned consumption timing to the existing CQ
-  consumption record by stable CQE identity, charge callback work to the
-  configured consumer, and project the resulting completion through
-  `CompletionEvent`, `StepResult`, TTFT and TPOT. The host-CPU consumer and an
-  explicit caller-timestamp bypass must preserve the accepted BACK-20 rows,
-  predecessor bytes and random draws exactly. Enabled GPU consumption must
-  change an end-to-end metric in the registered direction and must never
-  advance CQE lifecycle state independently of the native RNIC authority.
-
-- BACK-44 (Completeness; P1; L): let one step carry tensor-parallel
-  collectives inside a node and expert-parallel collectives across nodes. The
-  graph projection refuses `tp_ranks=(0, 1)` together with
-  `ep_ranks=(0, 1, 2, 3)` with "graph cannot be represented by ordered GOAL
-  artifacts", because the tensor-parallel collective of a layer does not
-  depend on the per-rank compute of the expert-parallel ranks, so no ordered
-  artifact sequence represents the graph. That is the canonical realistic
-  composition, and until it plans, an intra-node collective can only be
-  produced from fully intra-node MoE phases under a declared expert layout, as
-  `examples/mixed_attribution_v1` had to do. Acceptance: the mixed
-  configuration plans, executes and reaches per-request TTFT with the
-  tensor-parallel artifacts NVLink owned and the expert-parallel artifacts
-  fabric owned, while every currently accepted single-parallelism graph keeps
-  its artifacts, ordering and timestamps exactly.
 - BACK-39 (Completeness; P2; L): join ABI-v2 packet attempts to request
   identity only if a future study needs packet-level request attribution. The
   current request dispatch lifetime intentionally stops at collective flow
@@ -1712,38 +1794,6 @@ created" statement stands and refers to different, never-registered work.
   its operation, WQE, byte range and terminal delivery or drop. The disabled
   path keeps packet identities backend-private and must preserve every
   accepted routing-lifetime, GOAL, completion and metric byte exactly.
-- BACK-46 (Completeness; P2; M): close the last acceptance clause of the
-  second-device composition, which is the end-to-end metric. The four clauses
-  this entry was registered with are quoted here so the numbering stays
-  recoverable without git: (1) a payload read whose completer is a region owned
-  by the modeled GPU is charged on the shared fabric under that device's
-  endpoint identity; (2) the default fabric configuration stays the selected
-  baseline and every accepted BACK-10, BACK-19 and BACK-20 artifact stays
-  byte-identical, including the rows whose data regions are already labeled GPU
-  memory; (3) a foreign-device region claim is rejected transactionally with
-  unchanged state; (4) the enabled two-device leg changes an end-to-end metric
-  in the registered direction.
-  Clauses 1 to 3 landed: `GpuDevice` attaches to a shared `PcieFabric` with its
-  own endpoint identity and ordering domain, owns its regions in a shared
-  registry, grants named peers read access, and issues its own fabric transfers;
-  the fabric keeps a per-endpoint ledger beside its per-service-class ledger; and
-  a WQE data descriptor may name a peer-owned region only when that peer granted
-  the reader. The
-  [frozen study](../../examples/rnic_gpu_endpoint_v1/RESULTS.md) scored 10 of 10
-  relation instances in its published form with no fatal guard violated: a
-  payload read whose completer is a GPU-owned region is charged under endpoint
-  identity 4002 while the host-bounce arm charges the host endpoint, the
-  host-bounce arm's WQE completes later by exactly the staged serialization in
-  all four cells, ten cross-device rejections leave the fabric and registry state
-  unchanged, and every accepted BACK-10, BACK-19 and BACK-20 artifact reproduces
-  byte for byte from a rebuilt library.
-  Clause 4 is unmet: the relations above are native WQE completion times, not a
-  projected TTFT or TPOT. This entry closes when that projection lands with the
-  registered direction met, which needs the schema prerequisite BACK-49 owns.
-  Timing, occurrence and calibration defects of the enabled leg are BACK-16
-  precision scope; the unmodeled peer-to-peer leg is BACK-51 and released
-  ordering-domain reuse is BACK-52. The design statement is
-  [the packet-device model](../design/packet-device-model.md).
 - BACK-47 (Completeness; P2; M): name the mirrored NCCL stack boundary as the
   ncclNet-shaped plugin ABI seam and register its packet-emission half.
   `simllm.compute.nccl_stack` already mirrors `ncclNet.isend` and `ncclNet.test`
@@ -1763,47 +1813,6 @@ created" statement stands and refers to different, never-registered work.
   event streams byte-identical. COMP-15 keeps the stack's own calibrated
   service, its receive leg and its metric projection; this task owns only the
   device-facing emission contract at the plugin boundary.
-- BACK-49 (Completeness; P2; L): teach the composed-observation contract a
-  DMA-mode cell family, which is the prerequisite that currently blocks any
-  fabric-attached device from reaching the reported metric chain. The contract
-  that feeds `CoarseDeviceRuntime` in structural mode requires
-  `eligible_at_ps == doorbell_service_ps` for every WQE, where `eligible_at_ps`
-  is the producer's projection of `admitted_at_ps`. That equality holds for the
-  scalar-service fixture and cannot hold for a DMA-mode device, which rejects a
-  nonzero scalar doorbell service and derives admission from PCIe transactions
-  instead: the accepted GPU-endpoint rows admit at 80,811 ps in their smallest
-  cell against a required zero. Land the second cell family, or an equivalent
-  producer, so a `ComposedRnicSession` can ingest a cell whose eligibility comes
-  from fabric transactions. Acceptance: a `ComposedRnicSession` ingests a
-  DMA-mode cell and drives `CoarseDeviceRuntime` in structural mode to a
-  `StepResult`, the scalar family stays selectable, and every accepted Tier A,
-  Tier B and Tier C `rnic_live_v1` artifact stays byte-identical with the new
-  family unselected. The difficulty is L rather than M because the span crosses
-  the native producer, the Python observation contract, the runtime authority
-  and the reducer, and it must hold four accepted artifact families still. This
-  task carries the prerequisite only; BACK-46 clause 4 owns the frozen
-  two-arm projection built on it and closes on the registered direction.
-- BACK-50 (Completeness; P1; M): project the second-device composition into the
-  effective-hardware snapshot, which today omits it entirely on an active path.
-  `renderEffectiveHardwareConfigJson` builds its `dma` and `host_memory` objects
-  from exact key sets that predate endpoint identities, so
-  `PcieFabricConfig::host_endpoint_id`, `RnicDmaConfig::fabric_endpoint_id` and
-  `RnicHostMemoryConfig::peer_read_grants` are all absent, and `GpuDeviceConfig`
-  has no projection at all: its GPU number, PCIe requester identity, endpoint
-  identity, ordering domain, regions and peer grants are invisible, as is the
-  fact that a GPU shares the fabric. Two consequences make this P1 rather than
-  disabled-feature coverage. The hash is the hardware identity of a run, and the
-  landed study drives all of these fields, so two runs with different fabric
-  compositions hash identically. Worse, `peer_read_grants` decides WQE legality,
-  so a config that accepts a peer-region WQE and one that rejects it share one
-  `hardware_config_sha256`. Extend the emitted keys and the matching reader in
-  `simllm.backends`, keeping every new key shape dependent so an unattributed
-  single-device configuration emits exactly today's bytes. Acceptance: two
-  configs differing only in endpoint identity hash differently, two differing
-  only in peer grants hash differently, a shared-fabric GPU composition is
-  described in the snapshot, the reader rejects a malformed block, and every
-  accepted effective-hardware digest and rejection-corpus row stays
-  byte-identical for the unattributed shape.
 - BACK-51 (Completeness; P2; M): model the GPU-to-GPU peer leg over the fabric.
   A `GpuDevice` transfer whose completer is another device's device-local memory
   is rejected today, because charging it on the host link would invent a
@@ -1817,67 +1826,6 @@ created" statement stands and refers to different, never-registered work.
   endpoints named and a direction that matches the modeled route, the rejection
   stays the off path for any route not modeled, and every accepted endpoint-ledger
   row stays byte-identical.
-- BACK-52 (Completeness; P2; S): retire released PCIe ordering domains the way
-  endpoint identities are retired. `OrderingDomainClaims::release` erases the
-  claim, but `PcieFabric` keeps that domain's posted-visibility and
-  non-posted-completion cursors keyed by domain value, so a later device that
-  claims the same value inherits a horizon it did not earn. The shared fabric
-  caller clock bounds the exposure, since a new operation cannot be stamped
-  before the last one, but a completion horizon can still sit ahead of the
-  current caller time, so an inherited wait of up to that gap is reachable.
-  Refuse reuse of a released domain, or retire its cursors with the claim.
-  Acceptance: a reclaimed domain cannot inherit a cursor, the rejection or
-  retirement is tested, and every accepted timestamp stays byte-identical.
-- BACK-53 (Completeness; P1; L): reify the RNIC's inter-subsystem
-  communication as a signal-slot event bus behind the common interface. The
-  README states the device at the top level as three pluggable subsystems,
-  the congestion-control algorithm (CCA), the PCIe engine with the DMA
-  controller, and QPC management, communicating over one common interface.
-  Today the landed modular entry point composes those modules, but their
-  interactions ride direct calls with no reified interconnect object. Add a
-  Qt-style signal-slot bus: each subsystem declares named signals and slots
-  at its boundary, connections are declared at composition time, and every
-  crossing emits an observability event on the existing stream. Shape the
-  bus like a NoC so a later precision task can price arbitration and
-  contention; this landing is contention-free by construction with zero bus
-  cost, and the default composition must preserve every accepted artifact
-  byte for byte. COMP-49 owns the xPU counterpart, a streaming crossbar.
-- BACK-55 (Completeness; P1; S) (remaining half): complete the golden model's
-  C facade on the receive side. The profile, the anomaly table with its
-  generated projection, and the transmit and control halves of the facade are
-  landed: the facade reproduces the C++ device timestamps exactly, two
-  identical stimulus sequences trace byte-identically, the rendered anomaly
-  table equals the committed projection byte for byte, and the profile record
-  hashes reproducibly and separately from the effective-hardware record.
-  `rnic_cm_rx_packet` now lands a data packet on the receive pipeline and an
-  ACK or a NAK on the requester transport, and `rnic_cm_nic_counters` reads
-  the NIC-named observable state without moving a field of the existing
-  counter set. What remains is the control-event kinds, which still fail
-  closed with an unsupported status because the rate control behind them is
-  BACK-58. Acceptance: a control event reaches the rate-control gate under the
-  same trace-determinism guard the receive entry point already runs under.
-- BACK-56 (Completeness; P1; M) (remaining half): reconcile the transmit
-  pipeline's depth-ratio residual and extend it past one QP. The packetizer,
-  the outstanding-work window and the pacer are landed behind an opt-in whose
-  off path is the unchanged v1 code, and
-  [the slice-B study](../../examples/rnic_cmodel_v1/RESULTS.md) meets every
-  registered band except one: the depth-1024 over depth-1 ratio at 8 KiB is
-  7.62 against the measured 5.9, because a lossless pipeline saturates at the
-  goodput ceiling where the silicon sat in the loss equilibrium BACK-57 owns.
-  The model-internal ratio check passes at the same cell, which localizes the
-  disagreement to the missing mechanism. The ingress meter has since landed
-  and
-  [the slice-C study](../../examples/rnic_cmodel_rx_v1/RESULTS.md) closes that
-  band: the ratio is 6.23 with the meter enabled, and the slice-B rows are
-  byte-identical with it disabled. What remains here is the second half only:
-  give the pacer real per-NIC arbitration across several QPs, which one QP
-  cannot exercise. The same cell owes the profile one measurement: the per-NIC
-  receive ceiling of 9.65e6 comes from the instrument whose per-QP figure P6
-  re-attributed, and no wire point can reach it at the payload sizes a 100 GbE
-  port allows, so it is currently retained rather than confirmed. Acceptance:
-  a multi-QP cell shows the per-NIC ceiling binding while each per-QP ceiling
-  does not, and the per-NIC value is either confirmed on the wire or restated
-  as declared.
 - BACK-57 (Completeness; P1; L) (remaining half): place the responder's
   discard threshold and land the internal arbiter. The ingress meter, the
   receive processor and the go-back-N
@@ -2029,15 +1977,6 @@ created" statement stands and refers to different, never-registered work.
   three of the measured 73 in the cell that matches the campaign's
   configuration, without changing the requester's recovery behaviour, which the
   slice-C rows pin byte for byte.
-- BACK-59 (Completeness; P2; M): make the golden model usable as an RTL
-  reference from a UVM testbench. The facade trace is the expected-result file
-  and the DPI-C import declarations plus a stimulus reader are the missing
-  half. Acceptance: a recorded trace replays through the DPI-C boundary and
-  compares timestamps and counters transaction by transaction, a divergence
-  localizes to the first differing line, and the comparison runs without a
-  SystemVerilog simulator in the native gate by driving the same reader from
-  C. The trace format stays append-only per stimulus and per observed
-  transition so a longer run is a prefix-compatible extension.
 - BACK-63 (Completeness; P2; S): expose in-flight packet occupancy and the
   in-flight scenario limits through the facade. The Ollanox scheduler plan
   compares its per-QP window against the model, and the facade reports

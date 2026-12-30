@@ -69,13 +69,20 @@ def test_the_probed_relation_is_never_added_to_a_denominator(results: dict) -> N
 def test_rerunning_the_study_reproduces_the_committed_cells(results: dict) -> None:
     import sys
 
+    previous_run_study = sys.modules.pop("run_study", None)
     sys.path.insert(0, str(STUDY))
     try:
         import run_study
+
+        cells = run_study.sweep()
     finally:
         sys.path.pop(0)
+        if previous_run_study is None:
+            sys.modules.pop("run_study", None)
+        else:
+            sys.modules["run_study"] = previous_run_study
 
-    assert run_study.sweep() == results["cells"]
+    assert cells == results["cells"]
 
 
 def test_every_measured_regime_cell_predicts_exactly_zero(

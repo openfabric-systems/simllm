@@ -527,7 +527,10 @@ vectors, profiler rows and simulator dependencies stay outside this artifact.
   separate CORE-12 capability rather than an implied property of this batch
   interface.
 - `IncrementalDeviceService.begin(snapshot) ->
-  IncrementalDeviceServiceTransaction`: the CORE-12 capability. A transaction
+  IncrementalDeviceServiceTransaction`: landed in CORE-12
+  ([incremental_device_service_v1](../../examples/incremental_device_service_v1/RESULTS.md))
+  and selectable on `DeviceRuntimeStepSink` via
+  `CompactDeviceServiceConfig(execution_mode="incremental")`. A transaction
   exposes pure `admissible(request, now_ps) -> Feasibility`, mutating
   `dispatch_granted(request, admission_sequence, now_ps)`,
   `peek_next_event_ps() -> int | None`, `advance(to_ps) ->
@@ -806,13 +809,22 @@ that order admits the producer first and does not preserve those rows. The
 COMP-13 concurrent artifact must therefore serialize and validate the exact
 task order rather than reconstruct it from task kind or identity.
 
-NCCL collectives enter through `simllm.compute.nccl`, which builds the
-per-GPU egress kernel of a ring all-reduce: `2 * (W - 1) * P / W` bytes
-per GPU, chunked across channel CTAs and their warps, each chunk loaded
-from HBM and stored to NVLink. This makes a collective a schedulable
-kernel like any other, so it contends with compute and memory work
-instead of being priced in isolation. Proxy operations, ingress and
-multi-ring topologies are COMP-31.
+NCCL collectives enter through `simllm.compute.nccl`, which builds
+double-buffered per-GPU egress kernels chunked across channel CTAs and their
+warps (`LDG` from HBM followed by `STG` to NVLink). Alongside the exact-identity
+ring all-reduce baseline (`2 * (W - 1) * P / W` bytes per GPU), COMP-14 (closed
+2026-12-30,
+[pre-registered study](../../examples/nccl_algorithm_builders_v1/RESULTS.md))
+adds explicit `(collective, algorithm)` builders (`nccl_collective_launch`,
+`nccl_collective_task`, `nccl_collective_egress_bytes`) for NCCL's
+complementary double-binary-tree all-reduce (`ncclGetBtree` plus its mirror
+tree, conserving `sum_r B_tree_ar(P, W, r) = 2 * (W - 1) * P` across arbitrary
+widths `W >= 2` with constant `2 * P` bottleneck egress for `W >= 4`), ring
+reduce-scatter (`(W - 1) * P / W`), ring all-gather (`(W - 1) * P / W`), and
+uniform or skewed `peer_send_bytes` pairwise all-to-all. This makes every
+collective algorithm a schedulable kernel like any other, so it contends with
+compute and memory work instead of being priced in isolation. Proxy operations,
+ingress and multi-ring topologies are COMP-31.
 
 The [task-mix study](../../examples/gpu_task_mix/RESULTS.md) measures
 what limits each kind: compute scales with SMs and with the pipeline
@@ -1641,8 +1653,11 @@ G2. Those two findings now have registered forms: the
 them through the component scheduler and through the live CORE-4 metric chain,
 passing 11 genuine-risk instances across four families with all 124 fatal
 guards holding. Its residuals are COMP-24 (the forms cover one fixture and one
-residency-gated task), COMP-25 (no production step path selects the concurrent
-kernel service) and CORE-49, which closed with
+residency-gated task), COMP-25, which closed with
+[the live batch-service study](../../examples/batch_kernel_service_step_v1/RESULTS.md)
+(declarative `ImplementationSelector`, `OperationServiceResolver`, and
+complete-tuple `BatchKernelService` wired into `CoarseDeviceRuntime` and
+`DeviceRuntimeStepSink` alongside `CORE-45` provenance), and CORE-49, which closed with
 [the arbitrated-order study](../../examples/arbitrated_order_v1/RESULTS.md):
 the co-runnable group is now ordered by repeated arbitration grants rather than
 by graph order. The built-in
@@ -1674,6 +1689,22 @@ cycles of its own egress bound. Finding F3 is a constraint on how a freeze is
 written: entailment has to be checked per parameterized instance, because a
 relation can be unlosable in some of its cells and genuinely at risk in others.
 
+Vendor peer-port instantiation for AMD `XGMI` (`GpuCollectiveProducer.RCCL`) and
+UALink 1.0 `UALINK` (`NCCL` or `RCCL` declared explicitly) is landed and closes
+COMP-35. Frozen by expectations-only commit `4b51402` and reported in
+[examples/vendor_peer_ports_v1/RESULTS.md](../../examples/vendor_peer_ports_v1/RESULTS.md)
+(`calibration_claim: false`), `declared_xgmi_ceiling`,
+`declared_ualink_ceiling`, and `vendor_peer_gpu_device_config` instantiate
+fail-closed peer-store and peer-copy ports (including on `nvlink = None` base
+architectures without ever borrowing an underlying `NvlinkProfile` rate) while
+leaving `GpuPortReport`'s 21 fields and every accepted NVIDIA artifact byte for
+byte unchanged (`GpuVendorPortReport` / `device.vendor_port_reports()` publishes
+`collective_producer` and `ceiling_validity_window`). All `6/6` fatal guards,
+`5/5` exact-oracle rows, `6/6` prospective behavioral instances, and `12/12`
+refusal controls (including AMD's `directions = 2` bidirectional-sum trap and
+UALink 1.0's `212.5` GT/s raw layer-1 and FEC signalling-rate trap) passed on
+the first run. First-party measured per-port ceilings remain COMP-41.
+
 `simllm.compute.crossbar.XpuStreamingCrossbar` reifies the xPU device's
 inter-subsystem communication as contention-free point-to-point streaming FIFO
 lanes across `hardware_scheduler`, `hbm`, `copy_engine`, `pcie_host_port`, and
@@ -1688,7 +1719,7 @@ The pre-registered
 passes `6/6` fatal guards, `6/6` exact-oracle rows (including `78,872` active
 crossbar events emitted across byte-identical `gpu_service_model` and
 `gpu_task_mix` CSV baselines), `6/6` prospective behavioral instances, and
-`10/10` refusal controls in separate evidence classes. BACK-53 retains the RNIC
+`10/10` refusal controls in separate evidence classes. BACK-53 closed the RNIC
 NoC-like signal-slot event-bus counterpart.
 
 The
@@ -2038,7 +2069,13 @@ ratios to 1.109143, 0.435919 and 0.847299: EP 8 passes the unchanged lower
 bound, while EP 32 and EP 128 remain refuted. EP 256 is an unscored
 component-wise diagnostic at 1.218997, and the comparison does not isolate
 contention. The earlier floor-omitting values remain published as superseded
-evidence, and the former single crossover claim is withdrawn.
+evidence, and the former single crossover claim is withdrawn. That EP 8 PASS
+holds only under the pinned legacy `h200-nccl-2.26.2-aggregate-floor-v1`
+authority; the superseding TRAF-83 publication
+([minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md))
+explicitly binds `h200-nccl-2.26.2-aggregate-anchor-v4` with unchanged bands,
+reversing EP 8 to `0.946736591 < 1.0` (`REFUTED`) and scoring Family D `0 of 3`
+while preserving the legacy artifacts byte for byte.
 COMP-82 through COMP-86 retain their listed identity, surface and live-chain
 gaps.
 COMP-87 specifically owns the imported but undispatched WideEP MoE, MLA BMM,
@@ -2451,28 +2488,6 @@ semantic comparison remains DEPLOY-12's scope.
   fitting that form. On untouched silicon cells, both mixed completion and
   queue wait must remain within the larger of two GPU cycles or 10 percent;
   every synthetic fixture row remains exact.
-- COMP-25 (Precision; P1; M): connect the concurrent kernel service to a
-  production step path. The trace-driven SM scheduler is reachable through
-  `CoarseDeviceRuntime(kernel_services=...)` and COMP-12 demonstrated the
-  chain to `StepResult`, TTFT and TPOT, but no production study or step sink
-  selects it. Every reported production step therefore takes the scalar
-  `ComputeWork.nominal_duration_ps` path, whose concurrent makespan is the
-  independent-resource maximum and carries neither registered form. Implement
-  the device-model-owned synthetic `ImplementationSelector`, resolve and
-  validate one immutable total `ResolvedOperationServiceBindingSet` plus
-  digest per graph before scheduling, and select the complete-tuple
-  `BatchKernelService` on the live path while preserving the existing batch
-  order, cursor and cycle-ceiling mechanics. COMP-6 owns observed
-  physical bindings and shapes; CORE-12 owns incremental later-arrival
-  admission. Freeze the pure selector and resolved-set digest first, let
-  CORE-45 consume that digest, then close both tasks through shared live
-  integration. Before implementation, freeze one no-contention single-request
-  prefill and decode fixture. The selected critical-path device-service delta
-  must equal the `StepResult` latency delta and signed TTFT delta exactly, and
-  the fixed decode chain's TPOT delta must equal its per-step selected service
-  delta exactly. Report the before-and-after TTFT and TPOT values. The
-  explicit scalar off path must keep every accepted service call tuple,
-  cursor, visit, report, timestamp and result byte exactly.
 - COMP-28 (Precision; P2; L): After COMP-21 supplies device-bound structural
   captures for CPU-proxy and GPU-initiated network submission, fit and
   validate their scalar host-initiation projections for the analytical
@@ -2731,13 +2746,6 @@ semantic comparison remains DEPLOY-12's scope.
   accepted legacy artifact stays byte-identical. Until the new records land,
   concurrent demo CSVs are reviewed evidence but are not calibration-bundle
   records.
-- COMP-14 (Completeness; P1; L): add optional NCCL algorithm builders for
-  tree all-reduce, all-to-all, reduce-scatter and all-gather behind an
-  explicit algorithm selection. The ring builder remains the identity
-  baseline: selecting or omitting the default ring path must preserve every
-  accepted ring timestamp, counter and task order exactly.
-  P1 since 2026-09-07: the collective width tail study waits on the
-  all-gather, reduce-scatter and all-to-all builders.
 - COMP-15 (Completeness; P1; L): model the NCCL software stack with the real
   stack's functional names and interfaces, trimmed to the main path. The
   audited zero-time first slice is landed: communicator and ring setup,
@@ -2771,33 +2779,6 @@ semantic comparison remains DEPLOY-12's scope.
   must connect to this stack. Function and event identities must remain stable
   so later captures, timing calibration and adapter traces align with this
   first slice.
-- COMP-35 (Completeness; P1; M): instantiate vendor peer ports, so an AMD ROCm
-  GPU and a UALink pod can be expressed at all. Once COMP-34 lands port objects,
-  a vendor instantiation names the peer port xGMI or UALink rather than NVLink,
-  names the collective producer RCCL rather than NCCL on the AMD arm, and
-  supplies the envelope slots those names need. Neither protocol has a
-  first-party measurement in this repository and the only figures available for
-  either are vendor or consortium nameplate, so the instantiation must fail
-  closed exactly as a calibrated B100 or H100 host-cost request already does,
-  rejecting during configuration instead of borrowing an NVLink ceiling or an
-  NVLink efficiency. UALink is the sharper case of the same rule: the UALink 200G
-  1.0 specification states a 200 GT/s per-lane data rate carried at a 212.5 GT/s
-  signalling rate, so taking the headline figure as a payload ceiling repeats
-  exactly the NVLink4 signalling-versus-payload error the port taxonomy already
-  records. Acceptance: a declared xGMI or UALink profile carrying its own
-  provenance and validity window is required before any cell on that protocol
-  runs; an undeclared or unmeasured request is rejected with a diagnostic naming
-  the missing profile and the port it belongs to; and every accepted NVIDIA cell
-  stays byte-identical. The accepted AMD calibration roadmap makes this P1,
-  while every unqualified AMD or UALink port remains fail closed. This task
-  owns only xGMI or UALink peer-port instantiation and RCCL identity. An AMD
-  scalar compute-model candidate does not wait for it. COMP-34 landed the port
-  objects and made the xGMI protocol nameable; the kernel-time determinism
-  contract added UALink beside it on the peer-link role, and both are rejected
-  at configuration time with a diagnostic naming this task. What remains is a
-  declared ceiling per protocol with its own provenance and validity window,
-  plus the RCCL producer
-  naming.
 - COMP-42 (Completeness; P2; S): normalize how the two adapter geometry readers
   spell the optional dtype widths on `ModelDims`. The vLLM reader resolves
   `weight_dtype_bytes` and `kv_dtype_bytes` from the quantization and cache

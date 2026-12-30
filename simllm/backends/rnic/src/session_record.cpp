@@ -1,5 +1,7 @@
 #include "simllm/rnic/session_record.h"
 
+#include "simllm/rnic/gpu_device.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -399,6 +401,28 @@ void requireEffectiveFields(
     }
 }
 
+void requireEffectiveFields(
+    const EffectiveJsonObject& object,
+    std::initializer_list<const char*> required,
+    std::initializer_list<const char*> optional) {
+    for (const char* field : required) {
+        static_cast<void>(effectiveField(object, field));
+    }
+    std::set<std::string_view> allowed;
+    for (const char* field : required) {
+        allowed.emplace(field);
+    }
+    for (const char* field : optional) {
+        allowed.emplace(field);
+    }
+    for (const auto& item : object) {
+        if (allowed.count(item.first) == 0) {
+            invalidEffectiveHardware(
+                std::string("has an unexpected field ") + item.first);
+        }
+    }
+}
+
 void requirePositive(std::uint64_t value, const char* field) {
     if (value == 0) {
         invalidEffectiveHardware(std::string(field) + " must be positive");
@@ -576,7 +600,12 @@ void validateLatencyProfile(
     requireTimestamp(effectiveInteger(samples.front(), field), field);
 }
 
-std::map<std::uint32_t, ValidatedEffectivePath> validateFabric(
+struct ValidatedEffectiveFabric {
+    std::map<std::uint32_t, ValidatedEffectivePath> paths;
+    std::optional<std::uint64_t> host_endpoint_id;
+};
+
+ValidatedEffectiveFabric validateFabric(
     const EffectiveJsonValue& value) {
     const EffectiveJsonObject& fabric =
         effectiveObject(value, "PCIe fabric");
@@ -591,7 +620,16 @@ std::map<std::uint32_t, ValidatedEffectivePath> validateFabric(
          "max_read_request_size_bytes", "max_tlps_per_transaction", "paths",
          "posted_write_overhead_bytes", "posted_write_visibility_latency_ps",
          "read_completion_boundary_bytes", "read_completion_latency_ps",
-         "read_request_overhead_bytes"});
+         "read_request_overhead_bytes"},
+        {"host_endpoint_id"});
+    std::optional<std::uint64_t> host_endpoint_id;
+    const auto host_ep = fabric.find("host_endpoint_id");
+    if (host_ep != fabric.end()) {
+        const std::uint64_t parsed_host_ep =
+            effectiveInteger(host_ep->second, "host_endpoint_id");
+        requirePositive(parsed_host_ep, "host_endpoint_id");
+        host_endpoint_id = parsed_host_ep;
+    }
     static_cast<void>(effectiveInteger(
         effectiveField(fabric, "analytical_seed"), "analytical_seed"));
     const std::uint64_t generation = effectiveInteger(
@@ -688,10 +726,10 @@ std::map<std::uint32_t, ValidatedEffectivePath> validateFabric(
             static_cast<std::uint32_t>(path_id),
             validatePath(path_value));
     }
-    return by_id;
+    return ValidatedEffectiveFabric{std::move(by_id), host_endpoint_id};
 }
 
-void validateBinding(
+std::pair<std::uint64_t, std::uint64_t> validateBinding(
     const EffectiveJsonValue& value,
     const std::map<std::uint32_t, ValidatedEffectivePath>& paths,
     std::string_view queue_endpoint) {
@@ -746,6 +784,14 @@ void validateBinding(
                 + " references an incompatible path");
         }
     }
+    return {
+        effectiveInteger(
+            effectiveField(binding, "pcie_submission_ordering_domain"),
+            "pcie_submission_ordering_domain"),
+        effectiveInteger(
+            effectiveField(binding, "pcie_completion_ordering_domain"),
+            "pcie_completion_ordering_domain"),
+    };
 }
 
 void validateModule(
@@ -850,27 +896,13 @@ ValidatedSubmission validateSubmission(const EffectiveJsonValue& value) {
     return result;
 }
 
-void validateHostMemory(
+using ValidatedRegistryFields = std::map<std::string, std::uint64_t>;
+
+ValidatedRegistryFields validateHostMemoryRegistry(
     const EffectiveJsonValue& value,
     const std::map<std::uint32_t, ValidatedEffectivePath>& paths,
-    const ValidatedSubmission* submission) {
-    const EffectiveJsonObject& memory =
-        effectiveObject(value, "host memory");
-    requireEffectiveFields(
-        memory,
-        {"allocations", "device_owner_id", "enabled", "registry",
-         "work_queue"});
-    if (!effectiveBoolean(
-            effectiveField(memory, "enabled"), "host memory enabled")) {
-        invalidEffectiveHardware("host memory schema must be enabled");
-    }
-    requirePositive(
-        effectiveInteger(
-            effectiveField(memory, "device_owner_id"), "device_owner_id"),
-        "device_owner_id");
-
-    const EffectiveJsonObject& registry = effectiveObject(
-        effectiveField(memory, "registry"), "host-memory registry");
+    const char* label) {
+    const EffectiveJsonObject& registry = effectiveObject(value, label);
     requireEffectiveFields(
         registry,
         {"mpt_entry_bytes", "mpt_first_byte_offset", "mtt_entry_bytes",
@@ -903,6 +935,106 @@ void validateHostMemory(
         invalidEffectiveHardware(
             "host-memory translation path must be host-pinned");
     }
+    ValidatedRegistryFields parsed;
+    for (const auto& item : registry) {
+        parsed.emplace(
+            item.first,
+            effectiveInteger(item.second, item.first.c_str()));
+    }
+    return parsed;
+}
+
+void validatePeerReadGrants(
+    const EffectiveJsonValue& value,
+    std::uint64_t self_owner_id,
+    const char* label) {
+    const std::vector<EffectiveJsonValue>& grants =
+        effectiveArray(value, label);
+    if (grants.empty()) {
+        invalidEffectiveHardware(
+            std::string(label) + " must be omitted when empty");
+    }
+    std::uint64_t previous = 0;
+    for (const EffectiveJsonValue& entry : grants) {
+        const std::uint64_t peer = effectiveInteger(entry, label);
+        requirePositive(peer, label);
+        if (peer == self_owner_id) {
+            invalidEffectiveHardware(
+                std::string(label) + " cannot name its own device owner");
+        }
+        if (peer <= previous) {
+            invalidEffectiveHardware(
+                std::string(label) + " must be unique and ascending");
+        }
+        previous = peer;
+    }
+}
+
+void validateAllocationPages(const EffectiveJsonValue& value) {
+    const EffectiveJsonObject& pages =
+        effectiveObject(value, "page geometry");
+    requireEffectiveFields(
+        pages, {"page_size_bytes", "physical_page_addresses"});
+    const std::uint64_t page_size = effectiveInteger(
+        effectiveField(pages, "page_size_bytes"), "page_size_bytes");
+    if (!isPowerOfTwo(page_size) || page_size < 4096) {
+        invalidEffectiveHardware("page_size_bytes is invalid");
+    }
+    const auto& physical_pages = effectiveArray(
+        effectiveField(pages, "physical_page_addresses"),
+        "physical_page_addresses");
+    if (physical_pages.empty()) {
+        invalidEffectiveHardware(
+            "physical_page_addresses must not be empty");
+    }
+    std::set<std::uint64_t> unique_pages;
+    for (const EffectiveJsonValue& page : physical_pages) {
+        const std::uint64_t address = effectiveInteger(
+            page, "physical page address");
+        if (address % page_size != 0
+            || !unique_pages.insert(address).second) {
+            invalidEffectiveHardware(
+                "physical pages must be aligned and unique");
+        }
+    }
+}
+
+struct ValidatedHostMemory {
+    std::uint64_t device_owner_id{0};
+    ValidatedRegistryFields registry;
+    std::set<std::uint64_t> allocation_ids;
+    bool has_gpu_memory_allocation{false};
+};
+
+ValidatedHostMemory validateHostMemory(
+    const EffectiveJsonValue& value,
+    const std::map<std::uint32_t, ValidatedEffectivePath>& paths,
+    const ValidatedSubmission* submission,
+    bool attributed_rnic) {
+    const EffectiveJsonObject& memory =
+        effectiveObject(value, "host memory");
+    requireEffectiveFields(
+        memory,
+        {"allocations", "device_owner_id", "enabled", "registry",
+         "work_queue"},
+        {"peer_read_grants"});
+    if (!effectiveBoolean(
+            effectiveField(memory, "enabled"), "host memory enabled")) {
+        invalidEffectiveHardware("host memory schema must be enabled");
+    }
+    const std::uint64_t device_owner_id = effectiveInteger(
+        effectiveField(memory, "device_owner_id"), "device_owner_id");
+    requirePositive(device_owner_id, "device_owner_id");
+    const auto grants = memory.find("peer_read_grants");
+    if (grants != memory.end()) {
+        validatePeerReadGrants(
+            grants->second, device_owner_id, "host_memory.peer_read_grants");
+    }
+
+    ValidatedHostMemory validated;
+    validated.device_owner_id = device_owner_id;
+    validated.registry = validateHostMemoryRegistry(
+        effectiveField(memory, "registry"), paths, "host-memory registry");
 
     const EffectiveJsonObject& binding = effectiveObject(
         effectiveField(memory, "work_queue"), "host-memory WQ binding");
@@ -992,6 +1124,13 @@ void validateHostMemory(
             invalidEffectiveHardware(
                 "host-memory allocation endpoint is incompatible");
         }
+        if (endpoint == "gpu_memory") {
+            validated.has_gpu_memory_allocation = true;
+            if (attributed_rnic) {
+                invalidEffectiveHardware(
+                    "endpoint-attributed RNIC cannot own GPU memory");
+            }
+        }
         if (object_kind == "qpc_icm" && endpoint != "host_pinned_memory") {
             invalidEffectiveHardware("QPC ICM must be host-pinned");
         }
@@ -999,6 +1138,7 @@ void validateHostMemory(
             effectiveField(allocation, "owner_id"), "owner_id");
         owner_by_id.emplace(allocation_id, owner_id);
         endpoint_by_id.emplace(allocation_id, endpoint);
+        validated.allocation_ids.insert(allocation_id);
         descriptor_queue_count += static_cast<std::size_t>(
             object_kind == "descriptor_queue");
         const std::uint64_t path_id = effectiveInteger(
@@ -1013,32 +1153,7 @@ void validateHostMemory(
                 "host-memory allocation path is incompatible");
         }
 
-        const EffectiveJsonObject& pages = effectiveObject(
-            effectiveField(allocation, "pages"), "page geometry");
-        requireEffectiveFields(
-            pages, {"page_size_bytes", "physical_page_addresses"});
-        const std::uint64_t page_size = effectiveInteger(
-            effectiveField(pages, "page_size_bytes"), "page_size_bytes");
-        if (!isPowerOfTwo(page_size) || page_size < 4096) {
-            invalidEffectiveHardware("page_size_bytes is invalid");
-        }
-        const auto& physical_pages = effectiveArray(
-            effectiveField(pages, "physical_page_addresses"),
-            "physical_page_addresses");
-        if (physical_pages.empty()) {
-            invalidEffectiveHardware(
-                "physical_page_addresses must not be empty");
-        }
-        std::set<std::uint64_t> unique_pages;
-        for (const EffectiveJsonValue& page : physical_pages) {
-            const std::uint64_t address = effectiveInteger(
-                page, "physical page address");
-            if (address % page_size != 0
-                || !unique_pages.insert(address).second) {
-                invalidEffectiveHardware(
-                    "physical pages must be aligned and unique");
-            }
-        }
+        validateAllocationPages(effectiveField(allocation, "pages"));
     }
     for (const auto& field_and_kind : {
              std::pair<const char*, const char*>{
@@ -1082,6 +1197,217 @@ void validateHostMemory(
     } else if (submission != nullptr && descriptor_queue_count != 0) {
         invalidEffectiveHardware(
             "non-proxy submission cannot carry a descriptor queue");
+    }
+    return validated;
+}
+
+void validateGpuDevices(
+    const EffectiveJsonValue& value,
+    std::string_view fabric_scope,
+    const ValidatedEffectiveFabric& fabric,
+    const std::optional<std::uint64_t>& rnic_fabric_endpoint_id,
+    std::pair<std::uint64_t, std::uint64_t> rnic_domains,
+    const ValidatedHostMemory* rnic_memory) {
+    if (fabric_scope != "shared") {
+        invalidEffectiveHardware(
+            "gpu_devices requires a shared PCIe fabric scope");
+    }
+    if (!fabric.host_endpoint_id.has_value()) {
+        invalidEffectiveHardware(
+            "gpu_devices requires fabric.host_endpoint_id");
+    }
+    const std::vector<EffectiveJsonValue>& devices =
+        effectiveArray(value, "gpu_devices");
+    if (devices.empty()) {
+        invalidEffectiveHardware(
+            "gpu_devices must be omitted when no GPU is attached");
+    }
+    std::set<std::uint64_t> claimed_endpoints{*fabric.host_endpoint_id};
+    if (rnic_fabric_endpoint_id.has_value()) {
+        claimed_endpoints.insert(*rnic_fabric_endpoint_id);
+    }
+    std::set<std::uint64_t> claimed_domains{
+        rnic_domains.first, rnic_domains.second};
+    std::set<std::uint64_t> shared_owners;
+    std::set<std::uint64_t> shared_allocations;
+    if (rnic_memory != nullptr) {
+        shared_owners.insert(rnic_memory->device_owner_id);
+        shared_allocations = rnic_memory->allocation_ids;
+    }
+
+    std::uint64_t previous_endpoint_id = 0;
+    for (const EffectiveJsonValue& entry : devices) {
+        const EffectiveJsonObject& gpu =
+            effectiveObject(entry, "GPU device");
+        requireEffectiveFields(
+            gpu,
+            {"endpoint_id", "gpu_id", "memory", "ordering_domain",
+             "requester_id"});
+        const std::uint64_t gpu_id =
+            effectiveInteger(effectiveField(gpu, "gpu_id"), "gpu_id");
+        requirePositive(gpu_id, "gpu_id");
+        const std::uint64_t requester_id = effectiveInteger(
+            effectiveField(gpu, "requester_id"), "requester_id");
+        if (requester_id == 0
+            || requester_id > std::numeric_limits<std::uint32_t>::max()) {
+            invalidEffectiveHardware(
+                "GPU requester_id must be a nonzero uint32");
+        }
+        const std::uint64_t endpoint_id = effectiveInteger(
+            effectiveField(gpu, "endpoint_id"), "endpoint_id");
+        requirePositive(endpoint_id, "endpoint_id");
+        if (endpoint_id <= previous_endpoint_id) {
+            invalidEffectiveHardware(
+                "gpu_devices must be sorted by unique ascending endpoint_id");
+        }
+        previous_endpoint_id = endpoint_id;
+        if (!claimed_endpoints.insert(endpoint_id).second) {
+            invalidEffectiveHardware(
+                "GPU endpoint_id collides with another fabric endpoint");
+        }
+        const std::uint64_t ordering_domain = effectiveInteger(
+            effectiveField(gpu, "ordering_domain"), "ordering_domain");
+        requirePositive(ordering_domain, "ordering_domain");
+        if (!claimed_domains.insert(ordering_domain).second) {
+            invalidEffectiveHardware(
+                "GPU ordering_domain collides with another claimed domain");
+        }
+
+        const EffectiveJsonObject& memory = effectiveObject(
+            effectiveField(gpu, "memory"), "GPU memory");
+        const bool memory_enabled = effectiveBoolean(
+            effectiveField(memory, "enabled"), "GPU memory enabled");
+        if (!memory_enabled) {
+            requireEffectiveFields(memory, {"enabled"});
+            continue;
+        }
+        requireEffectiveFields(
+            memory,
+            {"allocations", "device_owner_id", "enabled", "memory_scope",
+             "registry"},
+            {"peer_read_grants"});
+        const std::uint64_t gpu_owner_id = effectiveInteger(
+            effectiveField(memory, "device_owner_id"),
+            "GPU device_owner_id");
+        requirePositive(gpu_owner_id, "GPU device_owner_id");
+        const std::string& memory_scope = effectiveString(
+            effectiveField(memory, "memory_scope"), "GPU memory_scope");
+        if (memory_scope != "owned" && memory_scope != "shared") {
+            invalidEffectiveHardware(
+                "GPU memory_scope must be owned or shared");
+        }
+        const ValidatedRegistryFields gpu_registry =
+            validateHostMemoryRegistry(
+                effectiveField(memory, "registry"),
+                fabric.paths,
+                "GPU memory registry");
+        const auto gpu_grants = memory.find("peer_read_grants");
+        if (gpu_grants != memory.end()) {
+            validatePeerReadGrants(
+                gpu_grants->second, gpu_owner_id, "GPU peer_read_grants");
+        }
+
+        const std::vector<EffectiveJsonValue>& allocations = effectiveArray(
+            effectiveField(memory, "allocations"), "GPU allocations");
+        if (allocations.empty()) {
+            invalidEffectiveHardware("GPU allocations must not be empty");
+        }
+        std::uint64_t previous_allocation_id = 0;
+        std::set<std::uint64_t> local_allocation_ids;
+        for (const EffectiveJsonValue& alloc_val : allocations) {
+            const EffectiveJsonObject& allocation =
+                effectiveObject(alloc_val, "GPU allocation");
+            requireEffectiveFields(
+                allocation,
+                {"allocation_id", "device_owner_id", "endpoint",
+                 "length_bytes", "mkey", "object_kind", "owner_id",
+                 "owner_kind", "pages", "path_id", "virtual_address"});
+            const std::uint64_t allocation_id = effectiveInteger(
+                effectiveField(allocation, "allocation_id"),
+                "allocation_id");
+            if (allocation_id == 0
+                || allocation_id <= previous_allocation_id) {
+                invalidEffectiveHardware(
+                    "GPU allocation IDs must be positive and ascending");
+            }
+            previous_allocation_id = allocation_id;
+            local_allocation_ids.insert(allocation_id);
+            const std::uint64_t alloc_device_owner = effectiveInteger(
+                effectiveField(allocation, "device_owner_id"),
+                "device_owner_id");
+            if (alloc_device_owner != gpu_owner_id) {
+                invalidEffectiveHardware(
+                    "GPU allocation device_owner_id must match GPU memory");
+            }
+            requirePositive(
+                effectiveInteger(
+                    effectiveField(allocation, "length_bytes"),
+                    "length_bytes"),
+                "length_bytes");
+            static_cast<void>(effectiveInteger(
+                effectiveField(allocation, "virtual_address"),
+                "virtual_address"));
+            const std::string& object_kind = effectiveString(
+                effectiveField(allocation, "object_kind"), "object_kind");
+            const std::string& owner_kind = effectiveString(
+                effectiveField(allocation, "owner_kind"), "owner_kind");
+            if (object_kind != "data_region"
+                || owner_kind != "memory_region") {
+                invalidEffectiveHardware(
+                    "GPU memory accepts data_region allocations only");
+            }
+            const std::uint64_t mkey = effectiveInteger(
+                effectiveField(allocation, "mkey"), "mkey");
+            requirePositive(mkey, "mkey");
+            const std::uint64_t owner_id = effectiveInteger(
+                effectiveField(allocation, "owner_id"), "owner_id");
+            if (owner_id != mkey) {
+                invalidEffectiveHardware(
+                    "GPU data-region owner_id must equal mkey");
+            }
+            const std::string& endpoint = effectiveString(
+                effectiveField(allocation, "endpoint"), "endpoint");
+            if (endpoint != "host_pinned_memory"
+                && endpoint != "gpu_memory") {
+                invalidEffectiveHardware(
+                    "GPU allocation endpoint is incompatible");
+            }
+            const std::uint64_t path_id = effectiveInteger(
+                effectiveField(allocation, "path_id"), "path_id");
+            if (path_id == 0
+                || path_id > std::numeric_limits<std::uint32_t>::max()) {
+                invalidEffectiveHardware("GPU path_id is invalid");
+            }
+            const auto path =
+                fabric.paths.find(static_cast<std::uint32_t>(path_id));
+            if (path == fabric.paths.end() || !path->second.enabled
+                || path->second.endpoint != endpoint) {
+                invalidEffectiveHardware(
+                    "GPU allocation path is incompatible");
+            }
+            validateAllocationPages(effectiveField(allocation, "pages"));
+        }
+
+        if (memory_scope == "shared") {
+            if (rnic_memory == nullptr) {
+                invalidEffectiveHardware(
+                    "shared GPU memory_scope requires RNIC host_memory");
+            }
+            if (gpu_registry != rnic_memory->registry) {
+                invalidEffectiveHardware(
+                    "shared GPU memory registry disagrees with RNIC");
+            }
+            if (!shared_owners.insert(gpu_owner_id).second) {
+                invalidEffectiveHardware(
+                    "shared GPU device_owner_id collides in shared registry");
+            }
+            for (const std::uint64_t alloc_id : local_allocation_ids) {
+                if (!shared_allocations.insert(alloc_id).second) {
+                    invalidEffectiveHardware(
+                        "shared GPU allocation_id collides in shared registry");
+                }
+            }
+        }
     }
 }
 
@@ -1130,33 +1456,71 @@ void validateEffectiveHardwareJson(std::string_view bytes) {
         effectiveField(hardware, "dma"), "dma");
     const bool dma_enabled = effectiveBoolean(
         effectiveField(dma, "enabled"), "DMA enabled");
-    std::map<std::uint32_t, ValidatedEffectivePath> paths;
+    ValidatedEffectiveFabric validated_fabric;
+    std::string dma_scope;
+    std::optional<std::uint64_t> rnic_fabric_endpoint_id;
+    std::pair<std::uint64_t, std::uint64_t> rnic_domains{0, 0};
+    const EffectiveJsonValue* gpu_devices_field = nullptr;
     if (dma_enabled) {
         requireEffectiveFields(
-            dma, {"enabled", "fabric", "fabric_scope", "work_queue"});
-        const std::string& scope = effectiveString(
+            dma,
+            {"enabled", "fabric", "fabric_scope", "work_queue"},
+            {"fabric_endpoint_id", "gpu_devices"});
+        dma_scope = effectiveString(
             effectiveField(dma, "fabric_scope"), "fabric_scope");
-        if (scope != "owned" && scope != "shared") {
+        if (dma_scope != "owned" && dma_scope != "shared") {
             invalidEffectiveHardware("fabric_scope must be owned or shared");
         }
-        paths = validateFabric(effectiveField(dma, "fabric"));
-        validateBinding(
+        validated_fabric = validateFabric(effectiveField(dma, "fabric"));
+        const auto rnic_ep = dma.find("fabric_endpoint_id");
+        if (rnic_ep != dma.end()) {
+            const std::uint64_t parsed_ep =
+                effectiveInteger(rnic_ep->second, "fabric_endpoint_id");
+            requirePositive(parsed_ep, "fabric_endpoint_id");
+            if (!validated_fabric.host_endpoint_id.has_value()) {
+                invalidEffectiveHardware(
+                    "fabric_endpoint_id requires fabric.host_endpoint_id");
+            }
+            if (parsed_ep == *validated_fabric.host_endpoint_id) {
+                invalidEffectiveHardware(
+                    "fabric_endpoint_id cannot equal fabric.host_endpoint_id");
+            }
+            rnic_fabric_endpoint_id = parsed_ep;
+        }
+        rnic_domains = validateBinding(
             effectiveField(dma, "work_queue"),
-            paths,
+            validated_fabric.paths,
             submission.has_value()
                 ? std::string_view(submission->queue_endpoint)
                 : std::string_view("host_pinned_memory"));
+        const auto gpus = dma.find("gpu_devices");
+        if (gpus != dma.end()) {
+            gpu_devices_field = &gpus->second;
+        }
     } else {
         requireEffectiveFields(dma, {"enabled"});
     }
+    std::optional<ValidatedHostMemory> validated_host_memory;
     if (host_memory_schema) {
         if (!dma_enabled || !qpc_enabled) {
             invalidEffectiveHardware("host memory requires DMA and QPC");
         }
-        validateHostMemory(
+        validated_host_memory = validateHostMemory(
             effectiveField(hardware, "host_memory"),
-            paths,
-            submission.has_value() ? &*submission : nullptr);
+            validated_fabric.paths,
+            submission.has_value() ? &*submission : nullptr,
+            rnic_fabric_endpoint_id.has_value());
+    }
+    if (gpu_devices_field != nullptr) {
+        validateGpuDevices(
+            *gpu_devices_field,
+            dma_scope,
+            validated_fabric,
+            rnic_fabric_endpoint_id,
+            rnic_domains,
+            validated_host_memory.has_value()
+                ? &*validated_host_memory
+                : nullptr);
     }
 
     const EffectiveJsonObject& queue = effectiveObject(
@@ -1378,7 +1742,7 @@ std::string fabricConfigJson(const PcieFabricConfig& config) {
     for (const PciePathConfig& path : ordered_paths) {
         paths.push_back(pathConfigJson(path));
     }
-    return jsonObject({
+    JsonFields fields{
         {"analytical_seed", jsonInteger(config.analytical_seed)},
         {"completion_buffer_bytes", jsonInteger(config.completion_buffer_bytes)},
         {"completion_buffer_release_latency_ps", jsonInteger(config.completion_buffer_release_latency_ps)},
@@ -1400,7 +1764,12 @@ std::string fabricConfigJson(const PcieFabricConfig& config) {
         {"read_completion_boundary_bytes", jsonInteger(config.read_completion_boundary_bytes)},
         {"read_completion_latency_ps", latencyProfileJson(config.read_completion_latency_ps)},
         {"read_request_overhead_bytes", jsonInteger(config.read_request_overhead_bytes)},
-    });
+    };
+    if (config.host_endpoint_id != 0) {
+        fields.emplace_back(
+            "host_endpoint_id", jsonInteger(config.host_endpoint_id));
+    }
+    return jsonObject(std::move(fields));
 }
 
 std::string pcieBindingJson(const WorkQueuePcieBinding& binding) {
@@ -1454,6 +1823,30 @@ std::string hostMemoryAllocationJson(
     return jsonObject(std::move(fields));
 }
 
+std::string hostMemoryRegistryJson(const VirtualHostMemoryConfig& registry) {
+    return jsonObject({
+        {"mpt_entry_bytes", jsonInteger(registry.mpt_entry_bytes)},
+        {"mpt_first_byte_offset", jsonInteger(registry.mpt_first_byte_offset)},
+        {"mtt_entry_bytes", jsonInteger(registry.mtt_entry_bytes)},
+        {"mtt_first_byte_offset", jsonInteger(registry.mtt_first_byte_offset)},
+        {"queue_page_list_entry_bytes", jsonInteger(registry.queue_page_list_entry_bytes)},
+        {"queue_page_list_first_byte_offset", jsonInteger(registry.queue_page_list_first_byte_offset)},
+        {"translation_path_id", jsonInteger(registry.translation_path_id)},
+    });
+}
+
+std::string peerReadGrantsJson(
+    const std::vector<HostMemoryDeviceOwnerId>& grants) {
+    std::vector<HostMemoryDeviceOwnerId> ordered = grants;
+    std::sort(ordered.begin(), ordered.end());
+    std::vector<std::string> items;
+    items.reserve(ordered.size());
+    for (const HostMemoryDeviceOwnerId peer : ordered) {
+        items.push_back(jsonInteger(peer));
+    }
+    return jsonArray(items);
+}
+
 std::string hostMemoryConfigJson(const RnicHostMemoryConfig& memory) {
     std::vector<HostMemoryAllocation> ordered = memory.allocations;
     std::sort(
@@ -1468,19 +1861,11 @@ std::string hostMemoryConfigJson(const RnicHostMemoryConfig& memory) {
     for (const HostMemoryAllocation& allocation : ordered) {
         allocations.push_back(hostMemoryAllocationJson(allocation));
     }
-    return jsonObject({
+    JsonFields fields{
         {"allocations", jsonArray(allocations)},
         {"device_owner_id", jsonInteger(memory.device_owner_id)},
         {"enabled", jsonBoolean(memory.enabled)},
-        {"registry", jsonObject({
-            {"mpt_entry_bytes", jsonInteger(memory.registry.mpt_entry_bytes)},
-            {"mpt_first_byte_offset", jsonInteger(memory.registry.mpt_first_byte_offset)},
-            {"mtt_entry_bytes", jsonInteger(memory.registry.mtt_entry_bytes)},
-            {"mtt_first_byte_offset", jsonInteger(memory.registry.mtt_first_byte_offset)},
-            {"queue_page_list_entry_bytes", jsonInteger(memory.registry.queue_page_list_entry_bytes)},
-            {"queue_page_list_first_byte_offset", jsonInteger(memory.registry.queue_page_list_first_byte_offset)},
-            {"translation_path_id", jsonInteger(memory.registry.translation_path_id)},
-        })},
+        {"registry", hostMemoryRegistryJson(memory.registry)},
         {"work_queue", jsonObject({
             {"cq_ring_allocation_id", jsonInteger(memory.work_queue.cq_ring_allocation_id)},
             {"doorbell_record_allocation_id", jsonInteger(memory.work_queue.doorbell_record_allocation_id)},
@@ -1489,6 +1874,54 @@ std::string hostMemoryConfigJson(const RnicHostMemoryConfig& memory) {
             {"rq_ring_allocation_id", jsonInteger(memory.work_queue.rq_ring_allocation_id)},
             {"sq_ring_allocation_id", jsonInteger(memory.work_queue.sq_ring_allocation_id)},
         })},
+    };
+    if (!memory.peer_read_grants.empty()) {
+        fields.emplace_back(
+            "peer_read_grants", peerReadGrantsJson(memory.peer_read_grants));
+    }
+    return jsonObject(std::move(fields));
+}
+
+std::string gpuDeviceConfigJson(
+    const GpuDevice& gpu,
+    const VirtualHostMemory* rnic_memory) {
+    const GpuDeviceConfig& config = gpu.config();
+    JsonFields memory_fields{{"enabled", jsonBoolean(config.memory.enabled)}};
+    if (config.memory.enabled) {
+        std::vector<HostMemoryAllocation> ordered = config.memory.allocations;
+        std::sort(
+            ordered.begin(),
+            ordered.end(),
+            [](const HostMemoryAllocation& lhs,
+               const HostMemoryAllocation& rhs) {
+                return lhs.allocation_id < rhs.allocation_id;
+            });
+        std::vector<std::string> allocations;
+        allocations.reserve(ordered.size());
+        for (const HostMemoryAllocation& allocation : ordered) {
+            allocations.push_back(hostMemoryAllocationJson(allocation));
+        }
+        const bool shared_memory =
+            rnic_memory != nullptr && gpu.memory() == rnic_memory;
+        memory_fields.emplace_back("allocations", jsonArray(allocations));
+        memory_fields.emplace_back(
+            "device_owner_id", jsonInteger(config.memory.device_owner_id));
+        memory_fields.emplace_back(
+            "memory_scope", jsonString(shared_memory ? "shared" : "owned"));
+        memory_fields.emplace_back(
+            "registry", hostMemoryRegistryJson(config.memory.registry));
+        if (!config.memory.peer_read_grants.empty()) {
+            memory_fields.emplace_back(
+                "peer_read_grants",
+                peerReadGrantsJson(config.memory.peer_read_grants));
+        }
+    }
+    return jsonObject({
+        {"endpoint_id", jsonInteger(config.fabric.endpoint_id)},
+        {"gpu_id", jsonInteger(config.identity.gpu_id)},
+        {"memory", jsonObject(std::move(memory_fields))},
+        {"ordering_domain", jsonInteger(config.fabric.ordering_domain)},
+        {"requester_id", jsonInteger(config.identity.requester_id)},
     });
 }
 
@@ -1888,10 +2321,35 @@ std::string renderEffectiveHardwareConfigJson(const RnicDevice& device) {
                 "constructed DMA-enabled RNIC device lost its fabric");
         }
         dma.emplace_back("fabric", fabricConfigJson(fabric->config()));
+        if (config.dma.fabric_endpoint_id != 0) {
+            dma.emplace_back(
+                "fabric_endpoint_id",
+                jsonInteger(config.dma.fabric_endpoint_id));
+        }
         dma.emplace_back(
             "fabric_scope",
             jsonString(
                 device.usesSharedPcieFabric() ? "shared" : "owned"));
+        if (device.usesSharedPcieFabric()) {
+            const std::vector<const GpuDevice*> gpus =
+                fabric->attachedGpuDevices();
+            if (!gpus.empty()) {
+                std::vector<std::string> rendered_gpus;
+                rendered_gpus.reserve(gpus.size());
+                const VirtualHostMemory* const rnic_memory =
+                    device.hostMemory();
+                for (const GpuDevice* const gpu : gpus) {
+                    if (gpu == nullptr) {
+                        throw std::logic_error(
+                            "PCIe fabric returned a null attached GPU");
+                    }
+                    rendered_gpus.push_back(
+                        gpuDeviceConfigJson(*gpu, rnic_memory));
+                }
+                dma.emplace_back(
+                    "gpu_devices", jsonArray(rendered_gpus));
+            }
+        }
         dma.emplace_back("work_queue", pcieBindingJson(*binding));
     }
     JsonFields hardware{

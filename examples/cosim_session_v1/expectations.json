@@ -1,0 +1,79 @@
+{
+  "schema": "simllm-cosim-session-expectations-v1",
+  "task_id": "BRIDGE-2",
+  "protocol_schema": "simllm-cosim-session-v1",
+  "flow_session_schema": "simllm-htsim-flow-session-v1",
+  "evidence_class": "declared_model_and_native_rnic_simulation_not_hardware_calibration",
+  "calibration_claim": false,
+  "max_frame_bytes": 1048576,
+  "rates_bps": [200000000000, 400000000000],
+  "batches": [16, 32],
+  "live_model": {
+    "num_layers": 2,
+    "hidden_size": 256,
+    "intermediate_size": 1024,
+    "num_heads": 4,
+    "num_kv_heads": 4,
+    "head_size": 64,
+    "vocab_size": 1024,
+    "dtype_bytes": 2
+  },
+  "live_topology": {
+    "node_count": 8,
+    "tp_ranks": [0, 4],
+    "seed": 1,
+    "policy_context_token": 9001,
+    "compute_per_layer_ps": 16000000,
+    "step_compute_ps": 32000000,
+    "steps_per_session": 3,
+    "messages_per_step": 16,
+    "artifacts_per_step": 6,
+    "network_rounds_per_step": 8
+  },
+  "cross_step_retention": {
+    "node_count": 2,
+    "profile": "rnic-cn",
+    "trigger_payload_bytes": 4096,
+    "background_payload_bytes": 1048576,
+    "successor_payloads_bytes": [8192, 16384],
+    "step_compute_ps": 1000000
+  },
+  "exact_ideal_step_oracles_ps": {
+    "200000000000_batch16": 50662400,
+    "200000000000_batch32": 51993600,
+    "400000000000_batch16": 49331200,
+    "400000000000_batch32": 49996800
+  },
+  "physical_step_floors_ps": {
+    "200000000000_batch16": 65310720,
+    "200000000000_batch32": 66621440,
+    "400000000000_batch16": 64655360,
+    "400000000000_batch32": 65310720
+  },
+  "fatal_guards": [
+    "clean_tracked_worktree_and_expectations_ancestor",
+    "single_persistent_native_child_across_all_session_steps",
+    "canonical_length_prefixed_json_framing_within_1mib",
+    "exact_bookkeeping_cursor_continuity_and_authority_projection",
+    "provenance_v2_precedes_terminal_v3_and_verifies_sha256",
+    "identity_off_paths_preserve_accepted_bytes_and_timestamps"
+  ],
+  "prospective_relations": [
+    "ideal_rnic_nn_steps_match_closed_form_and_per_step_session_to_0_ps",
+    "ideal_bandwidth_doubling_halves_wire_serialization_term",
+    "ideal_batch_doubling_adds_exact_8q_ps",
+    "physical_rnic_cn_steps_exceed_additive_floor_and_matched_ideal",
+    "cross_step_inflight_background_leaves_step0_unquiesced_and_slows_step1_with_sq_hwm_ge_2",
+    "compact_device_v3_reconstructs_ledger_from_incremental_batches"
+  ],
+  "refusal_controls": [
+    "sequence_gap_loss_rejected_before_publish",
+    "duplicate_sequence_rejected_before_publish",
+    "bookkeeping_cursor_mismatch_rejected_before_publish",
+    "graph_step_index_mismatch_rejected_before_publish",
+    "graph_release_time_mismatch_rejected_before_publish",
+    "timestamp_regression_rejected_before_publish",
+    "tampered_provenance_digest_rejected_by_client",
+    "noncanonical_or_oversized_frame_rejected"
+  ]
+}

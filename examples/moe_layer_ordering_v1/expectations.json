@@ -1,0 +1,122 @@
+{
+  "schema": "simllm-moe-layer-ordering-expectations-v1",
+  "task_id": "TRAF-9",
+  "calibration_claim": false,
+  "orderings": [
+    "whole-layer-serial",
+    "split-around-alltoall",
+    "split-with-shared-overlap"
+  ],
+  "swept_axes": {
+    "ep_widths": [2, 4, 8],
+    "shared_expert_calc_ns": [0, 4000, 10000, 25000],
+    "skew_hot_expert_ns": [10000, 16000, 25000],
+    "profiles": ["rnic-nn-fluid", "rnic-nn"]
+  },
+  "constants": {
+    "linkspeed_bps": 400000000000,
+    "propagation_ps": 2000000,
+    "pair_payload_bytes_w4": 65536,
+    "fluid_a2av_jct_w4_ps": 5932161,
+    "fluid_a2av_jct_w2_ps": 3310720,
+    "fluid_a2av_jct_w8_ps": 11175041
+  },
+  "fatal_guards": [
+    "G1_expectation_chronology_and_digest",
+    "G2_default_whole_layer_serial_byte_identical_goal_and_graph",
+    "G3_zero_synthetic_calc0_gates_in_split_goal_traces",
+    "G4_routed_moe_byte_and_work_conservation_across_all_arms",
+    "G5_two_fresh_process_determinism",
+    "G6_real_txt2bin_and_htsim_rnic_quiescent_execution"
+  ],
+  "exact_oracles": {
+    "E1_balanced_split_2layer_w4_makespan_conservation": {
+      "whole_layer_makespan_ps": 63728644,
+      "split_makespan_ps": 63728644,
+      "makespan_delta_ps": 0,
+      "layer0_dispatch_release_shift_ps": -12000000
+    },
+    "E2_shared_overlap_sub_branch_10us_2layer_w4": {
+      "non_overlap_makespan_ps": 67728644,
+      "overlap_makespan_ps": 47728644,
+      "saved_ps": 20000000
+    },
+    "E3_shared_overlap_super_branch_25us_2layer_w4": {
+      "non_overlap_makespan_ps": 97728644,
+      "overlap_makespan_ps": 62000000,
+      "saved_ps": 35728644
+    },
+    "E4_skewed_expert_straggler_1layer_w4_hot25us_cold5us": {
+      "mean_balanced_makespan_ps": 27864322,
+      "skewed_makespan_ps": 42864322,
+      "straggler_delta_ps": 15000000
+    },
+    "E5_two_site_tp4_ep2_causal_site_order": {
+      "whole_layer_collective_order": [
+        "tp:attention-output",
+        "tp:expert-output",
+        "ep:dispatch",
+        "ep:combine"
+      ],
+      "split_collective_order": [
+        "tp:attention-output",
+        "ep:dispatch",
+        "ep:combine",
+        "tp:expert-output"
+      ]
+    },
+    "E6_step_sink_closed_loop_ttft_tpot_skew_and_conservation": {
+      "balanced_split_ttft_delta_ps": 0,
+      "balanced_split_tpot_delta_ps": 0,
+      "skewed_split_ttft_delta_ps": 15000000,
+      "skewed_split_tpot_delta_ps": 6000000
+    }
+  },
+  "behavioral_families": {
+    "F1_shared_expert_overlap_envelope": [
+      {
+        "id": "B1",
+        "description": "Across shared_expert_ns in {0, 4000, 10000, 25000} on 2-layer W=4 rnic-nn-fluid, per-layer overlap savings equals min(T_shared_ps, 17864322) to 0 ps at every point",
+        "routed_branch_ps": 17864322,
+        "max_residual_ps": 0
+      },
+      {
+        "id": "B2",
+        "description": "On packet rnic-nn across W in {2, 4, 8} with shared_expert_ns = 10000, split-with-shared-overlap strictly reduces step JCT vs split-around-alltoall by at least min(2 * 10000000, 2 * T_routed_branch) within 0 ps of max(T_shared, T_routed_branch) per layer",
+        "widths": [2, 4, 8]
+      }
+    ],
+    "F2_expert_load_skew_and_combine_desynchronization": [
+      {
+        "id": "B3",
+        "description": "Across mean-conserving hot-rank expert loads {10000, 16000, 25000} ns on W=4 (total across 4 ranks = 40000 ns), step makespan increases strictly monotonically with hot-rank load on both rnic-nn-fluid and packet rnic-nn while whole-layer-serial stays invariant",
+        "hot_loads_ns": [10000, 16000, 25000]
+      },
+      {
+        "id": "B4",
+        "description": "On packet rnic-nn W=8 (pair payload 65536 B, 16 multi-MTU packets/flow), staggering combine sender releases via skewed expert compute (hot rank 0 = 25000 ns, cold ranks 1..7 = 5000 ns) reduces hot-rank combine flow transit time (completion - release) strictly below synchronous balanced combine transit time by avoiding 7:1 receiver incast queuing",
+        "width": 8
+      }
+    ],
+    "F3_lowering_and_step_sink_consistency": [
+      {
+        "id": "B5",
+        "description": "Across reducing-combine (TP4 == EP4, 1 TP site/layer) and non-reducing (TP4 != EP2, 2 TP sites/layer) geometries, SerialStepLowerer ExecutionGraph collective and compute stage order matches render_step_goal causal order and HtsimStepSink executes every split step with 0 ps drift against balanced whole-layer-serial when expert compute is uniform and shared overlap is 0",
+        "geometries": ["reducing_tp4_ep4", "two_site_tp4_ep2"]
+      },
+      {
+        "id": "B6",
+        "description": "Multi-layer (L in {1, 2, 4}) packet rnic-nn execution under split-around-alltoall enforces full all-predecessor barrier before layer l+1 pre-dispatch compute so hot-rank straggler delay adds L * (T_hot - T_cold_drain) >= L * (T_hot - T_mean) without leaking early cold-rank completions across layers",
+        "layer_counts": [1, 2, 4]
+      }
+    ]
+  },
+  "refusal_controls": [
+    "R1_rejects_unknown_or_blank_moe_layer_ordering_mode",
+    "R2_rejects_negative_phase_durations_or_wrong_layer_tuple_length",
+    "R3_rejects_shared_overlap_mode_when_shared_expert_ns_all_zero",
+    "R4_rejects_per_rank_routed_expert_missing_ep_participant_rank",
+    "R5_rejects_moe_layer_split_on_dense_non_moe_model_dims",
+    "R6_rejects_conflicting_routed_compute_and_moe_layer_split_on_lowerer"
+  ]
+}

@@ -102,21 +102,43 @@ projection without charging the analytic local duration again.
 - `step_moe_alltoalls`: the same record plus MoE
   `ModelDims` plus an expert-parallel group of W GOAL ranks maps to the
   step's MoE traffic: per MoE layer, a dispatch pairwise all-to-allv then
-  a combine pairwise all-to-allv. Without an optional `RoutedMoeSupply`,
+  a combine pairwise all-to-allv. Optional `MoeActivationPrecision`
+  (`dispatch_dtype_bytes`, `combine_dtype_bytes`) scales expert-dispatch and
+  expert-combine vector widths independently across `renders_expert_combine`,
+  `layer_tp_allreduce_sites`, `step_tp_allreduces`, `step_moe_alltoalls`,
+  `step_routed_moe_work`, `step_moe_message_sequences`,
+  `render_sequenced_step_goal`, `routed_moe_conservation`
+  (`RoutedTokenOwnership.combine_vector_bytes`), `lower_step_observations`,
+  `SerialStepLowerer`, `ObservedStepLowerer`, `lower_routed_step`,
+  `DeviceRuntimeStepSink` and `HtsimStepSink` (`TRAF-75`,
+  [examples/moe_directional_precision_v1/RESULTS.md](../../examples/moe_directional_precision_v1/RESULTS.md));
+  omitting it (`None`) retains the exact symmetric `ModelDims.dtype_bytes`
+  baseline byte for byte. Without an optional `RoutedMoeSupply`,
   the first EP rank is the one modeled engine and uses the uniform payload
-  `total_new_tokens * top_k * hidden_size * dtype_bytes // W` to every
+  `total_new_tokens * top_k * hidden_size * phase_dtype_bytes // W` to every
   other rank. The router spreads this one engine's (token, expert)
   assignments evenly over the EP group and its own 1/W share stays local,
   off the fabric. `RoutedMoeSupply` instead declares one `engine_rank`, then
   joins either the strict `simllm-routed-experts-v1` projection or the packed
   routing arena to immutable placement snapshots and a step-to-epoch map. It
   slices each scheduled prefill or decode phase, emits one hidden vector from
-  that engine per token and remote destination rank, pre-reduces combine to
-  the transposed pair table and records the selected epoch on the graph
+  that engine per token and remote destination rank at the dispatch element
+  width, pre-reduces combine to the transposed pair table scaled by the combine
+  element width and records the selected epoch on the graph
   operation. Peer EP ranks own experts but carry zero scheduled tokens in
   this isolated projection. Full peer-engine population requires explicit,
   independently routed peer workloads under TRAF-26. Dense dims, an EP world
   below 2 or a zero-token record produce no ops.
+- `MoeLayerComputeSplit` (`MOE_LAYER_ORDERINGS`: `whole-layer-serial`,
+  `split-around-alltoall`, `split-with-shared-overlap`) splits MoE layer
+  compute around the dispatch and combine all-to-alls across `render_step_goal`,
+  `SerialStepLowerer`, and `HtsimStepSink` while keeping `whole-layer-serial`
+  byte-identical by default. `split-around-alltoall` wires multi-predecessor
+  `requires` frontiers (`after_multi`, `pairwise_all_to_allv_frontiers`) with
+  zero `calc 0` join gates, supports per-rank skewed expert MLP durations and
+  two-site `TP != EP` (`retain_mlp_tp_allreduce=True`) causal ordering, and
+  `split-with-shared-overlap` pins concurrent shared-expert GOAL work to
+  `cpu 1` in parallel with `dispatch -> routed-expert (cpu 0) -> combine`.
 - `step_moe_message_sequences` is the explicit
   `captured-message-sequence` precision level. It retains request identity and
   every contributing `(token_index, top_k_index)` position while emitting
@@ -184,30 +206,57 @@ projection without charging the analytic local duration again.
   band may reach past the arm above it, and the envelope's `claim` string has
   to say what the bracket does and does not assert. Two envelopes ship.
   `intra-node-fixed-cost-v1` runs from `collective-fixed-cost-floor-v1`, which
-  adds no surcharge so the claimed fixed cost is exactly the propagation the
-  backend already charges, to `b200-nccl-2.27-local-v1`.
+  adds no surcharge so the claimed fixed cost is `0` ps on an all-local
+  collective and the `2,000,000` ps propagation reference the fabric backend
+  already charges when a collective crosses the fabric, to
+  `b200-nccl-2.27-local-v1` (`realized_bracket_ps` `[0, 30,128,029]` ps at
+  width 8 locally vs `[2,000,000, 32,128,029]` ps across the fabric).
   `cross-node-fixed-cost-provisional-v1` runs from `b200-nccl-2.27-local-v1`,
   a floor because a fabric hop cannot be cheaper than the NVLink hop it
   replaces, to `b200-nccl-2.27-cross-node-provisional-v1`, which is the
   pessimistic selectable edge rather than a ceiling: its own band reaches
   77,487,789 ps at width 8, 57 percent above the 49,487,789 ps it charges, and
-  no evidence here establishes a ceiling at all. `HtsimStepSinkConfig` takes
-  the envelope and the arm as one selection, mutually exclusive with the bare
-  profile spelling; the `off` arm resolves to no profile and is exactly the
-  default path.
+  no evidence here establishes a ceiling at all. Both
+  `CollectiveLatencyProfile.realized_fixed_cost_ps` and
+  `CollectiveFixedCostEnvelope.realized_bracket_ps` accept
+  `crosses_fabric: bool = True` so a locality-bearing consumer queries the
+  realized fixed cost of the path that actually ran. Every profile also declares
+  `source_transport_ps` per width (`0` ps on `collective-fixed-cost-floor-v1`,
+  `2 * (W - 1) * 1,617,160` ps on `b200-nccl-2.27-local-v1`,
+  `2 * (W - 1) * 3,000,000` ps on `b200-nccl-2.27-cross-node-provisional-v1`,
+  and `37,580,800` ps at width 2 on `a100-nccl-2.31-cross-node-socket-v1`), and
+  opt-in `deduplicate_backend_propagation: bool = False` (or the named
+  `*-dedup-v1` profiles and `intra-node-fixed-cost-dedup-v1` and
+  `cross-node-fixed-cost-provisional-dedup-v1` envelopes) deducts
+  `min(source_transport_ps[W], propagation_reference_ps)` only on
+  fabric-crossing collectives (`0` ps locally) while keeping the uncorrected
+  `v1` baselines byte-identical. `HtsimStepSinkConfig` takes the envelope and
+  the arm as one selection (plus optional `deduplicate_backend_propagation`),
+  mutually exclusive with the bare profile spelling; the `off` arm resolves to
+  no profile and is exactly the default path.
 - Every profile that joins an envelope carries a
   `CollectiveLatencyProvenance` record: an evidence class of `calibrated`,
   `transferred-at-use`, `provisional-transferred` or `structural-floor`, the
-  source, the locator inside that source, the transfer performed, and an
-  inclusive uncertainty band per participant width. A profile whose point
+  source, the locator inside that source, the transfer performed, an
+  inclusive uncertainty band per participant width, and optionally the
+  `captured_collectives` `(operation, algorithm)` pairs and
+  `captured_crosses_fabric` locality on which a `calibrated` profile was
+  actually measured (`(("all-reduce", "ring"), False)` on
+  `b200-nccl-2.27-local-v1` and `(("all-reduce", "ring"), True)` on
+  `a100-nccl-2.31-cross-node-socket-v1`). A profile whose point
   value falls outside its own declared band is refused at construction, and a
   width no band anchors fails closed. An envelope additionally declares a
-  point-of-use class per arm, because a number calibrated on one operation
-  shape or topology is not calibrated when an envelope charges it for another:
-  `b200-nccl-2.27-local-v1` is `calibrated` as an object and both envelopes
-  publish it as `transferred-at-use`, which is the class the run record
-  carries. Only a `calibrated` profile may be downgraded and every downgrade
-  states its reason.
+  conservative arm-level point-of-use class (`transferred-at-use` for
+  `b200-nccl-2.27-local-v1` on both envelopes), while
+  `collective_evidence_class` and `collective_evidence_note` on both the
+  profile and the envelope resolve the exact per-collective class for each
+  executed `(operation, algorithm, crosses_fabric)` tuple so
+  `StepCollectiveTimingOutcome.executed_collectives`
+  (`ExecutedCollectiveFixedCost`, summarized via `to_locality_record()` with
+  `dataclasses.asdict(outcome)` kept byte-identical) credits `calibrated` where
+  the capture's operation and locality match and `transferred-at-use` where
+  either differs. Only a `calibrated` profile may be downgraded and every
+  downgrade states its reason.
 - `b200-nccl-2.27-cross-node-provisional-v1` is provisional-transferred and
   never calibrated. Every fabric step is the measured 2,000,000 ps propagation
   reference plus a per-step initiation term: nothing at the lower edge,
@@ -364,7 +413,10 @@ projection without charging the analytic local duration again.
   rank frontiers, including a zero-byte semantic collective when every routed
   destination is local. It consumes no `StepRecord` after lowering.
 - `project_execution_graph_goal` is the checked active projection. It assigns
-  graph operations to canonical causal-level artifacts, renders supported
+  graph operations to canonical causal-level artifacts (including mixed
+  proper-subgroup intra-node TP collectives followed by wider cross-node EP
+  synchronization joins when non-TP sibling compute is duration-dominated and
+  rank-idle across the subgroup stages, closing BACK-44), renders supported
   rank-local relations with structured provenance, records distributed
   whole-operation edges as ordered artifact boundaries and inventories other
   cross-artifact edges. `verify_execution_goal_projection` independently
@@ -901,48 +953,75 @@ earlier 38 percent figure divided by a 1.916754 ms step measured at
 is the freeze's napkin line that charged an aggregate byte count to a single
 link and overstated the serialization surplus eightfold.
 
-One rendered surface and one prose projection are stale across TRAF-33, and
-TRAF-41 owns both. The Granite live cells of the collective plan default study
-declare one 8-rank group as both the tensor-parallel and the expert-parallel
-group over expert-parallel dims, so their 709,803,840 ps TTFT, 132,794,880 ps
-TPOT and transport rows were measured with 48 rather than 24 allreduces per
-step and must be rerun. The composed step budget study's measured
-1,446,145,392 ps collective floor is 48 MoE all-to-alls at `tp_ranks=(0,)`,
-which this change does not touch and a rerun reproduces exactly; what is stale
-there is its counterfactual paragraph projecting that a 24-layer model's
-tensor-parallel allreduces would add another 1,446,145,392 ps and be 74.73 to
-75.45 percent of the composed step, since under a declared reducing all-to-all
-group the projected addition is 723,072,696 ps. That paragraph needs amending
-rather than rerunning, and the measured floor is never halved. Both studies'
-dense cells, including the 196,608-byte and 4,730,040 ps rank-order row, are
-unaffected, as are the MoE studies that render an expert-parallel group with a
-tensor-parallel world of one.
+On 2026-12-30 TRAF-41 closed, requalifying the one rendered surface and
+amending the one prose projection that TRAF-33 had left stale
+([collective_plan_default_requal_v1](../../examples/collective_plan_default_requal_v1/RESULTS.md)).
+Rerunning `examples/collective_plan_default_v1` (`20/20` scored instances across
+`4/4` families, all fatal guards held) moved its Granite live cells (`tp_ranks`
+and `ep_ranks` both `(0, 8, 16, 24, 32, 40, 48, 56)`) from `48` to `24`
+attention-site TP ring all-reduces alongside `48` MoE pairwise all-to-alls
+(`3,024` messages, `74,317,824` prefill and `4,128,768` decode fabric bytes,
+`616,906,560 ps` TTFT and `127,633,920 ps` TPOT at `400 Gbit/s`,
+`1,134,477,120 ps` TTFT and `156,387,840 ps` TPOT at `200 Gbit/s`, `2.0000`
+inverse-rate ratios), while keeping every dense cell (`196,608` bytes and
+`4,730,040 ps`, `559`-byte wire anchor) and all `18` `moe_tp_sites_v1` dense
+rows byte-identical. In `examples/composed_step_budget_v1/RESULTS.md`, the
+reducing-EP counterfactual addition was amended to
+`24 * 30,128,029 = 723,072,696 ps` (`24.92` to `37.72` percent of the composed
+decode step, with `1,446,145,392 ps` retained explicitly for naive expert
+parallelism), leaving the measured `1,446,145,392 ps` `48`-all-to-all floor at
+`tp_ranks=(0,)` untouched.
 
 The corrected inventory and the fixed-cost envelope were exercised together on
 a live chain for the first time by
 [examples/sglang_composed_deployment_v1](../../examples/sglang_composed_deployment_v1/RESULTS.md).
 Its intra-node cell declares one 8-rank group as both the tensor-parallel and
-the expert-parallel group over expert-parallel dims, which is the shape TRAF-41
-has to requalify elsewhere, and it reported the corrected 24 attention
+the expert-parallel group over expert-parallel dims, the same shape TRAF-41
+requalified on the plan-default Granite live arm, and it reported the corrected 24 attention
 allreduces plus 48 MoE all-to-alls on every one of its steps, 408 executed
 artifacts, with the summed base equal to the collective count times the arm
 constant exactly, which is the check that a ring is charged once rather than
-once per round. Two limits of the fixed-cost surface became measurable there
-and are registered as TRAF-42. The realized bracket the envelope publishes,
-`[2,000,000, 32,128,029]` ps at width 8, adds a propagation reference that an
-all-intra-node step never charges, so the local path realizes
-`[0, 30,128,029]` and its `off` arm has no physical floor; the cell measures
-885 ns per collective on its first prefill step, all of it endpoint
-serialization. And the applied evidence class is per arm, so the same cell has
-to publish `transferred-at-use` for a surcharge that is 723,072,696 ps at the
-capture's own operation and interconnect and 1,446,145,392 ps by transfer. The
-study also confirms that a resolved profile replaces the declared NVLink
-endpoint rate as well as adding a surcharge: the same step's local service is
-10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the profile's
-70,027,079,100 bytes/s, so on a locality-bearing cell the `lower` arm is a
-bandwidth arm rather than a null arm. That coupling is intended, since the
-intercept and the slope were fitted together, and it is recorded here so a
-study reports all three arms rather than treating `lower` as `off`.
+once per round. Two limits of the fixed-cost surface became measurable there,
+were registered as TRAF-42, and are now closed by
+[examples/collective_fixed_cost_locality_v1](../../examples/collective_fixed_cost_locality_v1/RESULTS.md)
+(6/6 fatal guards, 12/12 exact-oracle rows, 6/6 prospective behavioral
+instances across 3 families, and 6/6 refusal controls held in separate classes
+and never summed). First, `realized_fixed_cost_ps` and `realized_bracket_ps`
+now condition `propagation_reference_ps` on `crosses_fabric`, so
+`intra-node-fixed-cost-v1` publishes `[0, 30,128,029]` ps at width 8 on an
+all-intra-node collective (`off` has no physical propagation floor, measuring
+885 ns per collective on the composed deployment study's first prefill step,
+all endpoint serialization) and `[2,000,000, 32,128,029]` ps when crossing the
+fabric. Second, `StepCollectiveTimingOutcome.executed_collectives`
+(`ExecutedCollectiveFixedCost`) attaches per-collective locality, realized
+fixed cost and `collective_evidence_class` without altering
+`dataclasses.asdict(outcome)`, partitioning an intra-node TP8 plus
+reducing-EP8 MoE step under `intra-node-fixed-cost-v1` `upper` automatically
+into 24 `calibrated` `all-reduce`s (723,072,696 ps) and 48
+`transferred-at-use` `all-to-allv`s (1,446,145,392 ps), crediting all 48
+`all-reduce`s as `calibrated` (1,446,145,392 ps) on intra-node dense TP8, and
+carrying both `[0, 15,745,167]` ps local and `[2,000,000, 17,745,167]` ps
+fabric brackets inside one two-node BACK-43 mixed-locality step while
+reproducing `collective_fixed_cost_envelope_v1` at 0 ps residual. The composed
+deployment study also confirms that a resolved profile replaces the declared
+NVLink endpoint rate as well as adding a surcharge: the same step's local
+service is 10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the
+profile's 70,027,079,100 bytes/s, so on a locality-bearing cell the `lower`
+arm is a bandwidth arm rather than a null arm. That coupling is intended, since
+the intercept and the slope were fitted together, and it is recorded here so a
+study reports all three arms rather than treating `lower` as `off`. Opt-in
+backend-propagation deduplication (TRAF-37) is validated by
+[examples/collective_propagation_dedup_v1](../../examples/collective_propagation_dedup_v1/RESULTS.md)
+(6/6 fatal guards, 8/8 exact-oracle rows, 6/6 prospective behavioral instances
+across 3 families, and 6/6 refusal controls held in separate classes and never
+summed): subtracting `min(source_transport_ps[W], propagation_reference_ps)`
+only when `op_crosses_fabric` is true leaves all-intra-node NVLink predictions
+unchanged to 0 ps, cuts fabric 4 KiB held-out residuals across widths 2, 4 and
+8 from 2,284,032, 1,688,048 and 1,961,390 ps down to 284,032, 311,952 and
+38,610 ps (passing all three widths), removes the 18.65, 12.70 and 6.64 percent
+double-counted propagation surcharge (`-96,000,000` ps on a 48-fabric-collective
+step), and preserves `composed_step_budget_v1`, `collective_latency_floor_v1`
+and `collective_fixed_cost_locality_v1` at 0 ps residual when left off.
 
 The interim collective-registration cost is implemented in
 `simllm.traffic.collective_registration` and gated at the mirrored plugin seam
@@ -1196,9 +1275,23 @@ combine bytes per rank. The isolated-engine default is unchanged. The
 existing MiniMax publication is complete only for its pinned legacy authority.
 Its EP 8 PASS holds only under that legacy authority pin; explicit successor
 binding gives quotient 0.946736591 against the MiniMax freeze's
-packet-over-external floor of 1.0 and therefore refutes the cell. The rebinding
-and superseding publication are registered in TRAF-83 rather than silently
-defaulted. TRAF-76's aggregate surface records a post-specified regression on
+packet-over-external floor of 1.0 and therefore refutes the cell. That
+rebinding and superseding publication (TRAF-83) are now closed by
+[examples/minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md)
+(NONVOID: 6/6 fatal guards, 8/8 exact-oracle rows, 5/6 unwidened prospective
+behavioral instances with F1 ledgered on B3's legacy W=8 65,536 B vs 1,048,576 B
+piecewise-BIC boundary inversion plus 1/1 post-specified PS1, and 8/8 refusal
+controls held in separate classes): `resolve_h200_collective_authority`,
+`HtsimStepSinkConfig.collective_floor_authority`,
+`compare_collective_service_to_floor`, and `--authority` require explicit
+selection among `"off"`, `h200-nccl-2.26.2-aggregate-floor-v1` and
+`h200-nccl-2.26.2-aggregate-anchor-v4` (refusing implicit aliases), preserve
+the default `"off"` path and all legacy MiniMax artifacts byte for byte, and
+republish MiniMax Family D as 0 of 3 under successor binding (`EP 8`
+`1.819675065` ms, quotient `0.946736591 < 1.0` `REFUTED`; `EP 32` and `EP 128`
+direct unfitted ranks rejected and explicit rank-8 compatibility donor
+transfers `REFUTED` at `0.435918938` and `0.847299382`; `EP 256` kept
+`UNSCORED DIAGNOSTIC` at `1.218996537`). TRAF-76's aggregate surface records a post-specified regression on
 an adaptively reused 63-cell evaluation set with training-cell-only numeric
 evaluation: all 63 H200 cells pass with 2.5010 percent median, 8.6958 percent
 p95 and 9.9262 percent maximum relative error. The matched D8 coordinate moves
@@ -1282,6 +1375,18 @@ submission cannot reserve past service and a read response cannot bypass its
 request. Logical completion and physical drain are separate observables. This
 is component correctness; TRAF-45 owns live request latency and physical switched
 attachment, while TRAF-73 and TRAF-86 own hardware identification.
+
+The [MoE layer-ordering study](../../examples/moe_layer_ordering_v1/RESULTS.md)
+closes TRAF-9 (`PASS`: `6/6` fatal guards, `6/6` exact-oracle rows at `0 ps`
+residual, `6/6` prospective behavioral instances across `3` families, and `6/6`
+refusal controls in separate classes, `calibration_claim: false`). Splitting
+MoE compute around `dispatch` and `combine` with zero `calc 0` gates preserves
+balanced `whole-layer-serial` makespans and artifacts byte for byte while
+exposing hot-rank expert straggler delays (`+15.0 ms` prefill `TTFT` and
+`+6.0 ms` decode `TPOT` in `HtsimStepSink`), staggered-combine `W=8` packet
+incast relief (`-40,960 ps`), causal `TP=4 != EP=2` post-combine `mlp`
+all-reduce ordering, and `0 ps`-exact shared-expert stream overlap on `cpu 1`
+across fluid and packet `rnic-nn` sweeps.
 
 ## Open tasks
 
@@ -1481,15 +1586,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   the resulting TTFT or TPOT change against held-out multi-node evidence.
   TRAF-26 owns supplying complete peer workloads; this entry owns the active
   surrogate's routing-geometry precision.
-- TRAF-75 (Precision; P1; M): propagate separate expert-dispatch and
-  expert-combine element widths from supported framework configuration through
-  the execution graph and traffic lowering. The traffic seam accepts explicit
-  directional precision, while callers that omit it retain the exact symmetric
-  model-dtype baseline. Acceptance covers FP8 dispatch with ordinary BF16
-  combine, an explicitly enabled low-precision combine mode, and the symmetric
-  bypass, then demonstrates the expected byte and TTFT or TPOT changes through
-  the supported metric chain. This entry owns combine-precision selection;
-  TRAF-78 owns destination geometry and TRAF-77 owns transport calibration.
 - TRAF-76 (Precision; P1; L): complete H200 intra-node collective precision
   beyond the selectable aggregate completion authority. The
   [completion publication](../../examples/collective_floor_calibration_v1/COMPLETION_RESULTS.md)
@@ -1513,14 +1609,16 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   0.946736591 against the MiniMax freeze's packet-over-external requirement of
   at least 1.0 and refutes it. MiniMax Family D is 0 of 3 under
   successor binding; EP 32 and EP 128 remain refuted legacy rank-8 donor
-  transfers, and the successor rejects their unfitted ranks. TRAF-83 owns the
-  explicit rebinding and superseding publication with unchanged bands, so no
-  successor is silently defaulted. Attempt 0005 remains visible as a 46-of-63
-  refutation of the paired-operation trend ratio. TRAF-76 stays open for the
-  packet integration in TRAF-82, the MiniMax rebinding in TRAF-83 and genuinely
+  transfers, and the successor rejects their unfitted ranks.
+  [examples/minimax_successor_authority_v1](../../examples/minimax_successor_authority_v1/RESULTS.md)
+  closes TRAF-83 with explicit authority selection across every consumer and
+  unchanged bands, so no successor is silently defaulted. Attempt 0005 remains
+  visible as a 46-of-63 refutation of the paired-operation trend ratio. TRAF-76
+  stays open for the packet integration in TRAF-82 and genuinely
   independent H200 validation in TRAF-84. TRAF-77 owns cross-node transport
-  calibration, TRAF-78 owns destination geometry, TRAF-75 owns directional
-  precision selection, and COMP-89 owns independent calibration of the
+  calibration, TRAF-78 owns destination geometry, directional dispatch and
+  combine precision selection landed in TRAF-75, and COMP-89 owns independent
+  calibration of the
   external NCCL extrapolation.
 - TRAF-82 (Precision; P1; L): complete the packetized H200 intra-node
   collective. The
@@ -1539,22 +1637,8 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   timing is enabled, deterministic replay and a byte-identical identity off
   path. Until then the nonzero-fan-in packet mechanism remains an explicitly
   transferred local component and TRAF-76 stays open. This entry's packet
-  scope is unchanged; landing it alone does not close TRAF-76 while TRAF-83
-  and TRAF-84 remain open.
-- TRAF-83 (Precision; P1; M): explicitly rebind and supersede the MiniMax
-  expert-parallel scaling publication under the completed aggregate authority,
-  without changing any frozen band. Preserve the legacy publication and its
-  authority pin, then predeclare the successor binding and republish Family D.
-  The exact EP 8 coordinate uses the same operations, rank, 196,608 operation
-  bytes, 65 repeats and 1.922050 ms external arm; its successor quotient is
-  0.946736591, below the frozen packet-over-external floor of 1.0, so the
-  legacy EP 8 PASS reverses to a refutation. EP 32 and EP 128 remain refuted
-  rank-8 donor transfers under the legacy authority, while the successor
-  rejects their unfitted ranks. Acceptance makes the authority choice explicit
-  at every consumer, preserves the legacy off path byte for byte, reports
-  successor Family D as 0 of 3 unless new predeclared evidence changes a cell,
-  and publishes the superseding MiniMax result without silently changing a
-  default.
+  scope is unchanged; landing it alone does not close TRAF-76 while TRAF-84
+  remains open.
 - TRAF-84 (Precision; P1; L): independently validate the completed H200
   aggregate surface on cells never used in any fitting, model-form selection,
   branch selection, threshold selection or prior evaluation decision. Freeze
@@ -1800,19 +1884,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   `NCCL_DEBUG=INFO` as that study did. Acceptance adds the measured widths to
   `a100-nccl-2.31-cross-node-socket-v1` behind a fresh freeze and preserves the
   width-2 row exactly.
-- TRAF-37 (Precision; P1; M): stop charging one propagation delay twice under
-  an active arm. The intercept is added outside `max(local_service,
-  fabric_service)` while the fabric service already contains one propagation
-  delay, so the realized per-collective fixed cost is `intercept +
-  propagation_reference_ps`, which over-counts a source capture that was
-  itself a complete fixed cost by up to 2.000 us per collective: 6.6 percent
-  at width 8, 12.7 percent at width 4 and 18.7 percent at width 2 of the
-  intra-node arm. Identify how much of each source intercept is transport that
-  the backend already prices, subtract only that part, and require the
-  corrected arm to reproduce the source capture's held-out completions at least
-  as well as the current one. The uncorrected charge stays available as the
-  explicit accepted baseline so the composed-step-budget and collective-floor
-  results remain reproducible byte for byte.
 - TRAF-39 (Precision; P1; M): identify the per-collective fixed cost of a
   pairwise ALL-TO-ALLV separately from the ring ALL-REDUCE the profiles are
   fitted on. Every shipped profile applies an ALL-REDUCE intercept unchanged to
@@ -1972,10 +2043,13 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   responses, so those terms still need independent primitive probes. The
   [identification capture](../../examples/nccl_channel_fifo_v1/hardware_expectations.md)
   keeps requested and realized channels separate; incomplete or unrealized
-  controls cannot establish a causal service-cost contrast. Buffered Simple
-  read placement on Ampere must be represented by TRAF-93 before that default
-  source branch qualifies. TRAF-94 supplies independently identified costs;
-  TRAF-54 remains the wider protocol integration task. No hardware bar changes.
+  controls cannot establish a causal service-cost contrast. The
+  [Simple buffered-read study](../../examples/nccl_simple_read_v1/RESULTS.md)
+  closes TRAF-93 so `connection_mode="buffered_read"` executes sender-local
+  Simple FIFOs and gated peer reads on the retained calendar before fitting
+  Ampere's default read-capable branch. TRAF-94 supplies independently
+  identified costs; TRAF-54 remains the wider protocol integration task. No
+  hardware bar changes.
   The completed [A100 identification](../../examples/nccl_channel_fifo_v1/HARDWARE_RESULTS.md)
   contains 1,398 five-repeat payload/control points. At 1 MiB and 32 active
   LL128 channels, an 8-to-32-SM green-context intervention reduces time from
@@ -2327,16 +2401,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   expectations remain unchanged. H1, H2 and H3 are registered but not run, so
   no candidate value or policy is promoted and TRAF-73 remains open.
 
-- TRAF-9 (Precision; P1; M): MoE layer op ordering. `render_step_goal` renders
-  one calc per layer followed by the TP allreduces and then dispatch and
-  combine back to back; a real MoE layer splits its compute around the
-  all-to-alls (attention and router before dispatch, expert MLP between
-  dispatch and combine) and may overlap shared-expert work with the a2avs. The
-  serial whole-layer calc keeps the makespan correct only to first order.
-  P1 since 2026-09-07: the split decides how much expert compute can overlap
-  the dispatch and combine all-to-alls, which the expert-parallel tail studies
-  price.
-
 - TRAF-89 (Precision; P2; S): account for the one-nanosecond `calc 0` joins in
   the exact standalone ring oracle. The collective width tail study's eight
   standalone ring points and four rate relations miss their zero-tolerance
@@ -2465,53 +2529,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   allgather and reduce-scatter rendering with its own byte oracle, and
   byte-identical renders for the declared and omitted-group paths that exist
   today.
-- TRAF-41 (Completeness; P1; M): requalify the one rendered surface and amend
-  the one prose projection that the TRAF-33 inventory correction made stale.
-  The rendered surface is the Granite live cells of the collective plan
-  default study, which declare one 8-rank group as both the tensor-parallel
-  and the expert-parallel group, so their 709,803,840 ps TTFT, 132,794,880 ps
-  TPOT and transport rows were measured with 48 rather than 24 allreduces per
-  step; those cells must be rerun. The prose projection is the composed step
-  budget study's counterfactual paragraph, which reasons that adding a
-  24-layer model's tensor-parallel allreduces would add
-  `48 * 30,128,029 = 1,446,145,392` ps and be 74.73 to 75.45 percent of the
-  composed step; under a declared reducing all-to-all group the counterfactual
-  addition is `24 * 30,128,029 = 723,072,696` ps and that paragraph must be
-  amended rather than rerun. That study's measured 1,446,145,392 ps collective
-  floor is 48 MoE all-to-alls at `tp_ranks=(0,)`, which this change does not
-  touch and a rerun reproduces exactly, so acceptance must never halve the
-  measured floor. Keep both studies' dense cells byte-identical.
-
-- TRAF-42 (Completeness; P1; M): stop the collective fixed-cost surface from
-  describing itself as if every collective crossed the fabric. One root cause
-  with two observable consequences, both first exposed by the intra-node cell
-  of
-  [examples/sglang_composed_deployment_v1](../../examples/sglang_composed_deployment_v1/RESULTS.md).
-  First, `CollectiveLatencyProfile.realized_fixed_cost_ps` adds
-  `propagation_reference_ps` unconditionally, so
-  `intra-node-fixed-cost-v1` publishes `realized_bracket_ps` of
-  `[2,000,000, 32,128,029]` ps at width 8 while an all-intra-node step invokes
-  no fabric backend and therefore realizes `[0, 30,128,029]`. That cell
-  measures 885 ns per collective on its first prefill step, all of it endpoint
-  serialization, so the `off` arm on the local path carries no physical floor
-  at all, and the envelope's own claim string, the floor profile's transfer
-  text and the interface paragraph of this document each overstate the lower
-  edge by exactly one propagation reference. Second, the applied evidence
-  class is per arm rather than per operation shape, so a cell that charges the
-  same profile at its captured operation and interconnect for some collectives
-  and by transfer for others has to publish the conservative single class for
-  all of them: that cell charges the intra-node NVLink ALL-REDUCE intercept to
-  24 ALL-REDUCEs per step at their captured shape, worth 723,072,696 ps, and
-  to 48 pairwise ALL-TO-ALLVs by transfer, worth 1,446,145,392 ps, and the
-  split had to be derived by hand from the inventory. Identifying observables:
-  the realized fixed cost a locality-bearing cell actually charges, and the
-  evidence class attached to each executed collective in the run record.
-  Acceptance requires the realized bracket to match what the selected path
-  charges, one evidence class per executed collective, and every accepted
-  all-remote run record to stay byte-identical. This is the record surface,
-  not the measurement: TRAF-39 owns capturing an ALL-TO-ALLV intercept of its
-  own, and this task is what lets a record say which collectives a single
-  table was and was not fitted on, whether or not that capture ever lands.
 
 - TRAF-44 (Completeness; P1; M): add a selectable A100-scoped intra-node
   collective profile so an A100 study stops borrowing B200 numbers. The only
@@ -2569,37 +2586,18 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   inventing order between independent operations and retain every supported
   projection byte and timestamp exactly.
 
-- TRAF-93 (Completeness; P1; M): implement buffered Simple peer reads on the
-  retained calendar. **Major finding:** the separate A100 placement audit
-  confirms sender-side Simple buffers in the default read-capable connection;
-  the current `connection_mode="buffered"` executes receiver-side writes.
-  This changes the dependency graph and prevents qualification of default
-  A100 Simple. It does not explain residuals whose selected protocol is LL128.
-  The [expectations-only freeze](../../examples/nccl_simple_read_v1/expectations.md)
-  is `a7e5db7d`; implementation and model study have not started. Next owner:
-  extend `NcclRingProgram`/`NcclExecutionConfig` with explicit `buffered_read`;
-  preserve LL/LL128 writes; execute sender-local FIFO stores, ordered tail
-  publication, receiver-issued requests, owner-memory service after request
-  arrival, dependent responses, consumer work and head return. Extend the
-  existing `GpuPeerPacketSession`/`NvlinkCausalEngine` response gate rather
-  than adding another clock or an unconditional round-trip cost. Source-memory
-  service must share the owning GPU's memory resource without requiring the
-  sender block to remain resident. Join each extent to its connection, stripe
-  and sequence. Acceptance is the frozen request/service/response order,
-  exact isolated-delay and memory-rate relations, empty-slice and reuse
-  guards, original-graph TTFT/TPOT deltas under link-rate and SM sweeps, and
-  exact write/source-off bypass. Keep unsupported registered/direct-read,
-  proxy and switched paths explicit under TRAF-54. Completing this task
-  enables the source branch; TRAF-94 and TRAF-43 retain physical cost and
-  accuracy qualification.
 - TRAF-54 (Completeness; P1; L): land the packetized NCCL and RCCL collective
   protocol layer over the GPU ports. The opt-in buffered Ring float32
-  peer-write source slice executes LL, LL128 and Simple on two/four-rank direct meshes
+  source slice executes LL, LL128 and Simple (`connection_mode` in
+  `("buffered", "buffered_read")`) on two/four-rank direct meshes
   through `PeerPacketConfig.nccl` and the retained physical calendar. Its
   declared GPU costs are uncalibrated. The
   [channel execution study](../../examples/nccl_channel_fifo_v1/RESULTS.md)
-  checks partial-warp stores, shared connection sequences, finite SM residency,
-  source progress, and the original graph's token metrics. Hardware
+  and [Simple buffered-read study](../../examples/nccl_simple_read_v1/RESULTS.md)
+  check partial-warp stores, sender-local Simple FIFOs with gated peer-read
+  request/owner-memory/response ordering (TRAF-93 closed), shared connection
+  sequences, finite SM residency, source progress, and the original graph's
+  token metrics. Hardware
   identification follows the separately frozen
   [Merlin control matrix](../../examples/nccl_channel_fifo_v1/hardware_expectations.md).
   Hardware qualification and the wider source paths follow the
@@ -2634,13 +2632,12 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   and byte/control transitions are separate fatal guards from timing accuracy.
   Source instruction groups remain declared service units until independent
   instruction, memory, polling and publication probes identify their costs.
-  TRAF-93 owns the major buffered Simple read finding and its implementation;
-  TRAF-94 owns standardized primitive cost identification. Buffered Simple
-  read placement, registered/direct-read, proxy and switched branches reject
-  explicitly. The pinned source selects sender-side Simple
-  buffers on direct Ampere NVLink by default, so the write-only Simple path
-  cannot qualify that default. Its physical read request/response dependencies
-  must land before fitting A100 Simple. Per-channel Ring permutations, separate
+  TRAF-93 closed buffered Simple read placement (`connection_mode="buffered_read"`);
+  TRAF-94 owns standardized primitive cost identification. Registered/direct-read,
+  proxy and switched branches reject explicitly. The pinned source selects
+  sender-side Simple buffers on direct Ampere NVLink by default, and its
+  physical read request, owner-memory service and response dependencies are now
+  executable before fitting A100 Simple. Per-channel Ring permutations, separate
   per-SM shared-memory service, minimum allocated block warps and source-to-
   packet identity joins are executable. Actual source traces, selected buffer
   placement, channel partitions and binary resource footprints still require
