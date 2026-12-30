@@ -5,9 +5,14 @@ its append-only observation rows and emits an ordered projection with stable
 logical request and pool identities. It neither predicts an allocation nor
 changes a cache decision.
 
-This first slice sizes one block across all layers served by a pool. It does
-not invent per-layer traffic, native reference counts, or framework
-correlation identifiers that the sidecar does not carry.
+The first slice (``simllm-vllm-kv-projection-v1``) sizes one block across all
+layers served by a pool without native reference counts or reserve correlation.
+The v2 slice (``simllm-vllm-kv-projection-v2``) projects native ``BlockPool``
+reference-count and hash-residency transitions (``TOUCH`` vs ``RETAIN``, and
+``FREE`` strictly on discarded unhashed blocks) together with pre-decision
+``allocate_slots`` reserve attempts, allocation epochs, outcomes, and 1-to-1
+preemption / eviction / retry correlations while preserving zero invented
+memory-service bytes.
 """
 
 from __future__ import annotations
@@ -18,10 +23,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeAlias
 
-from simllm.adapters.vllm.oracle import ORACLE_OBSERVATION_SCHEMA
+from simllm.adapters.vllm.oracle import (
+    ORACLE_OBSERVATION_SCHEMA,
+    ORACLE_OBSERVATION_SCHEMA_V2,
+)
 from simllm.core import KvCacheAction, KvCacheWork, KvPoolSpec
 
 VLLM_KV_PROJECTION_SCHEMA = "simllm-vllm-kv-projection-v1"
+VLLM_KV_PROJECTION_SCHEMA_V2 = "simllm-vllm-kv-projection-v2"
 
 VllmKvOperation: TypeAlias = tuple[str, KvCacheWork]
 
@@ -43,6 +52,22 @@ _KNOWN_NON_EVENT_KINDS = frozenset(
 )
 _KNOWN_KINDS = _EVENT_KINDS | _KNOWN_NON_EVENT_KINDS
 
+_V2_EVENT_KINDS = frozenset(
+    {
+        "allocation",
+        "eviction",
+        "hash-commit",
+        "pool-touch",
+        "prefix-hit",
+        "preemption",
+        "release",
+        "reserve-attempt",
+        "reserve-outcome",
+    }
+)
+_V2_NON_EVENT_KINDS = _KNOWN_NON_EVENT_KINDS | frozenset({"pool-step-snapshot"})
+_V2_KNOWN_KINDS = _V2_EVENT_KINDS | _V2_NON_EVENT_KINDS
+
 
 def _positive_int(name: str, value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
@@ -57,6 +82,12 @@ def _nonnegative_int(name: str, value: object) -> int:
         raise TypeError(f"{name} must be an integer")
     if value < 0:
         raise ValueError(f"{name} must be nonnegative")
+    return value
+
+
+def _bool_val(name: str, value: object) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be a boolean")
     return value
 
 
@@ -121,15 +152,96 @@ class VllmKvGeometry:
 
 
 @dataclass(frozen=True)
+class VllmKvReserveDecision:
+    """One native ``allocate_slots`` capacity decision and its 1-to-1 joins."""
+
+    attempt_id: int
+    attempt_index: int
+    allocation_epoch: int
+    correlation_id: str
+    request_id: str
+    request_status: str
+    stage: str
+    num_new_tokens: int
+    num_new_computed_tokens: int
+    required_blocks: int
+    new_blocks_needed: int
+    evictable_prefix_blocks: int
+    watermark_blocks: int
+    reserved_blocks: int
+    available_blocks: int
+    free_blocks_before: int
+    free_blocks_after: int
+    outcome: str
+    consequence: str
+    preceding_refused_attempt_id: int | None = None
+    retry_attempt_id: int | None = None
+    reserve_operation_id: str | None = None
+    allocate_operation_id: str | None = None
+    evict_operation_ids: tuple[str, ...] = ()
+    touch_operation_ids: tuple[str, ...] = ()
+    hash_commit_operation_ids: tuple[str, ...] = ()
+    preempted_request_id: str | None = None
+    preemption_operation_id: str | None = None
+    preemption_release_operation_ids: tuple[str, ...] = ()
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "allocate_operation_id": self.allocate_operation_id,
+            "allocation_epoch": self.allocation_epoch,
+            "attempt_id": self.attempt_id,
+            "attempt_index": self.attempt_index,
+            "available_blocks": self.available_blocks,
+            "consequence": self.consequence,
+            "correlation_id": self.correlation_id,
+            "evict_operation_ids": list(self.evict_operation_ids),
+            "evictable_prefix_blocks": self.evictable_prefix_blocks,
+            "free_blocks_after": self.free_blocks_after,
+            "free_blocks_before": self.free_blocks_before,
+            "hash_commit_operation_ids": list(self.hash_commit_operation_ids),
+            "new_blocks_needed": self.new_blocks_needed,
+            "num_new_computed_tokens": self.num_new_computed_tokens,
+            "num_new_tokens": self.num_new_tokens,
+            "outcome": self.outcome,
+            "preceding_refused_attempt_id": self.preceding_refused_attempt_id,
+            "preempted_request_id": self.preempted_request_id,
+            "preemption_operation_id": self.preemption_operation_id,
+            "preemption_release_operation_ids": list(
+                self.preemption_release_operation_ids
+            ),
+            "request_id": self.request_id,
+            "request_status": self.request_status,
+            "required_blocks": self.required_blocks,
+            "reserve_operation_id": self.reserve_operation_id,
+            "reserved_blocks": self.reserved_blocks,
+            "retry_attempt_id": self.retry_attempt_id,
+            "stage": self.stage,
+            "touch_operation_ids": list(self.touch_operation_ids),
+            "watermark_blocks": self.watermark_blocks,
+        }
+
+
+@dataclass(frozen=True)
 class VllmKvProjection:
     """One qualified manager geometry and its ordered read-only projection."""
 
     geometry: VllmKvGeometry
     operations: tuple[VllmKvOperation, ...]
     source_event_count: int
+    schema: str = VLLM_KV_PROJECTION_SCHEMA
+    usable_blocks: int | None = None
+    reserve_decisions: tuple[VllmKvReserveDecision, ...] = ()
+    pool_snapshots: tuple[dict[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
         _nonnegative_int("source_event_count", self.source_event_count)
+        if self.schema not in {
+            VLLM_KV_PROJECTION_SCHEMA,
+            VLLM_KV_PROJECTION_SCHEMA_V2,
+        }:
+            raise ValueError(f"unsupported KV projection schema {self.schema!r}")
+        if self.usable_blocks is not None:
+            _positive_int("usable_blocks", self.usable_blocks)
         operation_ids = tuple(operation_id for operation_id, _ in self.operations)
         if len(operation_ids) != len(set(operation_ids)):
             raise ValueError("KV projection operation IDs must be unique")
@@ -141,6 +253,17 @@ class VllmKvProjection:
     @property
     def pool_spec(self) -> KvPoolSpec:
         return self.geometry.pool_spec
+
+    @property
+    def usable_pool_spec(self) -> KvPoolSpec:
+        if self.usable_blocks is None:
+            return self.geometry.pool_spec
+        return KvPoolSpec(
+            pool_id=self.geometry.pool_id,
+            block_bytes=self.geometry.block_bytes,
+            block_tokens=self.geometry.block_tokens,
+            capacity_blocks=self.usable_blocks,
+        )
 
 
 def _request_mapping(rows: tuple[Mapping[str, Any], ...]) -> dict[str, str]:
@@ -176,6 +299,24 @@ def _blocks(row: Mapping[str, Any], *, row_index: int) -> tuple[str, ...]:
     return blocks
 
 
+def _int_list(row: Mapping[str, Any], field_name: str, *, expected_len: int, row_index: int) -> tuple[int, ...]:
+    raw = row.get(field_name)
+    if not isinstance(raw, list) or len(raw) != expected_len:
+        raise ValueError(
+            f"sidecar row {row_index} {field_name} must be a list of length {expected_len}"
+        )
+    return tuple(_nonnegative_int(field_name, val) for val in raw)
+
+
+def _bool_list(row: Mapping[str, Any], field_name: str, *, expected_len: int, row_index: int) -> tuple[bool, ...]:
+    raw = row.get(field_name)
+    if not isinstance(raw, list) or len(raw) != expected_len:
+        raise ValueError(
+            f"sidecar row {row_index} {field_name} must be a list of length {expected_len}"
+        )
+    return tuple(_bool_val(field_name, val) for val in raw)
+
+
 def _event_tokens(
     row: Mapping[str, Any],
     blocks: tuple[str, ...],
@@ -186,7 +327,7 @@ def _event_tokens(
 ) -> int:
     tokens = _nonnegative_int("token_count", row.get("token_count"))
     expected = len(blocks) * geometry.block_tokens
-    if kind == "prefix-hit":
+    if kind in {"prefix-hit", "pool-touch"}:
         if tokens > expected or (not blocks and tokens):
             raise ValueError(
                 f"sidecar row {row_index} prefix hit carries {tokens} tokens "
@@ -206,8 +347,9 @@ def _logical_request_id(
     mapping: Mapping[str, str],
     *,
     row_index: int,
+    field_name: str = "request_id",
 ) -> str:
-    native = _text("request_id", row.get("request_id"))
+    native = _text(field_name, row.get(field_name))
     if not mapping:
         return native
     logical = mapping.get(native)
@@ -218,36 +360,10 @@ def _logical_request_id(
     return logical
 
 
-def normalize_vllm_kv_events(
-    rows: Iterable[Mapping[str, Any]],
+def _qualify_manager(
+    normalized: tuple[Mapping[str, Any], ...],
     geometry: VllmKvGeometry,
-) -> VllmKvProjection:
-    """Project one sidecar into ordered ``KvCacheWork`` operations.
-
-    Every output operation is tied to its source-row ordinal. Generated
-    operation IDs supply stable projection identity but are not presented as
-    native framework correlation identifiers. Reference-sensitive ledger
-    replay remains VLLM-47 work.
-    """
-
-    if not isinstance(geometry, VllmKvGeometry):
-        raise TypeError("geometry must be a VllmKvGeometry")
-    normalized = tuple(rows)
-    for row_index, row in enumerate(normalized):
-        if not isinstance(row, Mapping):
-            raise TypeError(f"sidecar row {row_index} must be an object")
-        if row.get("schema") != ORACLE_OBSERVATION_SCHEMA:
-            raise ValueError(
-                f"sidecar row {row_index} has unsupported schema "
-                f"{row.get('schema')!r}"
-            )
-        kind = row.get("kind")
-        if kind not in _KNOWN_KINDS:
-            raise ValueError(
-                f"sidecar row {row_index} has unknown event kind {kind!r}; "
-                "update the KV normalization bridge before replaying this sidecar"
-            )
-
+) -> Mapping[str, Any]:
     managers = [
         (index, row)
         for index, row in enumerate(normalized)
@@ -269,7 +385,802 @@ def normalize_vllm_kv_events(
         raise ValueError(
             f"sidecar manager geometry at row {manager_index} disagrees with the pin"
         )
+    return manager
 
+
+def _normalize_vllm_kv_events_v2(
+    normalized: tuple[Mapping[str, Any], ...],
+    geometry: VllmKvGeometry,
+) -> VllmKvProjection:
+    for row_index, row in enumerate(normalized):
+        if row.get("schema") != ORACLE_OBSERVATION_SCHEMA_V2:
+            raise ValueError(
+                f"sidecar row {row_index} mixes schema {row.get('schema')!r} into v2 stream"
+            )
+        kind = row.get("kind")
+        if kind not in _V2_KNOWN_KINDS:
+            raise ValueError(
+                f"sidecar row {row_index} has unknown v2 event kind {kind!r}"
+            )
+
+    manager = _qualify_manager(normalized, geometry)
+    usable_blocks_raw = manager.get("usable_blocks")
+    usable_blocks = (
+        _positive_int("usable_blocks", usable_blocks_raw)
+        if usable_blocks_raw is not None
+        else geometry.capacity_blocks
+    )
+    if usable_blocks > geometry.capacity_blocks:
+        raise ValueError("usable_blocks cannot exceed configured capacity_blocks")
+
+    mapping = _request_mapping(normalized)
+
+    # First pass: index reserve-attempt and reserve-outcome pairs and check R4/R5.
+    attempts_by_id: dict[int, dict[str, Any]] = {}
+    outcomes_by_id: dict[int, dict[str, Any]] = {}
+    last_epoch = 0
+    for row_index, row in enumerate(normalized):
+        kind = row.get("kind")
+        if kind in {
+            "allocation",
+            "eviction",
+            "hash-commit",
+            "pool-step-snapshot",
+            "pool-touch",
+            "prefix-hit",
+            "preemption",
+            "release",
+            "reserve-attempt",
+            "reserve-outcome",
+        }:
+            epoch = _nonnegative_int("allocation_epoch", row.get("allocation_epoch"))
+            if epoch < last_epoch:
+                raise ValueError(
+                    f"sidecar row {row_index} allocation_epoch {epoch} decreased below {last_epoch}"
+                )
+            last_epoch = epoch
+
+        if kind == "reserve-attempt":
+            attempt_id = _positive_int("attempt_id", row.get("attempt_id"))
+            if attempt_id in attempts_by_id:
+                raise ValueError(f"duplicate reserve attempt_id {attempt_id}")
+            attempts_by_id[attempt_id] = {
+                "row_index": row_index,
+                "row": row,
+                "evict_ops": [],
+                "touch_ops": [],
+                "hash_ops": [],
+                "reserve_op": None,
+                "allocate_op": None,
+                "allocated_count_seen": 0,
+                "preempted_req": None,
+                "preemption_op": None,
+                "preemption_release_ops": [],
+                "retry_attempt_id": None,
+            }
+        elif kind == "reserve-outcome":
+            attempt_id = _positive_int("attempt_id", row.get("attempt_id"))
+            if attempt_id not in attempts_by_id:
+                raise ValueError(
+                    f"reserve-outcome at row {row_index} cites unknown attempt_id {attempt_id}"
+                )
+            if attempt_id in outcomes_by_id:
+                raise ValueError(f"duplicate reserve-outcome for attempt_id {attempt_id}")
+            outcomes_by_id[attempt_id] = {"row_index": row_index, "row": row}
+
+    if set(attempts_by_id) != set(outcomes_by_id):
+        missing = sorted(set(attempts_by_id) - set(outcomes_by_id))
+        raise ValueError(f"reserve-attempt rows missing reserve-outcome: {missing}")
+
+    for attempt_id, info in attempts_by_id.items():
+        att_row = info["row"]
+        out_row = outcomes_by_id[attempt_id]["row"]
+        corr = _text("correlation_id", att_row.get("correlation_id"))
+        if out_row.get("correlation_id") != corr:
+            raise ValueError(
+                f"attempt {attempt_id} correlation_id mismatch between attempt and outcome"
+            )
+        if out_row.get("request_id") != att_row.get("request_id"):
+            raise ValueError(
+                f"attempt {attempt_id} request_id mismatch between attempt and outcome"
+            )
+        outcome = _text("outcome", out_row.get("outcome"))
+        if outcome not in {"admitted", "refused"}:
+            raise ValueError(f"attempt {attempt_id} invalid outcome {outcome!r}")
+        alloc_ids = out_row.get("allocated_block_ids")
+        if not isinstance(alloc_ids, list):
+            raise TypeError(f"attempt {attempt_id} allocated_block_ids must be a list")
+        new_needed = _nonnegative_int(
+            "new_blocks_needed", att_row.get("new_blocks_needed")
+        )
+        req_blocks = _nonnegative_int("required_blocks", att_row.get("required_blocks"))
+        avail_blocks = int(att_row.get("available_blocks", 0))
+        if outcome == "admitted":
+            if len(alloc_ids) != new_needed:
+                raise ValueError(
+                    f"admitted attempt {attempt_id} new_blocks_needed={new_needed} "
+                    f"disagrees with {len(alloc_ids)} allocated blocks"
+                )
+        else:
+            if alloc_ids:
+                raise ValueError(
+                    f"refused attempt {attempt_id} unexpectedly carries allocated blocks"
+                )
+            if req_blocks <= avail_blocks:
+                raise ValueError(
+                    f"refused attempt {attempt_id} has required_blocks={req_blocks} "
+                    f"<= available_blocks={avail_blocks}"
+                )
+        preceding = att_row.get("preceding_refused_attempt_id")
+        if preceding is not None:
+            prec_id = _positive_int("preceding_refused_attempt_id", preceding)
+            if prec_id not in attempts_by_id or prec_id >= attempt_id:
+                raise ValueError(
+                    f"attempt {attempt_id} cites invalid preceding_refused_attempt_id {prec_id}"
+                )
+            if outcomes_by_id[prec_id]["row"].get("outcome") != "refused":
+                raise ValueError(
+                    f"attempt {attempt_id} cites non-refused preceding attempt {prec_id}"
+                )
+            if attempts_by_id[prec_id]["retry_attempt_id"] is None:
+                attempts_by_id[prec_id]["retry_attempt_id"] = attempt_id
+
+    next_token: dict[str, int] = {}
+    operations: list[VllmKvOperation] = []
+    pool_snapshots: list[dict[str, Any]] = []
+    source_event_count = 0
+
+    def append_op(
+        row_index: int,
+        suffix: str,
+        action: KvCacheAction,
+        *,
+        request_id: str | None = None,
+        block_ids: tuple[str, ...] = (),
+        token_start: int | None = None,
+        token_end: int | None = None,
+        placement_epoch: int,
+        reference_count: int | None = None,
+        cause: str | None = None,
+        correlation_id: str | None = None,
+    ) -> str:
+        operation_id = f"vllm-kv-{row_index:06d}-{suffix}"
+        operations.append(
+            (
+                operation_id,
+                KvCacheWork(
+                    action=action,
+                    pool_id=geometry.pool_id,
+                    request_id=request_id,
+                    block_ids=block_ids,
+                    token_start=token_start,
+                    token_end=token_end,
+                    dtype=geometry.dtype,
+                    byte_count=0,
+                    placement_epoch=placement_epoch,
+                    reference_count=reference_count,
+                    cause=cause,
+                    correlation_id=correlation_id,
+                ),
+            )
+        )
+        return operation_id
+
+    for row_index, row in enumerate(normalized):
+        kind = row.get("kind")
+        if kind == "pool-step-snapshot":
+            snap = row.get("pool_snapshot")
+            if isinstance(snap, Mapping):
+                pool_snapshots.append(
+                    {
+                        "allocation_epoch": int(row["allocation_epoch"]),
+                        "kind": "step",
+                        "row_index": row_index,
+                        **{str(k): int(v) for k, v in snap.items()},
+                    }
+                )
+            continue
+        if kind not in _V2_EVENT_KINDS:
+            continue
+        source_event_count += 1
+        epoch = _nonnegative_int("allocation_epoch", row.get("allocation_epoch"))
+
+        if kind == "prefix-hit":
+            # Prefix lookup is recorded at discovery; BIND_PREFIX + TOUCH/RETAIN
+            # are projected when BlockPool.touch commits the prefix on admission.
+            blocks = _blocks(row, row_index=row_index)
+            _event_tokens(row, blocks, geometry, kind=kind, row_index=row_index)
+            continue
+
+        if kind == "reserve-attempt":
+            attempt_id = _positive_int("attempt_id", row.get("attempt_id"))
+            info = attempts_by_id[attempt_id]
+            out_row = outcomes_by_id[attempt_id]["row"]
+            request_id = _logical_request_id(row, mapping, row_index=row_index)
+            corr = _text("correlation_id", row.get("correlation_id"))
+            new_needed = _nonnegative_int(
+                "new_blocks_needed", row.get("new_blocks_needed")
+            )
+            if out_row.get("outcome") == "admitted" and new_needed > 0:
+                prefix_tokens = _nonnegative_int(
+                    "num_new_computed_tokens", row.get("num_new_computed_tokens")
+                )
+                start_tok = max(next_token.get(request_id, 0), prefix_tokens)
+                end_tok = start_tok + new_needed * geometry.block_tokens
+                op_id = append_op(
+                    row_index,
+                    "reserve",
+                    KvCacheAction.RESERVE,
+                    request_id=request_id,
+                    token_start=start_tok,
+                    token_end=end_tok,
+                    placement_epoch=epoch,
+                    correlation_id=corr,
+                )
+                info["reserve_op"] = op_id
+            continue
+
+        if kind == "reserve-outcome":
+            snap = row.get("pool_snapshot")
+            if isinstance(snap, Mapping):
+                pool_snapshots.append(
+                    {
+                        "allocation_epoch": epoch,
+                        "attempt_id": int(row["attempt_id"]),
+                        "kind": "reserve-outcome",
+                        "row_index": row_index,
+                        **{str(k): int(v) for k, v in snap.items()},
+                    }
+                )
+            continue
+
+        if kind == "pool-touch":
+            blocks = _blocks(row, row_index=row_index)
+            if not blocks:
+                raise ValueError(f"sidecar row {row_index} pool-touch has no blocks")
+            tokens = _event_tokens(
+                row, blocks, geometry, kind=kind, row_index=row_index
+            )
+            request_id = _logical_request_id(row, mapping, row_index=row_index)
+            corr = _text("correlation_id", row.get("correlation_id"))
+            attempt_id = _positive_int("attempt_id", row.get("attempt_id"))
+            if attempt_id not in attempts_by_id:
+                raise ValueError(
+                    f"pool-touch at row {row_index} cites unknown attempt_id {attempt_id}"
+                )
+            refs_before = _int_list(
+                row, "ref_counts_before", expected_len=len(blocks), row_index=row_index
+            )
+            refs_after = _int_list(
+                row, "ref_counts_after", expected_len=len(blocks), row_index=row_index
+            )
+            hashes_before = _bool_list(
+                row, "hashes_before", expected_len=len(blocks), row_index=row_index
+            )
+            hashes_after = _bool_list(
+                row, "hashes_after", expected_len=len(blocks), row_index=row_index
+            )
+            for idx, (rb, ra, hb, ha) in enumerate(
+                zip(refs_before, refs_after, hashes_before, hashes_after, strict=True)
+            ):
+                if ra != rb + 1:
+                    raise ValueError(
+                        f"sidecar row {row_index} block {blocks[idx]} invalid touch "
+                        f"ref transition {rb} -> {ra}"
+                    )
+                if not hb or not ha:
+                    raise ValueError(
+                        f"sidecar row {row_index} block {blocks[idx]} touched without cached hash"
+                    )
+
+            bind_ref = refs_before[0] if len(set(refs_before)) == 1 else None
+            bind_id = append_op(
+                row_index,
+                "bind-prefix",
+                KvCacheAction.BIND_PREFIX,
+                request_id=request_id,
+                block_ids=blocks,
+                token_start=0,
+                token_end=tokens,
+                placement_epoch=epoch,
+                reference_count=bind_ref,
+                correlation_id=corr,
+            )
+            attempts_by_id[attempt_id]["touch_ops"].append(bind_id)
+
+            # Group contiguous runs by (TOUCH vs RETAIN, ref_after).
+            runs: list[tuple[KvCacheAction, int, list[str]]] = []
+            for blk_id, rb, ra in zip(blocks, refs_before, refs_after, strict=True):
+                action = (
+                    KvCacheAction.TOUCH if rb == 0 else KvCacheAction.RETAIN
+                )
+                if runs and runs[-1][0] is action and runs[-1][1] == ra:
+                    runs[-1][2].append(blk_id)
+                else:
+                    runs.append((action, ra, [blk_id]))
+
+            for run_idx, (action, ra, run_blocks) in enumerate(runs):
+                suffix = (
+                    f"{action.value}"
+                    if len(runs) == 1
+                    else f"{action.value}-{run_idx}"
+                )
+                op_id = append_op(
+                    row_index,
+                    suffix,
+                    action,
+                    request_id=request_id,
+                    block_ids=tuple(run_blocks),
+                    token_start=0,
+                    token_end=len(run_blocks) * geometry.block_tokens,
+                    placement_epoch=epoch,
+                    reference_count=ra,
+                    correlation_id=corr,
+                )
+                attempts_by_id[attempt_id]["touch_ops"].append(op_id)
+            next_token[request_id] = max(next_token.get(request_id, 0), tokens)
+            continue
+
+        if kind == "eviction":
+            blocks = _blocks(row, row_index=row_index)
+            if not blocks:
+                raise ValueError(f"sidecar row {row_index} eviction has no block")
+            tokens = _event_tokens(
+                row, blocks, geometry, kind=kind, row_index=row_index
+            )
+            cause = _text("reason", row.get("reason"))
+            refs_before = _int_list(
+                row, "ref_counts_before", expected_len=len(blocks), row_index=row_index
+            )
+            refs_after = _int_list(
+                row, "ref_counts_after", expected_len=len(blocks), row_index=row_index
+            )
+            hashes_before = _bool_list(
+                row, "hashes_before", expected_len=len(blocks), row_index=row_index
+            )
+            hashes_after = _bool_list(
+                row, "hashes_after", expected_len=len(blocks), row_index=row_index
+            )
+            if any(rb != 0 or ra != 0 for rb, ra in zip(refs_before, refs_after, strict=True)):
+                raise ValueError(
+                    f"sidecar row {row_index} eviction observed nonzero reference count"
+                )
+            if any(not hb or ha for hb, ha in zip(hashes_before, hashes_after, strict=True)):
+                raise ValueError(
+                    f"sidecar row {row_index} eviction did not transition hashed -> unhashed"
+                )
+            attempt_raw = row.get("attempt_id")
+            corr_raw = row.get("correlation_id")
+            corr = _text("correlation_id", corr_raw) if corr_raw is not None else None
+            op_id = append_op(
+                row_index,
+                "evict",
+                KvCacheAction.EVICT,
+                block_ids=blocks,
+                token_start=0,
+                token_end=tokens,
+                placement_epoch=epoch,
+                reference_count=0,
+                cause=cause,
+                correlation_id=corr,
+            )
+            if attempt_raw is not None:
+                attempt_id = _positive_int("attempt_id", attempt_raw)
+                if attempt_id not in attempts_by_id:
+                    raise ValueError(
+                        f"eviction at row {row_index} cites unknown attempt_id {attempt_id}"
+                    )
+                attempts_by_id[attempt_id]["evict_ops"].append(op_id)
+            continue
+
+        if kind == "allocation":
+            blocks = _blocks(row, row_index=row_index)
+            if not blocks:
+                raise ValueError(f"sidecar row {row_index} allocation has no block")
+            tokens = _event_tokens(
+                row, blocks, geometry, kind=kind, row_index=row_index
+            )
+            request_id = _logical_request_id(row, mapping, row_index=row_index)
+            attempt_id = _positive_int("attempt_id", row.get("attempt_id"))
+            if attempt_id not in attempts_by_id:
+                raise ValueError(
+                    f"allocation at row {row_index} cites unknown attempt_id {attempt_id}"
+                )
+            corr = _text("correlation_id", row.get("correlation_id"))
+            refs_before = _int_list(
+                row, "ref_counts_before", expected_len=len(blocks), row_index=row_index
+            )
+            refs_after = _int_list(
+                row, "ref_counts_after", expected_len=len(blocks), row_index=row_index
+            )
+            if any(rb != 0 or ra != 1 for rb, ra in zip(refs_before, refs_after, strict=True)):
+                raise ValueError(
+                    f"sidecar row {row_index} allocation did not transition ref 0 -> 1"
+                )
+            token_start = next_token.get(request_id, 0)
+            token_end = token_start + tokens
+            op_id = append_op(
+                row_index,
+                "allocate",
+                KvCacheAction.ALLOCATE,
+                request_id=request_id,
+                block_ids=blocks,
+                token_start=token_start,
+                token_end=token_end,
+                placement_epoch=epoch,
+                reference_count=1,
+                correlation_id=corr,
+            )
+            next_token[request_id] = token_end
+            info = attempts_by_id[attempt_id]
+            info["allocate_op"] = op_id
+            info["allocated_count_seen"] += len(blocks)
+            continue
+
+        if kind == "hash-commit":
+            blocks = _blocks(row, row_index=row_index)
+            if not blocks:
+                raise ValueError(f"sidecar row {row_index} hash-commit has no block")
+            tokens = _event_tokens(
+                row, blocks, geometry, kind=kind, row_index=row_index
+            )
+            request_id = _logical_request_id(row, mapping, row_index=row_index)
+            refs_after = _int_list(
+                row, "ref_counts_after", expected_len=len(blocks), row_index=row_index
+            )
+            hashes_after = _bool_list(
+                row, "hashes_after", expected_len=len(blocks), row_index=row_index
+            )
+            if any(not ha or ra < 1 for ra, ha in zip(refs_after, hashes_after, strict=True)):
+                raise ValueError(
+                    f"sidecar row {row_index} hash-commit requires live hashed blocks"
+                )
+            token_start = _nonnegative_int("token_start", row.get("token_start"))
+            token_end = _positive_int("token_end", row.get("token_end"))
+            if token_end - token_start != tokens:
+                raise ValueError(
+                    f"sidecar row {row_index} hash-commit span [{token_start}, {token_end}) "
+                    f"disagrees with {tokens} tokens"
+                )
+            corr_raw = row.get("correlation_id")
+            corr = _text("correlation_id", corr_raw) if corr_raw is not None else None
+            attempt_raw = row.get("attempt_id")
+
+            # Group by homogeneous ref_after for strict reference_count checking.
+            runs_commit: list[tuple[int, list[str]]] = []
+            for blk_id, ra in zip(blocks, refs_after, strict=True):
+                if runs_commit and runs_commit[-1][0] == ra:
+                    runs_commit[-1][1].append(blk_id)
+                else:
+                    runs_commit.append((ra, [blk_id]))
+            cursor = token_start
+            for run_idx, (ra, run_blocks) in enumerate(runs_commit):
+                span = len(run_blocks) * geometry.block_tokens
+                suffix = (
+                    "write-commit"
+                    if len(runs_commit) == 1
+                    else f"write-commit-{run_idx}"
+                )
+                op_id = append_op(
+                    row_index,
+                    suffix,
+                    KvCacheAction.WRITE,
+                    request_id=request_id,
+                    block_ids=tuple(run_blocks),
+                    token_start=cursor,
+                    token_end=cursor + span,
+                    placement_epoch=epoch,
+                    reference_count=ra,
+                    cause="block-hash-commit",
+                    correlation_id=corr,
+                )
+                cursor += span
+                if attempt_raw is not None:
+                    att_id = _positive_int("attempt_id", attempt_raw)
+                    if att_id in attempts_by_id:
+                        attempts_by_id[att_id]["hash_ops"].append(op_id)
+            continue
+
+        if kind == "release":
+            blocks = _blocks(row, row_index=row_index)
+            if not blocks:
+                raise ValueError(f"sidecar row {row_index} release has no block")
+            _event_tokens(row, blocks, geometry, kind=kind, row_index=row_index)
+            request_id = _logical_request_id(row, mapping, row_index=row_index)
+            corr = _text("correlation_id", row.get("correlation_id"))
+            release_cause = _text("release_cause", row.get("release_cause"))
+            refs_before = _int_list(
+                row, "ref_counts_before", expected_len=len(blocks), row_index=row_index
+            )
+            refs_after = _int_list(
+                row, "ref_counts_after", expected_len=len(blocks), row_index=row_index
+            )
+            retained_flags = _bool_list(
+                row, "retained_in_cache", expected_len=len(blocks), row_index=row_index
+            )
+            for idx, (rb, ra) in enumerate(zip(refs_before, refs_after, strict=True)):
+                if rb < 1 or ra != rb - 1:
+                    raise ValueError(
+                        f"sidecar row {row_index} block {blocks[idx]} invalid release "
+                        f"ref transition {rb} -> {ra}"
+                    )
+
+            runs_rel: list[tuple[int, bool, list[str]]] = []
+            for blk_id, ra, ret_flag in zip(
+                blocks, refs_after, retained_flags, strict=True
+            ):
+                if (
+                    runs_rel
+                    and runs_rel[-1][0] == ra
+                    and runs_rel[-1][1] is ret_flag
+                ):
+                    runs_rel[-1][2].append(blk_id)
+                else:
+                    runs_rel.append((ra, ret_flag, [blk_id]))
+
+            trigger_raw = row.get("trigger_attempt_id")
+            trigger_id = (
+                _positive_int("trigger_attempt_id", trigger_raw)
+                if trigger_raw is not None
+                else None
+            )
+            if trigger_id is not None and trigger_id not in attempts_by_id:
+                raise ValueError(
+                    f"release at row {row_index} cites unknown trigger_attempt_id {trigger_id}"
+                )
+
+            for run_idx, (ra, ret_flag, run_blocks) in enumerate(runs_rel):
+                rel_suffix = (
+                    "release" if len(runs_rel) == 1 else f"release-{run_idx}"
+                )
+                span_tokens = len(run_blocks) * geometry.block_tokens
+                rel_op_id = append_op(
+                    row_index,
+                    rel_suffix,
+                    KvCacheAction.RELEASE,
+                    request_id=request_id,
+                    block_ids=tuple(run_blocks),
+                    token_start=0,
+                    token_end=span_tokens,
+                    placement_epoch=epoch,
+                    reference_count=ra,
+                    cause=release_cause,
+                    correlation_id=corr,
+                )
+                if trigger_id is not None:
+                    attempts_by_id[trigger_id]["preemption_release_ops"].append(
+                        rel_op_id
+                    )
+                if ra == 0 and not ret_flag:
+                    free_suffix = (
+                        "free" if len(runs_rel) == 1 else f"free-{run_idx}"
+                    )
+                    append_op(
+                        row_index,
+                        free_suffix,
+                        KvCacheAction.FREE,
+                        request_id=request_id,
+                        block_ids=tuple(run_blocks),
+                        token_start=0,
+                        token_end=span_tokens,
+                        placement_epoch=epoch,
+                        reference_count=0,
+                        cause="unhashed-block-discard",
+                        correlation_id=corr,
+                    )
+
+            next_token.pop(request_id, None)
+            snap = row.get("pool_snapshot")
+            if isinstance(snap, Mapping):
+                pool_snapshots.append(
+                    {
+                        "allocation_epoch": epoch,
+                        "kind": "release",
+                        "request_id": request_id,
+                        "row_index": row_index,
+                        **{str(k): int(v) for k, v in snap.items()},
+                    }
+                )
+            continue
+
+        if kind == "preemption":
+            blocks = _blocks(row, row_index=row_index)
+            tokens = _event_tokens(
+                row, blocks, geometry, kind=kind, row_index=row_index
+            )
+            request_id = _logical_request_id(row, mapping, row_index=row_index)
+            cause = _text("reason", row.get("reason"))
+            corr = _text("correlation_id", row.get("correlation_id"))
+            recomputed_raw = row.get("recomputed_tokens")
+            recomputed = (
+                _nonnegative_int("recomputed_tokens", recomputed_raw)
+                if recomputed_raw is not None
+                else tokens
+            )
+            effective_recompute = recomputed if recomputed > 0 else tokens
+
+            trigger_raw = row.get("trigger_attempt_id")
+            if trigger_raw is None:
+                raise ValueError(
+                    f"preemption at row {row_index} is missing trigger_attempt_id"
+                )
+            trigger_id = _positive_int("trigger_attempt_id", trigger_raw)
+            if trigger_id not in attempts_by_id:
+                raise ValueError(
+                    f"preemption at row {row_index} cites unknown trigger_attempt_id {trigger_id}"
+                )
+            if outcomes_by_id[trigger_id]["row"].get("outcome") != "refused":
+                raise ValueError(
+                    f"preemption at row {row_index} cites admitted attempt {trigger_id}"
+                )
+            trig_info = attempts_by_id[trigger_id]
+            if trig_info["preemption_op"] is not None:
+                raise ValueError(
+                    f"refused attempt {trigger_id} is claimed by multiple preemptions"
+                )
+            if trig_info["row"].get("correlation_id") != corr:
+                raise ValueError(
+                    f"preemption at row {row_index} correlation_id disagrees with trigger attempt {trigger_id}"
+                )
+
+            recomp_op_id = append_op(
+                row_index,
+                "recompute",
+                KvCacheAction.RECOMPUTE,
+                request_id=request_id,
+                token_start=0 if effective_recompute else None,
+                token_end=effective_recompute or None,
+                placement_epoch=epoch,
+                cause=cause,
+                correlation_id=corr,
+            )
+            trig_info["preempted_req"] = request_id
+            trig_info["preemption_op"] = recomp_op_id
+            next_token[request_id] = 0
+
+    # Assemble 1-to-1 reserve decision records and verify every admitted allocation matched.
+    decisions: list[VllmKvReserveDecision] = []
+    for attempt_id in sorted(attempts_by_id):
+        info = attempts_by_id[attempt_id]
+        att_row = info["row"]
+        out_row = outcomes_by_id[attempt_id]["row"]
+        req_logical = _logical_request_id(
+            att_row, mapping, row_index=info["row_index"]
+        )
+        outcome = _text("outcome", out_row.get("outcome"))
+        new_needed = _nonnegative_int(
+            "new_blocks_needed", att_row.get("new_blocks_needed")
+        )
+        if outcome == "admitted":
+            if info["allocated_count_seen"] != new_needed:
+                raise ValueError(
+                    f"admitted attempt {attempt_id} observed {info['allocated_count_seen']} "
+                    f"allocated blocks against new_blocks_needed={new_needed}"
+                )
+            consequence = "allocated" if new_needed > 0 else "in-place-slot"
+        else:
+            if info["preemption_op"] is not None:
+                consequence = "preempted-running"
+            else:
+                req_status = _text("request_status", att_row.get("request_status"))
+                consequence = (
+                    "running-exhausted"
+                    if req_status == "RUNNING"
+                    else "deferred-waiting"
+                )
+
+        prec_raw = att_row.get("preceding_refused_attempt_id")
+        decisions.append(
+            VllmKvReserveDecision(
+                attempt_id=attempt_id,
+                attempt_index=_nonnegative_int(
+                    "attempt_index", att_row.get("attempt_index")
+                ),
+                allocation_epoch=_nonnegative_int(
+                    "allocation_epoch", att_row.get("allocation_epoch")
+                ),
+                correlation_id=_text("correlation_id", att_row.get("correlation_id")),
+                request_id=req_logical,
+                request_status=_text(
+                    "request_status", att_row.get("request_status")
+                ),
+                stage=_text("stage", att_row.get("stage")),
+                num_new_tokens=_nonnegative_int(
+                    "num_new_tokens", att_row.get("num_new_tokens")
+                ),
+                num_new_computed_tokens=_nonnegative_int(
+                    "num_new_computed_tokens",
+                    att_row.get("num_new_computed_tokens"),
+                ),
+                required_blocks=_nonnegative_int(
+                    "required_blocks", att_row.get("required_blocks")
+                ),
+                new_blocks_needed=new_needed,
+                evictable_prefix_blocks=_nonnegative_int(
+                    "evictable_prefix_blocks",
+                    att_row.get("evictable_prefix_blocks"),
+                ),
+                watermark_blocks=_nonnegative_int(
+                    "watermark_blocks", att_row.get("watermark_blocks")
+                ),
+                reserved_blocks=_nonnegative_int(
+                    "reserved_blocks", att_row.get("reserved_blocks")
+                ),
+                available_blocks=int(att_row.get("available_blocks", 0)),
+                free_blocks_before=_nonnegative_int(
+                    "free_blocks_before", att_row.get("free_blocks_before")
+                ),
+                free_blocks_after=_nonnegative_int(
+                    "free_blocks_after", out_row.get("free_blocks_after")
+                ),
+                outcome=outcome,
+                consequence=consequence,
+                preceding_refused_attempt_id=(
+                    _positive_int("preceding_refused_attempt_id", prec_raw)
+                    if prec_raw is not None
+                    else None
+                ),
+                retry_attempt_id=info["retry_attempt_id"],
+                reserve_operation_id=info["reserve_op"],
+                allocate_operation_id=info["allocate_op"],
+                evict_operation_ids=tuple(info["evict_ops"]),
+                touch_operation_ids=tuple(info["touch_ops"]),
+                hash_commit_operation_ids=tuple(info["hash_ops"]),
+                preempted_request_id=info["preempted_req"],
+                preemption_operation_id=info["preemption_op"],
+                preemption_release_operation_ids=tuple(
+                    info["preemption_release_ops"]
+                ),
+            )
+        )
+
+    return VllmKvProjection(
+        geometry=geometry,
+        operations=tuple(operations),
+        source_event_count=source_event_count,
+        schema=VLLM_KV_PROJECTION_SCHEMA_V2,
+        usable_blocks=usable_blocks,
+        reserve_decisions=tuple(decisions),
+        pool_snapshots=tuple(pool_snapshots),
+    )
+
+
+def normalize_vllm_kv_events(
+    rows: Iterable[Mapping[str, Any]],
+    geometry: VllmKvGeometry,
+) -> VllmKvProjection:
+    """Project one sidecar into ordered ``KvCacheWork`` operations.
+
+    v1 sidecars keep the exact first-slice projection (no ``RESERVE``, forced
+    ``TOUCH`` on prefix hits, forced ``FREE`` on releases, and ``None`` on
+    ``reference_count`` / ``correlation_id``). v2 sidecars delegate to the
+    native ownership and reserve-correlation normalizer.
+    """
+
+    if not isinstance(geometry, VllmKvGeometry):
+        raise TypeError("geometry must be a VllmKvGeometry")
+    normalized = tuple(rows)
+    for row_index, row in enumerate(normalized):
+        if not isinstance(row, Mapping):
+            raise TypeError(f"sidecar row {row_index} must be an object")
+
+    if normalized and normalized[0].get("schema") == ORACLE_OBSERVATION_SCHEMA_V2:
+        return _normalize_vllm_kv_events_v2(normalized, geometry)
+
+    for row_index, row in enumerate(normalized):
+        if row.get("schema") != ORACLE_OBSERVATION_SCHEMA:
+            raise ValueError(
+                f"sidecar row {row_index} has unsupported schema "
+                f"{row.get('schema')!r}"
+            )
+        kind = row.get("kind")
+        if kind not in _KNOWN_KINDS:
+            raise ValueError(
+                f"sidecar row {row_index} has unknown event kind {kind!r}; "
+                "update the KV normalization bridge before replaying this sidecar"
+            )
+
+    _qualify_manager(normalized, geometry)
     mapping = _request_mapping(normalized)
     next_token: dict[str, int] = {}
     operations: list[VllmKvOperation] = []
@@ -437,40 +1348,54 @@ def read_vllm_kv_sidecar(
 
 
 def vllm_kv_projection_to_json(projection: VllmKvProjection) -> dict[str, Any]:
-    """Render the first-slice projection with every absent native field visible."""
+    """Render a KV projection (preserving exact v1 keys on v1 projections)."""
 
     if not isinstance(projection, VllmKvProjection):
         raise TypeError("projection must be a VllmKvProjection")
     spec = projection.pool_spec
+    pool_payload: dict[str, Any] = {
+        "pool_id": spec.pool_id,
+        "block_bytes": spec.block_bytes,
+        "block_tokens": spec.block_tokens,
+        "capacity_blocks": spec.capacity_blocks,
+        "tier": spec.tier,
+        "dtype": projection.geometry.dtype,
+        "bytes_per_token": spec.bytes_per_token,
+    }
+    operations_payload = [
+        {
+            "operation_id": operation_id,
+            "action": work.action.value,
+            "pool_id": work.pool_id,
+            "request_id": work.request_id,
+            "block_ids": list(work.block_ids),
+            "token_start": work.token_start,
+            "token_end": work.token_end,
+            "layer": work.layer,
+            "dtype": work.dtype,
+            "byte_count": work.byte_count,
+            "placement_epoch": work.placement_epoch,
+            "reference_count": work.reference_count,
+            "cause": work.cause,
+            "correlation_id": work.correlation_id,
+        }
+        for operation_id, work in projection.operations
+    ]
+    if projection.schema == VLLM_KV_PROJECTION_SCHEMA:
+        return {
+            "schema": VLLM_KV_PROJECTION_SCHEMA,
+            "pool": pool_payload,
+            "source_event_count": projection.source_event_count,
+            "operations": operations_payload,
+        }
+    pool_payload["usable_blocks"] = projection.usable_blocks
     return {
-        "schema": VLLM_KV_PROJECTION_SCHEMA,
-        "pool": {
-            "pool_id": spec.pool_id,
-            "block_bytes": spec.block_bytes,
-            "block_tokens": spec.block_tokens,
-            "capacity_blocks": spec.capacity_blocks,
-            "tier": spec.tier,
-            "dtype": projection.geometry.dtype,
-            "bytes_per_token": spec.bytes_per_token,
-        },
+        "schema": VLLM_KV_PROJECTION_SCHEMA_V2,
+        "pool": pool_payload,
         "source_event_count": projection.source_event_count,
-        "operations": [
-            {
-                "operation_id": operation_id,
-                "action": work.action.value,
-                "pool_id": work.pool_id,
-                "request_id": work.request_id,
-                "block_ids": list(work.block_ids),
-                "token_start": work.token_start,
-                "token_end": work.token_end,
-                "layer": work.layer,
-                "dtype": work.dtype,
-                "byte_count": work.byte_count,
-                "placement_epoch": work.placement_epoch,
-                "reference_count": work.reference_count,
-                "cause": work.cause,
-                "correlation_id": work.correlation_id,
-            }
-            for operation_id, work in projection.operations
+        "reserve_decisions": [
+            decision.to_json() for decision in projection.reserve_decisions
         ],
+        "pool_snapshots": [dict(snapshot) for snapshot in projection.pool_snapshots],
+        "operations": operations_payload,
     }
