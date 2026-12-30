@@ -272,7 +272,7 @@ def parse_completion_csv(path: str | Path) -> list[FlowCompletion]:
         return None if value in (None, "") else int(value)
 
     flows = []
-    with open(path, newline="") as handle:
+    with open(path, encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
             flows.append(FlowCompletion(
                 profile=row["profile"],

@@ -554,7 +554,7 @@ class ProfileTableProvider(ComputeProvider):
         enable_family_sum: bool = False,
     ) -> ProfileTableProvider:
         """Load a versioned JSON artifact; rejects any other schema loudly."""
-        payload = json.loads(Path(path).read_text())
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
         schema = payload.get("schema")
         if schema != PROFILE_TABLE_SCHEMA:
             raise ValueError(

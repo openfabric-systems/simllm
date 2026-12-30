@@ -339,5 +339,5 @@ class GoalTrace:
 
     def write(self, path: str | Path) -> Path:
         path = Path(path)
-        path.write_text(self.render(), newline="\n")
+        path.write_text(self.render(), encoding="utf-8", newline="\n")
         return path

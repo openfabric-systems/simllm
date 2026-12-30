@@ -260,7 +260,12 @@ def render(generation, output):
         target = output.with_suffix(suffix)
         fig.savefig(target, dpi=220, metadata=metadata)
         if suffix == ".svg":
-            target.write_text("\n".join(row.rstrip() for row in target.read_text().splitlines()) + "\n")
+            svg_text = target.read_text(encoding="utf-8")
+            target.write_text(
+                "\n".join(row.rstrip() for row in svg_text.splitlines()) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
     plt.close(fig)
 
 

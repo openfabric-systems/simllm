@@ -595,7 +595,7 @@ class SglangCpuRunner:
             sglang = importlib.import_module("sglang")
             torch = importlib.import_module("torch")
             framework_version = importlib.metadata.version("sglang")
-            config = json.loads((self.model_path / "config.json").read_text())
+            config = json.loads((self.model_path / "config.json").read_text(encoding="utf-8"))
             text_config = config.get("text_config", config)
             eos_value = text_config.get("eos_token_id", config.get("eos_token_id"))
             if isinstance(eos_value, list):
@@ -1168,7 +1168,7 @@ class VllmCpuRunner:
         sidecar.parent.mkdir(parents=True, exist_ok=True)
         sidecar.write_text("", encoding="utf-8")
 
-        config = json.loads((self.model_path / "config.json").read_text())
+        config = json.loads((self.model_path / "config.json").read_text(encoding="utf-8"))
         text_config = config.get("text_config", config)
         eos_value = text_config.get("eos_token_id", config.get("eos_token_id"))
         eos_token_id = int(eos_value[0] if isinstance(eos_value, list) else eos_value)
