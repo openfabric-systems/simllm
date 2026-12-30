@@ -1,0 +1,354 @@
+{
+  "cells": {
+    "S1_dense_180b_32k_witness": {
+      "bytes_moved": {
+        "denominator": 1,
+        "numerator": 406664651708
+      },
+      "bytes_residual": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "exact_flops": 27766778372440836,
+      "exceeds_float53_flops": true,
+      "family_flops": {
+        "attn_gemm": 2217143759438520,
+        "attn_score": 17869542296371200,
+        "kv_read": 0,
+        "lm_head": 9456901638,
+        "mlp_gemm": 7680082859729478
+      },
+      "float_family_sum_minus_fused": 4,
+      "float_ulp_flops": 4,
+      "flops_residual": 0,
+      "stdlib_oracle_matched": true
+    },
+    "S2_dense_405b_64k_prefill": {
+      "bytes_moved": {
+        "denominator": 1,
+        "numerator": 958704922870
+      },
+      "bytes_residual": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "exact_flops": 105917597411498744,
+      "exceeds_float53_flops": true,
+      "family_flops": {
+        "attn_gemm": 9906255993553920,
+        "attn_score": 52783222320267264,
+        "kv_read": 0,
+        "lm_head": 8405963780,
+        "mlp_gemm": 43228110691713780
+      },
+      "float_family_sum_minus_fused": -16,
+      "float_ulp_flops": 16,
+      "flops_residual": 0,
+      "stdlib_oracle_matched": true
+    },
+    "S3_routed_moe_671b_64k_prefill": {
+      "bytes_moved": {
+        "denominator": 1,
+        "numerator": 279598538178
+      },
+      "bytes_residual": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "exact_flops": 30470943578015092,
+      "exceeds_float53_flops": true,
+      "family_flops": {
+        "attn_gemm": 2098364697814528,
+        "attn_score": 25553814727688192,
+        "kv_read": 0,
+        "lm_head": 3707261956,
+        "mlp_gemm": 2818760445250416
+      },
+      "float_family_sum_minus_fused": 0,
+      "float_ulp_flops": 4,
+      "flops_residual": 0,
+      "stdlib_oracle_matched": true
+    },
+    "S4_quantized_w4_kv6bit_128k_prefill": {
+      "bytes_moved": {
+        "denominator": 2,
+        "numerator": 245470379515
+      },
+      "bytes_residual": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "exact_flops": 50428245291626240,
+      "exceeds_float53_flops": true,
+      "family_flops": {
+        "attn_gemm": 4434219859083960,
+        "attn_score": 30634090931159040,
+        "kv_read": 0,
+        "lm_head": 3152300546,
+        "mlp_gemm": 15359931349082694
+      },
+      "float_family_sum_minus_fused": 0,
+      "float_ulp_flops": 8,
+      "flops_residual": 0,
+      "stdlib_oracle_matched": true
+    },
+    "S5_hybrid_deltanet_397b_64k_prefill": {
+      "bytes_moved": {
+        "denominator": 1,
+        "numerator": 56603370132
+      },
+      "bytes_residual": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "exact_flops": 10549429980879846,
+      "exceeds_float53_flops": true,
+      "family_flops": {
+        "attn_gemm": 563577095193600,
+        "attn_score": 4156175092285440,
+        "kv_read": 0,
+        "linear_attn": 1076808184634880,
+        "lm_head": 7468919046,
+        "mlp_gemm": 4752862139846880
+      },
+      "float_family_sum_minus_fused": 0,
+      "float_ulp_flops": 2,
+      "flops_residual": 0,
+      "stdlib_oracle_matched": true
+    },
+    "S6_sub_2_53_mixed_reference": {
+      "bytes_moved": {
+        "denominator": 1,
+        "numerator": 3773825024
+      },
+      "bytes_residual": {
+        "denominator": 1,
+        "numerator": 0
+      },
+      "exact_flops": 910538833920,
+      "exceeds_float53_flops": false,
+      "family_flops": {
+        "attn_gemm": 174483046400,
+        "attn_score": 1125646336,
+        "kv_read": 0,
+        "lm_head": 2101346304,
+        "mlp_gemm": 732828794880
+      },
+      "float_family_sum_minus_fused": 0,
+      "float_ulp_flops": 1,
+      "flops_residual": 0,
+      "stdlib_oracle_matched": true
+    }
+  },
+  "determinism_digest_sha256": "0bb0a6c43dc64b2e313ea323f64475c5b487646882ffe911ed9aedfbb57cbf83",
+  "exact_oracle": {
+    "evaluated": 16,
+    "passed": 16,
+    "rows": [
+      {
+        "cell_id": "S1_dense_180b_32k_witness",
+        "exact_flops": 27766778372440836,
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_S1_dense_180b_32k_witness_exact_int_and_fraction_conservation"
+      },
+      {
+        "cell_id": "S2_dense_405b_64k_prefill",
+        "exact_flops": 105917597411498744,
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_S2_dense_405b_64k_prefill_exact_int_and_fraction_conservation"
+      },
+      {
+        "cell_id": "S3_routed_moe_671b_64k_prefill",
+        "exact_flops": 30470943578015092,
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_S3_routed_moe_671b_64k_prefill_exact_int_and_fraction_conservation"
+      },
+      {
+        "cell_id": "S4_quantized_w4_kv6bit_128k_prefill",
+        "exact_flops": 50428245291626240,
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_S4_quantized_w4_kv6bit_128k_prefill_exact_int_and_fraction_conservation"
+      },
+      {
+        "cell_id": "S5_hybrid_deltanet_397b_64k_prefill",
+        "exact_flops": 10549429980879846,
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_S5_hybrid_deltanet_397b_64k_prefill_exact_int_and_fraction_conservation"
+      },
+      {
+        "cell_id": "S6_sub_2_53_mixed_reference",
+        "exact_flops": 910538833920,
+        "family": "E1",
+        "passed": true,
+        "row_id": "E1_S6_sub_2_53_mixed_reference_exact_int_and_fraction_conservation"
+      },
+      {
+        "exact_flops": 27766778372440836,
+        "family": "E2",
+        "float_flops": 2.7766778372440836e+16,
+        "num_new_tokens": 32768,
+        "passed": true,
+        "row_id": "E2_plain_vs_hybrid_wrapper_n32768"
+      },
+      {
+        "exact_flops": 27767547827476998,
+        "family": "E2",
+        "float_flops": 2.7767547827477e+16,
+        "num_new_tokens": 32769,
+        "passed": true,
+        "row_id": "E2_plain_vs_hybrid_wrapper_n32769"
+      },
+      {
+        "exact_flops": 33911374172822022,
+        "family": "E2",
+        "float_flops": 3.3911374172822024e+16,
+        "num_new_tokens": 40961,
+        "passed": true,
+        "row_id": "E2_plain_vs_hybrid_wrapper_n40961"
+      },
+      {
+        "exact_flops": 50427647832965892,
+        "family": "E2",
+        "float_flops": 5.042764783296589e+16,
+        "num_new_tokens": 65536,
+        "passed": true,
+        "row_id": "E2_plain_vs_hybrid_wrapper_n65536"
+      },
+      {
+        "family": "E3",
+        "observed_exact_flops": 27766778372440836,
+        "passed": true,
+        "row_id": "E3_S1_exact_integer_flops_literal"
+      },
+      {
+        "family": "E3",
+        "observed_float_family_sum_minus_fused": 4,
+        "passed": true,
+        "row_id": "E3_S1_float_double_rounding_vs_zero_integer_residual"
+      },
+      {
+        "family": "E3",
+        "passed": true,
+        "row_id": "E3_S1_float_masks_pm1_and_ties_plus2_while_int_distinguishes"
+      },
+      {
+        "durations_ps": {
+          "S1_dense_180b_32k_witness": 22037125692413,
+          "S2_dense_405b_64k_prefill": 84061585247221
+        },
+        "family": "E4",
+        "gpu": "b100",
+        "passed": true,
+        "row_id": "E4_roofline_plain_vs_hybrid_wrapper_b100"
+      },
+      {
+        "durations_ps": {
+          "S1_dense_180b_32k_witness": 40087747596103,
+          "S2_dense_405b_64k_prefill": 152916476447699
+        },
+        "family": "E4",
+        "gpu": "h200",
+        "passed": true,
+        "row_id": "E4_roofline_plain_vs_hybrid_wrapper_h200"
+      },
+      {
+        "durations_ps": {
+          "S1_dense_180b_32k_witness": 127137263610077,
+          "S2_dense_405b_64k_prefill": 484970684118584
+        },
+        "family": "E4",
+        "gpu": "a100",
+        "passed": true,
+        "row_id": "E4_roofline_plain_vs_hybrid_wrapper_a100"
+      }
+    ]
+  },
+  "fatal_guards": {
+    "evaluated": 4,
+    "passed": 4,
+    "rows": [
+      {
+        "guard_id": "G1_provenance_and_transformer_hash_lock",
+        "passed": true
+      },
+      {
+        "guard_id": "G2_super_2_53_regime_coverage",
+        "passed": true
+      },
+      {
+        "guard_id": "G3_sub_2_53_exact_float_compatibility",
+        "passed": true
+      },
+      {
+        "guard_id": "G4_repeat_determinism",
+        "passed": true
+      }
+    ]
+  },
+  "provenance": {
+    "expectations_sha256": "b27845d16a5467205659bcc80af561747fb45a17832d941f8c76987d5102269e",
+    "freeze_commit": "6bf59a83b8eb927e4511b7c1f36d46322ac05fd7",
+    "head_commit": "b1de33f29f29baeff969ad768f61dcec6b5e00ed",
+    "locked_files": {
+      "simllm/compute/transformer.py": "9bf8f98e3a34e5c60ecaa287c5f08daf60d8a4da951abeb57a7037faee389091"
+    },
+    "python_version": "3.10.18"
+  },
+  "refusal_and_corruption_controls": {
+    "evaluated": 8,
+    "passed": 8,
+    "rows": [
+      {
+        "control_id": "R1_plus1_flop_caught_on_attn_gemm",
+        "diagnostic": "family integer FLOP sum 10549429980879847 disagrees with fused 10549429980879846 (residual +1)",
+        "float_masked_on_fused": false,
+        "passed": true
+      },
+      {
+        "control_id": "R1_plus1_flop_caught_on_attn_score",
+        "diagnostic": "family integer FLOP sum 10549429980879847 disagrees with fused 10549429980879846 (residual +1)",
+        "float_masked_on_fused": false,
+        "passed": true
+      },
+      {
+        "control_id": "R1_plus1_flop_caught_on_linear_attn",
+        "diagnostic": "family integer FLOP sum 10549429980879847 disagrees with fused 10549429980879846 (residual +1)",
+        "float_masked_on_fused": false,
+        "passed": true
+      },
+      {
+        "control_id": "R1_plus1_flop_caught_on_mlp_gemm",
+        "diagnostic": "family integer FLOP sum 10549429980879847 disagrees with fused 10549429980879846 (residual +1)",
+        "float_masked_on_fused": false,
+        "passed": true
+      },
+      {
+        "control_id": "R1_plus1_flop_caught_on_lm_head",
+        "diagnostic": "family integer FLOP sum 10549429980879847 disagrees with fused 10549429980879846 (residual +1)",
+        "float_masked_on_fused": false,
+        "passed": true
+      },
+      {
+        "control_id": "R2_fractional_byte_corruption_caught_on_kv_read",
+        "diagnostic": "family exact byte sum 452826961057/8 disagrees with fused 56603370132 (residual 1/8)",
+        "passed": true
+      },
+      {
+        "control_id": "R2_negative_and_bool_num_sampled_refused",
+        "passed": true
+      },
+      {
+        "control_id": "R2_invalid_dims_object_refused",
+        "passed": true
+      }
+    ]
+  },
+  "schema": "simllm-integer-kernel-work-sums-result-v1",
+  "task_id": "COMP-8",
+  "verdict": "PASS"
+}
