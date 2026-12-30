@@ -967,8 +967,30 @@ input shape. Measured fabric and NVLink services reproduce their closed forms
 to the picosecond. Every artifact carrying a fabric segment was fabric owned,
 because the model's 2.000 us per-phase propagation term is 150x to 400x above
 the local serialization at these payloads, so BACK-45 owns qualification near
-the ownership crossing point and BACK-44 owns the tensor-parallel plus
-expert-parallel graph the study could not plan.
+the ownership crossing point.
+
+On 2026-12-30 BACK-44 closed. `project_execution_graph_goal` now admits
+causal-level transitions from a pure per-rank `ComputeWork` stage to a proper
+subgroup collective (such as intra-node `tp_ranks=(0, 1)` inside cross-node
+`ep_ranks=(0, 1, 2, 3)`) when the non-participating sibling compute is
+duration-dominated by the subgroup's prerequisite compute and its ranks remain
+strictly idle until a downstream synchronization join that depends on both
+branches (`_is_dominated_idle_sibling_compute`), while continuing to reject
+independent serializations, un-dominated parallel compute, rank overlaps,
+non-compute bypassed operations and unjoined trailing branches. In addition,
+`validate_peer_fabric_result` now aligns LogGOPSim's whole-nanosecond stdout
+completion floor against exact picosecond CSV flow completions on mixed
+`PeerPacketConfig` + live `htsim_rnic` steps, and
+`plan_dependency_cross_check` allows silent zero-byte ranks in sparse
+`pair_payload_bytes` collectives. Its
+[pre-registered study](../../examples/mixed_tp_ep_step_v1/RESULTS.md) passed
+(`run3`, preserving `VOID` `run1` and `run2`) with `6/6` fatal guards, `6/6`
+exact-oracle rows at `0 ps` residual (`+144,000` and `+240,000 ps` `TP=2`
+NVLink shifts at `450` and `225 GB/s`, `+288,000` and `+432,000 ps` `TP=4`
+inside `EP=8`, `0 ps` node-`b` subgroup symmetry, `2`-token scaling and
+`120`-stage two-site TP chains), `6/6` prospective behavioral relations
+(including two-domain retained `PeerPacketConfig` + live `htsim_rnic` `TTFT`
+and `TPOT`), and `6/6` pre-artifact refusal controls (`calibration_claim: false`).
 
 `htsim_rnic` invocation, completion parsing and FCT normalization landed
 with M1 (BACK-1, BACK-3 closed). The end-to-end test runs them for real
@@ -1713,21 +1735,6 @@ created" statement stands and refers to different, never-registered work.
   predecessor bytes and random draws exactly. Enabled GPU consumption must
   change an end-to-end metric in the registered direction and must never
   advance CQE lifecycle state independently of the native RNIC authority.
-
-- BACK-44 (Completeness; P1; L): let one step carry tensor-parallel
-  collectives inside a node and expert-parallel collectives across nodes. The
-  graph projection refuses `tp_ranks=(0, 1)` together with
-  `ep_ranks=(0, 1, 2, 3)` with "graph cannot be represented by ordered GOAL
-  artifacts", because the tensor-parallel collective of a layer does not
-  depend on the per-rank compute of the expert-parallel ranks, so no ordered
-  artifact sequence represents the graph. That is the canonical realistic
-  composition, and until it plans, an intra-node collective can only be
-  produced from fully intra-node MoE phases under a declared expert layout, as
-  `examples/mixed_attribution_v1` had to do. Acceptance: the mixed
-  configuration plans, executes and reaches per-request TTFT with the
-  tensor-parallel artifacts NVLink owned and the expert-parallel artifacts
-  fabric owned, while every currently accepted single-parallelism graph keeps
-  its artifacts, ordering and timestamps exactly.
 - BACK-39 (Completeness; P2; L): join ABI-v2 packet attempts to request
   identity only if a future study needs packet-level request attribution. The
   current request dispatch lifetime intentionally stops at collective flow
