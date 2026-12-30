@@ -128,9 +128,7 @@ def _executor_values(prepared: PreparedExecutorStep) -> tuple:
     return (
         *base,
         None if executor.replay is None else executor.replay.snapshot(),
-        None
-        if prepared.producer_retention is None
-        else prepared.producer_retention.snapshot_values(),
+        id(prepared.producer_retention),
         prepared.released_sending_ids,
     )
 

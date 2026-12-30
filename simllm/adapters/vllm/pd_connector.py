@@ -137,9 +137,10 @@ class SimPdProducerRetentionHandle:
         self, internal_ids: tuple[str, ...], released_at_ps: int
     ) -> None:
         expected = self.peek_pending_release_internal_ids()
-        if tuple(internal_ids) != expected:
+        ids = tuple(internal_ids)
+        if expected[: len(ids)] != ids:
             raise RuntimeError("producer retention release set changed while pending")
-        for internal_id in internal_ids:
+        for internal_id in ids:
             session_id = self._internal_to_session.pop(internal_id)
             lease = self._pending_release.pop(session_id)
             self._history.append(
