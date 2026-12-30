@@ -413,7 +413,10 @@ projection without charging the analytic local duration again.
   rank frontiers, including a zero-byte semantic collective when every routed
   destination is local. It consumes no `StepRecord` after lowering.
 - `project_execution_graph_goal` is the checked active projection. It assigns
-  graph operations to canonical causal-level artifacts, renders supported
+  graph operations to canonical causal-level artifacts (including mixed
+  proper-subgroup intra-node TP collectives followed by wider cross-node EP
+  synchronization joins when non-TP sibling compute is duration-dominated and
+  rank-idle across the subgroup stages, closing BACK-44), renders supported
   rank-local relations with structured provenance, records distributed
   whole-operation edges as ordered artifact boundaries and inventories other
   cross-artifact edges. `verify_execution_goal_projection` independently

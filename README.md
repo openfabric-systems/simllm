@@ -429,7 +429,9 @@ fidelity plan).
       inter-token TPOT serialization-versus-coscheduling composition split
       (PLAY-15), and directional FP8/BF16 MoE dispatch and combine activation
       precision from pinned vLLM and SGLang configs through execution graphs and
-      packet/fluid/coarse metric chains (TRAF-75) have landed alongside
+      packet/fluid/coarse metric chains (TRAF-75), and mixed intra-node
+      tensor-parallel plus cross-node expert-parallel step planning and
+      NVLink/fabric attribution (BACK-43, BACK-44) have landed alongside
       offline model extraction across the initial columns (COMP-54), the
       A100 and GH200 hardware envelopes, and candidate Hopper service
       rows; calibrated
