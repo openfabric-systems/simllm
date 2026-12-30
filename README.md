@@ -414,9 +414,11 @@ fidelity plan).
       transactional later-arrival `IncrementalDeviceService` step selection
       with provenance v2 / step-result v3 publication (COMP-25, CORE-12,
       CORE-45, `batch_kernel_service_step_v1`,
-      `incremental_device_service_v1`, `device_model_provenance_v1`) and
+      `incremental_device_service_v1`, `device_model_provenance_v1`), the
+      online stateful co-simulator session over a retained native HTSIM
+      flow session (BRIDGE-2, `cosim_session_v1`), and
       steady-state plus load-bearing Slingshot calibration have landed;
-      what remains is the online stateful co-simulator client (BRIDGE-2),
+      what remains is
       adapter-fed KV lifecycle sweeps and swap/transfer/recompute
       lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
       closure (VLLM-4, SGL-4, TRAF-51)
