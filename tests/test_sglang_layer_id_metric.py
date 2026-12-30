@@ -18,6 +18,7 @@ from simllm.adapters.sglang.oracle import (
     ORACLE_OBSERVATION_SCHEMA,
     _observe_capture_gate,
     _observe_capturer_create,
+    _observe_remove_event,
     _observe_routed_capture,
 )
 from simllm.placement import (
@@ -335,3 +336,31 @@ def test_declared_sglang_manifest_projects_strict_subset_moe_layers() -> None:
     snapshot = ExpertPlacementSnapshot.from_manifest(manifest, (0, 1, 2, 3))
     assert len(snapshot.expert_owners) == 16
     assert sorted({layer for layer, _, _ in snapshot.expert_owners}) == [1, 3]
+
+
+def test_unified_tree_node_eviction_extracts_full_component_slots(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    sidecar = tmp_path / "evict.jsonl"
+    monkeypatch.setenv(ORACLE_LOG_ENV, str(sidecar))
+    full_comp = types.SimpleNamespace(value=[11, 12, 13])
+    unified_node = types.SimpleNamespace(component_data=[full_comp])
+    marker = object()
+    assert (
+        _observe_remove_event(lambda *_a, **_kw: marker, object(), unified_node)
+        is marker
+    )
+    rows = _read_rows(sidecar)
+    assert rows == [
+        {
+            "framework_step": None,
+            "kind": "eviction",
+            "reason": "radix-capacity",
+            "request_id": None,
+            "schema": ORACLE_OBSERVATION_SCHEMA,
+            "token_count": 3,
+            "token_slot_ids": [11, 12, 13],
+        }
+    ]
+

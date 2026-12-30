@@ -12,7 +12,7 @@ import importlib
 import json
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,12 @@ DISPATCH_LAYER_MAPPING = "framework-layer-id"
 _ALLOC_EXTEND_TARGET = "sglang.srt.mem_cache.allocation.alloc_for_extend"
 _ALLOC_DECODE_TARGET = "sglang.srt.mem_cache.allocation.alloc_for_decode"
 _PREFIX_TARGET = "sglang.srt.mem_cache.radix_cache.RadixCache.match_prefix"
-_REMOVE_TARGET = "sglang.srt.mem_cache.events.KVCacheEventMixin._record_remove_event"
+_UNIFIED_PREFIX_TARGET = (
+    "sglang.srt.mem_cache.unified_radix_cache.UnifiedRadixCache.match_prefix"
+)
+_REMOVE_TARGET = (
+    "sglang.srt.mem_cache.events.KVCacheEventRecorder.record_remove"
+)
 _RETRACT_TARGET = "sglang.srt.managers.schedule_batch.ScheduleBatch.retract_decode"
 _HOST_CACHE_TARGET = "sglang.srt.state_capturer.base.BaseHostCache.__init__"
 _ROUTED_CAPTURE_TARGET = (
@@ -271,10 +276,22 @@ def _observe_match_prefix(
     return result
 
 
+def _node_slot_values(node: Any) -> list[int]:
+    direct = getattr(node, "value", None)
+    if direct is not None:
+        return _jsonable_ints(direct)
+    components = getattr(node, "component_data", None)
+    if isinstance(components, Sequence) and components:
+        comp_value = getattr(components[0], "value", None)
+        if comp_value is not None:
+            return _jsonable_ints(comp_value)
+    return []
+
+
 def _observe_remove_event(
     original: Callable[..., Any], cache: Any, node: Any, *args: Any, **kwargs: Any
 ) -> Any:
-    slots = _jsonable_ints(getattr(node, "value", None))
+    slots = _node_slot_values(node)
     result = original(cache, node, *args, **kwargs)
     if slots:
         _emit(
@@ -579,6 +596,7 @@ def register_oracle_hooks() -> None:
         (_ALLOC_EXTEND_TARGET, _observe_alloc_for_extend),
         (_ALLOC_DECODE_TARGET, _observe_alloc_for_decode),
         (_PREFIX_TARGET, _observe_match_prefix),
+        (_UNIFIED_PREFIX_TARGET, _observe_match_prefix),
         (_REMOVE_TARGET, _observe_remove_event),
         (_RETRACT_TARGET, _observe_retract_decode),
         (_WORKER_TARGET, _observe_worker_forward),
