@@ -11,9 +11,16 @@ letting `CORE-45` consume the resolved binding closure digest into
 legacy off paths byte-for-byte.
 
 All expectations in `expectations.json` and this file are authored and
-committed before any `COMP-25` implementation code or scored execution exists.
-Every mechanism cell in this study carries evidence class
-`DECLARED_SYNTHETIC`; distinct evidence classes are never pooled or summed.
+committed before any `COMP-25` implementation commit or scored study execution
+exists. Prior to committing implementation code or running `run1`, a pure
+expectations-only amendment over base freeze
+`d822f8b2fd49bbadd2a650eab437f29f12afa510` aligned the synthetic `sm-cycles`
+counts (`900`, `1,050`, `3,000`, `4,800`, `3,000`, `14,250` cycles at
+`1.5 GHz = 3 / 2000` cycles per picosecond) with the unchanged picosecond TTFT
+and TPOT targets below, removing a `10^3` nanosecond-versus-picosecond unit
+slip in the authored model digest. Every mechanism cell in this study carries
+evidence class `DECLARED_SYNTHETIC`; distinct evidence classes are never pooled
+or summed.
 
 ## Frozen Content-Addressed Digests (`E1`)
 
@@ -28,12 +35,12 @@ picosecond) alongside `hbm-bytes` wall rate `4` bytes per picosecond,
 - `implementation_selector_sha256`: `128992d07e8b381f4224c0b08fc4c0b6d3f6e0ef9f29967c5493b59ed682dfc5`
 - `operating_envelope_sha256`: `f7129a66dd5925350a81e292cfb6ee3e74c928a608c3fb30a06e7282cbb516e7`
 - `resource_registry_sha256`: `428436e1b9071840e72149c9b1314fe5419cec28bf7289b2307a874b6b59f833`
-- `device_model_sha256`: `2c08e0a7c2aa6161b0b6ccff08751eeaa6d58e89d9f85a010504396ad4574ff8`
+- `device_model_sha256`: `15284e68e8057acee0b706c7b412bc8b86936c58240a60c7d488bc458af2fd42`
 - `prefill_64_tp1_graph_sha256`: `8cbc4087a0c43c753425364ea2cbe3b09f9ad20dad5a2583f816f54a2a3fe32c`
-- `prefill_64_tp1_dispatch_context_sha256`: `ab96d7d8884fe38886cda7f880e4ca4bd3f471ec99b4ec26517af9f8c6b756ca`
-- `prefill_64_tp1_operation_binding_set_sha256`: `7a04c504748baf9cae99644ab0052be1be6066a32616c6f0c1024a6c682b3fdd`
-- `prefill_64_tp1_binding_closure_sha256`: `7a8ac68adeda3c4e5d7b5a52677e8cda90e46ab5fb06d061eea484ec1c85a09a`
-- `prefill_64_tp1_run_provenance_v2_sha256`: `1bb5d1410c9d4026a6cd71311751c28130732008dd56aa4f4468dec01d245265`
+- `prefill_64_tp1_dispatch_context_sha256`: `2771c48748eab2164250c939a8c5f49fa8b703ec0a95bb31298b3eb06d321ba8`
+- `prefill_64_tp1_operation_binding_set_sha256`: `d05bc798970a5daf74ab15242ec208d60dab54e56af5ffb1c01882409f8159e1`
+- `prefill_64_tp1_binding_closure_sha256`: `a2a09233fe67106124f25a0d30ef6c08fd6a1685f1c19660dd3d142e32b4c65d`
+- `prefill_64_tp1_run_provenance_v2_sha256`: `01e7d7a4ea8d4429eba2e186c32839369e5126743e000f71b8e8a34b3ae821f2`
 
 ## Single-Request No-Contention Prefill and Decode Fixture (`E2`)
 
@@ -70,7 +77,7 @@ equals the per-step selected service delta to `0 ps`.
   - **E5**: Work-conserving mid-epoch rational rate acceleration on a `3` unit per picosecond axis: demands `(1, 5)` finish at `(1, 2) ps` and demands `(1, 4)` finish at `(1, 2) ps`.
   - **E6**: Same-time zero-duration two-epoch fixed-point drain at `common_start_ps = 500 ps`, releasing `max(80, 100) = 100` CTAs immediately so a trailing `50`-CTA `1,500,000 ps` request admits at `500 ps` and finishes at `1,500,500 ps`.
 - **Behavioral laws (`B1`..`B6`)**:
-  - **B1**: Monotonic `sm_clock_hz` scaling (`20,800,000 > 10,400,000 > 5,200,000 ps`).
+  - **B1**: Monotonic `sm_clock_hz` scaling and compute-to-HBM crossover (`20,800,000 > 10,400,000 > 6,000,000 ps` across `{750 MHz, 1.5 GHz, 3.0 GHz}`).
   - **B2**: Linear width contention scaling `2,000,000 * w ps` for `w in {1, 2, 3, 4}` vs flat `2,000,000 ps` scalar off path.
   - **B3**: Mixed-makespan sandwich `max(isolated) <= T_simultaneous <= sum(isolated)` across 2-task and 3-task mixes.
   - **B4**: Deterministic tuple-order admission shifts across `(A, B, C)`, `(A, C, B)`, and `(B, A, C)` permutations.
