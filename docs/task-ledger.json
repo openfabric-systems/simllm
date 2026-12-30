@@ -93,6 +93,7 @@
     "DEPLOY-13",
     "DEPLOY-18",
     "DEPLOY-19",
+    "DEPLOY-2",
     "DEPLOY-21",
     "DEPLOY-22",
     "GOAL-1",
@@ -191,6 +192,8 @@
     "VLLM-40",
     "VLLM-41",
     "VLLM-42",
+    "VLLM-44",
+    "VLLM-47",
     "VLLM-6",
     "WORK-3"
   ],

@@ -19,12 +19,18 @@ backend, allocating a GPU or importing a serving framework.
   while `candidate_key` is the SHA-256 of its canonical JSON object.
 - `check_feasibility` rejects pipeline-parallel pools that this rung cannot
   price, static per-rank state that meets or exceeds device high-bandwidth
-  memory capacity, and candidates above declared GPU or node budgets. The v1
-  node count is the number of declared engine slots; an engine spanning more
-  than one physical node still counts as one slot, so the node-budget
-  refusal is a lower bound until DEPLOY-2 returns rendered host packing. An
-  accepted `FeasibilityReport` has `accepted=True` and an empty reason
-  tuple; every refusal uses stable reason codes.
+  memory capacity, structurally unpackable pool geometries (when
+  `structural_rendering=True`), and candidates above declared GPU or node
+  budgets. With `structural_rendering=False` (the default), the node count is
+  the number of declared engine slots so the one-engine-per-node arithmetic is
+  preserved identically. With `structural_rendering=True`,
+  `render_host_packing` computes role-isolated physical host packing (`gpus_per_node`,
+  default `8`) for `BUDGET_NODES_EXCEEDED`, attaches `host_packing` to
+  `FeasibilityReport`, and wires accepted candidates directly into
+  `render_candidate_manifests` (`RenderedCandidateManifests` carrying validated
+  `PlacementManifest` and `FabricTopologyManifest` pairs joined by
+  `candidate_key`). An accepted `FeasibilityReport` has `accepted=True` and an
+  empty reason tuple; every refusal uses stable reason codes.
 - The capacity estimator prices prefill, decode, handoff and queue terms in
   integer picoseconds or exact fractions. `ModelWork` and `EnvelopeSpec`
   identify the content-addressed inventory and declared GPU roofline inputs.
@@ -67,10 +73,15 @@ backend, allocating a GPU or importing a serving framework.
   operation factors. Omitting the record preserves the legacy parameter path.
 - `ScanInputs` supplies the feasibility bounds plus one `EstimatorInputs`
   record or a per-point resolver. `scan` retains candidate and batch
-  declaration order, emits no points for rejected candidates, and records
-  their stable reason codes. Accepted points carry exact reduced fractions,
-  the estimator stamp, and class `ESTIMATE` or `SIMULATED` according to
-  whether tracked `SIM-DERIVED` excess terms were consumed.
+  declaration order, emits no points for rejected candidates, and records their
+  stable reason codes; `scan_with_placements` (in `simllm.deploy.structural`,
+  leaving `simllm/deploy/frontier.py` byte-locked) accepts `ScanInputs` plus
+  `structural_rendering`, `gpus_per_node`, and `render_physical_topology` and
+  returns the rendered `RenderedCandidateManifests` tuple in 1-to-1
+  `candidate_key` order across accepted candidates when
+  `structural_rendering=True`. Accepted points carry exact reduced fractions,
+  the estimator stamp, and class `ESTIMATE` or `SIMULATED` according to whether
+  tracked `SIM-DERIVED` excess terms were consumed.
 - `FrontierRecord` is the strict
   `simllm-deployment-frontier-record-v1` wire boundary. It nests every
   candidate decision and point and carries measured external context as
@@ -257,6 +268,19 @@ term. Both additive figure pairs pass visual inspection, making the projected
 aggregate counterpart literal and closing DEPLOY-22 without changing any
 protected disaggregated result.
 
+The backend-free
+[structural host-packing and rendering study](../../examples/deploy_structural_packing_v1/RESULTS.md)
+closes DEPLOY-2 with zero subprocesses (`0` intercepted `subprocess.Popen` or
+`os.posix_spawn` calls across `6/6` fatal guards, `10/10` prospective
+behavioral instances, `10/10` exact-oracle rows and `6/6` refusal controls on
+`run5`). `structural_rendering=True` tightens multi-node `16`-GPU (`2`-host) and
+`72`-GPU (`9`-host) node budgets, unlocks sub-node `TP2`/`TP4` multi-engine
+packing on `4` `8`-GPU hosts while refusing role-isolated tail-host overflows,
+projects `{100, 200, 400}` Gbit/s Clos link rates onto validated
+`FabricTopologyManifest` links, reproduces `disaggregated_manifests(16, 40)`
+across all `448` ranks and `896` links field for field, and leaves the
+`structural_rendering=False` one-engine-per-node path byte-identical.
+
 ## Open tasks
 
 ### Precision
@@ -308,11 +332,6 @@ protected disaggregated result.
 
 ### Completeness
 
-- DEPLOY-2 (Completeness; P1; M): Wire accepted candidates into the structural
-  placement and fabric renderers and return rendered host packing to
-  feasibility; preserve the declared one-engine-per-node arithmetic exactly
-  when structural rendering is disabled.
-  P1 since 2026-09-07: DEPLOY-25 opts in.
 - DEPLOY-3 (Completeness; P2; M): Construct strict deployment candidates from
   SGLang configuration and inventory evidence without moving scheduling
   authority into `simllm.deploy`; preserve manual candidate construction and
@@ -328,9 +347,9 @@ protected disaggregated result.
   execution is disabled.
 - DEPLOY-8 (Completeness; P1; L): In wave P-4, define the promotion protocol
   that joins an accepted frontier point and estimator stamp to the structural
-  placement, execution and simulation records by candidate key. Depend on
-  DEPLOY-2 for rendered host packing, and preserve the planning-only record
-  exactly when promotion is disabled.
+  placement, execution and simulation records by candidate key atop DEPLOY-2's
+  rendered host packing and candidate manifests, and preserve the planning-only
+  record exactly when promotion is disabled.
   P1 since 2026-09-07: DEPLOY-25 opts in.
 - DEPLOY-9 (Completeness; P2; M): Generalize deployment candidate enumeration
   beyond the frontier comparison's frozen TP2, TP4 and TP8 widths, positive
