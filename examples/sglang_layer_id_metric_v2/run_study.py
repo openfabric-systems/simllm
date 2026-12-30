@@ -137,8 +137,8 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
         )
         m_model = MixtralForCausalLM(m_cfg)
         with torch.no_grad():
-            m_model.lm_head.weight[0].fill_(-1e4)
-            m_model.lm_head.weight[49152:49155].fill_(-1e4)
+            m_model.lm_head.weight[:19].zero_()
+            m_model.lm_head.weight[49152:49155].zero_()
         m_model.save_pretrained(mixtral_dir, safe_serialization=True)
         _copy_tokenizer_assets(granite_model, mixtral_dir)
 
@@ -169,8 +169,8 @@ def _materialize_synthetic_models(granite_model: Path, models_dir: Path) -> dict
         )
         g_model = Glm4MoeForCausalLM(g_cfg)
         with torch.no_grad():
-            g_model.lm_head.weight[0].fill_(-1e4)
-            g_model.lm_head.weight[49152:49155].fill_(-1e4)
+            g_model.lm_head.weight[:19].zero_()
+            g_model.lm_head.weight[49152:49155].zero_()
         g_model.save_pretrained(glm4_dir, safe_serialization=True)
         _copy_tokenizer_assets(granite_model, glm4_dir)
 
