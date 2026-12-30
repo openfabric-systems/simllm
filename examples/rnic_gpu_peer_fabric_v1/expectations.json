@@ -124,11 +124,11 @@
       "id": "E3_per_tlp_switch_pipelining_savings_over_unpipelined_two_hop"
     },
     {
-      "description": "Across 4 three-device shared-fabric DMA cells (Host 4000, RNIC 4001, GPU 4002 -> GPU 4003 PcieSwitchP2p PostedWrite followed by RNIC 4001 GPUDirect read from GPU 4003, P in {4096, 16384} B x L in {16, 8} Gen5 lanes, R = 400 Gbps), Host 4000 serves only the 7 RNIC control/metadata/CQE transactions (676 useful bytes, 0 payload bytes), GPU 4002 is requester for P useful bytes, GPU 4003 is completer for 2 * P useful bytes (2 transactions), and 3-step ComposedRnicSession -> CoarseDeviceRuntime (STRUCTURAL) -> CompletionReducer projects TTFT(gpu_p2p_direct) - TTFT(gpu_direct) == TPOT(gpu_p2p_direct) - TPOT(gpu_direct) == T_p2p(P, L) ({75539, 151076, 288820, 577638} ps) at 0 ps residual.",
+      "description": "Across 4 three-device shared-fabric DMA cells (Host 4000, RNIC 4001, GPU 4002 -> GPU 4003 PcieSwitchP2p PostedWrite followed by RNIC 4001 GPUDirect read from GPU 4003, P in {4096, 16384} B x L in {16, 8} Gen5 lanes, R = 400 Gbps), Host 4000 serves only the 7 RNIC control/metadata/CQE transactions (472 useful bytes, 0 payload bytes), GPU 4002 is requester for P useful bytes, GPU 4003 is completer for 2 * P useful bytes (2 transactions), and 3-step ComposedRnicSession -> CoarseDeviceRuntime (STRUCTURAL) -> CompletionReducer projects TTFT(gpu_p2p_direct) - TTFT(gpu_direct) == TPOT(gpu_p2p_direct) - TPOT(gpu_direct) == T_p2p(P, L) ({75539, 151076, 288820, 577638} ps) at 0 ps residual.",
       "expected": {
         "cell_count": 4,
         "host_control_transactions": 7,
-        "host_control_useful_bytes": 676,
+        "host_control_useful_bytes": 472,
         "max_residual_ps": 0,
         "p2p_delta_ps": {
           "16384_16": 288820,
