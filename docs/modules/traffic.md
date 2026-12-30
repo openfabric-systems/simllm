@@ -184,30 +184,47 @@ projection without charging the analytic local duration again.
   band may reach past the arm above it, and the envelope's `claim` string has
   to say what the bracket does and does not assert. Two envelopes ship.
   `intra-node-fixed-cost-v1` runs from `collective-fixed-cost-floor-v1`, which
-  adds no surcharge so the claimed fixed cost is exactly the propagation the
-  backend already charges, to `b200-nccl-2.27-local-v1`.
+  adds no surcharge so the claimed fixed cost is `0` ps on an all-local
+  collective and the `2,000,000` ps propagation reference the fabric backend
+  already charges when a collective crosses the fabric, to
+  `b200-nccl-2.27-local-v1` (`realized_bracket_ps` `[0, 30,128,029]` ps at
+  width 8 locally vs `[2,000,000, 32,128,029]` ps across the fabric).
   `cross-node-fixed-cost-provisional-v1` runs from `b200-nccl-2.27-local-v1`,
   a floor because a fabric hop cannot be cheaper than the NVLink hop it
   replaces, to `b200-nccl-2.27-cross-node-provisional-v1`, which is the
   pessimistic selectable edge rather than a ceiling: its own band reaches
   77,487,789 ps at width 8, 57 percent above the 49,487,789 ps it charges, and
-  no evidence here establishes a ceiling at all. `HtsimStepSinkConfig` takes
+  no evidence here establishes a ceiling at all. Both
+  `CollectiveLatencyProfile.realized_fixed_cost_ps` and
+  `CollectiveFixedCostEnvelope.realized_bracket_ps` accept
+  `crosses_fabric: bool = True` so a locality-bearing consumer queries the
+  realized fixed cost of the path that actually ran. `HtsimStepSinkConfig` takes
   the envelope and the arm as one selection, mutually exclusive with the bare
   profile spelling; the `off` arm resolves to no profile and is exactly the
   default path.
 - Every profile that joins an envelope carries a
   `CollectiveLatencyProvenance` record: an evidence class of `calibrated`,
   `transferred-at-use`, `provisional-transferred` or `structural-floor`, the
-  source, the locator inside that source, the transfer performed, and an
-  inclusive uncertainty band per participant width. A profile whose point
+  source, the locator inside that source, the transfer performed, an
+  inclusive uncertainty band per participant width, and optionally the
+  `captured_collectives` `(operation, algorithm)` pairs and
+  `captured_crosses_fabric` locality on which a `calibrated` profile was
+  actually measured (`(("all-reduce", "ring"), False)` on
+  `b200-nccl-2.27-local-v1` and `(("all-reduce", "ring"), True)` on
+  `a100-nccl-2.31-cross-node-socket-v1`). A profile whose point
   value falls outside its own declared band is refused at construction, and a
   width no band anchors fails closed. An envelope additionally declares a
-  point-of-use class per arm, because a number calibrated on one operation
-  shape or topology is not calibrated when an envelope charges it for another:
-  `b200-nccl-2.27-local-v1` is `calibrated` as an object and both envelopes
-  publish it as `transferred-at-use`, which is the class the run record
-  carries. Only a `calibrated` profile may be downgraded and every downgrade
-  states its reason.
+  conservative arm-level point-of-use class (`transferred-at-use` for
+  `b200-nccl-2.27-local-v1` on both envelopes), while
+  `collective_evidence_class` and `collective_evidence_note` on both the
+  profile and the envelope resolve the exact per-collective class for each
+  executed `(operation, algorithm, crosses_fabric)` tuple so
+  `StepCollectiveTimingOutcome.executed_collectives`
+  (`ExecutedCollectiveFixedCost`, summarized via `to_locality_record()` with
+  `dataclasses.asdict(outcome)` kept byte-identical) credits `calibrated` where
+  the capture's operation and locality match and `transferred-at-use` where
+  either differs. Only a `calibrated` profile may be downgraded and every
+  downgrade states its reason.
 - `b200-nccl-2.27-cross-node-provisional-v1` is provisional-transferred and
   never calibrated. Every fabric step is the measured 2,000,000 ps propagation
   reference plus a per-step initiation term: nothing at the lower edge,
@@ -927,21 +944,34 @@ has to requalify elsewhere, and it reported the corrected 24 attention
 allreduces plus 48 MoE all-to-alls on every one of its steps, 408 executed
 artifacts, with the summed base equal to the collective count times the arm
 constant exactly, which is the check that a ring is charged once rather than
-once per round. Two limits of the fixed-cost surface became measurable there
-and are registered as TRAF-42. The realized bracket the envelope publishes,
-`[2,000,000, 32,128,029]` ps at width 8, adds a propagation reference that an
-all-intra-node step never charges, so the local path realizes
-`[0, 30,128,029]` and its `off` arm has no physical floor; the cell measures
-885 ns per collective on its first prefill step, all of it endpoint
-serialization. And the applied evidence class is per arm, so the same cell has
-to publish `transferred-at-use` for a surcharge that is 723,072,696 ps at the
-capture's own operation and interconnect and 1,446,145,392 ps by transfer. The
-study also confirms that a resolved profile replaces the declared NVLink
-endpoint rate as well as adding a surcharge: the same step's local service is
-10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the profile's
-70,027,079,100 bytes/s, so on a locality-bearing cell the `lower` arm is a
-bandwidth arm rather than a null arm. That coupling is intended, since the
-intercept and the slope were fitted together, and it is recorded here so a
+once per round. Two limits of the fixed-cost surface became measurable there,
+were registered as TRAF-42, and are now closed by
+[examples/collective_fixed_cost_locality_v1](../../examples/collective_fixed_cost_locality_v1/RESULTS.md)
+(6/6 fatal guards, 12/12 exact-oracle rows, 6/6 prospective behavioral
+instances across 3 families, and 6/6 refusal controls held in separate classes
+and never summed). First, `realized_fixed_cost_ps` and `realized_bracket_ps`
+now condition `propagation_reference_ps` on `crosses_fabric`, so
+`intra-node-fixed-cost-v1` publishes `[0, 30,128,029]` ps at width 8 on an
+all-intra-node collective (`off` has no physical propagation floor, measuring
+885 ns per collective on the composed deployment study's first prefill step,
+all endpoint serialization) and `[2,000,000, 32,128,029]` ps when crossing the
+fabric. Second, `StepCollectiveTimingOutcome.executed_collectives`
+(`ExecutedCollectiveFixedCost`) attaches per-collective locality, realized
+fixed cost and `collective_evidence_class` without altering
+`dataclasses.asdict(outcome)`, partitioning an intra-node TP8 plus
+reducing-EP8 MoE step under `intra-node-fixed-cost-v1` `upper` automatically
+into 24 `calibrated` `all-reduce`s (723,072,696 ps) and 48
+`transferred-at-use` `all-to-allv`s (1,446,145,392 ps), crediting all 48
+`all-reduce`s as `calibrated` (1,446,145,392 ps) on intra-node dense TP8, and
+carrying both `[0, 15,745,167]` ps local and `[2,000,000, 17,745,167]` ps
+fabric brackets inside one two-node BACK-43 mixed-locality step while
+reproducing `collective_fixed_cost_envelope_v1` at 0 ps residual. The composed
+deployment study also confirms that a resolved profile replaces the declared
+NVLink endpoint rate as well as adding a surcharge: the same step's local
+service is 10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the
+profile's 70,027,079,100 bytes/s, so on a locality-bearing cell the `lower`
+arm is a bandwidth arm rather than a null arm. That coupling is intended, since
+the intercept and the slope were fitted together, and it is recorded here so a
 study reports all three arms rather than treating `lower` as `off`.
 
 The interim collective-registration cost is implemented in
@@ -2481,37 +2511,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   floor is 48 MoE all-to-alls at `tp_ranks=(0,)`, which this change does not
   touch and a rerun reproduces exactly, so acceptance must never halve the
   measured floor. Keep both studies' dense cells byte-identical.
-
-- TRAF-42 (Completeness; P1; M): stop the collective fixed-cost surface from
-  describing itself as if every collective crossed the fabric. One root cause
-  with two observable consequences, both first exposed by the intra-node cell
-  of
-  [examples/sglang_composed_deployment_v1](../../examples/sglang_composed_deployment_v1/RESULTS.md).
-  First, `CollectiveLatencyProfile.realized_fixed_cost_ps` adds
-  `propagation_reference_ps` unconditionally, so
-  `intra-node-fixed-cost-v1` publishes `realized_bracket_ps` of
-  `[2,000,000, 32,128,029]` ps at width 8 while an all-intra-node step invokes
-  no fabric backend and therefore realizes `[0, 30,128,029]`. That cell
-  measures 885 ns per collective on its first prefill step, all of it endpoint
-  serialization, so the `off` arm on the local path carries no physical floor
-  at all, and the envelope's own claim string, the floor profile's transfer
-  text and the interface paragraph of this document each overstate the lower
-  edge by exactly one propagation reference. Second, the applied evidence
-  class is per arm rather than per operation shape, so a cell that charges the
-  same profile at its captured operation and interconnect for some collectives
-  and by transfer for others has to publish the conservative single class for
-  all of them: that cell charges the intra-node NVLink ALL-REDUCE intercept to
-  24 ALL-REDUCEs per step at their captured shape, worth 723,072,696 ps, and
-  to 48 pairwise ALL-TO-ALLVs by transfer, worth 1,446,145,392 ps, and the
-  split had to be derived by hand from the inventory. Identifying observables:
-  the realized fixed cost a locality-bearing cell actually charges, and the
-  evidence class attached to each executed collective in the run record.
-  Acceptance requires the realized bracket to match what the selected path
-  charges, one evidence class per executed collective, and every accepted
-  all-remote run record to stay byte-identical. This is the record surface,
-  not the measurement: TRAF-39 owns capturing an ALL-TO-ALLV intercept of its
-  own, and this task is what lets a record say which collectives a single
-  table was and was not fitted on, whether or not that capture ever lands.
 
 - TRAF-44 (Completeness; P1; M): add a selectable A100-scoped intra-node
   collective profile so an A100 study stops borrowing B200 numbers. The only
