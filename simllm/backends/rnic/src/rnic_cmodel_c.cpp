@@ -366,6 +366,10 @@ bool dropReasonFromCode(std::uint32_t code, DropReason* out) noexcept {
 
 }  // namespace
 
+struct rnic_cm_nic_pacer {
+    std::shared_ptr<simllm::rnic::RnicNicPacer> pacer;
+};
+
 // The handle. It owns the port and the device and holds no timing state of
 // its own beyond the trace and the emitted-packet queue.
 struct rnic_cm_device {
@@ -375,6 +379,7 @@ struct rnic_cm_device {
     bool packetized{false};
     bool receives{false};
     bool congestion_control{false};
+    bool pfc_enabled{false};
     bool fatal{false};
     bool trace_enabled{false};
     std::unique_ptr<CapturePort> port;
@@ -446,11 +451,17 @@ int rnic_cm_profile_sha256(
     }
 }
 
-static rnic_cm_device* createWithRxService(
+static rnic_cm_device* createWithOptions(
     const rnic_cm_profile* profile,
     const rnic_cm_config* config,
-    const rnic_cm_rx_service_config* service) {
+    const rnic_cm_rx_service_config* service,
+    rnic_cm_nic_pacer* nic_pacer) {
     if (profile == nullptr || config == nullptr) {
+        return nullptr;
+    }
+    if (nic_pacer != nullptr
+        && (nic_pacer->pacer == nullptr || config->packetization != 1
+            || config->queue_pairs_per_port > 1)) {
         return nullptr;
     }
     if (service != nullptr
@@ -537,6 +548,8 @@ static rnic_cm_device* createWithRxService(
             pipeline.wire_bps_per_nic = wire_bps;
             pipeline.message_rate_per_qp = handle->profile.tx_pps_per_qp;
             pipeline.message_rate_per_nic = handle->profile.tx_pps_per_nic;
+            pipeline.pfc_enabled = handle->profile.pfc_enabled;
+            handle->pfc_enabled = handle->profile.pfc_enabled;
             if (config->receive != 0) {
                 pipeline.transport_enabled = true;
                 pipeline.rto_ps = handle->profile.rto_ps;
@@ -611,6 +624,9 @@ static rnic_cm_device* createWithRxService(
             handle->profile.wire_header_bytes);
         RnicDeviceAttachments attachments;
         attachments.network_port = handle->port.get();
+        if (nic_pacer != nullptr) {
+            attachments.shared_nic_pacer = nic_pacer->pacer;
+        }
         handle->device = std::make_unique<RnicDevice>(
             device_config, attachments);
 
@@ -641,7 +657,7 @@ static rnic_cm_device* createWithRxService(
 rnic_cm_device* rnic_cm_create(
     const rnic_cm_profile* profile,
     const rnic_cm_config* config) {
-    return createWithRxService(profile, config, nullptr);
+    return createWithOptions(profile, config, nullptr, nullptr);
 }
 
 rnic_cm_device* rnic_cm_create_with_rx_service(
@@ -651,7 +667,60 @@ rnic_cm_device* rnic_cm_create_with_rx_service(
     if (service == nullptr) {
         return nullptr;
     }
-    return createWithRxService(profile, config, service);
+    return createWithOptions(profile, config, service, nullptr);
+}
+
+rnic_cm_nic_pacer* rnic_cm_nic_pacer_create(const rnic_cm_profile* profile) {
+    if (profile == nullptr) {
+        return nullptr;
+    }
+    try {
+        RnicHwProfile native = fromCProfile(*profile);
+        if (native.name == nullptr || native.name[0] == '\0') {
+            native.name = "caller";
+        }
+        simllm::rnic::validateRnicHwProfile(native);
+        simllm::rnic::RnicNicPacerConfig pacer_config;
+        pacer_config.wire_bps_per_nic = simllm::rnic::effectiveWireBps(native);
+        pacer_config.message_rate_per_nic = native.tx_pps_per_nic;
+        auto handle = std::make_unique<rnic_cm_nic_pacer>();
+        handle->pacer =
+            std::make_shared<simllm::rnic::RnicNicPacer>(pacer_config);
+        return handle.release();
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+
+void rnic_cm_nic_pacer_destroy(rnic_cm_nic_pacer* pacer) {
+    delete pacer;
+}
+
+int rnic_cm_nic_pacer_read_counters(
+    const rnic_cm_nic_pacer* pacer,
+    rnic_cm_nic_pacer_counters* out) {
+    if (pacer == nullptr || pacer->pacer == nullptr || out == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    std::memset(out, 0, sizeof(*out));
+    const auto& src = pacer->pacer->counters();
+    out->version = SIMLLM_RNIC_CM_ABI_VERSION;
+    out->attached_qps = static_cast<std::uint32_t>(src.attached_qps);
+    out->packets_arbitrated = src.packets_arbitrated;
+    out->messages_arbitrated = src.messages_arbitrated;
+    out->wire_bytes_arbitrated = src.wire_bytes_arbitrated;
+    out->arbiter_stalls = src.arbiter_stalls;
+    return RNIC_CM_OK;
+}
+
+rnic_cm_device* rnic_cm_create_on_nic(
+    const rnic_cm_profile* profile,
+    const rnic_cm_config* config,
+    rnic_cm_nic_pacer* pacer) {
+    if (pacer == nullptr) {
+        return nullptr;
+    }
+    return createWithOptions(profile, config, nullptr, pacer);
 }
 
 int rnic_cm_post(
@@ -766,11 +835,65 @@ int rnic_cm_rx_packet(
             transport.psn = packet->psn;
             device->device->onTransportPacket(transport, now_ps);
             device->last_time_ps = now_ps;
+            if (out_result != nullptr) {
+                out_result->outcome = RNIC_CM_RX_DELIVERED;
+            }
             device->note(
                 now_ps,
                 "rx_transport " + keyValue("kind", packet->kind) + " "
                     + keyValue("qpn", packet->qpn) + " "
                     + keyValue("psn", packet->psn) + " status=ok");
+            return RNIC_CM_OK;
+        }
+        if (packet->kind == RNIC_CM_PACKET_CNP) {
+            if (!device->congestion_control) {
+                device->note(now_ps, "rx_control kind=cnp status=unsupported");
+                return RNIC_CM_ERROR_UNSUPPORTED;
+            }
+            NetworkEvent notification;
+            notification.abi_version = kNetworkPortAbiVersionV2;
+            notification.scope = NetworkEventScope::TransportControl;
+            notification.kind = NetworkEventKind::CnpReceived;
+            notification.packet_kind = NetworkPacketKind::Cnp;
+            notification.event_time_ps = now_ps;
+            device->device->onNetworkEvent(notification);
+            device->last_time_ps = now_ps;
+            if (out_result != nullptr) {
+                out_result->outcome = RNIC_CM_RX_DELIVERED;
+            }
+            device->note(
+                now_ps,
+                "rx_control kind=cnp " + keyValue("qpn", packet->qpn)
+                    + " status=ok");
+            return RNIC_CM_OK;
+        }
+        if (packet->kind == RNIC_CM_PACKET_PFC) {
+            if (!device->pfc_enabled) {
+                device->note(now_ps, "rx_control kind=pfc status=unsupported");
+                return RNIC_CM_ERROR_UNSUPPORTED;
+            }
+            NetworkEvent pfc;
+            pfc.abi_version = kNetworkPortAbiVersionV2;
+            pfc.scope = NetworkEventScope::TransportControl;
+            pfc.packet_kind = NetworkPacketKind::Pfc;
+            pfc.event_time_ps = now_ps;
+            if (packet->payload_bytes == 0) {
+                pfc.kind = NetworkEventKind::PfcResumed;
+            } else {
+                pfc.kind = NetworkEventKind::PfcPaused;
+                pfc.has_pause_duration = true;
+                pfc.pause_duration_ps = packet->payload_bytes;
+            }
+            device->device->onNetworkEvent(pfc);
+            device->last_time_ps = now_ps;
+            if (out_result != nullptr) {
+                out_result->outcome = RNIC_CM_RX_DELIVERED;
+            }
+            device->note(
+                now_ps,
+                "rx_control kind=pfc "
+                    + keyValue("duration_ps", packet->payload_bytes)
+                    + " status=ok");
             return RNIC_CM_OK;
         }
         if (packet->kind != RNIC_CM_PACKET_DATA
@@ -885,6 +1008,86 @@ int rnic_cm_event(
         }
         device->last_time_ps = now_ps;
         device->note(now_ps, "event kind=cnp status=ok");
+        return RNIC_CM_OK;
+    }
+    if (event->kind == RNIC_CM_EVENT_RATE_UPDATED) {
+        if (!device->congestion_control) {
+            device->note(now_ps, "event kind=rate_updated status=unsupported");
+            return RNIC_CM_ERROR_UNSUPPORTED;
+        }
+        if (event->token == 0) {
+            return RNIC_CM_ERROR_ARGUMENT;
+        }
+        try {
+            NetworkEvent update;
+            update.abi_version = kNetworkPortAbiVersionV2;
+            update.scope = NetworkEventScope::TransportControl;
+            update.kind = NetworkEventKind::RateUpdated;
+            update.packet_kind = NetworkPacketKind::OtherControl;
+            update.event_time_ps = now_ps;
+            update.effective_at_ps = now_ps;
+            update.has_effective_rate = true;
+            update.effective_rate_bps = event->token;
+            device->device->onNetworkEvent(update);
+        } catch (const std::invalid_argument&) {
+            return RNIC_CM_ERROR_ARGUMENT;
+        } catch (const std::exception&) {
+            return RNIC_CM_ERROR_STATE;
+        } catch (...) {
+            device->fatal = true;
+            return RNIC_CM_ERROR_INTERNAL;
+        }
+        device->last_time_ps = now_ps;
+        device->note(
+            now_ps,
+            "event kind=rate_updated " + keyValue("rate_bps", event->token)
+                + " status=ok");
+        return RNIC_CM_OK;
+    }
+    if (event->kind == RNIC_CM_EVENT_PFC_PAUSED
+        || event->kind == RNIC_CM_EVENT_PFC_RESUMED) {
+        const bool is_pause = event->kind == RNIC_CM_EVENT_PFC_PAUSED;
+        if (!device->pfc_enabled) {
+            device->note(
+                now_ps,
+                std::string("event kind=")
+                    + (is_pause ? "pfc_paused" : "pfc_resumed")
+                    + " status=unsupported");
+            return RNIC_CM_ERROR_UNSUPPORTED;
+        }
+        if (!is_pause && event->token != 0) {
+            return RNIC_CM_ERROR_ARGUMENT;
+        }
+        try {
+            NetworkEvent pfc;
+            pfc.abi_version = kNetworkPortAbiVersionV2;
+            pfc.scope = NetworkEventScope::TransportControl;
+            pfc.kind = is_pause ? NetworkEventKind::PfcPaused
+                                : NetworkEventKind::PfcResumed;
+            pfc.packet_kind = NetworkPacketKind::Pfc;
+            pfc.event_time_ps = now_ps;
+            if (is_pause && event->token != 0) {
+                pfc.has_pause_duration = true;
+                pfc.pause_duration_ps = event->token;
+            }
+            device->device->onNetworkEvent(pfc);
+        } catch (const std::invalid_argument&) {
+            return RNIC_CM_ERROR_ARGUMENT;
+        } catch (const std::exception&) {
+            return RNIC_CM_ERROR_STATE;
+        } catch (...) {
+            device->fatal = true;
+            return RNIC_CM_ERROR_INTERNAL;
+        }
+        device->last_time_ps = now_ps;
+        if (is_pause) {
+            device->note(
+                now_ps,
+                "event kind=pfc_paused "
+                    + keyValue("duration_ps", event->token) + " status=ok");
+        } else {
+            device->note(now_ps, "event kind=pfc_resumed status=ok");
+        }
         return RNIC_CM_OK;
     }
     if (event->kind >= RNIC_CM_EVENT_ECN_MARKED) {

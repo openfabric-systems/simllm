@@ -108,10 +108,10 @@ import hashlib
 from collections import deque
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import InitVar, asdict, dataclass, field, fields, replace
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from simllm.backends.dependency_cross_check import (
     DependencyCrossCheckPlan,
@@ -157,6 +157,7 @@ from simllm.goal import to_binary
 from simllm.placement import FabricTopologyManifest, PlacementManifest, RankMapper
 from simllm.placement.mapper import GOAL_RANK_MAPPINGS
 from simllm.traffic import (
+    COLLECTIVE_EVIDENCE_CLASSES,
     COLLECTIVE_FIXED_COST_ARMS,
     COLLECTIVE_FLOOR_TRANSFERRED,
     DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND,
@@ -171,6 +172,8 @@ from simllm.traffic import (
     CollectiveRegistrationLedger,
     CollectiveRegistrationModel,
     FabricGoalProjection,
+    MoeActivationPrecision,
+    MoeLayerComputeSplit,
     RoutedMoeSupply,
     StepLocalityPlan,
     critical_collective_endpoint_bytes,
@@ -183,15 +186,19 @@ from simllm.traffic import (
     resolve_collective_fixed_cost_envelope,
     resolve_collective_latency_profile,
     resolve_collective_registration,
+    resolve_h200_collective_authority,
     validate_execution_graph_locality_projection,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from simllm.backends.goal_session import GoalTraceSnapshot
     from simllm.backends.packet_breakdown import PacketStepBreakdown
     from simllm.backends.peer_step import PeerPacketConfig, PeerStepEvidence
     from simllm.backends.session_projection import SessionStepEvidence
     from simllm.backends.step_attribution import HtsimRequestMetricReducer
+    from simllm.backends.step_lowerer import SerialStepTiming
     from simllm.core import ExecutionGraph
 
 _STATEFUL_MULTI_ARTIFACT_PROFILES = frozenset({"rnic-cn"})
@@ -291,6 +298,8 @@ class HtsimStepSinkConfig:
     num_goal_ranks: int | None = None
     #: optional captured routing and explicit placement-epoch supply
     routed_moe_supply: RoutedMoeSupply | None = None
+    #: optional directional dispatch and combine activation element widths
+    moe_activation_precision: MoeActivationPrecision | None = None
     #: regression-only negative control; production runs must retain False
     unsafe_disable_child_lifetime_binding: bool = False
     #: optional physical-placement authority; None is exact all-remote compatibility
@@ -315,16 +324,35 @@ class HtsimStepSinkConfig:
     collective_fixed_cost_envelope: str | CollectiveFixedCostEnvelope | None = None
     #: which arm of that bracket to charge; ``off`` is the exact default path
     collective_fixed_cost_arm: str = "off"
+    #: subtract backend-priced propagation from complete source intercepts (TRAF-37)
+    deduplicate_backend_propagation: bool = False
     #: one-time channel-and-buffer registration model; None is the exact off path
     collective_registration: str | CollectiveRegistrationModel | None = None
     #: optional aggregate H200 completion authority; None is the exact off path
     collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
     ) = None
+    #: explicit named H200 collective authority ID or 'off'; None defers to collective_floor_calibration
+    collective_floor_authority: str | None = None
     #: source dtype named explicitly because a byte width cannot distinguish half
     collective_floor_dtype: str | None = None
     #: deliberate acceptance required before a transferred estimate reaches metrics
     acknowledge_collective_floor_transfer: bool = False
+    #: optional explicit MoE layer compute/collective split (TRAF-9); None keeps whole-layer serial
+    moe_layer_split: (
+        MoeLayerComputeSplit
+        | Callable[[StepRecord, SerialStepTiming], MoeLayerComputeSplit]
+        | None
+    ) = None
+    #: immutable collective-floor authority resolved during validation, never set by a caller
+    resolved_collective_floor_calibration: (
+        CollectiveFloorCalibration | CollectiveCompletionCalibration | None
+    ) = field(
+        init=False,
+        repr=False,
+        compare=False,
+        default=None,
+    )
     #: immutable registration model resolved during validation, never set by a caller
     resolved_collective_registration: CollectiveRegistrationModel | None = field(
         init=False,
@@ -425,6 +453,7 @@ class HtsimStepSinkConfig:
             if self.flow_session is not None:
                 raise ValueError("retained physical wire and local composition remains BACK-72")
             if (self.collective_floor_calibration is not None
+                    or self.collective_floor_authority not in (None, "off")
                     or self.collective_latency_profile not in (None, "legacy")
                     or self.collective_fixed_cost_arm != "off"):
                 raise ValueError("peer packet service cannot also charge aggregate or calibrated transport timing")
@@ -439,6 +468,7 @@ class HtsimStepSinkConfig:
             if (self.placement_manifest is not None or self.topology is not None
                     or self.dependency_cross_check is not None
                     or self.collective_floor_calibration is not None
+                    or self.collective_floor_authority not in (None, "off")
                     or self.collective_registration is not None
                     or self.collective_latency_profile not in (None, "legacy")
                     or self.collective_fixed_cost_arm != "off"
@@ -460,6 +490,21 @@ class HtsimStepSinkConfig:
             self.routed_moe_supply, RoutedMoeSupply
         ):
             raise TypeError("routed_moe_supply must be RoutedMoeSupply or None")
+        if self.moe_layer_split is not None:
+            if not isinstance(self.moe_layer_split, MoeLayerComputeSplit) and not callable(
+                self.moe_layer_split
+            ):
+                raise TypeError(
+                    "moe_layer_split must be a MoeLayerComputeSplit, callable, or None"
+                )
+            if isinstance(self.moe_layer_split, MoeLayerComputeSplit):
+                self.moe_layer_split.resolve_for_step(self.dims, self.ep_ranks)
+        if self.moe_activation_precision is not None and not isinstance(
+            self.moe_activation_precision, MoeActivationPrecision
+        ):
+            raise TypeError(
+                "moe_activation_precision must be MoeActivationPrecision or None"
+            )
         if type(self.unsafe_disable_child_lifetime_binding) is not bool:
             raise TypeError("unsafe_disable_child_lifetime_binding must be a boolean")
         if self.placement_manifest is not None and not isinstance(
@@ -485,7 +530,38 @@ class HtsimStepSinkConfig:
                 "collective_floor_calibration must be a collective completion "
                 "authority or None"
             )
-        if self.collective_floor_calibration is None:
+        if self.collective_floor_authority is None:
+            self.resolved_collective_floor_calibration = (
+                self.collective_floor_calibration
+            )
+        else:
+            resolved_by_id = resolve_h200_collective_authority(
+                self.collective_floor_authority
+            )
+            if resolved_by_id is None:
+                if self.collective_floor_calibration is not None:
+                    raise ValueError(
+                        "collective_floor_authority='off' conflicts with an "
+                        "active collective_floor_calibration"
+                    )
+                self.resolved_collective_floor_calibration = None
+            elif self.collective_floor_calibration is not None:
+                if (
+                    self.collective_floor_calibration.calibration_id
+                    != self.collective_floor_authority
+                ):
+                    raise ValueError(
+                        "collective_floor_authority "
+                        f"{self.collective_floor_authority!r} disagrees with "
+                        "collective_floor_calibration.calibration_id "
+                        f"{self.collective_floor_calibration.calibration_id!r}"
+                    )
+                self.resolved_collective_floor_calibration = (
+                    self.collective_floor_calibration
+                )
+            else:
+                self.resolved_collective_floor_calibration = resolved_by_id
+        if self.resolved_collective_floor_calibration is None:
             if self.collective_floor_dtype is not None:
                 raise ValueError(
                     "collective_floor_dtype requires collective_floor_calibration"
@@ -525,8 +601,16 @@ class HtsimStepSinkConfig:
                 "collective_fixed_cost_envelope and collective_latency_profile "
                 "are two spellings of the same selection; use exactly one"
             )
+        if type(self.deduplicate_backend_propagation) is not bool:
+            raise TypeError("deduplicate_backend_propagation must be a bool")
         if self.resolved_collective_fixed_cost_envelope is not None:
             envelope = self.resolved_collective_fixed_cost_envelope
+            if (
+                self.deduplicate_backend_propagation
+                and not envelope.lower_profile.deduplicate_backend_propagation
+            ):
+                envelope = envelope.with_propagation_deduplication(True)
+                self.resolved_collective_fixed_cost_envelope = envelope
             self.resolved_collective_latency_profile = envelope.arm_profile(
                 self.collective_fixed_cost_arm
             )
@@ -534,16 +618,25 @@ class HtsimStepSinkConfig:
                 self.collective_fixed_cost_arm
             )
         else:
-            self.resolved_collective_latency_profile = (
-                resolve_collective_latency_profile(self.collective_latency_profile)
+            resolved_profile = resolve_collective_latency_profile(
+                self.collective_latency_profile
             )
+            if (
+                resolved_profile is not None
+                and self.deduplicate_backend_propagation
+                and not resolved_profile.deduplicate_backend_propagation
+            ):
+                resolved_profile = resolved_profile.with_propagation_deduplication(
+                    True
+                )
+            self.resolved_collective_latency_profile = resolved_profile
             self.resolved_collective_evidence_class = (
                 None
                 if self.resolved_collective_latency_profile is None
                 else self.resolved_collective_latency_profile.evidence_class
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_latency_profile is not None
         ):
             raise ValueError(
@@ -552,20 +645,23 @@ class HtsimStepSinkConfig:
                 "surcharge"
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_registration is not None
         ):
             raise ValueError(
                 "aggregate collective-floor calibration already contains timed "
                 "collective setup; disable the registration charge"
             )
-        if self.collective_floor_calibration is not None and not self.host_model.is_ideal:
+        if (
+            self.resolved_collective_floor_calibration is not None
+            and not self.host_model.is_ideal
+        ):
             raise ValueError(
                 "aggregate collective-floor calibration already contains launch "
                 "service; select the ideal host model"
             )
         if (
-            self.collective_floor_calibration is not None
+            self.resolved_collective_floor_calibration is not None
             and self.nvlink_bandwidth_bytes_per_second
             != DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND
         ):
@@ -816,6 +912,94 @@ class CollectiveArtifactTiming:
 
 
 @dataclass(frozen=True)
+class ExecutedCollectiveFixedCost:
+    """Realized fixed cost and point-of-use evidence class for one collective."""
+
+    collective_operation_id: str
+    collective: str
+    algorithm_hint: str
+    participant_count: int
+    critical_endpoint_bytes: int
+    crosses_fabric: bool
+    collective_base_latency_ps: int
+    realized_propagation_ps: int
+    realized_fixed_cost_ps: int
+    realized_bracket_ps: tuple[int, int] | None
+    evidence_class: str
+    evidence_note: str = ""
+
+    def __post_init__(self) -> None:
+        for name in ("collective_operation_id", "collective", "algorithm_hint"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a nonblank string")
+        if type(self.participant_count) is not int or self.participant_count < 2:
+            raise ValueError("participant_count must be an integer of at least two")
+        _require_nonnegative_timing(
+            "critical_endpoint_bytes",
+            self.critical_endpoint_bytes,
+        )
+        if type(self.crosses_fabric) is not bool:
+            raise TypeError("crosses_fabric must be a bool")
+        for name in (
+            "collective_base_latency_ps",
+            "realized_propagation_ps",
+            "realized_fixed_cost_ps",
+        ):
+            _require_nonnegative_timing(name, getattr(self, name))
+        if not self.crosses_fabric and self.realized_propagation_ps != 0:
+            raise ValueError(
+                "intra-node collective cannot carry a realized propagation charge"
+            )
+        if self.critical_endpoint_bytes == 0 and (
+            self.collective_base_latency_ps
+            or self.realized_propagation_ps
+            or self.realized_fixed_cost_ps
+        ):
+            raise ValueError("empty collective cannot carry a fixed-cost charge")
+        if (
+            self.realized_fixed_cost_ps
+            != self.collective_base_latency_ps + self.realized_propagation_ps
+        ):
+            raise ValueError(
+                "realized_fixed_cost_ps disagrees with base latency plus "
+                "realized propagation"
+            )
+        if self.realized_bracket_ps is not None:
+            if (
+                not isinstance(self.realized_bracket_ps, (tuple, list))
+                or len(self.realized_bracket_ps) != 2
+            ):
+                raise ValueError("realized_bracket_ps must be a two-item tuple or None")
+            low_ps = _require_nonnegative_timing(
+                "realized_bracket_ps[0]",
+                self.realized_bracket_ps[0],
+            )
+            high_ps = _require_nonnegative_timing(
+                "realized_bracket_ps[1]",
+                self.realized_bracket_ps[1],
+            )
+            if self.critical_endpoint_bytes == 0:
+                if (low_ps, high_ps) != (0, 0):
+                    raise ValueError(
+                        "empty collective realized_bracket_ps must be (0, 0)"
+                    )
+            elif low_ps >= high_ps:
+                raise ValueError(
+                    "realized_bracket_ps lower edge must be strictly below upper edge"
+                )
+            object.__setattr__(self, "realized_bracket_ps", (low_ps, high_ps))
+        valid_classes = (*COLLECTIVE_EVIDENCE_CLASSES, "unattributed")
+        if self.evidence_class not in valid_classes:
+            raise ValueError(
+                f"evidence_class must be one of {valid_classes}, "
+                f"got {self.evidence_class!r}"
+            )
+        if not isinstance(self.evidence_note, str):
+            raise TypeError("evidence_note must be a string")
+
+
+@dataclass(frozen=True)
 class StepCollectiveTimingOutcome:
     """Calibrated collective terms for one scheduler-visible step."""
 
@@ -831,8 +1015,20 @@ class StepCollectiveTimingOutcome:
     arm: str | None = None
     #: declared evidence class of the charged profile
     evidence_class: str = "unattributed"
+    #: per-collective realized fixed cost and point-of-use evidence ledger
+    executed_collective_ledger: InitVar[
+        tuple[ExecutedCollectiveFixedCost, ...] | None
+    ] = None
+    #: optional per-width source-transport table when propagation deduplication is active
+    deduplicated_transport_ps: InitVar[
+        tuple[tuple[int, int], ...] | None
+    ] = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(
+        self,
+        executed_collective_ledger: tuple[ExecutedCollectiveFixedCost, ...] | None,
+        deduplicated_transport_ps: tuple[tuple[int, int], ...] | None,
+    ) -> None:
         object.__setattr__(
             self,
             "participant_latency_ps",
@@ -875,6 +1071,31 @@ class StepCollectiveTimingOutcome:
             latency_by_width[width] = latency_ps
         if tuple(latency_by_width) != tuple(sorted(latency_by_width)):
             raise ValueError("participant latency widths must be increasing")
+        transport_by_width: dict[int, int] | None = None
+        if deduplicated_transport_ps is not None:
+            transport_by_width = {}
+            for index, entry in enumerate(deduplicated_transport_ps):
+                if len(entry) != 2:
+                    raise ValueError(
+                        f"deduplicated_transport_ps[{index}] must be a two-item tuple"
+                    )
+                t_width, t_ps = entry
+                if type(t_width) is not int or t_width not in latency_by_width:
+                    raise ValueError(
+                        "deduplicated_transport_ps widths must match participant_latency_ps"
+                    )
+                _require_nonnegative_timing("source transport latency", t_ps)
+                if t_ps > latency_by_width[t_width]:
+                    raise ValueError(
+                        "source transport latency cannot exceed participant latency"
+                    )
+                if t_width in transport_by_width:
+                    raise ValueError("deduplicated_transport_ps widths must be unique")
+                transport_by_width[t_width] = t_ps
+            if set(transport_by_width) != set(latency_by_width):
+                raise ValueError(
+                    "deduplicated_transport_ps must cover every supported width"
+                )
         if any(
             not isinstance(artifact, CollectiveArtifactTiming)
             for artifact in self.artifacts
@@ -902,6 +1123,13 @@ class StepCollectiveTimingOutcome:
                     f"collective {operation_id!r} has an unsupported participant count"
                 )
             expected_base = latency_by_width[width]
+            if transport_by_width is not None and any(
+                artifact.fabric_transport_ps > 0 for artifact in artifacts
+            ):
+                expected_base -= min(
+                    transport_by_width[width],
+                    self.propagation_reference_ps,
+                )
             observed_bases = [
                 artifact.collective_base_latency_ps for artifact in artifacts
             ]
@@ -914,6 +1142,114 @@ class StepCollectiveTimingOutcome:
                 raise ValueError(
                     f"collective {operation_id!r} did not receive exactly one base latency"
                 )
+        if executed_collective_ledger is None:
+            object.__setattr__(self, "_executed_collectives", ())
+        else:
+            if not isinstance(executed_collective_ledger, (tuple, list)):
+                raise TypeError(
+                    "executed_collective_ledger must be a sequence or None"
+                )
+            ledger = tuple(executed_collective_ledger)
+            if any(
+                not isinstance(entry, ExecutedCollectiveFixedCost)
+                for entry in ledger
+            ):
+                raise TypeError(
+                    "executed_collectives must contain ExecutedCollectiveFixedCost values"
+                )
+            expected_ids = tuple(grouped)
+            observed_ids = tuple(
+                entry.collective_operation_id for entry in ledger
+            )
+            if observed_ids != expected_ids:
+                raise ValueError(
+                    "executed_collectives operation IDs disagree with executed "
+                    "collective artifacts"
+                )
+            for entry in ledger:
+                op_artifacts = grouped[entry.collective_operation_id]
+                expected_crosses_fabric = any(
+                    item.fabric_transport_ps > 0 for item in op_artifacts
+                )
+                expected_base_ps = sum(
+                    item.collective_base_latency_ps for item in op_artifacts
+                )
+                expected_prop_ps = (
+                    self.propagation_reference_ps
+                    if (expected_crosses_fabric and entry.critical_endpoint_bytes > 0)
+                    else 0
+                )
+                if (
+                    entry.participant_count != op_artifacts[0].participant_count
+                    or entry.critical_endpoint_bytes
+                    != op_artifacts[0].critical_endpoint_bytes
+                    or entry.crosses_fabric != expected_crosses_fabric
+                    or entry.collective_base_latency_ps != expected_base_ps
+                    or entry.realized_propagation_ps != expected_prop_ps
+                ):
+                    raise ValueError(
+                        f"executed_collectives entry {entry.collective_operation_id!r} "
+                        "disagrees with its executed artifacts"
+                    )
+                if (self.envelope_id is None) != (entry.realized_bracket_ps is None):
+                    raise ValueError(
+                        "executed_collectives realized_bracket_ps presence disagrees "
+                        "with envelope_id"
+                    )
+            object.__setattr__(self, "_executed_collectives", ledger)
+
+    @property
+    def executed_collectives(self) -> tuple[ExecutedCollectiveFixedCost, ...]:
+        """Return one realized fixed-cost and evidence record per collective."""
+
+        return self._executed_collectives
+
+    @property
+    def count_by_evidence_class(self) -> dict[str, int]:
+        """Count executed collectives by their point-of-use evidence class."""
+
+        counts: dict[str, int] = {}
+        for entry in self._executed_collectives:
+            counts[entry.evidence_class] = counts.get(entry.evidence_class, 0) + 1
+        return counts
+
+    @property
+    def surcharge_by_evidence_class_ps(self) -> dict[str, int]:
+        """Sum charged base-latency surcharges by point-of-use evidence class."""
+
+        totals: dict[str, int] = {}
+        for entry in self._executed_collectives:
+            totals[entry.evidence_class] = (
+                totals.get(entry.evidence_class, 0)
+                + entry.collective_base_latency_ps
+            )
+        return totals
+
+    @property
+    def realized_fixed_cost_by_evidence_class_ps(self) -> dict[str, int]:
+        """Sum realized fixed costs by point-of-use evidence class."""
+
+        totals: dict[str, int] = {}
+        for entry in self._executed_collectives:
+            totals[entry.evidence_class] = (
+                totals.get(entry.evidence_class, 0) + entry.realized_fixed_cost_ps
+            )
+        return totals
+
+    def to_locality_record(self) -> dict[str, Any]:
+        """Serialize the step outcome with its per-collective evidence ledger."""
+
+        return {
+            **asdict(self),
+            "executed_collectives": [
+                asdict(entry) for entry in self._executed_collectives
+            ],
+            "count_by_evidence_class": self.count_by_evidence_class,
+            "surcharge_by_evidence_class_ps": self.surcharge_by_evidence_class_ps,
+            "realized_fixed_cost_by_evidence_class_ps": (
+                self.realized_fixed_cost_by_evidence_class_ps
+            ),
+        }
 
 
 @dataclass(frozen=True)
@@ -1270,6 +1606,8 @@ class _PlannedStep:
     peer_graph: ExecutionGraph | None = None
     fabric_projection: FabricGoalProjection | None = None
     goal_rank_mapping: str = "gpu-rank"
+    collective_fixed_cost_envelope: CollectiveFixedCostEnvelope | None = None
+    collective_operations: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1481,6 +1819,47 @@ class HtsimStepSink:
 
         return self.config.host_model
 
+    def bind_expert_group(self, ep_ranks: Sequence[int]) -> None:
+        """Adopt the adapter-derived expert-parallel group before any step."""
+
+        ranks = tuple(ep_ranks)
+        if not ranks:
+            raise ValueError("ep_ranks must not be empty")
+        current = self.config.ep_ranks
+        if current is not None and tuple(current) != ranks:
+            raise RuntimeError(
+                "HtsimStepSink already declares expert-parallel group "
+                f"{tuple(current)}, which disagrees with the adapter-derived "
+                f"{ranks}"
+            )
+        if current is not None:
+            return
+        if self.outcomes:
+            raise RuntimeError("cannot bind an expert group after step execution")
+        self.config = replace(self.config, ep_ranks=ranks)
+
+    def bind_moe_activation_precision(
+        self,
+        precision: MoeActivationPrecision,
+    ) -> None:
+        """Adopt adapter-derived directional MoE widths before any step."""
+
+        if not isinstance(precision, MoeActivationPrecision):
+            raise TypeError("precision must be a MoeActivationPrecision")
+        current = self.config.moe_activation_precision
+        if current is not None and current != precision:
+            raise RuntimeError(
+                "HtsimStepSink already declares MoE activation precision "
+                f"{current}, which disagrees with the adapter-derived {precision}"
+            )
+        if current is not None:
+            return
+        if self.outcomes:
+            raise RuntimeError(
+                "cannot bind MoE activation precision after step execution"
+            )
+        self.config = replace(self.config, moe_activation_precision=precision)
+
     @property
     def collective_registration_ledger(self) -> CollectiveRegistrationLedger:
         """The one registration authority this sink charges against."""
@@ -1538,6 +1917,8 @@ class HtsimStepSink:
                 gpu=cfg.gpu,
                 host_model=cfg.host_model,
                 routed_moe_supply=cfg.routed_moe_supply,
+                moe_layer_split=cfg.moe_layer_split,
+                moe_activation_precision=cfg.moe_activation_precision,
             )
         )
 
@@ -1554,7 +1935,7 @@ class HtsimStepSink:
         if not collectives:
             return None
         collective_profile = cfg.resolved_collective_latency_profile
-        collective_floor = cfg.collective_floor_calibration
+        collective_floor = cfg.resolved_collective_floor_calibration
         effective_nvlink_bandwidth = (
             collective_profile.bandwidth_bytes_per_second
             if collective_profile is not None
@@ -1669,6 +2050,11 @@ class HtsimStepSink:
                     "the all-remote compatibility level; local NVLink segments "
                     "need TRAF-16 participant-frontier comparison"
                 )
+            active_split = (
+                cfg.moe_layer_split(record, timing)
+                if callable(cfg.moe_layer_split)
+                else cfg.moe_layer_split
+            )
             cross_check_trace = render_step_goal(
                 record,
                 cfg.dims,
@@ -1676,6 +2062,8 @@ class HtsimStepSink:
                 timing.layer_calc_ns,
                 ep_ranks=cfg.ep_ranks,
                 routed_supply=cfg.routed_moe_supply,
+                moe_layer_split=active_split,
+                activation_precision=cfg.moe_activation_precision,
                 num_goal_ranks=cfg.num_goal_ranks,
                 base_tag=cfg.base_tag,
             )
@@ -1817,6 +2205,21 @@ class HtsimStepSink:
                 if collective_floor is not None
                 else {}
             )
+            op_crosses_fabric = any(
+                bool(phase.fabric_segments) for phase in classified_phases
+            )
+            op_base_latency_ps = (
+                collective_profile.effective_surcharge_ps(
+                    timing_parameters[0],
+                    crosses_fabric=op_crosses_fabric,
+                )
+                if (
+                    collective_profile is not None
+                    and timing_parameters is not None
+                    and timing_parameters[1] > 0
+                )
+                else 0
+            )
             if compatibility_fast_path:
                 stem = f"{name}.artifact-{artifact_index:04d}"
                 planned_artifacts.append(
@@ -1841,11 +2244,7 @@ class HtsimStepSink:
                             if timing_parameters is not None
                             else None
                         ),
-                        collective_base_latency_ps=(
-                            timing_parameters[2]
-                            if timing_parameters is not None
-                            else 0
-                        ),
+                        collective_base_latency_ps=op_base_latency_ps,
                         registration_cost_ps=registration_by_operation.get(
                             operation_id, 0
                         ),
@@ -1935,9 +2334,7 @@ class HtsimStepSink:
                             else None
                         ),
                         collective_base_latency_ps=(
-                            timing_parameters[2]
-                            if timing_parameters is not None and phase_index == 0
-                            else 0
+                            op_base_latency_ps if phase_index == 0 else 0
                         ),
                         aggregate_collective_floor_ps=(
                             0
@@ -2103,6 +2500,17 @@ class HtsimStepSink:
             peer_graph=graph if self._peer_runtime is not None else None,
             fabric_projection=fabric_projection,
             goal_rank_mapping=cfg.goal_rank_mapping,
+            collective_fixed_cost_envelope=(
+                cfg.resolved_collective_fixed_cost_envelope
+            ),
+            collective_operations=tuple(
+                (
+                    operation.operation_id,
+                    operation.work.collective,
+                    operation.work.algorithm_hint,
+                )
+                for operation in collectives
+            ),
         )
 
     def _run_goal(
@@ -2396,6 +2804,116 @@ class HtsimStepSink:
         collective_timing_outcome = None
         if plan.collective_latency_profile is not None:
             profile = plan.collective_latency_profile
+            envelope = plan.collective_fixed_cost_envelope
+            arm = plan.collective_fixed_cost_arm
+            built_artifacts = tuple(
+                CollectiveArtifactTiming(
+                    artifact_id=artifact.artifact_id,
+                    operation_ids=artifact.operation_ids,
+                    collective_operation_id=artifact.collective_operation_id,
+                    participant_count=artifact.participant_count,
+                    critical_endpoint_bytes=artifact.critical_endpoint_bytes,
+                    local_service_ps=artifact.local_service_ps,
+                    fabric_transport_ps=fabric_service_ps,
+                    collective_base_latency_ps=(
+                        artifact.collective_base_latency_ps
+                    ),
+                    registration_cost_ps=artifact.registration_cost_ps,
+                    composed_service_ps=composed_service_ps,
+                )
+                for artifact, fabric_service_ps, composed_service_ps in zip(
+                    plan.artifacts,
+                    fabric_phase_service_ps,
+                    composed_phase_service_ps,
+                    strict=True,
+                )
+            )
+            op_shapes = {
+                op_id: (collective_name, algorithm_name)
+                for op_id, collective_name, algorithm_name in plan.collective_operations
+            }
+            grouped_built: dict[str, list[CollectiveArtifactTiming]] = {}
+            for item in built_artifacts:
+                if item.collective_operation_id is not None:
+                    grouped_built.setdefault(
+                        item.collective_operation_id, []
+                    ).append(item)
+            executed_ledger: list[ExecutedCollectiveFixedCost] = []
+            for op_id, op_artifacts in grouped_built.items():
+                collective_name, algorithm_name = op_shapes[op_id]
+                width = op_artifacts[0].participant_count
+                endpoint_bytes = op_artifacts[0].critical_endpoint_bytes
+                assert width is not None and endpoint_bytes is not None
+                crosses_fabric = any(
+                    item.fabric_transport_ps > 0 for item in op_artifacts
+                )
+                if endpoint_bytes == 0:
+                    base_ps = 0
+                    realized_prop_ps = 0
+                    realized_fixed_ps = 0
+                    bracket_ps = None if envelope is None else (0, 0)
+                else:
+                    base_ps = sum(
+                        item.collective_base_latency_ps for item in op_artifacts
+                    )
+                    realized_prop_ps = (
+                        profile.propagation_reference_ps if crosses_fabric else 0
+                    )
+                    realized_fixed_ps = profile.realized_fixed_cost_ps(
+                        width,
+                        crosses_fabric=crosses_fabric,
+                    )
+                    bracket_ps = (
+                        None
+                        if envelope is None
+                        else envelope.realized_bracket_ps(
+                            width,
+                            crosses_fabric=crosses_fabric,
+                        )
+                    )
+                if envelope is not None and arm is not None:
+                    ev_class = (
+                        envelope.collective_evidence_class(
+                            arm,
+                            collective=collective_name,
+                            algorithm_hint=algorithm_name,
+                            crosses_fabric=crosses_fabric,
+                        )
+                        or "unattributed"
+                    )
+                    ev_note = envelope.collective_evidence_note(
+                        arm,
+                        collective=collective_name,
+                        algorithm_hint=algorithm_name,
+                        crosses_fabric=crosses_fabric,
+                    )
+                else:
+                    ev_class = profile.collective_evidence_class(
+                        collective_name,
+                        algorithm_name,
+                        crosses_fabric=crosses_fabric,
+                    )
+                    ev_note = profile.collective_evidence_note(
+                        collective_name,
+                        algorithm_name,
+                        crosses_fabric=crosses_fabric,
+                    )
+                executed_ledger.append(
+                    ExecutedCollectiveFixedCost(
+                        collective_operation_id=op_id,
+                        collective=collective_name,
+                        algorithm_hint=algorithm_name,
+                        participant_count=width,
+                        critical_endpoint_bytes=endpoint_bytes,
+                        crosses_fabric=crosses_fabric,
+                        collective_base_latency_ps=base_ps,
+                        realized_propagation_ps=realized_prop_ps,
+                        realized_fixed_cost_ps=realized_fixed_ps,
+                        realized_bracket_ps=bracket_ps,
+                        evidence_class=ev_class,
+                        evidence_note=ev_note,
+                    )
+                )
             collective_timing_outcome = StepCollectiveTimingOutcome(
                 step_index=plan.step_index,
                 profile_id=profile.profile_id,
@@ -2407,27 +2925,12 @@ class HtsimStepSink:
                 evidence_class=(
                     plan.collective_evidence_class or profile.evidence_class
                 ),
-                artifacts=tuple(
-                    CollectiveArtifactTiming(
-                        artifact_id=artifact.artifact_id,
-                        operation_ids=artifact.operation_ids,
-                        collective_operation_id=artifact.collective_operation_id,
-                        participant_count=artifact.participant_count,
-                        critical_endpoint_bytes=artifact.critical_endpoint_bytes,
-                        local_service_ps=artifact.local_service_ps,
-                        fabric_transport_ps=fabric_service_ps,
-                        collective_base_latency_ps=(
-                            artifact.collective_base_latency_ps
-                        ),
-                        registration_cost_ps=artifact.registration_cost_ps,
-                        composed_service_ps=composed_service_ps,
-                    )
-                    for artifact, fabric_service_ps, composed_service_ps in zip(
-                        plan.artifacts,
-                        fabric_phase_service_ps,
-                        composed_phase_service_ps,
-                        strict=True,
-                    )
+                artifacts=built_artifacts,
+                executed_collective_ledger=tuple(executed_ledger),
+                deduplicated_transport_ps=(
+                    profile.source_transport_ps
+                    if profile.deduplicate_backend_propagation
+                    else None
                 ),
             )
         collective_floor_timing_outcome = None

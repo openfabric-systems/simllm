@@ -1,0 +1,68 @@
+{
+  "schema": "simllm-nccl-algorithm-builders-expectations-v1",
+  "task_id": "COMP-14",
+  "evidence_class": "declared_model_not_hardware_measurement",
+  "calibration_claim": false,
+  "architecture": {
+    "clock_mhz": 1000,
+    "sm_count": 2,
+    "max_warps_per_sm": 64,
+    "max_blocks_per_sm": 16,
+    "max_registers_per_sm": 65536,
+    "max_registers_per_thread": 255,
+    "shared_memory_per_sm_bytes": 65536,
+    "issue_budget_per_cycle": 4,
+    "alu_latency_cycles": 4,
+    "load_store_latency_cycles": 1,
+    "throughput_lanes": 4,
+    "hbm_bandwidth_bytes_per_cycle": 64,
+    "hbm_latency_cycles": 100,
+    "nvlink_bandwidth_bytes_per_cycle": 16,
+    "nvlink_half_bandwidth_bytes_per_cycle": 8,
+    "nvlink_latency_cycles": 200
+  },
+  "supported_pairs": [
+    ["all-reduce", "ring"],
+    ["all-reduce", "tree"],
+    ["reduce-scatter", "ring"],
+    ["all-gather", "ring"],
+    ["all-to-all", "pairwise"]
+  ],
+  "identity_grid": {
+    "payloads_bytes": [65536, 131072],
+    "world_sizes": [2, 4, 8],
+    "channels": 2,
+    "chunk_bytes": 64,
+    "warps_per_channel": [1, 2, 4, 8]
+  },
+  "width_sweep": {
+    "payload_bytes": 393216,
+    "world_sizes": [2, 4, 8, 16, 32, 64],
+    "tree_conservation_world_sizes": [2, 3, 4, 6, 8, 12, 16, 32, 64],
+    "channels": 2,
+    "chunk_bytes": 64,
+    "warps_per_channel": 8
+  },
+  "skewed_alltoall": {
+    "payload_bytes": 65536,
+    "world_size": 4,
+    "rank": 0,
+    "channels": 2,
+    "chunk_bytes": 64,
+    "warps_per_channel": 4,
+    "cases": {
+      "high_locality_25pct": {
+        "peer_send_bytes": [49152, 8192, 4096, 4096],
+        "expected_egress_bytes": 16384
+      },
+      "uniform_75pct": {
+        "peer_send_bytes": [16384, 16384, 16384, 16384],
+        "expected_egress_bytes": 49152
+      },
+      "hot_remote_100pct": {
+        "peer_send_bytes": [0, 32768, 16384, 16384],
+        "expected_egress_bytes": 65536
+      }
+    }
+  }
+}

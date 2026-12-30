@@ -82,7 +82,7 @@ def test_cell_registry_has_80_isolated_5_ordered_and_1_all_frame():
 
 
 def test_hardware_matrix_keeps_fixed_and_soak_arms_bounded():
-    previous = sys.modules.get("case_matrix")
+    previous = sys.modules.pop("case_matrix", None)
     sys.path.insert(0, str(STUDY))
     try:
         import case_matrix
@@ -414,9 +414,9 @@ def test_publication_path_requires_complete_score_and_preserves_input(tmp_path):
     pre_score_profile.pop("parameter_evidence")
     pre_score_profile.pop("traf70_score_publication")
 
-    previous_run_study = sys.modules.get("run_study")
-    previous_score_hardware = sys.modules.get("score_hardware")
-    previous_publish_score = sys.modules.get("publish_score")
+    previous_run_study = sys.modules.pop("run_study", None)
+    previous_score_hardware = sys.modules.pop("score_hardware", None)
+    previous_publish_score = sys.modules.pop("publish_score", None)
     sys.path.insert(0, str(STUDY))
     try:
         import publish_score

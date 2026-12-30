@@ -146,6 +146,11 @@ public:
     // ordered the way the hardware orders them: the tick, then the cut.
     void onNotification(Picoseconds now_ps);
 
+    // Explicit external rate update within [floor_bps, ceiling_bps]. Advances
+    // timers to `now_ps`, sets the standing rate, and restarts the additive
+    // increase interval from `now_ps` without moving notification counters.
+    void onRateUpdate(std::uint64_t rate_bps, Picoseconds now_ps);
+
     // The next instant a timer fires. A caller that steps to it sees every
     // alpha update and every increase.
     std::optional<Picoseconds> nextEventTime() const;

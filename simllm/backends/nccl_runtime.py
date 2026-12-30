@@ -8,7 +8,7 @@ instruction latency, cache behavior, or a calibrated hardware envelope.
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
-from simllm.backends.htsim_nvlink import NvlinkTransfer
+from simllm.backends.htsim_nvlink import NvlinkOperation, NvlinkTransfer
 from simllm.backends.nccl_resources import NcclGpuProfile, NcclGpuResources
 from simllm.traffic.nccl_program import (
     BUFFER_BYTES,
@@ -127,6 +127,8 @@ class NcclTransferBinding:
     transfer_bytes: int
     input_load_masks: tuple[int, ...]
     counter_value: int | None
+    requester_rank: int | None = None
+    buffer_owner_rank: int | None = None
 
 
 @dataclass(frozen=True)
@@ -168,9 +170,19 @@ class NcclExecutionResult:
             transfer = extent.transfer
             binding = bindings[transfer.extent_id]
             endpoints = binding.connection[2:4]
-            if binding.role in ("head", "constructor_head"):
+            if binding.role in ("head", "constructor_head", "peer_read"):
                 endpoints = endpoints[::-1]
+            expected_op = (
+                NvlinkOperation.PEER_READ
+                if binding.role == "peer_read"
+                else NvlinkOperation.PEER_WRITE
+            )
+            if binding.role == "peer_read" and (
+                binding.buffer_owner_rank, binding.requester_rank
+            ) != binding.connection[2:4]:
+                raise AssertionError("peer-read binding disagrees with connection owner and requester")
             if (endpoints != (transfer.source, transfer.destination)
+                    or transfer.operation is not expected_op
                     or binding.transfer_bytes != transfer.payload_bytes
                     or binding.issued_at_ps != transfer.released_at_ps):
                 raise AssertionError("source channel and physical extent projections disagree")
@@ -211,6 +223,7 @@ class NcclChannelRuntime:
         self.session = session
         self.gpu = NcclGpuResources(session, gpu)
         self.connections: dict[tuple, NcclConnection] = {}
+        self._communicator_modes: dict[str, str] = {}
         self.results: list[NcclExecutionResult] = []
         self._operations: set[tuple[str, str]] = set()
         self._failed = False
@@ -222,6 +235,9 @@ class NcclChannelRuntime:
     def validate_program(self, program: NcclRingProgram) -> None:
         if not isinstance(program, NcclRingProgram) or self._failed:
             raise ValueError("NCCL runtime needs a valid program and a live session")
+        existing_mode = self._communicator_modes.get(program.communicator)
+        if existing_mode is not None and existing_mode != program.connection_mode:
+            raise ValueError("communicator connection_mode cannot change after admission")
         if self.gpu.profile.residency(program.block_warps) < 1:
             raise ValueError("NCCL block cannot reside on the declared GPU")
         fabric = self.session.binding.fabric
@@ -240,6 +256,7 @@ class NcclChannelRuntime:
                 or type(receiver_delay_ps) is not int or receiver_delay_ps < 0):
             raise ValueError("NCCL operation must be unique with a nonnegative receiver delay")
         self._operations.add((execution_id, operation_id))
+        self._communicator_modes.setdefault(program.communicator, program.connection_mode)
         operation = _Operation(self, execution_id, operation_id, program, receiver_delay_ps)
         try:
             operation.start()
@@ -278,13 +295,17 @@ class _Operation:
                                      returned_head=connection.returned_head,
                                      cached_head=connection.cached_head, **fields))
 
-    def transfer(self, source, destination, size, kind, callback):
+    def transfer(self, source, destination, size, kind, callback, *, operation=NvlinkOperation.PEER_WRITE,
+                 on_request_visible=None):
         self.serial += 1
         name = f"{self.execution_id}:{self.operation_id}:nccl-{self.serial}"
         transfer = NvlinkTransfer(extent_id=name, source=source, destination=destination,
                                   payload_bytes=size, released_at_ps=self.session.now_ps,
+                                  operation=operation,
                                   topology_endpoint_count=max(self.program.ranks) + 1)
         self.extents.extend(self.session.admit(self.execution_id, self.operation_id, (transfer,)))
+        if on_request_visible is not None:
+            self.session.install_response_gate(name, lambda name=name: on_request_visible(name))
         self.bytes[kind] += size
         self.session.on_visible(name, callback)
         return name
@@ -337,7 +358,8 @@ class _Block:
     def service(self, kind, units, callback, *, memory=False, shared=False):
         self.gpu.service(self.id, kind, units, callback, memory=memory, shared=shared)
 
-    def transfer(self, destination, size, kind, callback, *, connection, sequence, role, stripe=None, counter=None):
+    def transfer(self, destination, size, kind, callback, *, connection, sequence, role, stripe=None, counter=None,
+                 operation=NvlinkOperation.PEER_WRITE, on_request_visible=None):
         self.pending_stores += 1
 
         def visible():
@@ -347,18 +369,22 @@ class _Block:
                 self.finish_waiting = False
                 self.session.schedule_callback(self.session.now_ps, self.finish)
 
-        extent_id = self.op.transfer(self.rank, destination, size, kind, visible)
+        extent_id = self.op.transfer(self.rank, destination, size, kind, visible,
+                                     operation=operation, on_request_visible=on_request_visible)
         primitive = getattr(self, "primitive", None)
         identity = None if primitive is None else (
             primitive.channel, primitive.rank_index, primitive.ring_loop,
             primitive.stage, primitive.slice_index, primitive.chunk_index,
         )
+        is_read = operation is NvlinkOperation.PEER_READ
         self.op.transfer_bindings.append(NcclTransferBinding(
             extent_id, self.id, connection.key, sequence, role, self.session.now_ps,
             identity, None if stripe is None else stripe.index,
             None if stripe is None else primitive.offset_bytes + stripe.offset_bytes,
             0 if stripe is None else stripe.useful_bytes, size,
-            () if stripe is None or not primitive.source_load else stripe.load_masks, counter,
+            () if stripe is None or is_read or not primitive.source_load else stripe.load_masks, counter,
+            requester_rank=self.rank if is_read else None,
+            buffer_owner_rank=destination if is_read else None,
         ))
 
     def start(self):
@@ -492,10 +518,29 @@ class _Block:
             work = groups * (1 + p.reduce) * self.profile.warp_issue_cycles
             self.service("reduce_pack" if p.reduce else "pack_copy", work, send)
 
+        simple_read = self.program.protocol == "SIMPLE" and self.program.connection_mode == "buffered_read"
+
         def receive():
             if p.receive and self.program.protocol != "SIMPLE":
                 self.poll("flag_poll", ready, lambda: self.service(
                     "peer_buffer_load", stripe.encoded_bytes, compute, memory=True))
+            elif p.receive and simple_read:
+                reservation = self.recv_conn.reservations[self.recv_step]
+
+                def serve_source_memory(extent_id):
+                    self.gpu.service(
+                        self.id, "peer_read_source_memory", stripe.encoded_bytes,
+                        lambda: self.session.release_response_gate(extent_id),
+                        memory=True, target_rank=self.prev_rank,
+                    )
+
+                self.transfer(
+                    self.prev_rank, stripe.encoded_bytes, "data", compute,
+                    connection=self.recv_conn, sequence=reservation.sequence,
+                    role="peer_read", stripe=stripe,
+                    operation=NvlinkOperation.PEER_READ,
+                    on_request_visible=serve_source_memory,
+                )
             elif p.receive:
                 self.service("peer_buffer_load", stripe.encoded_bytes, compute, memory=True)
             else:
@@ -514,6 +559,38 @@ class _Block:
             self.inflight_data -= 1
 
         def send():
+            if simple_read:
+                if p.send and p.output_store:
+                    reservation = self.send_reservation
+                    self.inflight_data += 1
+                    remaining_stores = 2
+
+                    def branch_done():
+                        nonlocal remaining_stores
+                        remaining_stores -= 1
+                        if remaining_stores == 0:
+                            done()
+
+                    def stored():
+                        sent_visible(reservation, stripe.index)
+                        branch_done()
+
+                    self.service("local_fifo_store", stripe.encoded_bytes, stored, memory=True)
+                    self.service("output_store", stripe.useful_bytes, branch_done, memory=True)
+                elif p.send:
+                    reservation = self.send_reservation
+                    self.inflight_data += 1
+
+                    def stored():
+                        sent_visible(reservation, stripe.index)
+                        done()
+
+                    self.service("local_fifo_store", stripe.encoded_bytes, stored, memory=True)
+                elif p.output_store:
+                    self.service("output_store", stripe.useful_bytes, done, memory=True)
+                else:
+                    done()
+                return
             if p.send:
                 reservation = self.send_reservation
                 self.inflight_data += 1

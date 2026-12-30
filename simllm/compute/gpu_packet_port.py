@@ -127,7 +127,7 @@ class GpuPeerPacketSession:
                 session_id, port.config.port_id, tx_start_boundary="link_grant",
                 link_ids=tuple(link.link_id for link in binding.fabric.links
                                if link.endpoint_a in port.physical_port_ids or link.endpoint_b in port.physical_port_ids),
-                packet_kinds=("data",),
+                packet_kinds=("data", "other_control"),
             )) for rank, port in by_rank.items()
         }
         self._engine = NvlinkCausalEngine(profile, options or NvlinkAlignedOptions(),
@@ -257,9 +257,10 @@ class GpuPeerPacketSession:
             admissions.append((transfer.source, admission))
             offset = 0
             for packet, token in zip(children, attempt_tokens, strict=True):
+                packet_kind = "data" if packet.payload_bytes > 0 else "other_control"
                 descriptors[packet.packet_id] = PacketAttemptEvent(
                     token, extent_token, extent_token, "packet_tx_started", packet.released_at_ps,
-                    0, packet.sequence, 0, offset, packet.payload_bytes, packet.wire_bytes, "data",
+                    0, packet.sequence, 0, offset, packet.payload_bytes, packet.wire_bytes, packet_kind,
                 )
                 offset += packet.payload_bytes
             extents.append(extent)
@@ -326,6 +327,12 @@ class GpuPeerPacketSession:
 
     def schedule_callback(self, at_ps: int, callback: Callable[[], None]) -> None:
         self._engine.schedule_callback(at_ps, callback)
+
+    def install_response_gate(self, extent_id: str, on_request_visible: Callable[[], None]) -> None:
+        self._engine.install_response_gate(extent_id, on_request_visible)
+
+    def release_response_gate(self, extent_id: str) -> None:
+        self._engine.release_response_gate(extent_id)
 
     def on_visible(self, extent_id: str, callback: Callable[[], None]) -> None:
         """Subscribe once to a whole extent, preserving packet-port projection."""

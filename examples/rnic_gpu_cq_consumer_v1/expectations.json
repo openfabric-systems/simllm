@@ -1,0 +1,97 @@
+{
+  "schema": "simllm-rnic-gpu-cq-consumer-expectations-v1",
+  "task_id": "BACK-37",
+  "as_of_commit": "6ffd4e8ea4fd994c9a4d24accdfa39645662f088",
+  "chronology": {
+    "source_audit_preceded_freeze": true,
+    "implementation_existed_before_freeze": false,
+    "scored_run_existed_before_freeze": false
+  },
+  "source_audit_sha256": {
+    "simllm/backends/rnic/include/simllm/rnic/submission.h": "62b953b7d5d7934d0c0245ec8c1a0ff0448bb496214bad915269e51e1f83dccd",
+    "simllm/backends/rnic/include/simllm/rnic/work_queue.h": "91438c13d2cd8f4d09a4c7140c940c30c82a8b5a7d15b4078d8d4d18c4e70e49",
+    "simllm/backends/rnic/include/simllm/rnic/rnic_device.h": "9b148deec217db21d13db82297760e9cc183fc6d3694f18917e0025dcf5a7fe3",
+    "simllm/backends/rnic/src/submission.cpp": "b320b4b46cd5a4cc0b6a87e3e6340d385758c8aaec5fae4b3a203ce9d31d465f",
+    "simllm/backends/rnic/src/work_queue.cpp": "044a53aabf501e401e6f735d064632a485f7d14103da54cf73244b14a386edda",
+    "simllm/backends/rnic/src/rnic_device.cpp": "08351c26ea2a8d5419927e3a0275b9f869fc16441645847d58fb6128449fc507",
+    "simllm/backends/rnic/tests/submission_test.cpp": "18ce8aa36c77fd4248d80586bdf3cf3d84da9fcc2d4bccbe37cea3031041c9db",
+    "simllm/compute/rnic.py": "107c7cad4e024b05346e4bb5c54a53f33754aedf73ddeb77a0702572663a8c48",
+    "simllm/compute/gpu_model.py": "8c81fc049abf0d671a05a5973fc59e017fb59965f775c2bc6935c06e4287062a",
+    "simllm/core/runtime.py": "4d26d33d112ff323034734a66d1b92dee2f2f0586755835c9efb47a990717a3a",
+    "simllm/core/execution.py": "6ed6e09bc0eb728cac19dde95c01aa8b22b6a10f652be19ebe83dea8ae9d9eaa",
+    "simllm/core/step.py": "b8dfd66934197ecacb45c031621095a020e2f444b7e420417f5548f01e8d48df"
+  },
+  "baseline_sha256": {
+    "examples/rnic_wq_v1/results.csv": "598f0e10ca4e5a83a9dfb8ed8289e25cdc4c80fc24f92f2f70db967724be5682",
+    "examples/rnic_pcie_v1/results.csv": "464b92fd5327287db6b5e71a5449add5b893285bc3c4bcdf6a4950355339a5e2",
+    "examples/rnic_device_v1/results.csv": "7a0b8423d0a99de9538047f307bb7fd2f20c8d19bd408ef90fe02199da868934",
+    "examples/rnic_device_v1/native_tests.csv": "969963477314bfb723770556a02e4f038c7220820d522ae60dfa8c80744a202d",
+    "examples/rnic_session_records_v1/results.json": "d83575d1c873d3375bc24819c4d6eca0b85ea3a414fe8578f30262268a39fdf6",
+    "examples/rnic_hostmem_v1/results.csv": "1bc7bcc8e72b7aef9fda1ed7e6ca2078d60c48a00377cbf8dfded75ff4d2fa53",
+    "examples/rnic_submission_v1/results.csv": "8f74c6fd92d012f2c70c1c2b09d6f49a4d99bcc35fd418a239f7b577777edbc7",
+    "examples/rnic_gpu_producer_v1/results.csv": "5b397094ec9e942ab01915223dc6e80884ef62e67486ad1823d874ed2f2bf277",
+    "examples/gpu_service_model/results.csv": "c6e98d8cdca82d72a0ff82a60f6880246849e327c4de4ff7c59f563d52b03032",
+    "examples/gpu_task_mix/results.csv": "cc6a6e18d574be9a3fe5f52d1a78b235342d57fbd68595d51883f6840f4c8611",
+    "examples/gpu_task_mix/diagnostics.csv": "1c3767eef14241cf4e5ccf3bad925c5674101b16631fec36549f850910c3a3b5",
+    "examples/gpu_task_mix/nccl_convergence.csv": "a45a3dac202f12603fb3aa004db6467f8e194be5451570cdd1244d3f2dea58a2"
+  },
+  "back20_live_csv_sha256": "8f74c6fd92d012f2c70c1c2b09d6f49a4d99bcc35fd418a239f7b577777edbc7",
+  "sweep_matrix": {
+    "coupling_modes": ["disabled", "enabled"],
+    "producer_shapes": ["host_cpu_driver", "cpu_proxy", "gpu_initiated"],
+    "cqe_counts": [1, 2],
+    "callback_alu_instructions": [2, 6],
+    "sm_occupancies": ["idle", "half", "saturated"],
+    "occupancy_shared_bytes": {"idle": 0, "half": 32768, "saturated": 65536},
+    "background_completion_cycles": 32,
+    "baseline_poll_offset_cycles": 16,
+    "ps_per_cycle": 1000,
+    "cqe_bytes": 64,
+    "callback_flag_bytes": 4,
+    "gpu_cq_consumer_id": 7303,
+    "total_cells": 72
+  },
+  "closed_form_gpu_consumer_cycles": {
+    "cqe1_cb2": {"idle": 9, "half": 11, "saturated": 41, "delay_cycles": {"idle": 0, "half": 0, "saturated": 25}},
+    "cqe1_cb6": {"idle": 13, "half": 19, "saturated": 45, "delay_cycles": {"idle": 0, "half": 3, "saturated": 29}},
+    "cqe2_cb2": {"idle": 12, "half": 15, "saturated": 44, "delay_cycles": {"idle": 0, "half": 0, "saturated": 28}},
+    "cqe2_cb6": {"idle": 16, "half": 23, "saturated": 48, "delay_cycles": {"idle": 0, "half": 7, "saturated": 32}}
+  },
+  "end_to_end_step_sequence": {
+    "steps": ["prefill_step_0", "decode_step_1", "decode_step_2"],
+    "prompt_tokens": 8,
+    "output_tokens": 3,
+    "step_compute_ps": 100000,
+    "expected_ttft_shift_ps": "delay_ps_per_step",
+    "expected_tpot_shift_ps": "delay_ps_per_step"
+  },
+  "prospective_relations": [
+    "R1_gpu_consumer_idle_closed_form_3_times_cqes_plus_callback_alu_plus_4_cycles",
+    "R2_half_occupancy_issue_sharing_shifts_cb6_beyond_caller_slack_by_3000_and_7000_ps",
+    "R3_saturated_occupancy_residency_delay_shifts_all_four_gpu_cells_by_exact_25k_29k_28k_32k_ps",
+    "R4_native_cq_consumption_record_joins_by_cqe_sequence_and_wqe_id_without_advancing_cqe_visibility",
+    "R5_end_to_end_completion_event_step_result_ttft_and_tpot_shift_by_exact_delay_ps_at_0_ps_residual",
+    "R6_host_cpu_cpu_proxy_and_disabled_bypass_preserve_zero_shift_zero_random_draws_and_back20_csv_bytes"
+  ],
+  "refusal_controls": [
+    "C1_host_cpu_driver_rejects_gpu_cq_consumer_link_atomically",
+    "C2_cpu_proxy_rejects_gpu_cq_consumer_link_atomically",
+    "C3_wrong_gpu_consumer_owner_id_rejected_atomically",
+    "C4_mismatched_cqe_sequence_rejected_atomically",
+    "C5_mismatched_wqe_id_rejected_atomically",
+    "C6_consumer_submitted_before_cqe_visible_rejected_atomically",
+    "C7_nonmonotonic_consumer_task_timestamps_rejected_atomically",
+    "C8_duplicate_task_cqe_link_across_polls_and_fault_injected_ledger_rejected",
+    "C9_link_count_mismatch_with_visible_cqes_rejected_atomically",
+    "C10_enabled_python_gpu_consumer_without_scheduler_rejected"
+  ],
+  "fatal_guards": [
+    "G1_source_audit_and_expectations_freeze_digests",
+    "G2_predecessor_12_artifact_sha256_preservation",
+    "G3_live_back20_study_csv_byte_identity",
+    "G4_native_ctest_release_warnings_as_errors_100_percent",
+    "G5_sole_native_rnic_cqe_lifecycle_authority_and_invariants",
+    "G6_completion_event_authority_projection_and_zero_random_draws"
+  ],
+  "calibration_claim": false
+}

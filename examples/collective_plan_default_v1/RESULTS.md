@@ -23,6 +23,7 @@ and it publishes no behavioral fraction.
 | Void run, observed revision | `2befccc1df01d20baffde5f646ea87f781aa2989` |
 | Transport refreeze, expectations only | `eff0a94` |
 | Corrected run, observed revision | `eff0a9423bdb7a1d36aa51274c2ed866776b0a55` |
+| Post-TRAF-33 Granite live requalification (`TRAF-41`), expectations freeze | `aec99611f64327d24fd8a81adc33cbbdebaa319a` |
 
 Both the original and the refrozen commands passed `--check-only` before their
 commits and produced no artifacts. The corrected run wrote to a separate output
@@ -64,22 +65,32 @@ NVLink terms are zero.
 
 | Mode | Gbit/s | TTFT ps | TPOT ps |
 |---|---:|---:|---:|
-| Default | 200 | 1,320,271,680 | 166,709,760 |
-| Default | 400 | 709,803,840 | 132,794,880 |
-| Bypass | 200 | 1,320,271,680 | 166,709,760 |
-| Bypass | 400 | 709,803,840 | 132,794,880 |
+| Default | 200 | 1,134,477,120 | 156,387,840 |
+| Default | 400 | 616,906,560 | 127,633,920 |
+| Bypass | 200 | 1,134,477,120 | 156,387,840 |
+| Bypass | 400 | 616,906,560 | 127,633,920 |
 
-The replayed step carries 5,712 directed messages, 111,476,736 fabric bytes on
-the 54-token prefill and 6,193,152 on each decode step, all cross-node.
+After the `TRAF-33` reducing-combine site correction (`TRAF-41` rerun; see
+([examples/collective_plan_default_requal_v1](../collective_plan_default_requal_v1/RESULTS.md)),
+declaring the 8-rank group as both `tp_ranks` and `ep_ranks` emits 24
+attention-site ring all-reduces plus 48 MoE pairwise all-to-alls (72 collectives
+and 3,024 directed messages per step: 74,317,824 fabric bytes on the 54-token
+prefill and 4,128,768 on each 3-token decode step, all cross-node). Prior to
+`TRAF-33`, the superseded `eff0a94` run emitted 48 ring all-reduces plus 48
+all-to-alls (5,712 messages, 111,476,736 prefill and 6,193,152 decode bytes,
+giving 1,320,271,680 / 709,803,840 ps TTFT and 166,709,760 / 132,794,880 ps
+TPOT at 200 / 400 Gbit/s). Every dense cell (families A, B and C and exact
+oracles E1 through E6, including the 196,608-byte and 4,730,040 ps rank-order
+absorption row and the 559-byte wire anchor) is unchanged byte for byte.
 
 | Cell | Latency ps | Floor ps | Ceiling ps |
 |---|---:|---:|---:|
-| Prefill, 200 Gbit/s | 1,320,271,680 | 1,214,103,360 | 4,564,117,440 |
-| Prefill, 400 Gbit/s | 709,803,840 | 656,719,680 | 2,334,582,720 |
-| Decode, 200 Gbit/s | 166,709,760 | 160,811,520 | 352,318,080 |
-| Decode, 400 Gbit/s | 132,794,880 | 129,845,760 | 228,455,040 |
+| Prefill, 200 Gbit/s | 1,134,477,120 | 1,028,308,800 | 3,075,072,960 |
+| Prefill, 400 Gbit/s | 616,906,560 | 563,822,400 | 1,588,716,480 |
+| Decode, 200 Gbit/s | 156,387,840 | 150,489,600 | 267,054,720 |
+| Decode, 400 Gbit/s | 127,633,920 | 124,684,800 | 184,479,360 |
 
-Every cell sits above its floor by 3.7 to 8.7 percent and far below its
+Every cell sits above its floor by 2.4 to 10.3 percent and far below its
 ceiling. The prefill sits close to the floor because the coarse runtime's
 critical rank is exactly the one the floor charges.
 
@@ -115,8 +126,8 @@ completion and both bypass cells raised
 
 | Step | 200 Gbit/s network ps | 400 Gbit/s network ps | Ratio |
 |---|---:|---:|---:|
-| Prefill | 1,220,935,680 | 610,467,840 | 2.0000 |
-| Decode | 67,829,760 | 33,914,880 | 2.0000 |
+| Prefill | 1,035,141,120 | 517,570,560 | 2.0000 |
+| Decode | 57,507,840 | 28,753,920 | 2.0000 |
 
 ## Fatal guards, all held
 
@@ -180,11 +191,11 @@ ceiling_ps = compute_ps + every fabric byte serialized once + every NVLink byte
 
 Represented compute is 99,336,000 ps on the prefill step and 98,880,000 ps on
 each decode step, read from the lowered graph's own `ComputeWork` nominal
-durations rather than a literal. The 400 Gbit/s prefill spends 610,467,840 ps
-of its 709,803,840 ps on the network, which is what a 111 MB all-remote
-expert-parallel step should look like at that rate. The decode steps carry
-1/18 of the prefill's bytes and land at 33,914,880 ps of network, a ratio of
-18.0 against the 18.0 byte ratio.
+durations rather than a literal. The 400 Gbit/s prefill spends 517,570,560 ps
+of its 616,906,560 ps on the network, matching a 74.3 MB all-remote
+expert-parallel plus single-site tensor-parallel step at that rate. The decode
+steps carry 1/18 of the prefill's bytes and land at 28,753,920 ps of network, a
+ratio of 18.0 against the 18.0 byte ratio.
 
 ## Registered acceptance clauses
 

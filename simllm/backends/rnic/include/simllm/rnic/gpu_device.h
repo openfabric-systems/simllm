@@ -160,6 +160,7 @@ private:
     bool claimed_fabric_endpoint_{false};
     bool claimed_memory_owner_{false};
     bool memory_registered_{false};
+    bool registered_on_fabric_{false};
     std::uint64_t next_transfer_sequence_{1};
     std::uint64_t transferred_bytes_{0};
     Picoseconds last_transfer_time_ps_{0};
