@@ -1674,6 +1674,22 @@ cycles of its own egress bound. Finding F3 is a constraint on how a freeze is
 written: entailment has to be checked per parameterized instance, because a
 relation can be unlosable in some of its cells and genuinely at risk in others.
 
+Vendor peer-port instantiation for AMD `XGMI` (`GpuCollectiveProducer.RCCL`) and
+UALink 1.0 `UALINK` (`NCCL` or `RCCL` declared explicitly) is landed and closes
+COMP-35. Frozen by expectations-only commit `4b51402` and reported in
+[examples/vendor_peer_ports_v1/RESULTS.md](../../examples/vendor_peer_ports_v1/RESULTS.md)
+(`calibration_claim: false`), `declared_xgmi_ceiling`,
+`declared_ualink_ceiling`, and `vendor_peer_gpu_device_config` instantiate
+fail-closed peer-store and peer-copy ports (including on `nvlink = None` base
+architectures without ever borrowing an underlying `NvlinkProfile` rate) while
+leaving `GpuPortReport`'s 21 fields and every accepted NVIDIA artifact byte for
+byte unchanged (`GpuVendorPortReport` / `device.vendor_port_reports()` publishes
+`collective_producer` and `ceiling_validity_window`). All `6/6` fatal guards,
+`5/5` exact-oracle rows, `6/6` prospective behavioral instances, and `12/12`
+refusal controls (including AMD's `directions = 2` bidirectional-sum trap and
+UALink 1.0's `212.5` GT/s raw layer-1 and FEC signalling-rate trap) passed on
+the first run. First-party measured per-port ceilings remain COMP-41.
+
 The
 [A100 environment qualification](../../examples/a100_environment_qualification_v1/RESULTS.md)
 is `QUALIFIED` at SimLLM commit
@@ -2754,33 +2770,6 @@ semantic comparison remains DEPLOY-12's scope.
   must connect to this stack. Function and event identities must remain stable
   so later captures, timing calibration and adapter traces align with this
   first slice.
-- COMP-35 (Completeness; P1; M): instantiate vendor peer ports, so an AMD ROCm
-  GPU and a UALink pod can be expressed at all. Once COMP-34 lands port objects,
-  a vendor instantiation names the peer port xGMI or UALink rather than NVLink,
-  names the collective producer RCCL rather than NCCL on the AMD arm, and
-  supplies the envelope slots those names need. Neither protocol has a
-  first-party measurement in this repository and the only figures available for
-  either are vendor or consortium nameplate, so the instantiation must fail
-  closed exactly as a calibrated B100 or H100 host-cost request already does,
-  rejecting during configuration instead of borrowing an NVLink ceiling or an
-  NVLink efficiency. UALink is the sharper case of the same rule: the UALink 200G
-  1.0 specification states a 200 GT/s per-lane data rate carried at a 212.5 GT/s
-  signalling rate, so taking the headline figure as a payload ceiling repeats
-  exactly the NVLink4 signalling-versus-payload error the port taxonomy already
-  records. Acceptance: a declared xGMI or UALink profile carrying its own
-  provenance and validity window is required before any cell on that protocol
-  runs; an undeclared or unmeasured request is rejected with a diagnostic naming
-  the missing profile and the port it belongs to; and every accepted NVIDIA cell
-  stays byte-identical. The accepted AMD calibration roadmap makes this P1,
-  while every unqualified AMD or UALink port remains fail closed. This task
-  owns only xGMI or UALink peer-port instantiation and RCCL identity. An AMD
-  scalar compute-model candidate does not wait for it. COMP-34 landed the port
-  objects and made the xGMI protocol nameable; the kernel-time determinism
-  contract added UALink beside it on the peer-link role, and both are rejected
-  at configuration time with a diagnostic naming this task. What remains is a
-  declared ceiling per protocol with its own provenance and validity window,
-  plus the RCCL producer
-  naming.
 - COMP-42 (Completeness; P2; S): normalize how the two adapter geometry readers
   spell the optional dtype widths on `ModelDims`. The vLLM reader resolves
   `weight_dtype_bytes` and `kv_dtype_bytes` from the quantization and cache
