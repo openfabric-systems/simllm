@@ -669,6 +669,27 @@ decomposition residual, exact `+100,000,000 ps` constant and
 and byte-identical `use_native_pd_connector=False` records and RNG state), and
 `6/6` refusal controls held (`calibration_claim: false`).
 
+SGL-13 is complete. Frozen by expectations-only commit `bfd843c1` alongside
+`VLLM-19`, `SimWorkerConfig.project_communicator`
+(`SIMLLM_SGLANG_PROJECT_COMMUNICATOR=1`) requires `communicator_tp_size` and an
+`ObservationStepSink` (such as `CommunicatorRuntimeStepSink`), keeps
+`simllm/adapters/sglang/communicator.py` byte-for-byte unchanged (`0`
+coordinator clock mutations), and projects each step's provider compute plus
+recorded `SimGroupCoordinator` `CollectiveWork` events (including SGLang's
+3-argument `all_gather(..., output_tensor_list=...)` overload) through the
+single `CoarseDeviceRuntime` and `CompletionReducer` authority into
+`CompletionEvent`, `StepResult`, `TTFT`, and `TPOT`. On scored `run5` driving
+live in-process SGLang `0.5.19.dev345+gbfeae4e79` `Scheduler` and
+`SimTpModelWorker` over Granite MoE, enabling `project_communicator=True`
+shifted every step's latency, `TTFT`, and `TPOT` above the `project_communicator=False`
+baseline (`[952_989_257, 953_024_365, 953_059_474, 953_094_582] ps`) by exact
+`+{0, 40_960, 61_440, 71_680} ps` at `800 Gbit/s` and exact `2.0x` at
+`400 Gbit/s` (`0 ps` residual), while `project_communicator=False` preserved
+`steps.jsonl` digests, timestamps, tokens, completion order, and tracked
+communicator fixtures byte for byte (`6/6` fatal guards, `6/6` prospective
+relations, `8/8` refusal controls, `calibration_claim: false`); see
+[the communicator runtime-projection results](../../examples/communicator_runtime_projection_v1/RESULTS.md).
+
 ## Open tasks
 
 Closed this milestone: SGL-1 (the worker, this module). SGL-2 (upstream
@@ -708,7 +729,7 @@ SGLang's own per-step launch count remains registered as SGL-24.
   direct comparison with VLLM-11, and byte preservation of the current v2 and
   oracle-disabled paths.
 - SGL-15 (Precision; P1; L): complete the SGLang half of the communicator
-  bottleneck study after SGL-13 makes the call metric-live. The zero-time
+  bottleneck study now that SGL-13 has made the call metric-live. The zero-time
   surrogate is the explicit baseline. Measure pinned-SGLang Python dispatch,
   custom-op routing, device-communicator selection, and synchronization stalls
   over a frozen payload, group-size, and call-mode matrix. Hold out at least
@@ -786,15 +807,9 @@ SGLang's own per-step launch count remains registered as SGL-24.
   `broadcast`, `send`, and `recv`, including SGLang's added
   `all_gather(..., output_tensor_list=None)` form, routed to native
   `ncclAllReduce`, `ncclAllGather`, `ncclBroadcast`, `ncclSend`, and `ncclRecv`
-  stack entries (SGL-14 closed). SGL-13 owns runtime projection and SGL-15
-  preserves the real-call bottleneck-study clause.
-- SGL-13 (Completeness; P1; L): now that CORE-4 and CORE-5 have landed,
-  project each
-  simulated SGLang communicator `CollectiveWork` through the single runtime
-  authority into `CompletionEvent`, `StepResult`, and TTFT/TPOT. Freeze a
-  fixed-workload signed metric relation and quantitative band first. The
-  disabled projection must preserve every accepted SGLang worker timestamp,
-  token, record byte, and completion order exactly.
+  stack entries (SGL-14 closed) and projected into `CompletionEvent`,
+  `StepResult`, and `TTFT` and `TPOT` when `project_communicator=True`
+  (SGL-13 closed). SGL-15 preserves the real-call bottleneck-study clause.
 - SGL-17 (Completeness; P2; L): add the SGLang communicator's source-backed
   observed schedule as `ExecutionObservations`, including exact per-layer
   semantic sites, logical streams, submission and program order, event-wait

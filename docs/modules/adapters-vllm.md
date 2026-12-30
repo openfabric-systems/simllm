@@ -734,11 +734,31 @@ excluding only those two root members, and all accepted compact values remain
 unchanged. CORE-53 retains COMP-73's target-record coverage requirement; see
 [the session kernel-cycle result](../../examples/pd_session_kernel_cycle_v1/RESULTS.md).
 
-The pinned DeepSeek-V3 configuration surface now publishes a complete logical
+The DeepSeek-V3 configuration surface now publishes a complete logical
 inventory beside SGLang's structurally identical record. Its physical code
 objects and observed launches remain absent by design and name VLLM-38 as the
 framework-owned join; see
 [the DeepSeek inventory results](../../examples/model_extraction_deepseek_v3_v1/RESULTS.md).
+
+VLLM-19 is complete. Frozen by expectations-only commit `bfd843c1` before
+implementation and scored execution, `OBSERVED_SCHEDULE_COMMUNICATOR`
+(`SIMLLM_VLLM_OBSERVED_SCHEDULE=communicator`) projects each step's recorded
+`SimGroupCoordinator` `CollectiveWork` events (`all_reduce`, `all_gather`,
+`broadcast`, `send`, and `recv`) through `observations_from_coordinator_events`
+and `CommunicatorRuntimeStepSink` onto the single `CoarseDeviceRuntime` and
+`CompletionReducer` authority (`check_completion_event_projection` verified on
+every step), while leaving `simllm/adapters/vllm/communicator.py` byte-for-byte
+unchanged (`0` coordinator clock mutations) and preserving `observed_schedule="off"`
+records, `MirroredCall` sequences, tokens, and completion order exactly. On
+scored `run5` across live `vLLM 0.27.1` (`SimWorker` skeleton) and live SGLang
+(`SGL-13`), all `6/6` fatal guards, `6/6` prospective relations (`0 ps`
+closed-form residual across all `5` operations at `W in {1, 2, 4, 8}`, exact
+`+{0, 40_960, 61_440, 71_680} ps` TP and `+61,760 ps` `DP=2, TP=4` `TTFT` and
+`TPOT` shifts at `800 Gbit/s`, `4` cross-node RNIC WQEs per step with `2.0x`
+fabric scaling from `72,320` to `72,960 ps` under `DP=2, TP=8`, and `2.0x`
+rate-halving deltas), and `8/8` refusal controls passed
+(`calibration_claim: false`); see
+[the communicator runtime-projection results](../../examples/communicator_runtime_projection_v1/RESULTS.md).
 
 The first VLLM-11 normalization slice is complete. The ordered bridge
 qualifies one stock manager against a pinned uniform geometry, maps native to
@@ -1023,17 +1043,10 @@ so its frozen bytes keep the name and no new task may take it.
   Custom-allreduce, symmetric-memory fast paths, and off-main-path calls remain
   omitted or inert unless a supported study opts into them. SGL-11 remains the
   untouched SGLang half and should reuse this torch-optional shape/event base.
-  This ID explicitly excludes runtime projection and every timing claim:
-  VLLM-19, VLLM-20, and VLLM-48 (VLLM-21 folded into it) own those residuals
-  on the landed CORE-4 and CORE-5 runtime and reduction path.
-- VLLM-19 (Completeness; P1; L): now that CORE-4 and CORE-5 have landed,
-  project each
-  coordinator `CollectiveWork` through the single runtime authority into
-  `CompletionEvent`, `StepResult`, and TTFT/TPOT. The current component event is
-  not metric-live and must not be timed in parallel with another authority.
-  Freeze a fixed-workload signed TTFT/TPOT relation and quantitative band before
-  implementation. The disabled projection must preserve every accepted
-  VLLM-13 timestamp, token, record, and completion order exactly.
+  This ID explicitly excludes calibrated call timing claims: VLLM-20 and
+  VLLM-19 have closed native COMP stack entry routing and metric-live runtime
+  projection, while VLLM-48 (VLLM-21 folded into it) owns real-call timing
+  calibration on the landed CORE-4 and CORE-5 runtime and reduction path.
 - VLLM-23 (Completeness; P2; L): extend the source-backed observation producer
   beyond the implemented Granite TP1, PP1, uniform one-token decode boundary.
   Add exact request and token-interval correlation for multi-token or padded

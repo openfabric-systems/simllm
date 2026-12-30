@@ -63,6 +63,12 @@ Environment variable            Meaning (default)
                                 JSONL path for communicator events from the
                                 scheduler process; requires the logical TP
                                 size (unset).
+``SIMLLM_SGLANG_PROJECT_COMMUNICATOR``
+                                ``1`` projects each simulated communicator
+                                ``CollectiveWork`` (with provider step compute)
+                                through an attached observation step sink;
+                                ``0`` keeps zero-time communicator events
+                                untouched (``0``).
 ``SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH``
                                 ``1`` requires the worker's executed SGLang
                                 ``tp_size`` to match the attached step sink's
@@ -97,7 +103,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from numbers import Integral
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 from simllm.adapters.sglang._version import PINNED_SGLANG_COMMIT
 from simllm.adapters.sglang.communicator import (
@@ -110,6 +116,9 @@ from simllm.adapters.sglang.communicator import (
     SimGroupCoordinator,
 )
 from simllm.adapters.sglang.replay import SglReplayTokenSource, sample_adapter_tokens
+from simllm.backends.communicator_step_sink import (
+    observations_from_coordinator_events,
+)
 from simllm.compute import (
     GPU_ENVELOPES,
     PS_PER_SECOND,
@@ -122,6 +131,7 @@ from simllm.compute import (
     estimate_step_latency_ps,
 )
 from simllm.core import (
+    ExecutionObservations,
     RequestPhase,
     ScheduledRequest,
     StepRecord,
@@ -136,6 +146,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "PINNED_SGLANG_COMMIT",
     "BatchRow",
+    "ObservationStepSink",
     "SglReplayTokenSource",
     "SglStepTranslator",
     "SimTpModelWorker",
@@ -152,9 +163,22 @@ __all__ = [
     "validate_tp_shard_alignment",
 ]
 
+@runtime_checkable
+class ObservationStepSink(Protocol):
+    """Consume a step plus its framework execution observations."""
+
+    def bind_clock(self, clock: VirtualClock) -> None: ...
+
+    def __call__(
+        self,
+        record: StepRecord,
+        observations: ExecutionObservations | None,
+    ) -> StepResult: ...
+
+
 #: A step sink consumes one record and may return the simulated outcome; a
 #: sink that returns ``None`` leaves the estimate to the compute provider.
-StepSink = Callable[[StepRecord], "StepResult | None"]
+StepSink = Callable[[StepRecord], "StepResult | None"] | ObservationStepSink
 
 
 def _validate_host_model_selection(
@@ -404,6 +428,7 @@ class SimWorkerConfig:
     replay_run_path: str | None = None
     communicator_tp_size: int | None = None
     communicator_events_path: str | None = None
+    project_communicator: bool = False
     model_dims_override: ModelDims | None = None
     require_tp_shard_match: bool = False
     directional_moe_precision: bool = True
@@ -411,6 +436,8 @@ class SimWorkerConfig:
     def __post_init__(self) -> None:
         if not isinstance(self.sample_identity, bool):
             raise TypeError("sample_identity must be a bool")
+        if not isinstance(self.project_communicator, bool):
+            raise TypeError("project_communicator must be a bool")
         if not isinstance(self.require_tp_shard_match, bool):
             raise TypeError("require_tp_shard_match must be a bool")
         if not isinstance(self.directional_moe_precision, bool):
@@ -437,6 +464,11 @@ class SimWorkerConfig:
                 "SIMLLM_SGLANG_COMMUNICATOR_EVENTS requires "
                 "SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE"
             )
+        if self.project_communicator and self.communicator_tp_size is None:
+            raise ValueError(
+                "SIMLLM_SGLANG_PROJECT_COMMUNICATOR requires "
+                "SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE"
+            )
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SimWorkerConfig:
@@ -457,6 +489,9 @@ class SimWorkerConfig:
             ),
             communicator_events_path=_env_str(
                 env, "SIMLLM_SGLANG_COMMUNICATOR_EVENTS", None
+            ),
+            project_communicator=_env_flag(
+                env, "SIMLLM_SGLANG_PROJECT_COMMUNICATOR", False
             ),
             require_tp_shard_match=_env_flag(
                 env, "SIMLLM_SGLANG_REQUIRE_TP_SHARD_MATCH", False
@@ -1898,6 +1933,13 @@ class SimTpModelWorker(_TpWorkerBase):
             else None
         )
         self.clock = VirtualClock()
+        if self.sim_config.project_communicator:
+            if not isinstance(self.step_sink, ObservationStepSink):
+                raise TypeError(
+                    "project_communicator=True requires an ObservationStepSink"
+                )
+            self.step_sink.bind_clock(self.clock)
+        self.latest_observations: ExecutionObservations | None = None
         self.translator = SglStepTranslator(
             sample_identity=self.sim_config.sample_identity
         )
@@ -2120,11 +2162,21 @@ class SimTpModelWorker(_TpWorkerBase):
             rows=rows,
         )
         self.step_index += 1
+        event_start = len(self.coordinator_events)
         self._model_runner.observe_tp_step()
+        step_events = (
+            self.coordinator_events[event_start:]
+            if self.sim_config.project_communicator
+            else ()
+        )
         num_sampled = (
             len(rows) if record.num_sampled is None else record.num_sampled
         )
-        self._settle(record, num_sampled=num_sampled)
+        self._settle(
+            record,
+            num_sampled=num_sampled,
+            coordinator_events=step_events,
+        )
 
         device = getattr(batch, "device", None) or "cpu"
         if self.replay is None:
@@ -2144,7 +2196,13 @@ class SimTpModelWorker(_TpWorkerBase):
             can_run_cuda_graph=False,
         )
 
-    def _settle(self, record: StepRecord, num_sampled: int) -> StepResult:
+    def _settle(
+        self,
+        record: StepRecord,
+        num_sampled: int,
+        *,
+        coordinator_events: tuple[GroupCoordinatorEvent, ...] = (),
+    ) -> StepResult:
         """Record the step, ask the sink or the provider for its duration."""
         _validate_host_model_selection(
             self.host_model,
@@ -2158,7 +2216,40 @@ class SimTpModelWorker(_TpWorkerBase):
                 self.dims,
                 self.step_sink,
             )
-        result = self.step_sink(record) if self.step_sink is not None else None
+        if self.sim_config.project_communicator:
+            if not isinstance(self.step_sink, ObservationStepSink):
+                raise TypeError(
+                    "project_communicator=True requires an ObservationStepSink"
+                )
+            assert self.sim_config.communicator_tp_size is not None
+            compute_latency_ps = estimate_step_latency_ps(
+                self.dims,
+                record,
+                num_sampled,
+                self.compute_provider,
+                self.sim_gpu,
+                self.host_model,
+            )
+            if self.host_model.is_calibrated:
+                compute_latency_ps = ((compute_latency_ps + 999) // 1000) * 1000
+            observations = observations_from_coordinator_events(
+                record,
+                coordinator_events,
+                step_compute_ps=compute_latency_ps,
+                participant_ranks=tuple(
+                    range(self.sim_config.communicator_tp_size)
+                ),
+            )
+            self.latest_observations = observations
+            result = self.step_sink(record, observations)
+            if result is None:
+                raise RuntimeError(
+                    "ObservationStepSink must return a StepResult under "
+                    "project_communicator=True"
+                )
+        else:
+            self.latest_observations = None
+            result = self.step_sink(record) if self.step_sink is not None else None
         if result is None:
             if not self.host_model.is_ideal and self.step_sink is not None:
                 fallback = getattr(

@@ -164,6 +164,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "ReplayTokenSource": ("replay", "ReplayTokenSource"),
     "sample_adapter_tokens": ("replay", "sample_adapter_tokens"),
     "GRANITE_ALL2ALL_BACKEND": ("schedule", "GRANITE_ALL2ALL_BACKEND"),
+    "OBSERVED_SCHEDULE_COMMUNICATOR": (
+        "schedule",
+        "OBSERVED_SCHEDULE_COMMUNICATOR",
+    ),
     "OBSERVED_SCHEDULE_GRANITE_DBO": (
         "schedule",
         "OBSERVED_SCHEDULE_GRANITE_DBO",
@@ -225,6 +229,7 @@ __all__ = [
     "GROUP_COORDINATOR_EVENT_SCHEMA",
     "INT32",
     "NATIVE_STEP_CAPTURE_SCHEMA",
+    "OBSERVED_SCHEDULE_COMMUNICATOR",
     "OBSERVED_SCHEDULE_GRANITE_DBO",
     "OBSERVED_SCHEDULE_OFF",
     "ORACLE_ENABLE_ENV",

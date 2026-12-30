@@ -466,7 +466,9 @@ fidelity plan).
       GPU-initiated rings, shape-dependent second-device effective-hardware
       snapshots (BACK-50), the flagged vLLM model-runner skeleton, the
       zero-time vLLM and SGLang communicators wired to native operation-specific
-      NCCL collective and point-to-point entries (VLLM-20, SGL-14), optional
+      NCCL collective and point-to-point entries with opt-in single-authority
+      metric-live runtime projection to `TTFT` and `TPOT` (VLLM-19, VLLM-20,
+      SGL-13, SGL-14), optional
       GPU service-model NCCL algorithm builders for double-binary-tree
       all-reduce, ring reduce-scatter, ring all-gather and pairwise all-to-all
       (COMP-14), the NCCL protocol and channel-FIFO send/receive slices
@@ -478,8 +480,7 @@ fidelity plan).
       shared multi-QP per-NIC pacer arbitration (BACK-55, BACK-56) have landed;
       structural RDMA work queues
       (BACK-9), QP lifecycle and pairing (BACK-11), the TX/RX hardware
-      pipelines (BACK-12), metric-live
-      communicator projection (VLLM-19, SGL-13) and the model-runner seam
+      pipelines (BACK-12), and the model-runner seam
       under a real GPU worker (VLLM-13) remain
 
 Everything deeper lives in the developer guide
