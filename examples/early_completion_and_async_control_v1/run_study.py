@@ -1327,6 +1327,14 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
                     depends_on=("ctrl",),
                     correlation=corr_e3,
                 ),
+                ExecutionOperation(
+                    "dst8_post",
+                    8,
+                    "cuda:8:compute",
+                    ComputeWork("dst8_post", nominal_duration_ps=10_000),
+                    participant_local_depends_on=("ctrl",),
+                    correlation=corr_e3,
+                ),
             ),
             ("src_post",),
         )
@@ -1523,7 +1531,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
         "R6_disjoint_participant_local_async_control_edge_rejected"
     ] = _expect_raise(
         ValueError,
-        "share no participant",
+        "no shared rank",
         lambda: validate_execution_graph(g_r6),
     )
 
@@ -1557,12 +1565,25 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
     )
 
     # R8: Refused CoarseDeviceRuntime execution leaves runtime and bookkeeper unmutated.
-    rt_r8 = CoarseDeviceRuntime(prof_e3)
+    from simllm.placement import declared_manifest, declared_shared_nic_fabric
+
+    pm_r8 = declared_manifest(tp=8, dp=2, nodes=2, gpus_per_node=8)
+    fm_r8 = declared_shared_nic_fabric(pm_r8, gpus_per_nic=1)
+    prof_r8 = CoarseDeviceProfile.from_manifests(
+        pm_r8,
+        fm_r8,
+        launch_service_ps=1_000,
+        control_service_ps=500,
+        completion_delivery_ps=200,
+    )
+    rt_r8 = CoarseDeviceRuntime(prof_r8)
     bk_r8 = RequestBookkeeper()
     rt_r8.execute(g_e3, bookkeeping=bk_r8)
     snap_before = bk_r8.snapshot()
     rep_before = rt_r8.last_report
     exec_ids_before = set(rt_r8._state.execution_ids)
+    assert rt_r8.bypass_ledger is not None
+    wqe_before = len(rt_r8.bypass_ledger.records)
     g_r8_bad = ExecutionGraph(
         "r8-unmapped-dest",
         1,
@@ -1586,13 +1607,14 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
     )
     r8_raised = _expect_raise(
         ValueError,
-        "outside",
+        "absent",
         lambda: rt_r8.execute(g_r8_bad, bookkeeping=bk_r8),
     )
     r8_clean = (
         bk_r8.snapshot() == snap_before
         and rt_r8.last_report == rep_before
         and set(rt_r8._state.execution_ids) == exec_ids_before
+        and len(rt_r8.bypass_ledger.records) == wqe_before
     )
     if not r8_clean:
         guards["transactional_refusal_ok"] = False
