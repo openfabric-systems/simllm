@@ -1,0 +1,4639 @@
+{
+ "schema": "simllm-vllm-kv-lifecycle-cases-expectations-v1",
+ "study_id": "vllm_kv_lifecycle_cases_v1",
+ "tasks": ["CORE-3"],
+ "calibration_claim": false,
+ "baseline_commit": "fa4b6a2514c6d42b0c8a259b33190fb47607ea21",
+ "locked_files_lf_sha256": {
+  "simllm/compute/transformer.py": "9bf8f98e3a34e5c60ecaa287c5f08daf60d8a4da951abeb57a7037faee389091",
+  "simllm/compute/provider.py": "37d4cbf8f0139686788cbef6745b48ac2e4a6a628123023358e6a45c77d46d3f",
+  "simllm/compute/mixed.py": "7b094ea3c38b8e2a83e1b0e08d161de3a054ccfe3809781590c9c6fc40d7ce35",
+  "simllm/compute/exact_work.py": "196f35546ea5eb2eb8c78530a1aa2eef68781a13ee7006bef13e0eae6e27306b",
+  "simllm/compute/host.py": "017d879046b5b0d852427fb13c5201bfee2812b231f507c4452b0b23757a4c7f",
+  "simllm/core/step.py": "b196aa32ef02451785af00143dd5ca16c51bb0dd73d1f7b64feacbd1f8a31472",
+  "simllm/core/execution.py": "8a3f9ac9984d935f0c28ae166b106f54574e2b7f582d53a39e9534786c62c0df",
+  "simllm/core/clock.py": "5693cc845e4c3c7371b43abef6b10d66bf1af96f13a5401c48a64175fdc44516"
+ },
+ "fatal_guards": ["G1", "G2", "G3", "G4"],
+ "engine_version": "0.27.1",
+ "engine_sources_sha256": {
+  "v1/core/sched/scheduler.py": "c67bda2886b52865ddafabaae7d797c359e930752f374421a33e537d94a5f45a",
+  "v1/core/sched/request_queue.py": "4b8d938e5fb8152fe61030b8aa991f983fcac9a405c37ed8908045e05e82ae5e",
+  "v1/core/block_pool.py": "51cad2fd425128a0ff433ca4685acfc022e40659153ea5d7180fc586e1eebb6c",
+  "v1/core/kv_cache_manager.py": "70f7f608c0963af155540630a5633483e5c19c0c0280dfd621760d5db2a419a6",
+  "v1/core/kv_cache_coordinator.py": "cf1a92db18d079403d8d4c8c9e5b0b615d2a116e3e8ffb5ffb39352a01c04b29",
+  "v1/core/single_type_kv_cache_manager.py": "8c9030040cbc3b7176e228e10ff6491c3cf6c3e95bdfb573532fcf75f5385ebd",
+  "v1/core/kv_cache_utils.py": "0ab5385925f660395612e3f69030cad3b18c2e0bd6fb61d3ff43072a6cefb74f",
+  "v1/core/kv_cache_metrics.py": "efedec04feff5f04a6d51c6c464290b52ab8c249d65121a9ab9f1370d6b67f47",
+  "v1/metrics/stats.py": "7682d3086bf5395f163f423677485432ee2c035aada2f370c0f82b291e53ca47",
+  "v1/engine/__init__.py": "fb7f8a1b1a1f9ce4ae838f7300f2e882c75339521ebf2168034860e6d3523df3",
+  "v1/engine/core.py": "6fdd067f54e5d42c57ff413e292685f5bdf6f343498d85c9262567f1eb746916",
+  "v1/engine/llm_engine.py": "46caab7b8a09d74321ef7a64683e8019b2187810725c80a15298cf9f51f1df03",
+  "v1/engine/output_processor.py": "7cd99f14e0c0dc5f8cd69100d12489abfddee21d5fb3d6594a713beeefe3cdb0"
+ },
+ "models": {
+  "qwen2.5-7b": {
+   "architectures": ["Qwen2ForCausalLM"],
+   "bos_token_id": 151643,
+   "eos_token_id": 151645,
+   "hidden_act": "silu",
+   "hidden_size": 3584,
+   "intermediate_size": 18944,
+   "max_position_embeddings": 32768,
+   "model_type": "qwen2",
+   "num_attention_heads": 28,
+   "num_hidden_layers": 28,
+   "num_key_value_heads": 4,
+   "rms_norm_eps": 1e-06,
+   "rope_theta": 1000000.0,
+   "tie_word_embeddings": false,
+   "torch_dtype": "bfloat16",
+   "vocab_size": 152064
+  },
+  "qwen3-8b": {
+   "architectures": ["Qwen3ForCausalLM"],
+   "attention_bias": false,
+   "bos_token_id": 151643,
+   "eos_token_id": 151645,
+   "head_dim": 128,
+   "hidden_act": "silu",
+   "hidden_size": 4096,
+   "intermediate_size": 12288,
+   "max_position_embeddings": 40960,
+   "model_type": "qwen3",
+   "num_attention_heads": 32,
+   "num_hidden_layers": 36,
+   "num_key_value_heads": 8,
+   "rms_norm_eps": 1e-06,
+   "rope_theta": 1000000,
+   "tie_word_embeddings": false,
+   "torch_dtype": "bfloat16",
+   "vocab_size": 151936
+  }
+ },
+ "gpus": {
+  "a100": {
+   "peak_flops": 312000000000000.0,
+   "mem_bandwidth": 2039000000000.0,
+   "efficiency": 0.7,
+   "kv_rate_bps": 11418400000000
+  },
+  "h100": {
+   "peak_flops": 989500000000000.0,
+   "mem_bandwidth": 3350000000000.0,
+   "efficiency": 0.7,
+   "kv_rate_bps": 18760000000000
+  },
+  "h200": {
+   "peak_flops": 989500000000000.0,
+   "mem_bandwidth": 4800000000000.0,
+   "efficiency": 0.7,
+   "kv_rate_bps": 26880000000000
+  },
+  "b100": {
+   "peak_flops": 1800000000000000.0,
+   "mem_bandwidth": 8000000000000.0,
+   "efficiency": 0.7,
+   "kv_rate_bps": 44800000000000
+  }
+ },
+ "gaps": [
+  148, 827, 4382, 532, 1817, 304, 1163, 119, 771, 3283, 490, 1674, 271, 1086, 92, 718, 2773, 450,
+  1549, 239, 1015, 65, 668, 2436, 412, 1438, 208, 948, 38, 621, 2185, 375, 1338, 177, 886, 13,
+  575, 1984, 339, 1247
+ ],
+ "unchanged_cells": [
+  "tenants-8", "sessions-13", "chunks-256", "mixed-12000", "burst-16", "burst-16-no-cache",
+  "base", "block-256"
+ ],
+ "landed_study": {
+  "program": "examples/kv_cache_strategies/run_study.py",
+  "results_lf_sha256": "41a13eb0c1c10f597d777611ca71d0e3c1f0a59feb6a5d7cc1bc5ffd94ae99e3"
+ },
+ "refusals": [
+  "statistics for a step sink without a KV pool",
+  "statistics of another pool than that of the step sink", "a request that arrives twice",
+  "a request that arrives after its first step", "a step that starts before the last one ended",
+  "operations that lead to another pool than the runtime's"
+ ],
+ "mutation_cell": "mixed-15000",
+ "mutations": [
+  "a recompute of one token less than its request had",
+  "a recompute of one token more than its request had",
+  "a recompute before its request gives its blocks back",
+  "a recompute of a request that kept its blocks", "a recompute that comes twice"
+ ],
+ "at_most_share_of_the_step_sink": "1/10",
+ "cells_that_notice": {
+  "newest_first": [
+   "tenants-6", "tenants-8", "tenants-10", "tenants-popular", "sessions-8", "sessions-12",
+   "sessions-13", "sessions-14", "sessions-16", "chunks-off", "chunks-4096", "chunks-1024",
+   "chunks-limit-512", "mixed-3000", "mixed-9000", "mixed-12000", "mixed-15000", "burst-1",
+   "burst-4", "burst-16", "base", "block-4", "block-64", "block-128", "block-256", "gap-240",
+   "gap-120", "gap-60", "gap-15", "private-50", "private-125", "private-500", "private-1000",
+   "groups-1", "groups-2", "groups-4", "groups-6", "groups-10", "requests-1", "requests-2",
+   "requests-4", "requests-8"
+  ],
+  "late_releases": [
+   "tenants-6", "tenants-8", "tenants-10", "tenants-popular", "sessions-8", "sessions-12",
+   "sessions-13", "sessions-14", "sessions-16", "burst-16", "burst-16-no-cache", "gap-240",
+   "gap-120"
+  ]
+ },
+ "cells": {
+  "tenants-6": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "tenants",
+    "tenants": 6,
+    "rounds": 4,
+    "system_tokens": 2048,
+    "user_tokens": 60,
+    "outputs": 6,
+    "gap_ps": 200000000000
+   },
+   "predicted": {
+    "requests": 24,
+    "prompt_tokens": 50592,
+    "steps": 144,
+    "schedule_sha256": "1d224a56d5ba123015f4af7aa2c10cc23b1bcaff172d8751106c7615f6af65fa",
+    "times_sha256": "8f0f5022606a548421824a325b0f37d55c37b97556fd10fb15772eef68e63846",
+    "pool_sha256": "bc1b34ac9fe8abad3bd4c52d0db9fc2b7cc72ddca05f4b5cc1f85d49177c335f",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 4636491749588,
+     "live_block_ps": 143452456878528,
+     "cached_block_ps": 3257822377112832,
+     "live_token_ps": 2290750719942720,
+     "peak_live_blocks": 133,
+     "peak_empty_slots": 15,
+     "fragmentation": {"numerator": 3339724787, "denominator": 1707767343792},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 13848,
+     "found_tokens": 36864,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 24, "p50": 6083095228, "p90": 41058640476, "p99": 41058640476, "max": 41058640476},
+     "tpot_ps": {
+      "count": 24,
+      "p50": {"numerator": 6081730872, "denominator": 1},
+      "p90": {"numerator": 6081730872, "denominator": 1},
+      "p99": {"numerator": 6081730872, "denominator": 1},
+      "max": {"numerator": 6081730872, "denominator": 1}
+     },
+     "inter_token_ps": {"count": 120, "p50": 6081736472, "p90": 6081764472, "p99": 6081764472, "max": 6081764472}
+    },
+    "requests_sha256": "aff866935063c11a6dadafc96b6a816cd82808ba87e8b6362bf982db646dca3f",
+    "tokens_at_the_end": 50712,
+    "statistics_with_late_releases_sha256": "7a68f71a76230c827f98e8d87070d843d7dea802f5aa798ad12b95c96fe0da6b",
+    "rewritten_sha256": "40cf40c7d900808d639f544d925c7fe21a04704182e3ba3100fb972a62567c27",
+    "rewritten_bytes_sha256": "40cf40c7d900808d639f544d925c7fe21a04704182e3ba3100fb972a62567c27",
+    "engine": {
+     "eviction_events": 23,
+     "events_of_blocks_never_cached": 23,
+     "eviction_events_sha256": "283dcdd14d0648b2742ce4a8ed36cd7247854efcb78d9fdbfedf78fbe20dd3ba",
+     "admitted": [24, 50592, 36864],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "f7406eab31603925207bf0a8e3f426c90bd16a43a0966733f5522c1b65ee4908"
+    }
+   }
+  },
+  "tenants-8": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "tenants",
+    "tenants": 8,
+    "rounds": 4,
+    "system_tokens": 2048,
+    "user_tokens": 60,
+    "outputs": 6,
+    "gap_ps": 200000000000
+   },
+   "predicted": {
+    "requests": 32,
+    "prompt_tokens": 67456,
+    "steps": 192,
+    "schedule_sha256": "86c7732bf851f5e000bfe2e425b6d2f7b9856a7334d99268885d61026e2bceb6",
+    "times_sha256": "a9b4a70336fc75dc6ab60c488a3b7ad59e74be92f2b62a830714195ad2b019a7",
+    "pool_sha256": "ce17a75e0a1a8121f9101cd2ccee353ae6ac7ee36b0cccd9109df44eaa78de3d",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 6240856564140,
+     "live_block_ps": 205097675005440,
+     "cached_block_ps": 5487393187295280,
+     "live_token_ps": 3275158991071744,
+     "peak_live_blocks": 133,
+     "peak_empty_slots": 15,
+     "fragmentation": {"numerator": 1786777069, "denominator": 915614620560},
+     "evicted_blocks": 825,
+     "eviction_age_ps": {
+      "count": 825,
+      "p50": 1359143435860,
+      "p90": 1359143435860,
+      "p99": 1393918235528,
+      "max": 1393918235528
+     },
+     "eviction_idle_ps": {
+      "count": 825,
+      "p50": 1400000000000,
+      "p90": 1400000000000,
+      "p99": 1434774799668,
+      "max": 1465385530364
+     },
+     "eviction_lifetime_ps": {
+      "count": 825,
+      "p50": 1400000000000,
+      "p90": 1400000000000,
+      "p99": 1434774799668,
+      "max": 1465385530364
+     },
+     "written_tokens": 29600,
+     "found_tokens": 38016,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 32, "p50": 10447909780, "p90": 41058640476, "p99": 41058640476, "max": 41058640476},
+     "tpot_ps": {
+      "count": 32,
+      "p50": {"numerator": 6081730872, "denominator": 1},
+      "p90": {"numerator": 6081730872, "denominator": 1},
+      "p99": {"numerator": 6081730872, "denominator": 1},
+      "max": {"numerator": 6081730872, "denominator": 1}
+     },
+     "inter_token_ps": {"count": 160, "p50": 6081736472, "p90": 6081764472, "p99": 6081764472, "max": 6081764472}
+    },
+    "requests_sha256": "379765ed078f94be0a9005c5df9be3a78bc2e3e061b92afb5a1b5988dabff9a0",
+    "tokens_at_the_end": 67616,
+    "statistics_with_late_releases_sha256": "9604b5a3c4a7e68216c37107347d43f31be50f4096ab99c9f29f8c255b89a1c1",
+    "rewritten_sha256": "71a9e218846263d632bf7b2a420e83f07252bb9f90e31fac61da73ca3c2f12ce",
+    "rewritten_bytes_sha256": "71a9e218846263d632bf7b2a420e83f07252bb9f90e31fac61da73ca3c2f12ce",
+    "engine": {
+     "eviction_events": 856,
+     "events_of_blocks_never_cached": 31,
+     "eviction_events_sha256": "f289c8bddf54ed7e9d2d9b35b0a4b12c7b3c04499904fced586af61161dfdc2d",
+     "admitted": [32, 67456, 38016],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "9518a88d0995b2fcb93cd4e4162e1278e8f236c89f0c47bbf27d03a7b8a37be4"
+    }
+   }
+  },
+  "tenants-10": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "tenants",
+    "tenants": 10,
+    "rounds": 4,
+    "system_tokens": 2048,
+    "user_tokens": 60,
+    "outputs": 6,
+    "gap_ps": 200000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 84320,
+    "steps": 240,
+    "schedule_sha256": "72ce542ca4e1bf4878433f64999df5760ed838c60a3b0c969b5ae6ee907b6659",
+    "times_sha256": "d8952e0746d1d41068670631210464d5704b11692a1d98802955c3b37cd4c93d",
+    "pool_sha256": "97dd44fff5b30cb66b645b1c34800f54d4a443b148827a5dbd06453b38e2d946",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 7871467294836,
+     "live_block_ps": 377590587312960,
+     "cached_block_ps": 6984321448385160,
+     "live_token_ps": 6029771348054720,
+     "peak_live_blocks": 133,
+     "peak_empty_slots": 15,
+     "fragmentation": {"numerator": 5213414711, "denominator": 2697075623664},
+     "evicted_blocks": 4257,
+     "eviction_age_ps": {
+      "count": 4257,
+      "p50": 1528532705164,
+      "p90": 1528532705164,
+      "p99": 1528532705164,
+      "max": 1528532705164
+     },
+     "eviction_idle_ps": {
+      "count": 4257,
+      "p50": 1600000000000,
+      "p90": 1600000000000,
+      "p99": 1600000000000,
+      "max": 1600000000000
+     },
+     "eviction_lifetime_ps": {
+      "count": 4257,
+      "p50": 1600000000000,
+      "p90": 1600000000000,
+      "p99": 1600000000000,
+      "max": 1600000000000
+     },
+     "written_tokens": 84520,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 41058640476, "p90": 41058640476, "p99": 41058640476, "max": 41058640476},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 6081730872, "denominator": 1},
+      "p90": {"numerator": 6081730872, "denominator": 1},
+      "p99": {"numerator": 6081730872, "denominator": 1},
+      "max": {"numerator": 6081730872, "denominator": 1}
+     },
+     "inter_token_ps": {"count": 200, "p50": 6081736472, "p90": 6081764472, "p99": 6081764472, "max": 6081764472}
+    },
+    "requests_sha256": "7083a5ad4298a78eb558db6a5761235b6668a17a33c9c6251a2be2ce94f79982",
+    "tokens_at_the_end": 84520,
+    "statistics_with_late_releases_sha256": "6cc457ce3f42c0afac54a637060ff677c92c0559514ae4de2228b206bf8781d3",
+    "rewritten_sha256": "1a7636ace21408db07a80f85ea7030f23c90bb67f432b4f9c46f6d24cadabdcb",
+    "rewritten_bytes_sha256": "1a7636ace21408db07a80f85ea7030f23c90bb67f432b4f9c46f6d24cadabdcb",
+    "engine": {
+     "eviction_events": 4296,
+     "events_of_blocks_never_cached": 39,
+     "eviction_events_sha256": "ac46f966849f8d9fdd9e0150fb26db01b6ba604cfb7bbd9e8e17be4ba2e9acfa",
+     "admitted": [40, 84320, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "f882b22e58afb9061391cd29cf9f9405b3a5852cedd46e117d9610952864bfd3"
+    }
+   }
+  },
+  "tenants-popular": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "tenants",
+    "tenants": 10,
+    "popular": true,
+    "rounds": 4,
+    "system_tokens": 2048,
+    "user_tokens": 60,
+    "outputs": 6,
+    "gap_ps": 200000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 84320,
+    "steps": 240,
+    "schedule_sha256": "6bbbb0de304c72fe28b21a078960b3d2305964c82ee346f28ddee707de2f1466",
+    "times_sha256": "099d953a653bd1740604982e0e50b9c7cd363c8b3748e78d99d8bc9a8bb445c9",
+    "pool_sha256": "901e46a8546875e4b2f60d9dd903425ebdf0d28e375e951367367792c05a0066",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 7871467294836,
+     "live_block_ps": 289871919830976,
+     "cached_block_ps": 6585193120596736,
+     "live_token_ps": 4628930809781824,
+     "peak_live_blocks": 133,
+     "peak_empty_slots": 15,
+     "fragmentation": {"numerator": 20133722129, "denominator": 10352568565392},
+     "evicted_blocks": 1825,
+     "eviction_age_ps": {
+      "count": 1825,
+      "p50": 2728532705164,
+      "p90": 2728532705164,
+      "p99": 2728532705164,
+      "max": 2728532705164
+     },
+     "eviction_idle_ps": {
+      "count": 1825,
+      "p50": 2800000000000,
+      "p90": 2800000000000,
+      "p99": 2800000000000,
+      "max": 2800000000000
+     },
+     "eviction_lifetime_ps": {
+      "count": 1825,
+      "p50": 2800000000000,
+      "p90": 2800000000000,
+      "p99": 2800000000000,
+      "max": 2800000000000
+     },
+     "written_tokens": 45608,
+     "found_tokens": 38912,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 41058640476, "p90": 41058640476, "p99": 41058640476, "max": 41058640476},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 6081730872, "denominator": 1},
+      "p90": {"numerator": 6081730872, "denominator": 1},
+      "p99": {"numerator": 6081730872, "denominator": 1},
+      "max": {"numerator": 6081730872, "denominator": 1}
+     },
+     "inter_token_ps": {"count": 200, "p50": 6081736472, "p90": 6081764472, "p99": 6081764472, "max": 6081764472}
+    },
+    "requests_sha256": "9b48ad3b445b1dc7fd65311b54fe4b912a842e48cf0f08398218259161579de4",
+    "tokens_at_the_end": 84520,
+    "statistics_with_late_releases_sha256": "374d83c9a878caede63c11cdf338a2046dc4ab9812d29555238b508dd17a7ce6",
+    "rewritten_sha256": "1a7636ace21408db07a80f85ea7030f23c90bb67f432b4f9c46f6d24cadabdcb",
+    "rewritten_bytes_sha256": "1a7636ace21408db07a80f85ea7030f23c90bb67f432b4f9c46f6d24cadabdcb",
+    "engine": {
+     "eviction_events": 1864,
+     "events_of_blocks_never_cached": 39,
+     "eviction_events_sha256": "ba11638b3182689fdb4ca0f3265849a6a01343ed7b40f259e9281aa0513e0c26",
+     "admitted": [40, 84320, 38912],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "f882b22e58afb9061391cd29cf9f9405b3a5852cedd46e117d9610952864bfd3"
+    }
+   }
+  },
+  "sessions-8": {
+   "model": "qwen3-8b",
+   "gpu": "a100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "sessions",
+    "sessions": 8,
+    "turns": 4,
+    "first_tokens": 1024,
+    "user_tokens": 100,
+    "outputs": 20,
+    "gap_ps": 200000000000,
+    "think_ps": 3000000000000
+   },
+   "predicted": {
+    "requests": 32,
+    "prompt_tokens": 38528,
+    "steps": 552,
+    "schedule_sha256": "2625e04436b0283e4c064ff89a02d2e0bbf5bd4e506a6511c4c4413da3c72897",
+    "times_sha256": "3332db479112be8475df60aa76013049c106d886068ebf23cb03351f3c1635da",
+    "pool_sha256": "496465c99d728c6c0c5faf79a3be245286ba97ec3188dfab4f678319f4e50e85",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 11327420310732,
+     "live_block_ps": 579863585668824,
+     "cached_block_ps": 5664794670914640,
+     "live_token_ps": 9223762620921552,
+     "peak_live_blocks": 175,
+     "peak_empty_slots": 28,
+     "fragmentation": {"numerator": 375380206803, "denominator": 64429287296536},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 11360,
+     "found_tokens": 27776,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 32, "p50": 11729551608, "p90": 70877729620, "p99": 75071559216, "max": 75071559216},
+     "tpot_ps": {
+      "count": 32,
+      "p50": {"numerator": 204477507000, "denominator": 19},
+      "p90": {"numerator": 260717858244, "denominator": 19},
+      "p99": {"numerator": 260825241564, "denominator": 19},
+      "max": {"numerator": 260825241564, "denominator": 19}
+     },
+     "inter_token_ps": {
+      "count": 608,
+      "p50": 10736995320,
+      "p90": 10843730640,
+      "p99": 66732065964,
+      "max": 66732065964
+     }
+    },
+    "requests_sha256": "156613d2f91173640644a63638d759ad14f3b7e88fe289f9379dae133e8d3888",
+    "tokens_at_the_end": 39136,
+    "statistics_with_late_releases_sha256": "97c7f8538432802606a5150f4337b06e288bc143ba2ee693506fdf8a6a778923",
+    "rewritten_sha256": "90c6ab6027059c0e750dbbdfed5b0f514e19a1ccb78e193e10111970e222433c",
+    "rewritten_bytes_sha256": "90c6ab6027059c0e750dbbdfed5b0f514e19a1ccb78e193e10111970e222433c",
+    "engine": {
+     "eviction_events": 31,
+     "events_of_blocks_never_cached": 31,
+     "eviction_events_sha256": "6e2d1bb4d17386cbe4fc7dabd976986975a956f0da5aab911bf8973ec0c544ec",
+     "admitted": [32, 38528, 27776],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "5815d6839e566494d016ea13ec7ff2a43353aa3888951199e62dd7d22a97ec88"
+    }
+   }
+  },
+  "sessions-12": {
+   "model": "qwen3-8b",
+   "gpu": "a100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "sessions",
+    "sessions": 12,
+    "turns": 4,
+    "first_tokens": 1024,
+    "user_tokens": 100,
+    "outputs": 20,
+    "gap_ps": 200000000000,
+    "think_ps": 3000000000000
+   },
+   "predicted": {
+    "requests": 48,
+    "prompt_tokens": 57792,
+    "steps": 831,
+    "schedule_sha256": "dda19a5b0be72ba24e8a04da0bf4b7f463b5b478f3c2d7237e3906d2dce764e9",
+    "times_sha256": "fad29df22873ac957e56bbba6bff5e821136d6ed7f56d1f4f37e401505de49e6",
+    "pool_sha256": "1ade2c3f262f2c75b691c3d6a62f5b2c08d50f07372afa67dcef73ca91c904b1",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 12149179141104,
+     "live_block_ps": 874122199576380,
+     "cached_block_ps": 8923363302388896,
+     "live_token_ps": 13904567091999252,
+     "peak_live_blocks": 175,
+     "peak_empty_slots": 28,
+     "fragmentation": {"numerator": 2260780589523, "denominator": 388498755367280},
+     "evicted_blocks": 42,
+     "eviction_age_ps": {
+      "count": 42,
+      "p50": 1951218910188,
+      "p90": 2851095143208,
+      "p99": 2851095143208,
+      "max": 2851095143208
+     },
+     "eviction_idle_ps": {
+      "count": 42,
+      "p50": 2166206013648,
+      "p90": 3066629489076,
+      "p99": 3066629489076,
+      "max": 3066629489076
+     },
+     "eviction_lifetime_ps": {
+      "count": 42,
+      "p50": 3066629489076,
+      "p90": 8595437251056,
+      "p99": 8595437251056,
+      "max": 8595437251056
+     },
+     "written_tokens": 17376,
+     "found_tokens": 41328,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 48, "p50": 13336490268, "p90": 72639823768, "p99": 75848583836, "max": 75848583836},
+     "tpot_ps": {
+      "count": 48,
+      "p50": {"numerator": 204382367460, "denominator": 19},
+      "p90": {"numerator": 260718614244, "denominator": 19},
+      "p99": {"numerator": 260825241564, "denominator": 19},
+      "max": {"numerator": 260825241564, "denominator": 19}
+     },
+     "inter_token_ps": {
+      "count": 912,
+      "p50": 10736995320,
+      "p90": 10843406640,
+      "p99": 66732065964,
+      "max": 66732065964
+     }
+    },
+    "requests_sha256": "cb3515b637e188c5ca906aa5243f22010e63682e8043cd496a2752669adf5585",
+    "tokens_at_the_end": 58704,
+    "statistics_with_late_releases_sha256": "dd8fe10b035d885e7d39fafb8521b81e78319ed2c8ad050b2daaefce976937ed",
+    "rewritten_sha256": "44cb2fa4018702151af661208a0ab36846e9413891f4c03570faa3c6a454d313",
+    "rewritten_bytes_sha256": "44cb2fa4018702151af661208a0ab36846e9413891f4c03570faa3c6a454d313",
+    "engine": {
+     "eviction_events": 89,
+     "events_of_blocks_never_cached": 47,
+     "eviction_events_sha256": "78003ccfaac2097816145cdd73240aa96e8154862e4d53c21438bd7253e9217c",
+     "admitted": [48, 57792, 41328],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "2f06ecfead22b59278df464315c7b20027d3e4328331abe94920ee566ed80e6b"
+    }
+   }
+  },
+  "sessions-13": {
+   "model": "qwen3-8b",
+   "gpu": "a100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "sessions",
+    "sessions": 13,
+    "turns": 4,
+    "first_tokens": 1024,
+    "user_tokens": 100,
+    "outputs": 20,
+    "gap_ps": 200000000000,
+    "think_ps": 3000000000000
+   },
+   "predicted": {
+    "requests": 52,
+    "prompt_tokens": 62608,
+    "steps": 839,
+    "schedule_sha256": "fb002eb249e1c9fee02951a71c1b2f724cdfc4d787e32e99742240da6396d3f0",
+    "times_sha256": "313aa50d16a50b12b92d896be0a1e8715866a8f424ff6540427efec41f5a9004",
+    "pool_sha256": "c9765239d1fe580ef7d0c33cd438aac54aa9685b5cc25aecf99c74ad30876cf0",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 12415661712576,
+     "live_block_ps": 1077392937613824,
+     "cached_block_ps": 9541480851861432,
+     "live_token_ps": 17137075941612540,
+     "peak_live_blocks": 262,
+     "peak_empty_slots": 28,
+     "fragmentation": {"numerator": 2811418339129, "denominator": 478841305606144},
+     "evicted_blocks": 843,
+     "eviction_age_ps": {
+      "count": 843,
+      "p50": 2803786887108,
+      "p90": 2813148447528,
+      "p99": 2868422336040,
+      "max": 2896148307432
+     },
+     "eviction_idle_ps": {
+      "count": 843,
+      "p50": 3018932538564,
+      "p90": 3028295862984,
+      "p99": 3089320041036,
+      "max": 3111161303568
+     },
+     "eviction_lifetime_ps": {
+      "count": 843,
+      "p50": 9566108670492,
+      "p90": 9580532029128,
+      "p99": 12118209663096,
+      "max": 12118209663096
+     },
+     "written_tokens": 30204,
+     "found_tokens": 33392,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 52, "p50": 21386922948, "p90": 77748904476, "p99": 98839541160, "max": 98839541160},
+     "tpot_ps": {
+      "count": 52,
+      "p50": {"numerator": 204787467000, "denominator": 19},
+      "p90": {"numerator": 271708555860, "denominator": 19},
+      "p99": {"numerator": 366785884800, "denominator": 19},
+      "max": {"numerator": 366785884800, "denominator": 19}
+     },
+     "inter_token_ps": {
+      "count": 988,
+      "p50": 10736995320,
+      "p90": 10892978640,
+      "p99": 66732065964,
+      "max": 90912113280
+     }
+    },
+    "requests_sha256": "a3001e7be7eb80668eadc85d9ba909ac1442db3eab7a32e12d70fe4afc2c3c20",
+    "tokens_at_the_end": 63596,
+    "statistics_with_late_releases_sha256": "39efe2d6f8c5e294aa47f36007bc420e5fb42813d4f86be6f55b258ef6de394b",
+    "rewritten_sha256": "a0d9c9e0b6f4e68607e548057e5b6fd81ddd735cca0de6400b67d73e69f5ab8b",
+    "rewritten_bytes_sha256": "a0d9c9e0b6f4e68607e548057e5b6fd81ddd735cca0de6400b67d73e69f5ab8b",
+    "engine": {
+     "eviction_events": 893,
+     "events_of_blocks_never_cached": 50,
+     "eviction_events_sha256": "f086ba89e8672601afb71be66845b8e7fc62ec2f856691eb2372112d7c9c1aa5",
+     "admitted": [52, 62608, 33392],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "8aae6308bc954c8d664d1867ff96303e5d8f8d50c277a574294d4476491d7763"
+    }
+   }
+  },
+  "sessions-14": {
+   "model": "qwen3-8b",
+   "gpu": "a100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "sessions",
+    "sessions": 14,
+    "turns": 4,
+    "first_tokens": 1024,
+    "user_tokens": 100,
+    "outputs": 20,
+    "gap_ps": 200000000000,
+    "think_ps": 3000000000000
+   },
+   "predicted": {
+    "requests": 56,
+    "prompt_tokens": 67424,
+    "steps": 841,
+    "schedule_sha256": "4217debc48fbb86c23fc63031b7fffd8ab79c6c00dc0d3dc0bea95b85055e79e",
+    "times_sha256": "5c72f20a81d962df276f9ed1975c956ba6cbe2c6a68819473a90f15afa8b7e62",
+    "pool_sha256": "3725912df147b5f8ebf08791695137fe5ebf4cfbd568101c1a3b30d1e70b7a2c",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 12718367634456,
+     "live_block_ps": 1301872958823996,
+     "cached_block_ps": 9973619399845416,
+     "live_token_ps": 20711298878589816,
+     "peak_live_blocks": 264,
+     "peak_empty_slots": 39,
+     "fragmentation": {"numerator": 1648173091585, "denominator": 289305101960888},
+     "evicted_blocks": 1829,
+     "eviction_age_ps": {
+      "count": 1829,
+      "p50": 2593941439584,
+      "p90": 2814705005304,
+      "p99": 2867894711904,
+      "max": 2989366314636
+     },
+     "eviction_idle_ps": {
+      "count": 1829,
+      "p50": 2955302295024,
+      "p90": 3070668092340,
+      "p99": 3103384390824,
+      "max": 3204226849116
+     },
+     "eviction_lifetime_ps": {
+      "count": 1829,
+      "p50": 6021698737128,
+      "p90": 9573998148648,
+      "p99": 9648171537984,
+      "max": 9694698103260
+     },
+     "written_tokens": 45992,
+     "found_tokens": 22496,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 56,
+      "p50": 69223334688,
+      "p90": 97138632744,
+      "p99": 119539120464,
+      "max": 119539120464
+     },
+     "tpot_ps": {
+      "count": 56,
+      "p50": {"numerator": 260717858244, "denominator": 19},
+      "p90": {"numerator": 286335736200, "denominator": 19},
+      "p99": {"numerator": 368512568640, "denominator": 19},
+      "max": {"numerator": 368512568640, "denominator": 19}
+     },
+     "inter_token_ps": {
+      "count": 1064,
+      "p50": 10748767320,
+      "p90": 10893518640,
+      "p99": 90838929960,
+      "max": 90912077280
+     }
+    },
+    "requests_sha256": "b13efebde9e977381085a2c4bf25f692bbbc4d5e3c40e72fd15a5034bb977c07",
+    "tokens_at_the_end": 68488,
+    "statistics_with_late_releases_sha256": "db35532b3a43ffa8d1ad81960720f9a1c13712bc1542c76a535dba7a9316aba2",
+    "rewritten_sha256": "2290143501e8f66a628540ed1cb248038cb5a4ecf7f6ebd460dda379346ae15e",
+    "rewritten_bytes_sha256": "2290143501e8f66a628540ed1cb248038cb5a4ecf7f6ebd460dda379346ae15e",
+    "engine": {
+     "eviction_events": 1882,
+     "events_of_blocks_never_cached": 53,
+     "eviction_events_sha256": "3365976245f675933ef5ae343dec157eed06217a8f39c4a6665adc04ed93d249",
+     "admitted": [56, 67424, 22496],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "75c8dad1142ba2df7f1ba96593deb712d7e816f36df10baf60516e33df4c8485"
+    }
+   }
+  },
+  "sessions-16": {
+   "model": "qwen3-8b",
+   "gpu": "a100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 8192
+   },
+   "workload": {
+    "kind": "sessions",
+    "sessions": 16,
+    "turns": 4,
+    "first_tokens": 1024,
+    "user_tokens": 100,
+    "outputs": 20,
+    "gap_ps": 200000000000,
+    "think_ps": 3000000000000
+   },
+   "predicted": {
+    "requests": 64,
+    "prompt_tokens": 77056,
+    "steps": 826,
+    "schedule_sha256": "93c06084308bbdd1d8b43a26a935d1011305e8762845fb9f40ad3884cc095819",
+    "times_sha256": "a6ebe0571dab6c06f26ed2cb8421e4a399718625171325feb422386567c3ebbc",
+    "pool_sha256": "d36f20db3ab204dacacc6e1f1dc5239f453b3c09d3a574f7762430e5d8a0515a",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 13275642371256,
+     "live_block_ps": 1702885801580460,
+     "cached_block_ps": 10372270607860080,
+     "live_token_ps": 27091646214160032,
+     "peak_live_blocks": 264,
+     "peak_empty_slots": 44,
+     "fragmentation": {"numerator": 536550733081, "denominator": 94604766754470},
+     "evicted_blocks": 3654,
+     "eviction_age_ps": {
+      "count": 3654,
+      "p50": 2400667997520,
+      "p90": 2804806974000,
+      "p99": 2812551458556,
+      "max": 2904094414524
+     },
+     "eviction_idle_ps": {
+      "count": 3654,
+      "p50": 2743412033928,
+      "p90": 3132257654208,
+      "p99": 3140002138764,
+      "max": 3231544338732
+     },
+     "eviction_lifetime_ps": {
+      "count": 3654,
+      "p50": 2744800657788,
+      "p90": 3136964710908,
+      "p99": 6277047195252,
+      "max": 6397717324488
+     },
+     "written_tokens": 75248,
+     "found_tokens": 3024,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 64,
+      "p50": 82808376012,
+      "p90": 97132783320,
+      "p99": 218022782040,
+      "max": 218022782040
+     },
+     "tpot_ps": {
+      "count": 64,
+      "p50": {"numerator": 269312934204, "denominator": 19},
+      "p90": {"numerator": 286480487520, "denominator": 19},
+      "p99": {"numerator": 380271827880, "denominator": 19},
+      "max": {"numerator": 380271827880, "denominator": 19}
+     },
+     "inter_token_ps": {
+      "count": 1216,
+      "p50": 10843082640,
+      "p90": 11000937960,
+      "p99": 90838929960,
+      "max": 181604712600
+     }
+    },
+    "requests_sha256": "fe3c096e441079dba6efc05b88eaa91814e92bce59c7fdccad077c402b6290ab",
+    "tokens_at_the_end": 78272,
+    "statistics_with_late_releases_sha256": "5ee0ae0aae7246d8503d8dbf625373a9da73dc43e2b4eb8ed6ca57384cc194ce",
+    "rewritten_sha256": "1cb23448fa132cd6d98d94d227b570a61e2a2e396ec132d8336114c5405670c0",
+    "rewritten_bytes_sha256": "1cb23448fa132cd6d98d94d227b570a61e2a2e396ec132d8336114c5405670c0",
+    "engine": {
+     "eviction_events": 3715,
+     "events_of_blocks_never_cached": 61,
+     "eviction_events_sha256": "8445375e875bc5122a776a6727d8c1891030396727645bb0f61d8d725a557c3b",
+     "admitted": [64, 77056, 3024],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "b06394cd7bb84543e71047318e16b824b56205b6e0aae655217e82292bec2bdb"
+    }
+   }
+  },
+  "chunks-off": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 16384,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": false,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "d0", "prompt": [[1000, 1], [3000, 249]], "outputs": 100, "at_ps": 0},
+     {"name": "d1", "prompt": [[1001, 1], [3000, 249]], "outputs": 100, "at_ps": 20000000000},
+     {"name": "d2", "prompt": [[1002, 1], [3000, 249]], "outputs": 100, "at_ps": 40000000000},
+     {"name": "d3", "prompt": [[1003, 1], [3000, 249]], "outputs": 100, "at_ps": 60000000000},
+     {"name": "d4", "prompt": [[1004, 1], [3000, 249]], "outputs": 100, "at_ps": 80000000000},
+     {"name": "d5", "prompt": [[1005, 1], [3000, 249]], "outputs": 100, "at_ps": 100000000000},
+     {"name": "long", "prompt": [[1100, 1], [3000, 11999]], "outputs": 8, "at_ps": 250000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 7,
+    "prompt_tokens": 13500,
+    "steps": 117,
+    "schedule_sha256": "f7f47343f28c775ce20001e733a62c77e46528d941acbc40e9b45cfe27d5042d",
+    "times_sha256": "7f4360e958a8395bf1968c2a1ae3a1aa3034433c2c3235641e4332db73a8e195",
+    "pool_sha256": "6721b1cd3d74e64d7398f6288fd33a65850bbfeed792d7b4e9d326f37b0b9d7e",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 974190797076,
+     "live_block_ps": 333326136881864,
+     "cached_block_ps": 311435660837616,
+     "live_token_ps": 5294163919367456,
+     "peak_live_blocks": 863,
+     "peak_empty_slots": 69,
+     "fragmentation": {"numerator": 174349422957, "denominator": 23809009777276},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 14101,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 7,
+      "p50": 8929820216,
+      "p90": 272851615804,
+      "p99": 272851615804,
+      "max": 272851615804
+     },
+     "tpot_ps": {
+      "count": 7,
+      "p50": {"numerator": 288443216404, "denominator": 33},
+      "p90": {"numerator": 865388325172, "denominator": 99},
+      "p99": {"numerator": 865388325172, "denominator": 99},
+      "max": {"numerator": 865388325172, "denominator": 99}
+     },
+     "inter_token_ps": {"count": 601, "p50": 6074298832, "p90": 6080150832, "p99": 6366475304, "max": 268242643620}
+    },
+    "requests_sha256": "40ce5efc54d14fa8add4dc26760e127a69cdd096d7a84a16378e3d8ac11ff7cd",
+    "tokens_at_the_end": 14101,
+    "statistics_with_late_releases_sha256": "18b35426d50989857b69a0b190164195f5021623db1923e06a81ffd0bc421d7a",
+    "rewritten_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "rewritten_bytes_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "engine": {
+     "eviction_events": 3,
+     "events_of_blocks_never_cached": 3,
+     "eviction_events_sha256": "68183befb491c4b1cb0550a38a93ddfdcb0bee5a304c715312f94b425d791737",
+     "admitted": [7, 13500, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "f4a87407d10cd0d0b198b17816c835601b6ccf2225030aa6bf87d351d8d297b7"
+    }
+   }
+  },
+  "chunks-4096": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 4096,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "d0", "prompt": [[1000, 1], [3000, 249]], "outputs": 100, "at_ps": 0},
+     {"name": "d1", "prompt": [[1001, 1], [3000, 249]], "outputs": 100, "at_ps": 20000000000},
+     {"name": "d2", "prompt": [[1002, 1], [3000, 249]], "outputs": 100, "at_ps": 40000000000},
+     {"name": "d3", "prompt": [[1003, 1], [3000, 249]], "outputs": 100, "at_ps": 60000000000},
+     {"name": "d4", "prompt": [[1004, 1], [3000, 249]], "outputs": 100, "at_ps": 80000000000},
+     {"name": "d5", "prompt": [[1005, 1], [3000, 249]], "outputs": 100, "at_ps": 100000000000},
+     {"name": "long", "prompt": [[1100, 1], [3000, 11999]], "outputs": 8, "at_ps": 250000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 7,
+    "prompt_tokens": 13500,
+    "steps": 117,
+    "schedule_sha256": "aab9a8997336783f7c043174107b98a98bff5e84045b122f539e91fe01ed00ae",
+    "times_sha256": "da0a4e40b3f6ecb9e82c713ed15ee5012aad70b88c4fb810b79789a4c2df75dd",
+    "pool_sha256": "3c1d8cbfaa7ad28642103f33247b2d7f8d024e2e24215d31c54547467be8ca38",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 962293961104,
+     "live_block_ps": 269963401719788,
+     "cached_block_ps": 302326081589616,
+     "live_token_ps": 4278083361708688,
+     "peak_live_blocks": 863,
+     "peak_empty_slots": 66,
+     "fragmentation": {"numerator": 369027373285, "denominator": 38566200245684},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 14101,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 7,
+      "p50": 8929820216,
+      "p90": 273098813496,
+      "p99": 273098813496,
+      "max": 273098813496
+     },
+     "tpot_ps": {
+      "count": 7,
+      "p50": {"numerator": 853432813240, "denominator": 99},
+      "p90": {"numerator": 853491489200, "denominator": 99},
+      "p99": {"numerator": 853491489200, "denominator": 99},
+      "max": {"numerator": 853491489200, "denominator": 99}
+     },
+     "inter_token_ps": {"count": 601, "p50": 6074578832, "p90": 6365719304, "p99": 91826958608, "max": 94530280096}
+    },
+    "requests_sha256": "d4eecb25b0090f417fcb12c6e4e9fde31891b4d268dac1c4a03365b98cc8cb69",
+    "tokens_at_the_end": 14101,
+    "statistics_with_late_releases_sha256": "1a3e4555c48245a161ad584b7df5177e4330d04a8e1f191620f33880b5d46758",
+    "rewritten_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "rewritten_bytes_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "engine": {
+     "eviction_events": 3,
+     "events_of_blocks_never_cached": 3,
+     "eviction_events_sha256": "6351f2d785e8e920943991fa1663f2299d8a31716c42a423ee5f301fc2240c00",
+     "admitted": [7, 13500, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "91523dbb97d42fb602a7eacc4eb726bd4b34c5e59fe02a6d29c9f80499b67047"
+    }
+   }
+  },
+  "chunks-1024": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 1024,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "d0", "prompt": [[1000, 1], [3000, 249]], "outputs": 100, "at_ps": 0},
+     {"name": "d1", "prompt": [[1001, 1], [3000, 249]], "outputs": 100, "at_ps": 20000000000},
+     {"name": "d2", "prompt": [[1002, 1], [3000, 249]], "outputs": 100, "at_ps": 40000000000},
+     {"name": "d3", "prompt": [[1003, 1], [3000, 249]], "outputs": 100, "at_ps": 60000000000},
+     {"name": "d4", "prompt": [[1004, 1], [3000, 249]], "outputs": 100, "at_ps": 80000000000},
+     {"name": "d5", "prompt": [[1005, 1], [3000, 249]], "outputs": 100, "at_ps": 100000000000},
+     {"name": "long", "prompt": [[1100, 1], [3000, 11999]], "outputs": 8, "at_ps": 250000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 7,
+    "prompt_tokens": 13500,
+    "steps": 117,
+    "schedule_sha256": "36daa486f84a7763afbda54f5e46c17cbd8e1be9f8b454c1ba76e64e208a9416",
+    "times_sha256": "4a9a1ff1e5e089640fd826b8b22f9ac5fb13fb8389371489f99e9ee893653de1",
+    "pool_sha256": "c71ae39a8ed6f81cc8161bea6f3f71d415bf6650b3e4eab1d6ff3c52fc2f96a3",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 908751213132,
+     "live_block_ps": 240287775629384,
+     "cached_block_ps": 261327567473616,
+     "live_token_ps": 3806734558420808,
+     "peak_live_blocks": 867,
+     "peak_empty_slots": 69,
+     "fragmentation": {"numerator": 676247350881, "denominator": 68653650179824},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 14101,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 7,
+      "p50": 8929820216,
+      "p90": 274211511012,
+      "p99": 274211511012,
+      "max": 274211511012
+     },
+     "tpot_ps": {
+      "count": 7,
+      "p50": {"numerator": 266630021756, "denominator": 33},
+      "p90": {"numerator": 799948741228, "denominator": 99},
+      "p99": {"numerator": 799948741228, "denominator": 99},
+      "max": {"numerator": 799948741228, "denominator": 99}
+     },
+     "inter_token_ps": {"count": 601, "p50": 6075894832, "p90": 20230036736, "p99": 25034668736, "max": 25635240736}
+    },
+    "requests_sha256": "991fd243ab258afee5b8bce6606172b97f5edf334fc229efd6d4a1e699167371",
+    "tokens_at_the_end": 14101,
+    "statistics_with_late_releases_sha256": "a92a03cf1f405e57b106194acb2ae0fd5ee45b3f2fd8eceadf00deeff3a06093",
+    "rewritten_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "rewritten_bytes_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "engine": {
+     "eviction_events": 3,
+     "events_of_blocks_never_cached": 3,
+     "eviction_events_sha256": "94c4dd2d05e84b3b8bae3ec44f6746a85a718e3b131e763544a280debe6ed008",
+     "admitted": [7, 13500, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "df028e243bb2ee86c7be171a8a3208aa4fc4ed98eb30c965c84e9f0241215544"
+    }
+   }
+  },
+  "chunks-256": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 256,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "d0", "prompt": [[1000, 1], [3000, 249]], "outputs": 100, "at_ps": 0},
+     {"name": "d1", "prompt": [[1001, 1], [3000, 249]], "outputs": 100, "at_ps": 20000000000},
+     {"name": "d2", "prompt": [[1002, 1], [3000, 249]], "outputs": 100, "at_ps": 40000000000},
+     {"name": "d3", "prompt": [[1003, 1], [3000, 249]], "outputs": 100, "at_ps": 60000000000},
+     {"name": "d4", "prompt": [[1004, 1], [3000, 249]], "outputs": 100, "at_ps": 80000000000},
+     {"name": "d5", "prompt": [[1005, 1], [3000, 249]], "outputs": 100, "at_ps": 100000000000},
+     {"name": "long", "prompt": [[1100, 1], [3000, 11999]], "outputs": 8, "at_ps": 250000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 7,
+    "prompt_tokens": 13500,
+    "steps": 117,
+    "schedule_sha256": "1d60bfa16f772ec7eaa935e8842d956f2b6883970321672a5d3d6d0a7736c415",
+    "times_sha256": "10bedae00c0fcc374db0b09ab04f3f861de5fb10502831a5941be4598143df9c",
+    "pool_sha256": "f739a2207162b1deb55299b6a6d202834c2ee03b4c931c51626d2e89119aa4ea",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 720152481216,
+     "live_block_ps": 220624263274044,
+     "cached_block_ps": 97244408009616,
+     "live_token_ps": 3500007626448032,
+     "peak_live_blocks": 880,
+     "peak_empty_slots": 68,
+     "fragmentation": {"numerator": 133841901503, "denominator": 15758875948146},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 14101,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 7,
+      "p50": 8929820216,
+      "p90": 304353337048,
+      "p99": 304353337048,
+      "max": 304353337048
+     },
+     "tpot_ps": {
+      "count": 7,
+      "p50": {"numerator": 67922740900, "denominator": 11},
+      "p90": {"numerator": 6372851304, "denominator": 1},
+      "p99": {"numerator": 6372851304, "denominator": 1},
+      "max": {"numerator": 6372851304, "denominator": 1}
+     },
+     "inter_token_ps": {"count": 601, "p50": 6121600268, "p90": 6372859304, "p99": 6524492268, "max": 6562292268}
+    },
+    "requests_sha256": "d44c9387b30c329077235cc4593afc9179b31c99a90d62793396cc4acd726ae6",
+    "tokens_at_the_end": 14101,
+    "statistics_with_late_releases_sha256": "9cc196e76be7c8bf5f5c22790bd46a3595401d795b7341ebc3e47acbaba8e7de",
+    "rewritten_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "rewritten_bytes_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "engine": {
+     "eviction_events": 3,
+     "events_of_blocks_never_cached": 3,
+     "eviction_events_sha256": "2e092fe4f32b3e007d81051c910d1b4bcd95d5dee3005c6a02a06fad40f59553",
+     "admitted": [7, 13500, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "44f987bfed71fa64e907756b8dbeaace3766a6f6773063769a9ff6a558a47f44"
+    }
+   }
+  },
+  "chunks-limit-512": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 512,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "d0", "prompt": [[1000, 1], [3000, 249]], "outputs": 100, "at_ps": 0},
+     {"name": "d1", "prompt": [[1001, 1], [3000, 249]], "outputs": 100, "at_ps": 20000000000},
+     {"name": "d2", "prompt": [[1002, 1], [3000, 249]], "outputs": 100, "at_ps": 40000000000},
+     {"name": "d3", "prompt": [[1003, 1], [3000, 249]], "outputs": 100, "at_ps": 60000000000},
+     {"name": "d4", "prompt": [[1004, 1], [3000, 249]], "outputs": 100, "at_ps": 80000000000},
+     {"name": "d5", "prompt": [[1005, 1], [3000, 249]], "outputs": 100, "at_ps": 100000000000},
+     {"name": "long", "prompt": [[1100, 1], [3000, 11999]], "outputs": 8, "at_ps": 250000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 7,
+    "prompt_tokens": 13500,
+    "steps": 117,
+    "schedule_sha256": "6b9022c893eecb012e7e91a9b0249a21109528afb48a1c95b7bcb7232324fdc1",
+    "times_sha256": "cf598ec598279fc9947faddc3815dd074dee5947a89d2ae076320e567ec35f56",
+    "pool_sha256": "01996f5ef14a7934b9c9a386210be4af09e82e89701008ed8e2482ab35b4f5fb",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 837822453104,
+     "live_block_ps": 229438645420124,
+     "cached_block_ps": 206649028985616,
+     "live_token_ps": 3637786598331872,
+     "peak_live_blocks": 872,
+     "peak_empty_slots": 65,
+     "fragmentation": {"numerator": 148355930313, "denominator": 16388474672866},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 14101,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 7,
+      "p50": 8929820216,
+      "p90": 276175120968,
+      "p99": 276175120968,
+      "max": 276175120968
+     },
+     "tpot_ps": {
+      "count": 7,
+      "p50": {"numerator": 728961305240, "denominator": 99},
+      "p90": {"numerator": 243006660400, "denominator": 33},
+      "p99": {"numerator": 243006660400, "denominator": 33},
+      "max": {"numerator": 243006660400, "denominator": 33}
+     },
+     "inter_token_ps": {"count": 601, "p50": 6077658832, "p90": 11682003144, "p99": 13049327144, "max": 13201227144}
+    },
+    "requests_sha256": "ab457820f40d0c74e72aaff27206afdf812945990c7ff39304d25774ee3f91ea",
+    "tokens_at_the_end": 14101,
+    "statistics_with_late_releases_sha256": "633ea6c3ce1a49c935fb5deca5ae9b1385c1a5987e07e62d175e1daa5ac887d8",
+    "rewritten_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "rewritten_bytes_sha256": "3bb3c577f0bf4280d98bd6c4f665d1fcb77c39cb267db9074ea17629d8193d03",
+    "engine": {
+     "eviction_events": 3,
+     "events_of_blocks_never_cached": 3,
+     "eviction_events_sha256": "d03f1d3d1d65f5aec17221485579112aa522246691ab6cf871153ae919aca7a5",
+     "admitted": [7, 13500, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "c2bae1705c745f0612056828f6c6bfb5043729e1dbe678486e8820d8ae25bd5d"
+    }
+   }
+  },
+  "mixed-3000": {
+   "model": "qwen2.5-7b",
+   "gpu": "h200",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "a0", "prompt": [[1000, 1], [3000, 1499]], "outputs": 50, "at_ps": 0},
+     {"name": "a1", "prompt": [[1001, 1], [3000, 1499]], "outputs": 66, "at_ps": 0},
+     {"name": "a2", "prompt": [[1002, 1], [3000, 1499]], "outputs": 82, "at_ps": 0},
+     {"name": "a3", "prompt": [[1003, 1], [3000, 1499]], "outputs": 98, "at_ps": 0},
+     {"name": "a4", "prompt": [[1004, 1], [3000, 1499]], "outputs": 114, "at_ps": 0},
+     {"name": "a5", "prompt": [[1005, 1], [3000, 1499]], "outputs": 130, "at_ps": 0},
+     {"name": "long", "prompt": [[1100, 1], [3000, 2999]], "outputs": 10, "at_ps": 250000000000},
+     {"name": "s00", "prompt": [[1200, 1], [3000, 119]], "outputs": 12, "at_ps": 260000000000},
+     {"name": "s01", "prompt": [[1201, 1], [3000, 119]], "outputs": 12, "at_ps": 300000000000},
+     {"name": "s02", "prompt": [[1202, 1], [3000, 119]], "outputs": 12, "at_ps": 340000000000},
+     {"name": "s03", "prompt": [[1203, 1], [3000, 119]], "outputs": 12, "at_ps": 380000000000},
+     {"name": "s04", "prompt": [[1204, 1], [3000, 119]], "outputs": 12, "at_ps": 420000000000},
+     {"name": "s05", "prompt": [[1205, 1], [3000, 119]], "outputs": 12, "at_ps": 460000000000},
+     {"name": "s06", "prompt": [[1206, 1], [3000, 119]], "outputs": 12, "at_ps": 500000000000},
+     {"name": "s07", "prompt": [[1207, 1], [3000, 119]], "outputs": 12, "at_ps": 540000000000},
+     {"name": "s08", "prompt": [[1208, 1], [3000, 119]], "outputs": 12, "at_ps": 580000000000},
+     {"name": "s09", "prompt": [[1209, 1], [3000, 119]], "outputs": 12, "at_ps": 620000000000},
+     {"name": "s10", "prompt": [[1210, 1], [3000, 119]], "outputs": 12, "at_ps": 660000000000},
+     {"name": "s11", "prompt": [[1211, 1], [3000, 119]], "outputs": 12, "at_ps": 700000000000},
+     {"name": "s12", "prompt": [[1212, 1], [3000, 119]], "outputs": 12, "at_ps": 740000000000},
+     {"name": "s13", "prompt": [[1213, 1], [3000, 119]], "outputs": 12, "at_ps": 780000000000},
+     {"name": "s14", "prompt": [[1214, 1], [3000, 119]], "outputs": 12, "at_ps": 820000000000},
+     {"name": "s15", "prompt": [[1215, 1], [3000, 119]], "outputs": 12, "at_ps": 860000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 23,
+    "prompt_tokens": 13920,
+    "steps": 161,
+    "schedule_sha256": "a41be40d07dd56897d5203378084cd9ca82c4f790e794d25c28964b13a448533",
+    "times_sha256": "c6ddbbf93f492171fdda03e5e21ea40be700895ca03806fb9921aee2a00aabe9",
+    "pool_sha256": "5ee0aba794cd4c09b433a38dbf1715b20a3fc027f5c5d81a1ea6179a5231d3f9",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 913025880676,
+     "live_block_ps": 370803129862116,
+     "cached_block_ps": 319976799483180,
+     "live_token_ps": 5904146979843224,
+     "peak_live_blocks": 789,
+     "peak_empty_slots": 106,
+     "fragmentation": {"numerator": 512555320547, "denominator": 105943751389176},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 14639,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 23,
+      "p50": 7439204564,
+      "p90": 157895954188,
+      "p99": 173754973476,
+      "max": 173754973476
+     },
+     "tpot_ps": {
+      "count": 23,
+      "p50": {"numerator": 47866858844, "denominator": 11},
+      "p90": {"numerator": 419776546336, "denominator": 81},
+      "p99": {"numerator": 40166470692, "denominator": 7},
+      "max": {"numerator": 40166470692, "denominator": 7}
+     },
+     "inter_token_ps": {"count": 719, "p50": 4347554484, "p90": 4420149720, "p99": 15859019288, "max": 59313050496}
+    },
+    "requests_sha256": "39f4ad42120b0a5173f5b3393f983c3673d9374da42547842dfba052b7731781",
+    "tokens_at_the_end": 14639,
+    "statistics_with_late_releases_sha256": "8d2bab74c5b559d85825b72b4669936c8ba64065c53045e7a4b490fff33ad4d5",
+    "rewritten_sha256": "05b56570d8f73902eadfc92ded4bc702f73f528139367a2a0ca4d2b6e3ae107f",
+    "rewritten_bytes_sha256": "05b56570d8f73902eadfc92ded4bc702f73f528139367a2a0ca4d2b6e3ae107f",
+    "engine": {
+     "eviction_events": 22,
+     "events_of_blocks_never_cached": 22,
+     "eviction_events_sha256": "b3af621f7d1fba2ce2bf6251d0c4189963d0f85aec07e966dd40007a6ecae5b4",
+     "admitted": [23, 13920, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "66addcb98701fbae08cab81be8664151a146cfbe495818848e1163755c23ac3e"
+    }
+   }
+  },
+  "mixed-9000": {
+   "model": "qwen2.5-7b",
+   "gpu": "h200",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "a0", "prompt": [[1000, 1], [3000, 1499]], "outputs": 50, "at_ps": 0},
+     {"name": "a1", "prompt": [[1001, 1], [3000, 1499]], "outputs": 66, "at_ps": 0},
+     {"name": "a2", "prompt": [[1002, 1], [3000, 1499]], "outputs": 82, "at_ps": 0},
+     {"name": "a3", "prompt": [[1003, 1], [3000, 1499]], "outputs": 98, "at_ps": 0},
+     {"name": "a4", "prompt": [[1004, 1], [3000, 1499]], "outputs": 114, "at_ps": 0},
+     {"name": "a5", "prompt": [[1005, 1], [3000, 1499]], "outputs": 130, "at_ps": 0},
+     {"name": "long", "prompt": [[1100, 1], [3000, 8999]], "outputs": 10, "at_ps": 250000000000},
+     {"name": "s00", "prompt": [[1200, 1], [3000, 119]], "outputs": 12, "at_ps": 260000000000},
+     {"name": "s01", "prompt": [[1201, 1], [3000, 119]], "outputs": 12, "at_ps": 300000000000},
+     {"name": "s02", "prompt": [[1202, 1], [3000, 119]], "outputs": 12, "at_ps": 340000000000},
+     {"name": "s03", "prompt": [[1203, 1], [3000, 119]], "outputs": 12, "at_ps": 380000000000},
+     {"name": "s04", "prompt": [[1204, 1], [3000, 119]], "outputs": 12, "at_ps": 420000000000},
+     {"name": "s05", "prompt": [[1205, 1], [3000, 119]], "outputs": 12, "at_ps": 460000000000},
+     {"name": "s06", "prompt": [[1206, 1], [3000, 119]], "outputs": 12, "at_ps": 500000000000},
+     {"name": "s07", "prompt": [[1207, 1], [3000, 119]], "outputs": 12, "at_ps": 540000000000},
+     {"name": "s08", "prompt": [[1208, 1], [3000, 119]], "outputs": 12, "at_ps": 580000000000},
+     {"name": "s09", "prompt": [[1209, 1], [3000, 119]], "outputs": 12, "at_ps": 620000000000},
+     {"name": "s10", "prompt": [[1210, 1], [3000, 119]], "outputs": 12, "at_ps": 660000000000},
+     {"name": "s11", "prompt": [[1211, 1], [3000, 119]], "outputs": 12, "at_ps": 700000000000},
+     {"name": "s12", "prompt": [[1212, 1], [3000, 119]], "outputs": 12, "at_ps": 740000000000},
+     {"name": "s13", "prompt": [[1213, 1], [3000, 119]], "outputs": 12, "at_ps": 780000000000},
+     {"name": "s14", "prompt": [[1214, 1], [3000, 119]], "outputs": 12, "at_ps": 820000000000},
+     {"name": "s15", "prompt": [[1215, 1], [3000, 119]], "outputs": 12, "at_ps": 860000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 23,
+    "prompt_tokens": 19920,
+    "steps": 131,
+    "schedule_sha256": "c78120f29d8f4107e76be27bbd3434d65e431cc5131f335aa6d8bda129ce49a8",
+    "times_sha256": "32b431f932c3c58e77ce32e1410d495c71aa05c562743c4d6b6e3073413fb999",
+    "pool_sha256": "7dc6b5e4e0e685c3510f4d8e7942ea293e01e19ecbaede8559a432080cd4764d",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 942427880156,
+     "live_block_ps": 539182540061480,
+     "cached_block_ps": 213048074769740,
+     "live_token_ps": 8592626211720656,
+     "peak_live_blocks": 1023,
+     "peak_empty_slots": 174,
+     "fragmentation": {"numerator": 306200261277, "denominator": 77026077151640},
+     "evicted_blocks": 267,
+     "eviction_age_ps": {
+      "count": 267,
+      "p50": 118827915220,
+      "p90": 216006354732,
+      "p99": 243389524588,
+      "max": 247413689012
+     },
+     "eviction_idle_ps": {
+      "count": 267,
+      "p50": 452728226916,
+      "p90": 626654293104,
+      "p99": 668734581648,
+      "max": 700141915928
+     },
+     "eviction_lifetime_ps": {
+      "count": 267,
+      "p50": 452728226916,
+      "p90": 626654293104,
+      "p99": 668734581648,
+      "max": 700141915928
+     },
+     "written_tokens": 20751,
+     "found_tokens": 16,
+     "preemptions": 1,
+     "lost_tokens": 128,
+     "rewritten_tokens": 112,
+     "refound_tokens": 16,
+     "missing_tokens": 0,
+     "refusals": 55,
+     "blocked_ps": 278407776584,
+     "capacity_wait_ps": {
+      "count": 3,
+      "p50": 77973063784,
+      "p90": 200434712800,
+      "p99": 200434712800,
+      "max": 200434712800
+     },
+     "ttft_ps": {
+      "count": 23,
+      "p50": 157895954188,
+      "p90": 364248703608,
+      "p99": 414248703608,
+      "max": 414248703608
+     },
+     "tpot_ps": {
+      "count": 23,
+      "p50": {"numerator": 56162615012, "denominator": 11},
+      "p90": {"numerator": 712492991728, "denominator": 113},
+      "p99": {"numerator": 575492251432, "denominator": 81},
+      "max": {"numerator": 575492251432, "denominator": 81}
+     },
+     "inter_token_ps": {"count": 719, "p50": 4363510480, "p90": 4486774040, "p99": 37594410504, "max": 173926066188}
+    },
+    "requests_sha256": "a03feee7e859befc7913c5ee2be114197a179a0f57094ea87abb4522c22b582c",
+    "tokens_at_the_end": 20639,
+    "statistics_with_late_releases_sha256": "4a93c0ec5aab7dd8756c3e901fa0256e3f33d6839b957178f3bb46a5c61deb4b",
+    "rewritten_sha256": "683c2484c5bd3e7f7efb60f009554e6413a5b501201ad82f8f194c03180ccc04",
+    "rewritten_bytes_sha256": "c14398b1603ddc6e3e7603669db3414a4d0337cae05e1adb8a0bece17cab3b33",
+    "engine": {
+     "eviction_events": 288,
+     "events_of_blocks_never_cached": 21,
+     "eviction_events_sha256": "9d38d48939ccee7477782660e2680b1fa1313c3cc0365ffb6ee302f9250459df",
+     "admitted": [23, 19920, 0],
+     "admitted_after_preemption": [1, 129, 16],
+     "used_blocks_sha256": "8f7048cc974332c43ec315e5f1d8b3df61c0a9e3533619d12fa0faf0d238c845"
+    }
+   }
+  },
+  "mixed-12000": {
+   "model": "qwen2.5-7b",
+   "gpu": "h200",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "a0", "prompt": [[1000, 1], [3000, 1499]], "outputs": 50, "at_ps": 0},
+     {"name": "a1", "prompt": [[1001, 1], [3000, 1499]], "outputs": 66, "at_ps": 0},
+     {"name": "a2", "prompt": [[1002, 1], [3000, 1499]], "outputs": 82, "at_ps": 0},
+     {"name": "a3", "prompt": [[1003, 1], [3000, 1499]], "outputs": 98, "at_ps": 0},
+     {"name": "a4", "prompt": [[1004, 1], [3000, 1499]], "outputs": 114, "at_ps": 0},
+     {"name": "a5", "prompt": [[1005, 1], [3000, 1499]], "outputs": 130, "at_ps": 0},
+     {"name": "long", "prompt": [[1100, 1], [3000, 11999]], "outputs": 10, "at_ps": 250000000000},
+     {"name": "s00", "prompt": [[1200, 1], [3000, 119]], "outputs": 12, "at_ps": 260000000000},
+     {"name": "s01", "prompt": [[1201, 1], [3000, 119]], "outputs": 12, "at_ps": 300000000000},
+     {"name": "s02", "prompt": [[1202, 1], [3000, 119]], "outputs": 12, "at_ps": 340000000000},
+     {"name": "s03", "prompt": [[1203, 1], [3000, 119]], "outputs": 12, "at_ps": 380000000000},
+     {"name": "s04", "prompt": [[1204, 1], [3000, 119]], "outputs": 12, "at_ps": 420000000000},
+     {"name": "s05", "prompt": [[1205, 1], [3000, 119]], "outputs": 12, "at_ps": 460000000000},
+     {"name": "s06", "prompt": [[1206, 1], [3000, 119]], "outputs": 12, "at_ps": 500000000000},
+     {"name": "s07", "prompt": [[1207, 1], [3000, 119]], "outputs": 12, "at_ps": 540000000000},
+     {"name": "s08", "prompt": [[1208, 1], [3000, 119]], "outputs": 12, "at_ps": 580000000000},
+     {"name": "s09", "prompt": [[1209, 1], [3000, 119]], "outputs": 12, "at_ps": 620000000000},
+     {"name": "s10", "prompt": [[1210, 1], [3000, 119]], "outputs": 12, "at_ps": 660000000000},
+     {"name": "s11", "prompt": [[1211, 1], [3000, 119]], "outputs": 12, "at_ps": 700000000000},
+     {"name": "s12", "prompt": [[1212, 1], [3000, 119]], "outputs": 12, "at_ps": 740000000000},
+     {"name": "s13", "prompt": [[1213, 1], [3000, 119]], "outputs": 12, "at_ps": 780000000000},
+     {"name": "s14", "prompt": [[1214, 1], [3000, 119]], "outputs": 12, "at_ps": 820000000000},
+     {"name": "s15", "prompt": [[1215, 1], [3000, 119]], "outputs": 12, "at_ps": 860000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 23,
+    "prompt_tokens": 22920,
+    "steps": 131,
+    "schedule_sha256": "2a3b00634194f1add35d65decd73e5e41c79b5f8ec3e4ae935d5d75632ba94cd",
+    "times_sha256": "4a6755c5cfcef05ad7645d763d3791cd8e809346a4b316873759295b78b07cfd",
+    "pool_sha256": "d8b77658313b39649433dae49adaf45703ef458ccf8bd1f832da9e6e624410e4",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1022922382804,
+     "live_block_ps": 593221982959424,
+     "cached_block_ps": 181657165405072,
+     "live_token_ps": 9451954113698544,
+     "peak_live_blocks": 1024,
+     "peak_empty_slots": 173,
+     "fragmentation": {"numerator": 353550121895, "denominator": 84745997565632},
+     "evicted_blocks": 460,
+     "eviction_age_ps": {
+      "count": 460,
+      "p50": 207157303360,
+      "p90": 311624475120,
+      "p99": 381087933520,
+      "max": 381087933520
+     },
+     "eviction_idle_ps": {
+      "count": 460,
+      "p50": 764352702036,
+      "p90": 764352702036,
+      "p99": 764352702036,
+      "max": 883443537200
+     },
+     "eviction_lifetime_ps": {
+      "count": 460,
+      "p50": 764352702036,
+      "p90": 764352702036,
+      "p99": 764352702036,
+      "max": 883443537200
+     },
+     "written_tokens": 23761,
+     "found_tokens": 128,
+     "preemptions": 2,
+     "lost_tokens": 250,
+     "rewritten_tokens": 122,
+     "refound_tokens": 128,
+     "missing_tokens": 0,
+     "refusals": 86,
+     "blocked_ps": 493102923964,
+     "capacity_wait_ps": {
+      "count": 4,
+      "p50": 31396634080,
+      "p90": 338128557760,
+      "p99": 338128557760,
+      "max": 338128557760
+     },
+     "ttft_ps": {
+      "count": 23,
+      "p50": 273203274276,
+      "p90": 578956836240,
+      "p99": 628956836240,
+      "max": 628956836240
+     },
+     "tpot_ps": {
+      "count": 23,
+      "p50": {"numerator": 32195544904, "denominator": 7},
+      "p90": {"numerator": 849167409328, "denominator": 129},
+      "p99": {"numerator": 88839113524, "denominator": 11},
+      "max": {"numerator": 88839113524, "denominator": 11}
+     },
+     "inter_token_ps": {"count": 719, "p50": 4363314480, "p90": 4485731880, "p99": 15859019288, "max": 173930630160}
+    },
+    "requests_sha256": "e1f5fb88e6f10ba98f492eded0c8912f46e85768fd5299d8b88c17891450fb54",
+    "tokens_at_the_end": 23639,
+    "statistics_with_late_releases_sha256": "aff9bc714ab094ef199f1f1d5d56dc4ed014e73f4fb5adf0425846fc4557ffcf",
+    "rewritten_sha256": "6cfb0662bd22e9271cfc48ed957824bf5171373d61b455ce7d647d123f47134c",
+    "rewritten_bytes_sha256": "a7df7ff678c1dd13e63a1f15a206add94f78da4a206b9085d2a2dadbdbdb21ed",
+    "engine": {
+     "eviction_events": 476,
+     "events_of_blocks_never_cached": 16,
+     "eviction_events_sha256": "115726f40317fb41849bc599a32ae070b712df102bbc93b24d93b821734708fe",
+     "admitted": [23, 22920, 0],
+     "admitted_after_preemption": [2, 252, 128],
+     "used_blocks_sha256": "a3ebb62f1a3431575f408a2bd5058d38bddc2dff678586d4b4f9f7ca9b008b7c"
+    }
+   }
+  },
+  "mixed-15000": {
+   "model": "qwen2.5-7b",
+   "gpu": "h200",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 1025,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 16384
+   },
+   "workload": {
+    "kind": "listed",
+    "requests": [
+     {"name": "a0", "prompt": [[1000, 1], [3000, 1499]], "outputs": 50, "at_ps": 0},
+     {"name": "a1", "prompt": [[1001, 1], [3000, 1499]], "outputs": 66, "at_ps": 0},
+     {"name": "a2", "prompt": [[1002, 1], [3000, 1499]], "outputs": 82, "at_ps": 0},
+     {"name": "a3", "prompt": [[1003, 1], [3000, 1499]], "outputs": 98, "at_ps": 0},
+     {"name": "a4", "prompt": [[1004, 1], [3000, 1499]], "outputs": 114, "at_ps": 0},
+     {"name": "a5", "prompt": [[1005, 1], [3000, 1499]], "outputs": 130, "at_ps": 0},
+     {"name": "long", "prompt": [[1100, 1], [3000, 14999]], "outputs": 10, "at_ps": 250000000000},
+     {"name": "s00", "prompt": [[1200, 1], [3000, 119]], "outputs": 12, "at_ps": 260000000000},
+     {"name": "s01", "prompt": [[1201, 1], [3000, 119]], "outputs": 12, "at_ps": 300000000000},
+     {"name": "s02", "prompt": [[1202, 1], [3000, 119]], "outputs": 12, "at_ps": 340000000000},
+     {"name": "s03", "prompt": [[1203, 1], [3000, 119]], "outputs": 12, "at_ps": 380000000000},
+     {"name": "s04", "prompt": [[1204, 1], [3000, 119]], "outputs": 12, "at_ps": 420000000000},
+     {"name": "s05", "prompt": [[1205, 1], [3000, 119]], "outputs": 12, "at_ps": 460000000000},
+     {"name": "s06", "prompt": [[1206, 1], [3000, 119]], "outputs": 12, "at_ps": 500000000000},
+     {"name": "s07", "prompt": [[1207, 1], [3000, 119]], "outputs": 12, "at_ps": 540000000000},
+     {"name": "s08", "prompt": [[1208, 1], [3000, 119]], "outputs": 12, "at_ps": 580000000000},
+     {"name": "s09", "prompt": [[1209, 1], [3000, 119]], "outputs": 12, "at_ps": 620000000000},
+     {"name": "s10", "prompt": [[1210, 1], [3000, 119]], "outputs": 12, "at_ps": 660000000000},
+     {"name": "s11", "prompt": [[1211, 1], [3000, 119]], "outputs": 12, "at_ps": 700000000000},
+     {"name": "s12", "prompt": [[1212, 1], [3000, 119]], "outputs": 12, "at_ps": 740000000000},
+     {"name": "s13", "prompt": [[1213, 1], [3000, 119]], "outputs": 12, "at_ps": 780000000000},
+     {"name": "s14", "prompt": [[1214, 1], [3000, 119]], "outputs": 12, "at_ps": 820000000000},
+     {"name": "s15", "prompt": [[1215, 1], [3000, 119]], "outputs": 12, "at_ps": 860000000000}
+    ]
+   },
+   "predicted": {
+    "requests": 23,
+    "prompt_tokens": 25920,
+    "steps": 154,
+    "schedule_sha256": "7826d6b644721d0b05d8ea1335302b47eb02b798ffa05168b6c0c7630a47d440",
+    "times_sha256": "ea64214c707d3be0dc41ddd05a272b360dfe92899a22879b2fe5c5351652af6c",
+    "pool_sha256": "dd72b7525b53f2a1dc808e10d01a5a53a68750da66247ecc89582f0b5e697a31",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1203276632992,
+     "live_block_ps": 648751552579032,
+     "cached_block_ps": 250152631241576,
+     "live_token_ps": 10332877261512232,
+     "peak_live_blocks": 1020,
+     "peak_empty_slots": 189,
+     "fragmentation": {"numerator": 841921067005, "denominator": 185357586451152},
+     "evicted_blocks": 647,
+     "eviction_age_ps": {
+      "count": 647,
+      "p50": 314162999080,
+      "p90": 451856844040,
+      "p99": 521320302440,
+      "max": 521320302440
+     },
+     "eviction_idle_ps": {
+      "count": 647,
+      "p50": 904585070956,
+      "p90": 904585070956,
+      "p99": 904585070956,
+      "max": 1137302583928
+     },
+     "eviction_lifetime_ps": {
+      "count": 647,
+      "p50": 904585070956,
+      "p90": 904585070956,
+      "p99": 904585070956,
+      "max": 1137302583928
+     },
+     "written_tokens": 26703,
+     "found_tokens": 64,
+     "preemptions": 1,
+     "lost_tokens": 128,
+     "rewritten_tokens": 64,
+     "refound_tokens": 64,
+     "missing_tokens": 0,
+     "refusals": 120,
+     "blocked_ps": 715558554452,
+     "capacity_wait_ps": {
+      "count": 3,
+      "p50": 237202135772,
+      "p90": 478356418680,
+      "p99": 478356418680,
+      "max": 478356418680
+     },
+     "ttft_ps": {
+      "count": 23,
+      "p50": 481414572888,
+      "p90": 801414572888,
+      "p99": 851414572888,
+      "max": 851414572888
+     },
+     "tpot_ps": {
+      "count": 23,
+      "p50": {"numerator": 294832272728, "denominator": 65},
+      "p90": {"numerator": 59644354224, "denominator": 11},
+      "p99": {"numerator": 63867685784, "denominator": 11},
+      "max": {"numerator": 63867685784, "denominator": 11}
+     },
+     "inter_token_ps": {"count": 719, "p50": 4363006480, "p90": 4485731880, "p99": 15028215104, "max": 19512837904}
+    },
+    "requests_sha256": "c3e3478583c4fe78391866dc127c9eeb475d73ad0f28ed57d39160ce37d91f47",
+    "tokens_at_the_end": 26639,
+    "statistics_with_late_releases_sha256": "7a2c0402b15e8092d4470d6d1a07e6a6b789e894919ad42d31b8ad74960172f6",
+    "rewritten_sha256": "2f0e321863eeb06824677b7d62a4c82890a65e1cdd8b23058a396e566960c1e6",
+    "rewritten_bytes_sha256": "db6cd8eb4f90e51390fa85431ab3dcb7cb04b0069828dd1e6762f190a7913db7",
+    "engine": {
+     "eviction_events": 660,
+     "events_of_blocks_never_cached": 13,
+     "eviction_events_sha256": "61d1923f57af960998fe7df9bf87eb4f734b5c50742119d43dabf5816bc4d0e5",
+     "admitted": [23, 25920, 0],
+     "admitted_after_preemption": [1, 129, 64],
+     "used_blocks_sha256": "02f76b4177f299f174411477f3b5edd54dcd7b74121792ffaf1bed86f7852435"
+    }
+   }
+  },
+  "burst-1": {
+   "model": "qwen2.5-7b",
+   "gpu": "b100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 257,
+    "budget": 8192,
+    "max_requests": 32,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 2048
+   },
+   "workload": {
+    "kind": "bursts",
+    "requests": 32,
+    "burst": 1,
+    "prompt_tokens": 500,
+    "outputs": 100,
+    "gap_ps": 60000000000
+   },
+   "predicted": {
+    "requests": 32,
+    "prompt_tokens": 16000,
+    "steps": 797,
+    "schedule_sha256": "8d757d31900b7402909a29ff33dce144895d748e65cabd013d8c39336743248e",
+    "times_sha256": "3a1d7688f9dcb310d28c8f8b75ee0d0ccc36057e2498e2876d5163ce25c69d21",
+    "pool_sha256": "cd391b37dc9159a7e88435f318f4761a7b54f510e5a9633a1636a2d4e75eeb1c",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2117427954432,
+     "live_block_ps": 298115135532536,
+     "cached_block_ps": 194466034784392,
+     "live_token_ps": 4704197522170832,
+     "peak_live_blocks": 176,
+     "peak_empty_slots": 47,
+     "fragmentation": {"numerator": 586112913837, "denominator": 42587876504648},
+     "evicted_blocks": 929,
+     "eviction_age_ps": {
+      "count": 929,
+      "p50": 150768271304,
+      "p90": 209589981384,
+      "p99": 214678857120,
+      "max": 290538251248
+     },
+     "eviction_idle_ps": {
+      "count": 929,
+      "p50": 419405130032,
+      "p90": 478226756112,
+      "p99": 480774629104,
+      "max": 536763507952
+     },
+     "eviction_lifetime_ps": {
+      "count": 929,
+      "p50": 419405130032,
+      "p90": 478226756112,
+      "p99": 480774629104,
+      "max": 536763507952
+     },
+     "written_tokens": 19168,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 32, "p50": 6305752552, "p90": 7461455960, "p99": 7674859624, "max": 7674859624},
+     "tpot_ps": {
+      "count": 32,
+      "p50": {"numerator": 263361219464, "denominator": 99},
+      "p90": {"numerator": 87790841320, "denominator": 33},
+      "p99": {"numerator": 87790925320, "denominator": 33},
+      "max": {"numerator": 87790925320, "denominator": 33}
+     },
+     "inter_token_ps": {"count": 3168, "p50": 2547844992, "p90": 2553455240, "p99": 5270225016, "max": 5270225016}
+    },
+    "requests_sha256": "d87483dbe193d3dc0bf7229fc790643212036c7b85ead50feb166cd81a92e609",
+    "tokens_at_the_end": 19168,
+    "statistics_with_late_releases_sha256": "e84d391df4ee7c63f6c4d199960f266b36444c5c98a063ffbc8d0cf402c3e1f9",
+    "rewritten_sha256": "8bba932efef664305662b41c92842aeb37d72260c816ff3c3694116542a34c4d",
+    "rewritten_bytes_sha256": "8bba932efef664305662b41c92842aeb37d72260c816ff3c3694116542a34c4d",
+    "engine": {
+     "eviction_events": 960,
+     "events_of_blocks_never_cached": 31,
+     "eviction_events_sha256": "81e02e8953819cb23f64a8e6d25a7b23c4297ad5a8c7b2cebac0e2181f96dbc1",
+     "admitted": [32, 16000, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "de8cba57be7f91573db32e72366559ab511b9a3455159f7f0f660ef123ccc9b4"
+    }
+   }
+  },
+  "burst-4": {
+   "model": "qwen2.5-7b",
+   "gpu": "b100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 257,
+    "budget": 8192,
+    "max_requests": 32,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 2048
+   },
+   "workload": {
+    "kind": "bursts",
+    "requests": 32,
+    "burst": 4,
+    "prompt_tokens": 500,
+    "outputs": 100,
+    "gap_ps": 60000000000
+   },
+   "predicted": {
+    "requests": 32,
+    "prompt_tokens": 16000,
+    "steps": 727,
+    "schedule_sha256": "e5b4b49899889d33a71896feb74efed778a53eebf1b815e22487a102d1e54bea",
+    "times_sha256": "aaa13fe5d36166994cc35e7e48838f14a5983e1cca63c621413e7e22d02771d6",
+    "pool_sha256": "5418f87f160eb2d72eef12ae72cd39aa608c3415c4015bf15d638b306f9f1eee",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1983237506432,
+     "live_block_ps": 312071159888880,
+     "cached_block_ps": 166244481312168,
+     "live_token_ps": 4925089783961032,
+     "peak_live_blocks": 248,
+     "peak_empty_slots": 81,
+     "fragmentation": {"numerator": 1215156683233, "denominator": 89163188539680},
+     "evicted_blocks": 931,
+     "eviction_age_ps": {
+      "count": 931,
+      "p50": 193774820176,
+      "p90": 196408310392,
+      "p99": 222317567920,
+      "max": 240273182072
+     },
+     "eviction_idle_ps": {
+      "count": 931,
+      "p50": 462716206456,
+      "p90": 480677486856,
+      "p99": 508775628480,
+      "max": 526731242632
+     },
+     "eviction_lifetime_ps": {
+      "count": 931,
+      "p50": 462716206456,
+      "p90": 480677486856,
+      "p99": 508775628480,
+      "max": 526731242632
+     },
+     "written_tokens": 19168,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 85,
+     "blocked_ps": 310100674856,
+     "capacity_wait_ps": {"count": 7, "p50": 43933518160, "p90": 46498361896, "p99": 46498361896, "max": 46498361896},
+     "ttft_ps": {"count": 32, "p50": 17655306312, "p90": 50803742120, "p99": 52001439648, "max": 52001439648},
+     "tpot_ps": {
+      "count": 32,
+      "p50": {"numerator": 268488563168, "denominator": 99},
+      "p90": {"numerator": 29839525072, "denominator": 11},
+      "p99": {"numerator": 29840862016, "denominator": 11},
+      "max": {"numerator": 29840862016, "denominator": 11}
+     },
+     "inter_token_ps": {"count": 3168, "p50": 2548320992, "p90": 2564955736, "p99": 5270197016, "max": 15719481064}
+    },
+    "requests_sha256": "7426f0bd670e8a1734c2ba572180e61adedf0bd0bf714acfdb214492a09aa4b9",
+    "tokens_at_the_end": 19168,
+    "statistics_with_late_releases_sha256": "1767b5020439d72828733e52ae137e8af3fe2d22247c8c954599733d108d06a4",
+    "rewritten_sha256": "0975fcd0f8458616c55c8342a07c18a08ecc41762c1d502ac41cde41cb15d18e",
+    "rewritten_bytes_sha256": "0975fcd0f8458616c55c8342a07c18a08ecc41762c1d502ac41cde41cb15d18e",
+    "engine": {
+     "eviction_events": 960,
+     "events_of_blocks_never_cached": 29,
+     "eviction_events_sha256": "0ce5fcfd29d305c23beb0d49815459d3df5fb3f3ddfa4f9199641dc74b2960aa",
+     "admitted": [32, 16000, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "061f9b25473198c1da2d26a3331ece394778b7fe5f4102f7b5623183bbd0d6af"
+    }
+   }
+  },
+  "burst-16": {
+   "model": "qwen2.5-7b",
+   "gpu": "b100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 257,
+    "budget": 8192,
+    "max_requests": 32,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 2048
+   },
+   "workload": {
+    "kind": "bursts",
+    "requests": 32,
+    "burst": 16,
+    "prompt_tokens": 500,
+    "outputs": 100,
+    "gap_ps": 60000000000
+   },
+   "predicted": {
+    "requests": 32,
+    "prompt_tokens": 16000,
+    "steps": 600,
+    "schedule_sha256": "c9300ac165e6a0e4b26177fecdacc4def33f95cbb7f24d30fef96849975f86d9",
+    "times_sha256": "b67309fe271cd47f228d6c286d73887728862f7ef8c260b0a76b30bbb76eedf7",
+    "pool_sha256": "eb2dcee9442f2983a3cb80ee961cac74f8087981fdb9f272aac2dd62d46f0426",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1804748934848,
+     "live_block_ps": 322645500173696,
+     "cached_block_ps": 139078916936160,
+     "live_token_ps": 5086258627686880,
+     "peak_live_blocks": 256,
+     "peak_empty_slots": 105,
+     "fragmentation": {"numerator": 339595424519, "denominator": 23046107155264},
+     "evicted_blocks": 1014,
+     "eviction_age_ps": {"count": 1014, "p50": 0, "p90": 372023013228, "p99": 372023013228, "max": 372023013228},
+     "eviction_idle_ps": {
+      "count": 1014,
+      "p50": 295614325328,
+      "p90": 664385674672,
+      "p99": 664385674672,
+      "max": 664385674672
+     },
+     "eviction_lifetime_ps": {
+      "count": 1014,
+      "p50": 295614325328,
+      "p90": 664385674672,
+      "p99": 664385674672,
+      "max": 664385674672
+     },
+     "written_tokens": 20548,
+     "found_tokens": 2912,
+     "preemptions": 8,
+     "lost_tokens": 4292,
+     "rewritten_tokens": 1380,
+     "refound_tokens": 2912,
+     "missing_tokens": 0,
+     "refusals": 392,
+     "blocked_ps": 1175953973544,
+     "capacity_wait_ps": {
+      "count": 12,
+      "p50": 114834395312,
+      "p90": 295614325328,
+      "p99": 295614325328,
+      "max": 295614325328
+     },
+     "ttft_ps": {
+      "count": 32,
+      "p50": 41796856192,
+      "p90": 557215873676,
+      "p99": 593487519296,
+      "max": 593487519296
+     },
+     "tpot_ps": {
+      "count": 32,
+      "p50": {"numerator": 7864205188, "denominator": 3},
+      "p90": {"numerator": 38115749952, "denominator": 11},
+      "p99": {"numerator": 509862411968, "denominator": 99},
+      "max": {"numerator": 509862411968, "denominator": 99}
+     },
+     "inter_token_ps": {"count": 3168, "p50": 2563275736, "p90": 2566243736, "p99": 5292981512, "max": 255861411568}
+    },
+    "requests_sha256": "5010092f3592e6048b2c484385f7206045353574c4804a1890bb8d28f9e7d8e9",
+    "tokens_at_the_end": 19168,
+    "statistics_with_late_releases_sha256": "f05d1cd2cbf9e17d376fd0919c6648fbfd62d32b5cd7770fdfc4c60e38bb84ad",
+    "rewritten_sha256": "8655f91a73e197b896777f699481fd55bb956488edfd355a1c04651791fe20f9",
+    "rewritten_bytes_sha256": "7303fe13365505442064139a7a6c1cd57b29e2b4f73badd99e718f9f136f46e4",
+    "engine": {
+     "eviction_events": 1048,
+     "events_of_blocks_never_cached": 34,
+     "eviction_events_sha256": "77eaec1417bf7d27bf08d8cc6e9a9732765315d297a94be32bc4dd5aa41ed685",
+     "admitted": [32, 16000, 0],
+     "admitted_after_preemption": [8, 4300, 2912],
+     "used_blocks_sha256": "0767ee659d957e4a9a83e6d9805dfd46ae34a174097320fd9d805b2eb6453aff"
+    }
+   }
+  },
+  "burst-16-no-cache": {
+   "model": "qwen2.5-7b",
+   "gpu": "b100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 257,
+    "budget": 8192,
+    "max_requests": 32,
+    "prefix_caching": false,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 2048
+   },
+   "workload": {
+    "kind": "bursts",
+    "requests": 32,
+    "burst": 16,
+    "prompt_tokens": 500,
+    "outputs": 100,
+    "gap_ps": 60000000000
+   },
+   "predicted": {
+    "requests": 32,
+    "prompt_tokens": 16000,
+    "steps": 600,
+    "schedule_sha256": "2eb51ddeff1a3a826a6ab1833e17b472fd14b3f89646f36a2e35288bf4d304d1",
+    "times_sha256": "1426364855c332139bf17e1909549d31d7f9a2ec0f603629338d3288dd00191d",
+    "pool_sha256": "0ea0659100ff15e4b6d307c289d0c8c697db70500f842a3698cd78e16039609f",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1819957568288,
+     "live_block_ps": 328580847210560,
+     "cached_block_ps": 0,
+     "live_token_ps": 5179637047068512,
+     "peak_live_blocks": 256,
+     "peak_empty_slots": 105,
+     "fragmentation": {"numerator": 346680840627, "denominator": 23470060515040},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 23460,
+     "found_tokens": 0,
+     "preemptions": 8,
+     "lost_tokens": 4292,
+     "rewritten_tokens": 4292,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 392,
+     "blocked_ps": 1196344746016,
+     "capacity_wait_ps": {
+      "count": 12,
+      "p50": 119511146832,
+      "p90": 295614325328,
+      "p99": 295614325328,
+      "max": 295614325328
+     },
+     "ttft_ps": {
+      "count": 32,
+      "p50": 41796856192,
+      "p90": 567411259912,
+      "p99": 608696152736,
+      "max": 608696152736
+     },
+     "tpot_ps": {
+      "count": 32,
+      "p50": {"numerator": 265037405920, "denominator": 99},
+      "p90": {"numerator": 347718501088, "denominator": 99},
+      "p99": {"numerator": 171513054496, "denominator": 33},
+      "max": {"numerator": 171513054496, "denominator": 33}
+     },
+     "inter_token_ps": {"count": 3168, "p50": 2563275736, "p90": 2566243736, "p99": 5292981512, "max": 260538163088}
+    },
+    "requests_sha256": "e08d308abc20c5c828fcf51251c0d851cba42429e84861388c90a93250561db4",
+    "tokens_at_the_end": 19168,
+    "statistics_with_late_releases_sha256": "b6993f8a0de2d3d9c87f230aa4d29e70e5ab6c07d8782a3f5944c8de335eab92",
+    "rewritten_sha256": "8c1cbda0625eefd70bf4ce0d83706170cb77056fd2d02e8c2ebc9cb6d935a128",
+    "rewritten_bytes_sha256": "9b63440bb2e0af3074c58578ce2014157ff2562a49c2ff4767eeee3a12b12b7c",
+    "engine": {
+     "eviction_events": 0,
+     "events_of_blocks_never_cached": 0,
+     "eviction_events_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "admitted": [32, 16000, 0],
+     "admitted_after_preemption": [8, 4300, 0],
+     "used_blocks_sha256": "0767ee659d957e4a9a83e6d9805dfd46ae34a174097320fd9d805b2eb6453aff"
+    }
+   }
+  },
+  "base": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "a3e8124fd4175e6eb075e1622eb92cd1e525cc8d5c8f6838a73130018906698b",
+    "times_sha256": "1432f568e864b81d5fbc275eaeaca4c9a55e8a750ca9a03c8b317579193b9bea",
+    "pool_sha256": "c22031db0e156fe54b82e7f5b3eb11b5e6202fdc0bd17b44249837e15b72414a",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2539981997896,
+     "live_block_ps": 1279933612978748,
+     "cached_block_ps": 247786508836384,
+     "live_token_ps": 20353987854629436,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 87,
+     "fragmentation": {"numerator": 4462498322519, "denominator": 731390635987856},
+     "evicted_blocks": 655,
+     "eviction_age_ps": {"count": 655, "p50": 0, "p90": 68750452344, "p99": 100024119132, "max": 288348834704},
+     "eviction_idle_ps": {
+      "count": 655,
+      "p50": 385510739040,
+      "p90": 484407699972,
+      "p99": 580483230292,
+      "max": 677911203368
+     },
+     "eviction_lifetime_ps": {
+      "count": 655,
+      "p50": 390650630412,
+      "p90": 504537156480,
+      "p99": 580483230292,
+      "max": 677911203368
+     },
+     "written_tokens": 21269,
+     "found_tokens": 41152,
+     "preemptions": 8,
+     "lost_tokens": 10061,
+     "rewritten_tokens": 653,
+     "refound_tokens": 9408,
+     "missing_tokens": 0,
+     "refusals": 285,
+     "blocked_ps": 1887166184540,
+     "capacity_wait_ps": {
+      "count": 27,
+      "p50": 93794606136,
+      "p90": 219003748488,
+      "p99": 237039188904,
+      "max": 237039188904
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 387090962860,
+      "p90": 801222402728,
+      "p99": 1030344771392,
+      "max": 1030344771392
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 378138406604, "denominator": 59},
+      "p90": {"numerator": 474223036924, "denominator": 59},
+      "p99": {"numerator": 504570355324, "denominator": 59},
+      "max": {"numerator": 504570355324, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6250639304,
+      "p90": 6278775776,
+      "p99": 24142637540,
+      "max": 137513785108
+     }
+    },
+    "requests_sha256": "241828e7aaaf7e7987b0369cdced9ee603c31e1780a2cf8b2e1c2dd4d54f694b",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "dd678a6f5ba1f842f570128148d0dedf9159595da3305cfc3b941ffd1ee789b1",
+    "rewritten_sha256": "c15ab616d405876c7479f69abf1dc5cd37a49ad5e93aeb1ef63b594249b3b611",
+    "rewritten_bytes_sha256": "85e7d5090a54159dfb0ca5b390602b3209aa276c7a5cf3cf74836fe557753476",
+    "engine": {
+     "eviction_events": 700,
+     "events_of_blocks_never_cached": 45,
+     "eviction_events_sha256": "9cae3d38bcaa0d3f01bf6cba86a7b8a28f4caee7e185e2e013b6ec9adc707f1d",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [8, 10069, 9408],
+     "used_blocks_sha256": "5d596ff2dcf831b217dad53e2baaf5a8d01781a55c2e7628c0154b8a6a43dc84"
+    }
+   }
+  },
+  "block-4": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 4,
+    "num_blocks": 2561,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 376,
+    "schedule_sha256": "bcca8d5da1029474b899dbf611d560a1d6566add22a646f031dcd80d75f33a45",
+    "times_sha256": "b4eb05eaa4cc68b94063e1103d4aa765e90aa2f82a94c18e3445d1e1b8587d29",
+    "pool_sha256": "ce5d23443ea11d4c77e9704dfe42ebb0f4b04d23355f86afb70eafa61bceecd5",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2516186780072,
+     "live_block_ps": 5085797226274828,
+     "cached_block_ps": 961697487967496,
+     "live_token_ps": 20319331090578660,
+     "peak_live_blocks": 2560,
+     "peak_empty_slots": 18,
+     "fragmentation": {"numerator": 852064804309, "denominator": 726542460896404},
+     "evicted_blocks": 2700,
+     "eviction_age_ps": {"count": 2700, "p50": 0, "p90": 50001418432, "p99": 100013784864, "max": 360217163516},
+     "eviction_idle_ps": {
+      "count": 2700,
+      "p50": 383232349304,
+      "p90": 474792502184,
+      "p99": 522472021876,
+      "max": 743233697080
+     },
+     "eviction_lifetime_ps": {
+      "count": 2700,
+      "p50": 389362668324,
+      "p90": 501510885288,
+      "p99": 558248323724,
+      "max": 743233697080
+     },
+     "written_tokens": 21089,
+     "found_tokens": 46368,
+     "preemptions": 12,
+     "lost_tokens": 15097,
+     "rewritten_tokens": 729,
+     "refound_tokens": 14368,
+     "missing_tokens": 0,
+     "refusals": 278,
+     "blocked_ps": 1864628921232,
+     "capacity_wait_ps": {
+      "count": 28,
+      "p50": 50070511932,
+      "p90": 219232784540,
+      "p99": 269322760308,
+      "max": 269322760308
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 353104091324,
+      "p90": 754267825120,
+      "p99": 1003894628352,
+      "max": 1003894628352
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 377125418236, "denominator": 59},
+      "p90": {"numerator": 465399725252, "denominator": 59},
+      "p99": {"numerator": 492181139212, "denominator": 59},
+      "max": {"numerator": 492181139212, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6252151304,
+      "p90": 6280231776,
+      "p99": 24142637540,
+      "max": 106267880348
+     }
+    },
+    "requests_sha256": "ca93d724414fe0a770558c13dc48f96e24ad45c3ccbdec6eb361f54017e80579",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "52e6d866637e1079f02f18c41a5ab7e79d7f66ac577d65dccde1a1cd4b08b072",
+    "rewritten_sha256": "d1d270bda42ef5d173dceca251675b915676bb434f8e4627156a736e9ba8bbf5",
+    "rewritten_bytes_sha256": "444c4813a3c3e65be0f289334da399a2aa5f7146c7a1d9134c96837688596bd3",
+    "engine": {
+     "eviction_events": 2745,
+     "events_of_blocks_never_cached": 45,
+     "eviction_events_sha256": "c0454ce1c77477635d2eb4132312a457edc211366f3994ebdc1423f9cbf4d9db",
+     "admitted": [40, 50000, 32000],
+     "admitted_after_preemption": [12, 15109, 14368],
+     "used_blocks_sha256": "3288099971c141d34966e9535e4faee77030bbc19440f1b8d3474efcff206bba"
+    }
+   }
+  },
+  "block-64": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 64,
+    "num_blocks": 161,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "5ce8653797c8df9c61076a91ca71fe84fa5d4afc8ba73e18709bb6cea17041ce",
+    "times_sha256": "c621b100b3cbe3a0cd646b89718ded6179e91e90d762fa678f29e289f2df95ea",
+    "pool_sha256": "c50f4269a5ec7531d7e90434277c878525bfbcd20860a50b413a95d1e31851d3",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2515440650548,
+     "live_block_ps": 321344046681028,
+     "cached_block_ps": 56552431000212,
+     "live_token_ps": 20079965402092960,
+     "peak_live_blocks": 160,
+     "peak_empty_slots": 355,
+     "fragmentation": {"numerator": 2169882078093, "denominator": 91812584766008},
+     "evicted_blocks": 180,
+     "eviction_age_ps": {"count": 180, "p50": 0, "p90": 100001699980, "p99": 185947947108, "max": 192136153468},
+     "eviction_idle_ps": {
+      "count": 180,
+      "p50": 380967465172,
+      "p90": 500144655864,
+      "p99": 567912498580,
+      "max": 583115743672
+     },
+     "eviction_lifetime_ps": {
+      "count": 180,
+      "p50": 380967465172,
+      "p90": 500144655864,
+      "p99": 1388475666620,
+      "max": 1813112254240
+     },
+     "written_tokens": 22672,
+     "found_tokens": 32192,
+     "preemptions": 2,
+     "lost_tokens": 2504,
+     "rewritten_tokens": 712,
+     "refound_tokens": 1792,
+     "missing_tokens": 0,
+     "refusals": 291,
+     "blocked_ps": 1860485010580,
+     "capacity_wait_ps": {
+      "count": 33,
+      "p50": 31250687636,
+      "p90": 181224226932,
+      "p99": 238902856192,
+      "max": 238902856192
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 403405743696,
+      "p90": 930034023728,
+      "p99": 1003663597432,
+      "max": 1003663597432
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 369520906692, "denominator": 59},
+      "p90": {"numerator": 459034927568, "denominator": 59},
+      "p99": {"numerator": 558174343468, "denominator": 59},
+      "max": {"numerator": 558174343468, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6249435304,
+      "p90": 6254822420,
+      "p99": 24121473068,
+      "max": 189607546604
+     }
+    },
+    "requests_sha256": "874214d2b299ae3ca380ce46c75d19d956d7ec173db28fb788300ee41ecdd7a4",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "dc7ea1c72091139bf4d5662d65ec07941a573c521405b084e1713c5abaaa8957",
+    "rewritten_sha256": "8185139f4d1be224b6f049df5cc5466bcdae0ae7b0183a67f165cbcadd707ffe",
+    "rewritten_bytes_sha256": "f4dedb54b31ef1b6b366c6bb032f0b7b8cac69b68a54534853d45b3937057ea2",
+    "engine": {
+     "eviction_events": 217,
+     "events_of_blocks_never_cached": 37,
+     "eviction_events_sha256": "c19fe53a997add07e8294a2a88dafed229d2878d13ec5e4fe4fb001773d2cc2b",
+     "admitted": [40, 50000, 30400],
+     "admitted_after_preemption": [2, 2506, 1792],
+     "used_blocks_sha256": "d3be1f84f6d1677b9f467bb8e9f0c7571e903cb803ec0edae574a72e689dd778"
+    }
+   }
+  },
+  "block-128": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 128,
+    "num_blocks": 81,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "923ad6160a8eb167af21cc961d00792c62bb697a3b2fe16d3f949ece4f9fc5cd",
+    "times_sha256": "4d68ab3434c797cb54b5666c6818b94ee6a5f4504de60f50ee1a1ca0d885b7c0",
+    "pool_sha256": "e1f981dbfee4841fef74a7091f280a0902008ecd21a2081b367e49e4f0d9ee76",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2640499270276,
+     "live_block_ps": 173595584402772,
+     "cached_block_ps": 25146536272788,
+     "live_token_ps": 21203447527091228,
+     "peak_live_blocks": 80,
+     "peak_empty_slots": 803,
+     "fragmentation": {"numerator": 36313831302271, "denominator": 793579814412672},
+     "evicted_blocks": 147,
+     "eviction_age_ps": {"count": 147, "p50": 0, "p90": 87725262408, "p99": 186719820168, "max": 192908026528},
+     "eviction_idle_ps": {
+      "count": 147,
+      "p50": 400172260068,
+      "p90": 508754467116,
+      "p99": 586892080236,
+      "max": 593080286596
+     },
+     "eviction_lifetime_ps": {
+      "count": 147,
+      "p50": 407092293160,
+      "p90": 515816648256,
+      "p99": 1901910322788,
+      "max": 1921035142348
+     },
+     "written_tokens": 29776,
+     "found_tokens": 25088,
+     "preemptions": 2,
+     "lost_tokens": 2504,
+     "rewritten_tokens": 1480,
+     "refound_tokens": 1024,
+     "missing_tokens": 0,
+     "refusals": 291,
+     "blocked_ps": 1984771757248,
+     "capacity_wait_ps": {
+      "count": 33,
+      "p50": 32022560696,
+      "p90": 181997975992,
+      "p99": 247512667444,
+      "max": 247512667444
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 449560875376,
+      "p90": 1037956911836,
+      "p99": 1127950344100,
+      "max": 1127950344100
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 393144948588, "denominator": 59},
+      "p90": {"numerator": 475045961040, "denominator": 59},
+      "p99": {"numerator": 587176137520, "denominator": 59},
+      "max": {"numerator": 587176137520, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6249435304,
+      "p90": 6277683776,
+      "p99": 24121473068,
+      "max": 198217357856
+     }
+    },
+    "requests_sha256": "ce8dd2d28fc01ee74cf391d3a31fd101dc75721ae99056fe01287c3ce800cab2",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "d16fedc40e0357dd48cdf267d870ce4b8568f78c2b9a7774d85f5ece097c973b",
+    "rewritten_sha256": "910c3b9321144c9d13aeb2eade005508a767f70f813e0a72d55568b0edc9b17e",
+    "rewritten_bytes_sha256": "8db172606aaf82624b9fb8e223e373bb93236569d9457cbe5b1fb0af1009ccb7",
+    "engine": {
+     "eviction_events": 184,
+     "events_of_blocks_never_cached": 37,
+     "eviction_events_sha256": "e852d5b5e18c5b3faec1a50da0cb1fa918f035f5ef7c89232ae6a3dbeb408269",
+     "admitted": [40, 50000, 24064],
+     "admitted_after_preemption": [2, 2506, 1024],
+     "used_blocks_sha256": "5ca40896bbdaf45557a6740a87d3dd2533e7a89926aa013c072258bec4499fa5"
+    }
+   }
+  },
+  "block-256": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 256,
+    "num_blocks": 41,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "4b247b7bb5fa07a50a4959695f8166e6e0e20daebfa6e2dbacef95386ba2926d",
+    "times_sha256": "7eefe3c0d1c9d80155a9b469c33b29134b287dd3562b8dbce5df1e8f3b5b954e",
+    "pool_sha256": "79fb07c7e703eef6394535b8b4908f6eeaa56c4f0d67cb45355820e83334e8d6",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2910166375704,
+     "live_block_ps": 101124476584936,
+     "cached_block_ps": 8853327513520,
+     "live_token_ps": 23606432339211764,
+     "peak_live_blocks": 40,
+     "peak_empty_slots": 1450,
+     "fragmentation": {"numerator": 11639967686387, "denominator": 132080949008896},
+     "evicted_blocks": 130,
+     "eviction_age_ps": {"count": 130, "p50": 0, "p90": 21998744152, "p99": 194279560748, "max": 200467739108},
+     "eviction_idle_ps": {
+      "count": 130,
+      "p50": 456458955792,
+      "p90": 520971765048,
+      "p99": 650738516540,
+      "max": 656926694900
+     },
+     "eviction_lifetime_ps": {
+      "count": 130,
+      "p50": 456458955792,
+      "p90": 551744378780,
+      "p99": 2113805282484,
+      "max": 2120055725788
+     },
+     "written_tokens": 43885,
+     "found_tokens": 11008,
+     "preemptions": 2,
+     "lost_tokens": 2533,
+     "rewritten_tokens": 1509,
+     "refound_tokens": 1024,
+     "missing_tokens": 0,
+     "refusals": 291,
+     "blocked_ps": 2246847177624,
+     "capacity_wait_ps": {
+      "count": 34,
+      "p50": 40744558064,
+      "p90": 159487580840,
+      "p99": 259624031016,
+      "max": 259624031016
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 550177402800,
+      "p90": 1274545944516,
+      "p99": 1394284270176,
+      "max": 1394284270176
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 7409216304, "denominator": 1},
+      "p90": {"numerator": 496807879036, "denominator": 59},
+      "p99": {"numerator": 636481637792, "denominator": 59},
+      "max": {"numerator": 636481637792, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6249239304,
+      "p90": 6277683776,
+      "p99": 24163886012,
+      "max": 210328721428
+     }
+    },
+    "requests_sha256": "24f4b5c8b6a631d050b1fbc4c4d903353f00d5e23cd35e77f2ddf049afa83023",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "2f6a24dff9ea10457d43da8d78a19db6b2ac122b05c9a64bbf2e91e9df434d63",
+    "rewritten_sha256": "eaa33bf58c3f6739adfce7bf462f0d1d9c5b2c9aae2bbb89333a33b7568e7afe",
+    "rewritten_bytes_sha256": "d046c27c6d3d26e5ecaa0aa0b29c05ee36d1d311643453f4494b4fd8d4edfbee",
+    "engine": {
+     "eviction_events": 167,
+     "events_of_blocks_never_cached": 37,
+     "eviction_events_sha256": "35600d56346ad597906d4762fbf7e1b27fec03f10212fba742ef269f8d32aca0",
+     "admitted": [40, 50000, 9984],
+     "admitted_after_preemption": [2, 2535, 1024],
+     "used_blocks_sha256": "ad4b467efbddc935bc14f26b518bcae0f641d23768389de979ced9b7dfc3157e"
+    }
+   }
+  },
+  "gap-240": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 240000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 1230,
+    "schedule_sha256": "47dfec560c315c4baa9eb8d662bc5e3a61771467c6f7a72aefcabe57a81fc1ca",
+    "times_sha256": "c9d26c9dd6ea58bb67b12de44d9ed82032405e09165d5f19f1f6e14adc5a3416",
+    "pool_sha256": "9dd17143d9c37ffb2cc7e848c19f887660b9d31fe74e6c46f1984191e0407dd0",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 9586796085840,
+     "live_block_ps": 1200926061895504,
+     "cached_block_ps": 4222112951527024,
+     "live_token_ps": 19098913199188900,
+     "peak_live_blocks": 324,
+     "peak_empty_slots": 48,
+     "fragmentation": {"numerator": 4139421112113, "denominator": 686243463940288},
+     "evicted_blocks": 617,
+     "eviction_age_ps": {
+      "count": 617,
+      "p50": 1353959961344,
+      "p90": 1811879947232,
+      "p99": 2582707734916,
+      "max": 2582707734916
+     },
+     "eviction_idle_ps": {
+      "count": 617,
+      "p50": 1714550753912,
+      "p90": 2202653552640,
+      "p99": 2966153820848,
+      "max": 2966153820848
+     },
+     "eviction_lifetime_ps": {
+      "count": 617,
+      "p50": 1714550753912,
+      "p90": 2202653552640,
+      "p99": 2966153820848,
+      "max": 2966153820848
+     },
+     "written_tokens": 20616,
+     "found_tokens": 31744,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 9489289696, "p90": 24435081908, "p99": 29681899080, "max": 29681899080},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 360068481864, "denominator": 59},
+      "p90": {"numerator": 376863429908, "denominator": 59},
+      "p99": {"numerator": 396162580912, "denominator": 59},
+      "max": {"numerator": 396162580912, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6093016944, "p90": 6125353416, "p99": 6160894488, "max": 24079172124}
+    },
+    "requests_sha256": "84ccef831ae439519c1893baf7406d7cc6ca0b3cd78247e222b4937e586844dc",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "f0a3f890c826b609c84fca79568f522f4cf98a6046f666fcb605b575a0e54ea0",
+    "rewritten_sha256": "a0a795e4f42beaeb77a3297eca71c9d8c3cc333ad033815385208ef43a4ca5b6",
+    "rewritten_bytes_sha256": "a0a795e4f42beaeb77a3297eca71c9d8c3cc333ad033815385208ef43a4ca5b6",
+    "engine": {
+     "eviction_events": 656,
+     "events_of_blocks_never_cached": 39,
+     "eviction_events_sha256": "59ed643e65a0c93022ba79c93051f22730fb1463bd5fce496b9b875d705667e1",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "82a92ec4d802adc4c76b0c2edfd0deb98916b6ec146fb9a62fdd64932b11bf5e"
+    }
+   }
+  },
+  "gap-120": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 120000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 762,
+    "schedule_sha256": "7e6e5fced4e3028a73301629348d5f2b0dabee0ea6a87f44166bb15ae3b6d11e",
+    "times_sha256": "92888d15d55084f44977f59ccc8a7c3eff2d102230311aececec9ed960769bcc",
+    "pool_sha256": "2c9ba0222f600535b3dd59f9cd8df21e0198999be936b084761f1523fe1afc19",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 4978544719600,
+     "live_block_ps": 1216947059465676,
+     "cached_block_ps": 1611155739104896,
+     "live_token_ps": 19353789486267264,
+     "peak_live_blocks": 482,
+     "peak_empty_slots": 73,
+     "fragmentation": {"numerator": 87324006833, "denominator": 14487464993639},
+     "evicted_blocks": 618,
+     "eviction_age_ps": {
+      "count": 618,
+      "p50": 491329007848,
+      "p90": 714957422916,
+      "p99": 1095758358916,
+      "max": 1095758358916
+     },
+     "eviction_idle_ps": {
+      "count": 618,
+      "p50": 859153249472,
+      "p90": 1129665318476,
+      "p99": 1480325997840,
+      "max": 1480325997840
+     },
+     "eviction_lifetime_ps": {
+      "count": 618,
+      "p50": 859153249472,
+      "p90": 1129665318476,
+      "p99": 1480325997840,
+      "max": 1480325997840
+     },
+     "written_tokens": 20616,
+     "found_tokens": 31744,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 10543015248, "p90": 27539687896, "p99": 30334738832, "max": 30334738832},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 363349462952, "denominator": 59},
+      "p90": {"numerator": 381803021684, "denominator": 59},
+      "p99": {"numerator": 414868516020, "denominator": 59},
+      "max": {"numerator": 414868516020, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6154609888, "p90": 6187450360, "p99": 6217770832, "max": 24100336596}
+    },
+    "requests_sha256": "3ee558d4d3c816b6f31d9defb7e30d9db14f8392d69feaadb84c27419cebf9e6",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "c8b78be332f71da3bbb790c53237ce4d1158fa0d26bd23daeb4cd38bbdb21e05",
+    "rewritten_sha256": "dd2a29fc784d412a7a1db073f04797999c7a8fb53c5bc8fadde213c3a84b6844",
+    "rewritten_bytes_sha256": "dd2a29fc784d412a7a1db073f04797999c7a8fb53c5bc8fadde213c3a84b6844",
+    "engine": {
+     "eviction_events": 656,
+     "events_of_blocks_never_cached": 38,
+     "eviction_events_sha256": "1549be0e62b97f5e2e37b6399a9e3185dcfb7872287e4848670d0f229b2dd730",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "c24e5309eefe53775f4acee52e2f2343350ce80c5854427156559f83b6b05540"
+    }
+   }
+  },
+  "gap-60": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 60000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 421,
+    "schedule_sha256": "5632bce85d3185a3b95b402626d93d4022bd1dbf6869d29473d16aa6cf28019b",
+    "times_sha256": "e37e0fee01fe81bedaf7fc6f2707b883e6c1e6312b427501b509d4626513698a",
+    "pool_sha256": "c511139a10051624dce4dd4f0678c4bd30774ef9db6ad5d9680999c6eae9eec2",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2774371494580,
+     "live_block_ps": 1253836306579136,
+     "cached_block_ps": 340072019309232,
+     "live_token_ps": 19940531796770368,
+     "peak_live_blocks": 639,
+     "peak_empty_slots": 86,
+     "fragmentation": {"numerator": 269752474321, "denominator": 44779868092112},
+     "evicted_blocks": 618,
+     "eviction_age_ps": {
+      "count": 618,
+      "p50": 62477553040,
+      "p90": 149976108212,
+      "p99": 285765740764,
+      "max": 285765740764
+     },
+     "eviction_idle_ps": {
+      "count": 618,
+      "p50": 441452101468,
+      "p90": 579591004608,
+      "p99": 744035352256,
+      "max": 744035352256
+     },
+     "eviction_lifetime_ps": {
+      "count": 618,
+      "p50": 441452101468,
+      "p90": 579591004608,
+      "p99": 744035352256,
+      "max": 744035352256
+     },
+     "written_tokens": 20618,
+     "found_tokens": 32992,
+     "preemptions": 1,
+     "lost_tokens": 1250,
+     "rewritten_tokens": 2,
+     "refound_tokens": 1248,
+     "missing_tokens": 0,
+     "refusals": 47,
+     "blocked_ps": 300021120392,
+     "capacity_wait_ps": {"count": 11, "p50": 25006041816, "p90": 49997106432, "p99": 93748445560, "max": 93748445560},
+     "ttft_ps": {
+      "count": 40,
+      "p50": 14282464696,
+      "p90": 50966281420,
+      "p99": 107210000156,
+      "max": 107210000156
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 371622826960, "denominator": 59},
+      "p90": {"numerator": 416045125356, "denominator": 59},
+      "p99": {"numerator": 438412836288, "denominator": 59},
+      "max": {"numerator": 438412836288, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6248875304, "p90": 6250975304, "p99": 15215685576, "max": 24121501068}
+    },
+    "requests_sha256": "f43d6316775e9b1ba9c7a03ccbe0c73c481db194f4c59737996b1ea2cf07a634",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "1a200537d15d517771b051ba6292b8b4444db922ab8c09cd6d01a02f61ee32e5",
+    "rewritten_sha256": "ea9a5776a5102a0530844e5be6795209a0afb182a59e6681610ee5215a2d2f9f",
+    "rewritten_bytes_sha256": "c2a73a6fe78d750548bdb815d578f4ae64ccef458616ca3a76560264286e8e13",
+    "engine": {
+     "eviction_events": 657,
+     "events_of_blocks_never_cached": 39,
+     "eviction_events_sha256": "fc0a821a2d094c13ecfec1763b09c86f2bbc064103d364a306fe403657c329ad",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [1, 1251, 1248],
+     "used_blocks_sha256": "bd66a40750944ad98aac0fd6a4d5baca6ed2c9ed45a18472c582be4b701aab3e"
+    }
+   }
+  },
+  "gap-15": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 15000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 365,
+    "schedule_sha256": "a54ea9f46bf76212b458a0b1eef6077c9dff3958cf8502ab302269f20132f755",
+    "times_sha256": "d333a173dde10bb57abb60c999856cbff54da2a5d193f302274a6d56ed689bb9",
+    "pool_sha256": "a110cd62a67ce58616d31c6f493aa2e381a9e316778663d94c0a5d7dc2aa5e2b",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2492354644360,
+     "live_block_ps": 1302935090031232,
+     "cached_block_ps": 235697207630808,
+     "live_token_ps": 20717790339056496,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 101,
+     "fragmentation": {"numerator": 1153313405743, "denominator": 186133584290176},
+     "evicted_blocks": 659,
+     "eviction_age_ps": {"count": 659, "p50": 0, "p90": 81604889688, "p99": 162533364420, "max": 288296422232},
+     "eviction_idle_ps": {
+      "count": 659,
+      "p50": 389463588528,
+      "p90": 502590032168,
+      "p99": 541520865452,
+      "max": 682709386268
+     },
+     "eviction_lifetime_ps": {
+      "count": 659,
+      "p50": 389463588528,
+      "p90": 512861926948,
+      "p99": 732348036196,
+      "max": 743364041196
+     },
+     "written_tokens": 21292,
+     "found_tokens": 38656,
+     "preemptions": 6,
+     "lost_tokens": 7588,
+     "rewritten_tokens": 676,
+     "refound_tokens": 6912,
+     "missing_tokens": 0,
+     "refusals": 292,
+     "blocked_ps": 1943805750852,
+     "capacity_wait_ps": {
+      "count": 22,
+      "p50": 22680259112,
+      "p90": 348105838304,
+      "p99": 369392461620,
+      "max": 369392461620
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 654793405016,
+      "p90": 1253353391532,
+      "p99": 1564530263568,
+      "max": 1564530263568
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 378476909608, "denominator": 59},
+      "p90": {"numerator": 476198550688, "denominator": 59},
+      "p99": {"numerator": 567655432260, "denominator": 59},
+      "max": {"numerator": 567655432260, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6252067304,
+      "p90": 6278439776,
+      "p99": 24121445068,
+      "max": 190440212284
+     }
+    },
+    "requests_sha256": "7d21bb6dae76a7d0f3eb7b266b33f44f8c8ba5f2ebb5f75243caaedbe070754d",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "e9994b45ba7bbe49986726aea9e505e7a7de35204e8026f7bcfc2836f5d73171",
+    "rewritten_sha256": "65f2d8d672cde48f4d0074f6f632f4bed7b51298a0a29a2d94b4909a7b8eba65",
+    "rewritten_bytes_sha256": "99d82b31cfe8313e67ed53f621fcc5342b000a4f5c06e32159b2a393a80bf469",
+    "engine": {
+     "eviction_events": 699,
+     "events_of_blocks_never_cached": 40,
+     "eviction_events_sha256": "574453dc26ae5c76805557b12162afa9a1addd52d37f3d1c16cd31b30c33b946",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [6, 7594, 6912],
+     "used_blocks_sha256": "9106465b1fe3db547e9cf905853881e344c532fcc5784b1479dd00efd8b6edcc"
+    }
+   }
+  },
+  "private-50": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 50,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 42000,
+    "steps": 225,
+    "schedule_sha256": "671ff7ee5ad2f5813f7ce7e0f422ed206229dd9f434ae7d7aa44779fdac54c02",
+    "times_sha256": "66a444ba1b844f0f2387884a1b99a8522ba85f16de18193394d095b0f37771dd",
+    "pool_sha256": "90d58f1a3e0737c1ec3703f740043063415258f5152aba64fa1c9155ac9ef0ef",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1532682080160,
+     "live_block_ps": 742020552354368,
+     "cached_block_ps": 105144819548860,
+     "live_token_ps": 11755141404797224,
+     "peak_live_blocks": 595,
+     "peak_empty_slots": 149,
+     "fragmentation": {"numerator": 2092632729869, "denominator": 212005872101248},
+     "evicted_blocks": 139,
+     "eviction_age_ps": {
+      "count": 139,
+      "p50": 248554993512,
+      "p90": 312394184760,
+      "p99": 343480510996,
+      "max": 355917725604
+     },
+     "eviction_idle_ps": {
+      "count": 139,
+      "p50": 620284116368,
+      "p90": 726924335452,
+      "p99": 783356395388,
+      "max": 790758850140
+     },
+     "eviction_lifetime_ps": {
+      "count": 139,
+      "p50": 620284116368,
+      "p90": 726924335452,
+      "p99": 783356395388,
+      "max": 790758850140
+     },
+     "written_tokens": 12616,
+     "found_tokens": 31744,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 10062322256, "p90": 24554433472, "p99": 35841637312, "max": 35841637312},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 376702819976, "denominator": 59},
+      "p90": {"numerator": 415112772872, "denominator": 59},
+      "p99": {"numerator": 465644605580, "denominator": 59},
+      "max": {"numerator": 465644605580, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6398734608, "p90": 6452123552, "p99": 20193477836, "max": 20277687724}
+    },
+    "requests_sha256": "98154d7dbe434df78a788c5c414767611743bd5769ba6587f955e6bd9f9994e2",
+    "tokens_at_the_end": 44360,
+    "statistics_with_late_releases_sha256": "4c85a8c9a638c7e461831e557fed4e24843b4f974af2260e02186e0993254442",
+    "rewritten_sha256": "c3166226a57e4b20f69c7af67a93b8ddd72bc93457c5b5abf3507daf763176db",
+    "rewritten_bytes_sha256": "c3166226a57e4b20f69c7af67a93b8ddd72bc93457c5b5abf3507daf763176db",
+    "engine": {
+     "eviction_events": 176,
+     "events_of_blocks_never_cached": 37,
+     "eviction_events_sha256": "ea2702c07b29ac3dec00b1200961dc001c891afb27811b42ec82bc35b7c65741",
+     "admitted": [40, 42000, 31744],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "a39bc8e797d254201e5ffe1ba19b69477951f6738c89630e9824d826663a16d4"
+    }
+   }
+  },
+  "private-125": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 125,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 45000,
+    "steps": 240,
+    "schedule_sha256": "37fc23e18825df764d35a6850f300d4dc2e287dba73d12535d1b96b58ff83dff",
+    "times_sha256": "864801b61c65defeb3e92e8938f0c640018ac0ea13c3c134da9961ff8770e8f3",
+    "pool_sha256": "c9d36895ffd5d66467a2c82015a0eeecb97aee7a5c87ed2e7ec8eb4720b99628",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1641796683436,
+     "live_block_ps": 847995010878652,
+     "cached_block_ps": 91374870539372,
+     "live_token_ps": 13455268031834216,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 133,
+     "fragmentation": {"numerator": 2011645396861, "denominator": 242284288822472},
+     "evicted_blocks": 355,
+     "eviction_age_ps": {
+      "count": 355,
+      "p50": 6400762032,
+      "p90": 44755310376,
+      "p99": 170807352632,
+      "max": 269266393200
+     },
+     "eviction_idle_ps": {
+      "count": 355,
+      "p50": 389923205756,
+      "p90": 483152163452,
+      "p99": 554920434320,
+      "max": 653379474888
+     },
+     "eviction_lifetime_ps": {
+      "count": 355,
+      "p50": 390374125176,
+      "p90": 483152163452,
+      "p99": 554920434320,
+      "max": 653379474888
+     },
+     "written_tokens": 15947,
+     "found_tokens": 37056,
+     "preemptions": 5,
+     "lost_tokens": 5643,
+     "rewritten_tokens": 331,
+     "refound_tokens": 5312,
+     "missing_tokens": 0,
+     "refusals": 91,
+     "blocked_ps": 614317676252,
+     "capacity_wait_ps": {"count": 20, "p50": 31985654680, "p90": 76644847272, "p99": 76899451888, "max": 76899451888},
+     "ttft_ps": {
+      "count": 40,
+      "p50": 29394967624,
+      "p90": 83837304220,
+      "p99": 122942976548,
+      "max": 122942976548
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 377200043080, "denominator": 59},
+      "p90": {"numerator": 438352896576, "denominator": 59},
+      "p99": {"numerator": 479584194656, "denominator": 59},
+      "max": {"numerator": 479584194656, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6397282136, "p90": 6401490032, "p99": 21676900336, "max": 83047729436}
+    },
+    "requests_sha256": "09c8436028119df197d9f046af7fa0f6ff67f50edac1436a5477c5aed5534683",
+    "tokens_at_the_end": 47360,
+    "statistics_with_late_releases_sha256": "5340a27e1df35cc657ce96aef02d75ecd0c122c33cb02b3d6a52e97fcadf94f8",
+    "rewritten_sha256": "a1cec5d5f3d076bbb8e127ae944f0db6853a4e24543cd9fcfe392fb6a3d0f27d",
+    "rewritten_bytes_sha256": "be31c594587303dfd51fc66c795b3daa65315d965ea9f9efda843128ec70d60d",
+    "engine": {
+     "eviction_events": 359,
+     "events_of_blocks_never_cached": 4,
+     "eviction_events_sha256": "3f9930bf81e9668eaade1c5c00e9fd9b52d5423c3b3a5b22f6ff63cfec6e4c2f",
+     "admitted": [40, 45000, 31744],
+     "admitted_after_preemption": [5, 5648, 5312],
+     "used_blocks_sha256": "b9f6ce36039db513470969fa4a2b351e0f7caf6e025b770908e8b914a7efff09"
+    }
+   }
+  },
+  "private-500": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 500,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 60000,
+    "steps": 436,
+    "schedule_sha256": "06a745460c2fb0435990ac3389419186ce0e71c293f406b51a3c6fdaa9336f09",
+    "times_sha256": "afeccc1e4eab001dcd8b67f74c10eb3b37343155b79e71e31fec09dcfd140446",
+    "pool_sha256": "29f23b65a0f2c507d4fb4a7d6e11e32421a3c4388934385bfa75b5b72c3f5753",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 3631389258560,
+     "live_block_ps": 1930541938831072,
+     "cached_block_ps": 293618497314240,
+     "live_token_ps": 30746696280326432,
+     "peak_live_blocks": 585,
+     "peak_empty_slots": 74,
+     "fragmentation": {"numerator": 633815807905, "denominator": 137895852773648},
+     "evicted_blocks": 3243,
+     "eviction_age_ps": {
+      "count": 3243,
+      "p50": 29059138976,
+      "p90": 135363383120,
+      "p99": 272996637424,
+      "max": 272996637424
+     },
+     "eviction_idle_ps": {
+      "count": 3243,
+      "p50": 541168261760,
+      "p90": 647472505904,
+      "p99": 785105760208,
+      "max": 785105760208
+     },
+     "eviction_lifetime_ps": {
+      "count": 3243,
+      "p50": 541168261760,
+      "p90": 647472505904,
+      "p99": 785105760208,
+      "max": 785105760208
+     },
+     "written_tokens": 62360,
+     "found_tokens": 0,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 355,
+     "blocked_ps": 2972971246112,
+     "capacity_wait_ps": {
+      "count": 34,
+      "p50": 29059166976,
+      "p90": 272996637424,
+      "p99": 272996637424,
+      "max": 272996637424
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 936509780896,
+      "p90": 1761900399824,
+      "p99": 2116055142992,
+      "max": 2116055142992
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 483049983808, "denominator": 59},
+      "p90": {"numerator": 483050067808, "denominator": 59},
+      "p99": {"numerator": 483050067808, "denominator": 59},
+      "max": {"numerator": 483050067808, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6254674832, "p90": 6257446832, "p99": 29059166976, "max": 29059166976}
+    },
+    "requests_sha256": "26318d5d6838179b5af368c3aa8cc8892eacd2c90c99a5755ccc3f331573da51",
+    "tokens_at_the_end": 62360,
+    "statistics_with_late_releases_sha256": "eb34bd775b5f84557ae5166244bb85ab7a9ba2047d8ab616a2987e80fb51183d",
+    "rewritten_sha256": "ffbab32c98b8a25ea8960af0b8708d4ffad01870a57d8deb87165db03f966458",
+    "rewritten_bytes_sha256": "ffbab32c98b8a25ea8960af0b8708d4ffad01870a57d8deb87165db03f966458",
+    "engine": {
+     "eviction_events": 3280,
+     "events_of_blocks_never_cached": 37,
+     "eviction_events_sha256": "77e208f2f05a806e56e2c1913b32f96c4d2fe1778c2f86fef6bab75ce3002257",
+     "admitted": [40, 60000, 0],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "6572c34472eb8d3677deec21f37ef050f657b9f4b6beb4e24259c46753bc96da"
+    }
+   }
+  },
+  "private-1000": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 1000,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 80000,
+    "steps": 539,
+    "schedule_sha256": "3b717255dd5ace94d6afeb4709ae67d97944e6c5920a2031c1cfbc40df5f2f09",
+    "times_sha256": "44c2a0820cfa218db2873fe89f6e98abb186288f3463d8b2d42863a9d326a4c9",
+    "pool_sha256": "b29f0c8432c2a536713af9d003f3126555c52b6d16b2eb6889b835024c56b330",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 4733122456244,
+     "live_block_ps": 2738347841919340,
+     "cached_block_ps": 230375742888844,
+     "live_token_ps": 43654334576065388,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 72,
+     "fragmentation": {"numerator": 5686817665859, "denominator": 1564770195382480},
+     "evicted_blocks": 4497,
+     "eviction_age_ps": {"count": 4497, "p50": 0, "p90": 0, "p99": 139436447136, "max": 278725715912},
+     "eviction_idle_ps": {
+      "count": 4497,
+      "p50": 546543602920,
+      "p90": 546866155052,
+      "p99": 674809942744,
+      "max": 825307895748
+     },
+     "eviction_lifetime_ps": {
+      "count": 4497,
+      "p50": 546741807472,
+      "p90": 609520851072,
+      "p99": 717550514408,
+      "max": 825307895748
+     },
+     "written_tokens": 82666,
+     "found_tokens": 19904,
+     "preemptions": 10,
+     "lost_tokens": 20210,
+     "rewritten_tokens": 306,
+     "refound_tokens": 19904,
+     "missing_tokens": 0,
+     "refusals": 457,
+     "blocked_ps": 4088121764720,
+     "capacity_wait_ps": {
+      "count": 30,
+      "p50": 128070095272,
+      "p90": 300819012088,
+      "p99": 365953414344,
+      "max": 365953414344
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 1405372791620,
+      "p90": 2799511961944,
+      "p99": 3219404862436,
+      "max": 3219404862436
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 506702276696, "denominator": 59},
+      "p90": {"numerator": 570140851700, "denominator": 59},
+      "p99": {"numerator": 576959484108, "denominator": 59},
+      "max": {"numerator": 576959484108, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6277442360,
+      "p90": 6279542360,
+      "p99": 77849940392,
+      "max": 108579406180
+     }
+    },
+    "requests_sha256": "5b013f93b09f4cc1b9adf5fd8869ee209691f64d35b3d30acbe8dbc389ad535b",
+    "tokens_at_the_end": 82360,
+    "statistics_with_late_releases_sha256": "fb13870b5ba85f9a2049494c811893d13252d9a2463d8873ff176d47df1dc8bd",
+    "rewritten_sha256": "5c5405e1525161603cd52b2c0a5252bf86fbb1be617f61c9f7fff313b31b98a9",
+    "rewritten_bytes_sha256": "8186ed86784b2549a88b342290c100554f82e9d5e8a864694992cfc05f4f0b1a",
+    "engine": {
+     "eviction_events": 4543,
+     "events_of_blocks_never_cached": 46,
+     "eviction_events_sha256": "f34e943522289f49642b237b0feb9451c92fd511f19f3d02d03e4c359196f686",
+     "admitted": [40, 80000, 0],
+     "admitted_after_preemption": [10, 20220, 19904],
+     "used_blocks_sha256": "6364b361d9079010c3ea2f4d2a464e8973dc2f8e9801c596c100f23a455722f2"
+    }
+   }
+  },
+  "groups-1": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 1,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 237,
+    "schedule_sha256": "9d5b0a77bcbc8b3d78b4d6b50af9ee2d5409bcb43b54b49f68ee7c1ce6e85a75",
+    "times_sha256": "0f51a9cf35f9a37a797f5a15001a616a287751d2f57aa2e8955de006ccc34503",
+    "pool_sha256": "95caea180a2f81d9cff5739aedd852ba305379d11262f412806a115419b4f5dc",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1534044538908,
+     "live_block_ps": 382099544418116,
+     "cached_block_ps": 300767397730184,
+     "live_token_ps": 5993564535368200,
+     "peak_live_blocks": 359,
+     "peak_empty_slots": 148,
+     "fragmentation": {"numerator": 2143360273601, "denominator": 109171298405176},
+     "evicted_blocks": 187,
+     "eviction_age_ps": {
+      "count": 187,
+      "p50": 497712215392,
+      "p90": 622017743256,
+      "p99": 660512661368,
+      "max": 685742469888
+     },
+     "eviction_idle_ps": {
+      "count": 187,
+      "p50": 879721833704,
+      "p90": 994983836560,
+      "p99": 1046610439840,
+      "max": 1071840248360
+     },
+     "eviction_lifetime_ps": {
+      "count": 187,
+      "p50": 879721833704,
+      "p90": 994983836560,
+      "p99": 1046610439840,
+      "max": 1071840248360
+     },
+     "written_tokens": 13672,
+     "found_tokens": 38688,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 10487588508, "p90": 15024360700, "p99": 33815047180, "max": 33815047180},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 382622752960, "denominator": 59},
+      "p90": {"numerator": 387452885008, "denominator": 59},
+      "p99": {"numerator": 389491460288, "denominator": 59},
+      "max": {"numerator": 389491460288, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6437910136, "p90": 6531223552, "p99": 10306191336, "max": 10369740752}
+    },
+    "requests_sha256": "bc92312a626f265f44665628c31e85664a2e1084292b98b45981b04d552bb0ab",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "6e0212b0fcc2817bc06826ce0ee629087e8e505746f6f451f52de5452b7fc5a0",
+    "rewritten_sha256": "ec74a58f57343eeb45b0633e224761184609d3ada76051bfcb330e056e447d38",
+    "rewritten_bytes_sha256": "ec74a58f57343eeb45b0633e224761184609d3ada76051bfcb330e056e447d38",
+    "engine": {
+     "eviction_events": 222,
+     "events_of_blocks_never_cached": 35,
+     "eviction_events_sha256": "37b47f902f1debd4d341294ed382328069bc8c99659abf2c895c900f1895fec9",
+     "admitted": [40, 50000, 38688],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "6a31fb09140e673e68b2d58143e460d716e4aecf158dd268b8af8e7402be2d68"
+    }
+   }
+  },
+  "groups-2": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 2,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 234,
+    "schedule_sha256": "037831204fff0a0a69c708e12880202f74cc79f50fc021b2408347d61fee674f",
+    "times_sha256": "7d6ea96d49ab8a3f674a0a98777c063beadbee5f97a57c33b7d1c281178091eb",
+    "pool_sha256": "18b475b27609aebf8cb792b126523dc2a188ccab2aefc449f751911da8cc00da",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1533914657016,
+     "live_block_ps": 475644377171180,
+     "cached_block_ps": 261310833623560,
+     "live_token_ps": 7489761357769236,
+     "peak_live_blocks": 421,
+     "peak_empty_slots": 148,
+     "fragmentation": {"numerator": 4305309891773, "denominator": 271796786954960},
+     "evicted_blocks": 249,
+     "eviction_age_ps": {
+      "count": 249,
+      "p50": 409214685432,
+      "p90": 488737178552,
+      "p99": 499348490480,
+      "max": 507739267896
+     },
+     "eviction_idle_ps": {
+      "count": 249,
+      "p50": 794715094936,
+      "p90": 873860378468,
+      "p99": 897897165648,
+      "max": 897897165648
+     },
+     "eviction_lifetime_ps": {
+      "count": 249,
+      "p50": 794715094936,
+      "p90": 873860378468,
+      "p99": 897897165648,
+      "max": 897897165648
+     },
+     "written_tokens": 14664,
+     "found_tokens": 37696,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 10400603536, "p90": 18307283400, "p99": 43654738832, "max": 43654738832},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 383024967696, "denominator": 59},
+      "p90": {"numerator": 387452885008, "denominator": 59},
+      "p99": {"numerator": 389491460288, "denominator": 59},
+      "max": {"numerator": 389491460288, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6437910136, "p90": 6531223552, "p99": 10306191336, "max": 24057951652}
+    },
+    "requests_sha256": "11580317600fe1a4b7df802c9dd0dc55fa5a8e0498debe683a236af00b895cc6",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "cbce47eae0346c9c6c1c05b3ca10fb4bc8f90656e961625ce6f7ff488dcfdb68",
+    "rewritten_sha256": "0f7a9cd573c180ab64a32f65d8ad5b8d8af2e778a02c1b5b0a1c3d7e617a5fed",
+    "rewritten_bytes_sha256": "0f7a9cd573c180ab64a32f65d8ad5b8d8af2e778a02c1b5b0a1c3d7e617a5fed",
+    "engine": {
+     "eviction_events": 284,
+     "events_of_blocks_never_cached": 35,
+     "eviction_events_sha256": "12918dc94da1f106ff4005858f3c42bfa77736a03363bb4d49340df1ca3ea640",
+     "admitted": [40, 50000, 37696],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "943c6ca94dec1f9efabe156583f176afc48728ba0e5d68e9c62e167d09e6d702"
+    }
+   }
+  },
+  "groups-4": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 4,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 229,
+    "schedule_sha256": "a7cf4bf240599aaa09a676afc004cf3983b26c8d39a2cf44b2052cdda7d7182e",
+    "times_sha256": "6c069aa9b0d9b2356212bbbc973e4d3c27c04b318c8f2e2c24af103403797193",
+    "pool_sha256": "5cc90e3f13ee61b1c7184dd50cc330a3a91e3ffac0ea48991d653387b80ee650",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1535860789232,
+     "live_block_ps": 646278541936804,
+     "cached_block_ps": 175516137462792,
+     "live_token_ps": 10218763142217140,
+     "peak_live_blocks": 546,
+     "peak_empty_slots": 146,
+     "fragmentation": {"numerator": 4346197456133, "denominator": 369302023963888},
+     "evicted_blocks": 373,
+     "eviction_age_ps": {
+      "count": 373,
+      "p50": 229411751464,
+      "p90": 262534639864,
+      "p99": 303097042472,
+      "max": 314317522400
+     },
+     "eviction_idle_ps": {
+      "count": 373,
+      "p50": 582679076000,
+      "p90": 694627745000,
+      "p99": 719361147624,
+      "max": 729392712048
+     },
+     "eviction_lifetime_ps": {
+      "count": 373,
+      "p50": 582679076000,
+      "p90": 694627745000,
+      "p99": 719361147624,
+      "max": 729392712048
+     },
+     "written_tokens": 16648,
+     "found_tokens": 35712,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {"count": 40, "p50": 10530270048, "p90": 24036787180, "p99": 43654738832, "max": 43654738832},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 379778985152, "denominator": 59},
+      "p90": {"numerator": 387123716672, "denominator": 59},
+      "p99": {"numerator": 426414495388, "denominator": 59},
+      "max": {"numerator": 426414495388, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6437938136, "p90": 6531195552, "p99": 10221421448, "max": 24100308596}
+    },
+    "requests_sha256": "9ffd8600d8f8b94287aca2091eec962520cd011a4c893494bd9ad2660b6cd9ff",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "5b475c124cc0c26969ddb6a9c7ff3b65db5d0223ad6eace3d6c9ab79d6de6909",
+    "rewritten_sha256": "b7b0a9292bb40bd7f4c6ff0ef7be9669431162a84625cb8e081158e852cbb488",
+    "rewritten_bytes_sha256": "b7b0a9292bb40bd7f4c6ff0ef7be9669431162a84625cb8e081158e852cbb488",
+    "engine": {
+     "eviction_events": 408,
+     "events_of_blocks_never_cached": 35,
+     "eviction_events_sha256": "a52caff9febb66a5c4c28a8e3f8cb60bb5f1d9d27cc4b5db10db15bb081875c1",
+     "admitted": [40, 50000, 35712],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "7c09463279912519b727e563a3c8f23eaa854e5aec1cba43dfe74287134adf5b"
+    }
+   }
+  },
+  "groups-6": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 6,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 232,
+    "schedule_sha256": "1434e1082d5284cc9499ed319167a212840027c003474dd852fc110def1c1430",
+    "times_sha256": "f1f698a7baf97e3841d061e37179faa947d26cbb511e3d803866979693e05083",
+    "pool_sha256": "14c2fac62d21ffee1f2ac2428e3a35648519ee10919579d5f6b52dfeb3cad3ad",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 1589803425448,
+     "live_block_ps": 815811147721472,
+     "cached_block_ps": 87851198103032,
+     "live_token_ps": 12929502403802768,
+     "peak_live_blocks": 634,
+     "peak_empty_slots": 151,
+     "fragmentation": {"numerator": 1102463926257, "denominator": 116544449674496},
+     "evicted_blocks": 497,
+     "eviction_age_ps": {
+      "count": 497,
+      "p50": 19408596424,
+      "p90": 70350830816,
+      "p99": 151997577032,
+      "max": 170753526944
+     },
+     "eviction_idle_ps": {
+      "count": 497,
+      "p50": 411009014696,
+      "p90": 506680776952,
+      "p99": 562733694880,
+      "max": 568416015384
+     },
+     "eviction_lifetime_ps": {
+      "count": 497,
+      "p50": 411009014696,
+      "p90": 506680776952,
+      "p99": 562733694880,
+      "max": 568416015384
+     },
+     "written_tokens": 18632,
+     "found_tokens": 33728,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 31,
+     "blocked_ps": 200570636448,
+     "capacity_wait_ps": {"count": 10, "p50": 12944537816, "p90": 32349593640, "p99": 58218359472, "max": 58218359472},
+     "ttft_ps": {"count": 40, "p50": 12473102504, "p90": 45693510112, "p99": 68349408848, "max": 68349408848},
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 381223704064, "denominator": 59},
+      "p90": {"numerator": 397870234692, "denominator": 59},
+      "p99": {"numerator": 463522015684, "denominator": 59},
+      "max": {"numerator": 463522015684, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6466662608, "p90": 6472247208, "p99": 10327355808, "max": 24142637540}
+    },
+    "requests_sha256": "bbd54d027a7673818c0472cc2a68bdfb6ed8e6a1f24929847259e199b6492c7b",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "eb9de0f3ce8a70c027a2f5d6b5fa3fcbf8760a1a0cc82f70fd2622b403f1526c",
+    "rewritten_sha256": "2508cf76d24aa064872464699d392b80378b54845de654a2c5ed212d95bed3a1",
+    "rewritten_bytes_sha256": "2508cf76d24aa064872464699d392b80378b54845de654a2c5ed212d95bed3a1",
+    "engine": {
+     "eviction_events": 532,
+     "events_of_blocks_never_cached": 35,
+     "eviction_events_sha256": "be9b72df2704b87cd395c7526d833f30b0048dda773b7d3589d5e35ce3a070d7",
+     "admitted": [40, 50000, 33728],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "160456267c06e415941967bd93630e595b8d25fb5f7c461d239f2e9b4d8e0e75"
+    }
+   }
+  },
+  "groups-10": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 10,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "a9a81d49b34edd40df8dd1a2889703e9b37dc12f915973712e02340e920d41d4",
+    "times_sha256": "2c826fc171a47882702f9a555d34ec42bc32a2ab4db3fbe3243eea97df0c6158",
+    "pool_sha256": "c22031db0e156fe54b82e7f5b3eb11b5e6202fdc0bd17b44249837e15b72414a",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 3127768289352,
+     "live_block_ps": 1634902302482932,
+     "cached_block_ps": 269001045864040,
+     "live_token_ps": 25992752084255376,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 87,
+     "fragmentation": {"numerator": 1479328173853, "denominator": 233557471783276},
+     "evicted_blocks": 2639,
+     "eviction_age_ps": {
+      "count": 2639,
+      "p50": 12503716148,
+      "p90": 117913031572,
+      "p99": 117928095572,
+      "max": 306256384812
+     },
+     "eviction_idle_ps": {
+      "count": 2639,
+      "p50": 522444874588,
+      "p90": 625519617464,
+      "p99": 637831458992,
+      "max": 826159748232
+     },
+     "eviction_lifetime_ps": {
+      "count": 2639,
+      "p50": 537183251276,
+      "p90": 637339542028,
+      "p99": 681286392164,
+      "max": 826159748232
+     },
+     "written_tokens": 53013,
+     "found_tokens": 9408,
+     "preemptions": 8,
+     "lost_tokens": 10061,
+     "rewritten_tokens": 653,
+     "refound_tokens": 9408,
+     "missing_tokens": 0,
+     "refusals": 285,
+     "blocked_ps": 2457044925888,
+     "capacity_wait_ps": {
+      "count": 27,
+      "p50": 117913031572,
+      "p90": 237039188904,
+      "p99": 296622010944,
+      "max": 296622010944
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 606452220372,
+      "p90": 1329455795156,
+      "p99": 1614217398752,
+      "max": 1614217398752
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 483438723880, "denominator": 59},
+      "p90": {"numerator": 588233869384, "denominator": 59},
+      "p99": {"numerator": 632105666080, "denominator": 59},
+      "max": {"numerator": 632105666080, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6250639304,
+      "p90": 6279139776,
+      "p99": 48200645192,
+      "max": 137513785108
+     }
+    },
+    "requests_sha256": "743ed9f872287cbf751eaab7fed9ff5a0ec9cc85af1e2f48ff1c99a664bdceee",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "94e47c941f832d84e56ff362816968394fa62ad78616a6395ae9a01d396d2464",
+    "rewritten_sha256": "c15ab616d405876c7479f69abf1dc5cd37a49ad5e93aeb1ef63b594249b3b611",
+    "rewritten_bytes_sha256": "85e7d5090a54159dfb0ca5b390602b3209aa276c7a5cf3cf74836fe557753476",
+    "engine": {
+     "eviction_events": 2684,
+     "events_of_blocks_never_cached": 45,
+     "eviction_events_sha256": "50c1b5d4590af969229775a1880e608985b0db3c3bd1a429136f6e45d3189b30",
+     "admitted": [40, 50000, 0],
+     "admitted_after_preemption": [8, 10069, 9408],
+     "used_blocks_sha256": "5d596ff2dcf831b217dad53e2baaf5a8d01781a55c2e7628c0154b8a6a43dc84"
+    }
+   }
+  },
+  "requests-1": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 1,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 2400,
+    "schedule_sha256": "07abd82b27c9864797a36971660fca3dbaf3914937a14248fbb6c6373ff73168",
+    "times_sha256": "36ef354a1fdf98ace286962088950be4d4e75564b5906179ab04388c61ee625b",
+    "pool_sha256": "4dcb95628d98e9d5577a3c12354d9ef1145e2dc5609876e4f28b900f111cbef2",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 14691354453664,
+     "live_block_ps": 1181711719162016,
+     "cached_block_ps": 7374872172158064,
+     "live_token_ps": 18793357304657600,
+     "peak_live_blocks": 82,
+     "peak_empty_slots": 15,
+     "fragmentation": {"numerator": 254531700747, "denominator": 42203989970072},
+     "evicted_blocks": 617,
+     "eviction_age_ps": {
+      "count": 617,
+      "p50": 2545829278440,
+      "p90": 2574842648952,
+      "p99": 2671618033196,
+      "max": 2671618033196
+     },
+     "eviction_idle_ps": {
+      "count": 617,
+      "p50": 2909519175360,
+      "p90": 2956502367980,
+      "p99": 3053277752224,
+      "max": 3053277752224
+     },
+     "eviction_lifetime_ps": {
+      "count": 617,
+      "p50": 2909519175360,
+      "p90": 2956502367980,
+      "p99": 3053277752224,
+      "max": 3053277752224
+     },
+     "written_tokens": 20616,
+     "found_tokens": 31744,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 40,
+      "p50": 6386463583416,
+      "p90": 11814031934136,
+      "p99": 13181461521816,
+      "max": 13181461521816
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 357622931848, "denominator": 59},
+      "p90": {"numerator": 357622931848, "denominator": 59},
+      "p99": {"numerator": 357622931848, "denominator": 59},
+      "max": {"numerator": 357622931848, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6061408472, "p90": 6061996472, "p99": 6062108472, "max": 6062108472}
+    },
+    "requests_sha256": "e3cfcc39be58cf5006d046e6196991b1037c2246a83a144eadd5478240af1013",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "923b0811dcf6335b3a062604e91b768daa657b04123cb13c3afe7da4345dd84c",
+    "rewritten_sha256": "5c21c914035f0cd0a77c630243d0e8f3545daaa1df8570f01faec908607c6d16",
+    "rewritten_bytes_sha256": "5c21c914035f0cd0a77c630243d0e8f3545daaa1df8570f01faec908607c6d16",
+    "engine": {
+     "eviction_events": 656,
+     "events_of_blocks_never_cached": 39,
+     "eviction_events_sha256": "3237a0646eb7b7e9a76408752ab8635a41510a4d79c89bd3b054a027890f3563",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "6197f66976c949fd7b58167990ba4b9e8b2710af4adb2e6346169a219679ba97"
+    }
+   }
+  },
+  "requests-2": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 2,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 1201,
+    "schedule_sha256": "c405b686a246f3d4beba373f147bf70a0b71b302c0b6dabc7c98e85367c75c2b",
+    "times_sha256": "5a8e4d9b16bcee3336bfb78799f890c122b99203a03e3a0a6dd01fa5a62cea4f",
+    "pool_sha256": "53ae47f71e52f96a22b6309053dcfc681be185b9a99c358e3dcd8a8ffe67dcf8",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 7461217161664,
+     "live_block_ps": 1197861064967280,
+     "cached_block_ps": 3187581157952044,
+     "live_token_ps": 19050072341856500,
+     "peak_live_blocks": 164,
+     "peak_empty_slots": 29,
+     "fragmentation": {"numerator": 826462125857, "denominator": 136898407424832},
+     "evicted_blocks": 618,
+     "eviction_age_ps": {
+      "count": 618,
+      "p50": 1096724813520,
+      "p90": 1132644185736,
+      "p99": 1204482930168,
+      "max": 1204482930168
+     },
+     "eviction_idle_ps": {
+      "count": 618,
+      "p50": 1462299751360,
+      "p90": 1532829764424,
+      "p99": 1605956047752,
+      "max": 1605956047752
+     },
+     "eviction_lifetime_ps": {
+      "count": 618,
+      "p50": 1462299751360,
+      "p90": 1532829764424,
+      "p99": 1605956047752,
+      "max": 1605956047752
+     },
+     "written_tokens": 20616,
+     "found_tokens": 31744,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 40,
+      "p50": 2812929730496,
+      "p90": 5326169233216,
+      "p99": 5953579108896,
+      "max": 5953579108896
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 359477372296, "denominator": 59},
+      "p90": {"numerator": 377436330404, "denominator": 59},
+      "p99": {"numerator": 377436358404, "denominator": 59},
+      "max": {"numerator": 377436358404, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6092764944, "p90": 6093940944, "p99": 6097565544, "max": 24057979652}
+    },
+    "requests_sha256": "17adec9a0191eaec63019c97c49913a6a14f3b2b5821fe770ee1c1a56996bc3f",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "90da47f291ca9fac8324f4602fa716f107a0dbcc1a4fc86bceaaf69afd8d031f",
+    "rewritten_sha256": "eaf8c2143c1ec3bd8eb7f26492f8ffa0ad6eb4c0479d03e088826ad13bbc47c6",
+    "rewritten_bytes_sha256": "eaf8c2143c1ec3bd8eb7f26492f8ffa0ad6eb4c0479d03e088826ad13bbc47c6",
+    "engine": {
+     "eviction_events": 656,
+     "events_of_blocks_never_cached": 38,
+     "eviction_events_sha256": "73cdd26b31dcf133b94be74c5d4060957234fd12ec82f79b19b89b18a3532196",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "4879852f122ecef0df68a982afdff3074af12596f5d9fb419f99a5bc3a419a91"
+    }
+   }
+  },
+  "requests-4": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 4,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 618,
+    "schedule_sha256": "eaf8560aa6bcfbb2470ee690c2cb172f3ae8f9f01b75b8ee7624573fc7473be9",
+    "times_sha256": "29e36bcff3a06e52885b85acc3d58bc8568f4e03eec5b6fdf736d397c76336a9",
+    "pool_sha256": "851f2369e7f1dd9708b30dd833bea8f3aa2faa003967ce51b32cfaeee0ae81c2",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 3945572581664,
+     "live_block_ps": 1225507586203012,
+     "cached_block_ps": 1121363505737580,
+     "live_token_ps": 19489274355564580,
+     "peak_live_blocks": 327,
+     "peak_empty_slots": 57,
+     "fragmentation": {"numerator": 4244536560129, "denominator": 700290049258864},
+     "evicted_blocks": 619,
+     "eviction_age_ps": {
+      "count": 619,
+      "p50": 369345215680,
+      "p90": 373373351344,
+      "p99": 441102788112,
+      "max": 441102788112
+     },
+     "eviction_idle_ps": {
+      "count": 619,
+      "p50": 738690431360,
+      "p90": 810448003792,
+      "p99": 881600486312,
+      "max": 881600486312
+     },
+     "eviction_lifetime_ps": {
+      "count": 619,
+      "p50": 738690431360,
+      "p90": 810448003792,
+      "p99": 881600486312,
+      "max": 881600486312
+     },
+     "written_tokens": 20616,
+     "found_tokens": 31744,
+     "preemptions": 0,
+     "lost_tokens": 0,
+     "rewritten_tokens": 0,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 0,
+     "blocked_ps": 0,
+     "capacity_wait_ps": null,
+     "ttft_ps": {
+      "count": 40,
+      "p50": 1096143548160,
+      "p90": 2149691202664,
+      "p99": 2431706418344,
+      "max": 2431706418344
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 363185245192, "denominator": 59},
+      "p90": {"numerator": 416460911020, "denominator": 59},
+      "p99": {"numerator": 417002479516, "denominator": 59},
+      "max": {"numerator": 417002479516, "denominator": 59}
+     },
+     "inter_token_ps": {"count": 2360, "p50": 6155169888, "p90": 6157409888, "p99": 6162630488, "max": 24100364596}
+    },
+    "requests_sha256": "204ab1d7852e43730e5e1799e6ecfc3a06e9d6391d43c34df205eb0dd7ebf8a5",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "270ba4e397eb0ff686b57d93bc96ac75b77cf0f7f84beec450e0c184f1d75b41",
+    "rewritten_sha256": "9c1c1b1ec8b0c86d641303db4e1d25bd5f55c442ef5459904ccb615954228f9f",
+    "rewritten_bytes_sha256": "9c1c1b1ec8b0c86d641303db4e1d25bd5f55c442ef5459904ccb615954228f9f",
+    "engine": {
+     "eviction_events": 656,
+     "events_of_blocks_never_cached": 37,
+     "eviction_events_sha256": "a95c4751a6dbed27afc5b0d4ed133b29440e1da76208eb8b1eb46cfa6e21ba7a",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [0, 0, 0],
+     "used_blocks_sha256": "81740e85832b0d4d57d942a1f65318977300bfddda63ba6d0c6c785f576b434e"
+    }
+   }
+  },
+  "requests-8": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 8,
+    "prefix_caching": true,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "a3e8124fd4175e6eb075e1622eb92cd1e525cc8d5c8f6838a73130018906698b",
+    "times_sha256": "1432f568e864b81d5fbc275eaeaca4c9a55e8a750ca9a03c8b317579193b9bea",
+    "pool_sha256": "c22031db0e156fe54b82e7f5b3eb11b5e6202fdc0bd17b44249837e15b72414a",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 2539981997896,
+     "live_block_ps": 1279933612978748,
+     "cached_block_ps": 247786508836384,
+     "live_token_ps": 20353987854629436,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 87,
+     "fragmentation": {"numerator": 4462498322519, "denominator": 731390635987856},
+     "evicted_blocks": 655,
+     "eviction_age_ps": {"count": 655, "p50": 0, "p90": 68750452344, "p99": 100024119132, "max": 288348834704},
+     "eviction_idle_ps": {
+      "count": 655,
+      "p50": 385510739040,
+      "p90": 484407699972,
+      "p99": 580483230292,
+      "max": 677911203368
+     },
+     "eviction_lifetime_ps": {
+      "count": 655,
+      "p50": 390650630412,
+      "p90": 504537156480,
+      "p99": 580483230292,
+      "max": 677911203368
+     },
+     "written_tokens": 21269,
+     "found_tokens": 41152,
+     "preemptions": 8,
+     "lost_tokens": 10061,
+     "rewritten_tokens": 653,
+     "refound_tokens": 9408,
+     "missing_tokens": 0,
+     "refusals": 211,
+     "blocked_ps": 1368881589656,
+     "capacity_wait_ps": {
+      "count": 27,
+      "p50": 31253909120,
+      "p90": 100024119132,
+      "p99": 131259141384,
+      "max": 131259141384
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 387090962860,
+      "p90": 801222402728,
+      "p99": 1030344771392,
+      "max": 1030344771392
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 378138406604, "denominator": 59},
+      "p90": {"numerator": 474223036924, "denominator": 59},
+      "p99": {"numerator": 504570355324, "denominator": 59},
+      "max": {"numerator": 504570355324, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6250639304,
+      "p90": 6278775776,
+      "p99": 24142637540,
+      "max": 137513785108
+     }
+    },
+    "requests_sha256": "396ed847c733d0a096b56c870ddcc2d0e074be16147959285162bf05964b56d1",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "2f8633f0bef755dd8e9b4590025d97756bdf5991839e99017f14bc980d7e119a",
+    "rewritten_sha256": "c15ab616d405876c7479f69abf1dc5cd37a49ad5e93aeb1ef63b594249b3b611",
+    "rewritten_bytes_sha256": "85e7d5090a54159dfb0ca5b390602b3209aa276c7a5cf3cf74836fe557753476",
+    "engine": {
+     "eviction_events": 700,
+     "events_of_blocks_never_cached": 45,
+     "eviction_events_sha256": "9cae3d38bcaa0d3f01bf6cba86a7b8a28f4caee7e185e2e013b6ec9adc707f1d",
+     "admitted": [40, 50000, 31744],
+     "admitted_after_preemption": [8, 10069, 9408],
+     "used_blocks_sha256": "5d596ff2dcf831b217dad53e2baaf5a8d01781a55c2e7628c0154b8a6a43dc84"
+    }
+   }
+  },
+  "base-no-cache": {
+   "model": "qwen2.5-7b",
+   "gpu": "h100",
+   "engine": {
+    "block_tokens": 16,
+    "num_blocks": 641,
+    "budget": 8192,
+    "max_requests": 16,
+    "prefix_caching": false,
+    "chunked": true,
+    "long_prefill_threshold": 0,
+    "max_model_len": 4096
+   },
+   "workload": {
+    "kind": "groups",
+    "requests": 40,
+    "groups": 8,
+    "shared_tokens": 1000,
+    "private_tokens": 250,
+    "outputs": 60,
+    "gap_ps": 30000000000
+   },
+   "predicted": {
+    "requests": 40,
+    "prompt_tokens": 50000,
+    "steps": 379,
+    "schedule_sha256": "97c61220f8ff6f54b69b1d69c9d97499fda3b6f895ae3768da4c97265220c31c",
+    "times_sha256": "4f6c81639cf0698bbd7a987c3f663bdb98a7ed6e81899996154f7bd92290cbba",
+    "pool_sha256": "deab950fab64d4c7d8934e96d4eb06d565c086ad32e8b1f0d5715e36bf5a7fcd",
+    "statistics": {
+     "started_at_ps": 0,
+     "ended_at_ps": 3289056254064,
+     "live_block_ps": 1731383087332444,
+     "cached_block_ps": 0,
+     "live_token_ps": 27527651524312660,
+     "peak_live_blocks": 640,
+     "peak_empty_slots": 87,
+     "fragmentation": {"numerator": 6231352607373, "denominator": 989361764189968},
+     "evicted_blocks": 0,
+     "eviction_age_ps": null,
+     "eviction_idle_ps": null,
+     "eviction_lifetime_ps": null,
+     "written_tokens": 62421,
+     "found_tokens": 0,
+     "preemptions": 8,
+     "lost_tokens": 10061,
+     "rewritten_tokens": 10061,
+     "refound_tokens": 0,
+     "missing_tokens": 0,
+     "refusals": 285,
+     "blocked_ps": 2618332890600,
+     "capacity_wait_ps": {
+      "count": 27,
+      "p50": 117917035572,
+      "p90": 259968151268,
+      "p99": 296622010944,
+      "max": 296622010944
+     },
+     "ttft_ps": {
+      "count": 40,
+      "p50": 665916638980,
+      "p90": 1449051814160,
+      "p99": 1775505363464,
+      "max": 1775505363464
+     },
+     "tpot_ps": {
+      "count": 40,
+      "p50": {"numerator": 500707371136, "denominator": 59},
+      "p90": {"numerator": 630160846308, "denominator": 59},
+      "p99": {"numerator": 650269662252, "denominator": 59},
+      "max": {"numerator": 650269662252, "denominator": 59}
+     },
+     "inter_token_ps": {
+      "count": 2360,
+      "p50": 6250639304,
+      "p90": 6279335776,
+      "p99": 48494563992,
+      "max": 155677781280
+     }
+    },
+    "requests_sha256": "7ee37ce2d25bf5f46ef5face075037d8e95eefa5eb2b2f55994683eaac750386",
+    "tokens_at_the_end": 52360,
+    "statistics_with_late_releases_sha256": "72769ec75efb0f26b7c852727313d579aa0cdbde7c7baac7ccab9c60317374e2",
+    "rewritten_sha256": "e14e750f38c60921fdece240340cc159d925dcf67c2951dd9e643d2eeaa7c4bf",
+    "rewritten_bytes_sha256": "c430c0db3f4511be4c137c44c896c0b330752af5386e671680bd9d84bc871ed6",
+    "engine": {
+     "eviction_events": 0,
+     "events_of_blocks_never_cached": 0,
+     "eviction_events_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "admitted": [40, 50000, 0],
+     "admitted_after_preemption": [8, 10069, 0],
+     "used_blocks_sha256": "5d596ff2dcf831b217dad53e2baaf5a8d01781a55c2e7628c0154b8a6a43dc84"
+    }
+   }
+  }
+ }
+}
