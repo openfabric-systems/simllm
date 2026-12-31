@@ -129,7 +129,15 @@ backend, allocating a GPU or importing a serving framework.
   `_loop_accel` over `@dataclass(slots=True)` step records
   and an `O(1)` intrusive block-pool deque while matching the pure-Python loop
   byte for byte across every emission, KV operation, bookkeeping fact and free
-  block order.
+  block order. Opt-in extensions (`simllm.deploy.loop_extensions`) add
+  `SurrogatePdSession` multi-pool disaggregated prefill/decode execution beneath
+  `simllm.core.pd_session` (`DEPLOY-14`), `SurrogatePriorityExtension`
+  capacity-gated scheduler priority extensions (`shortest-remaining-prompt`,
+  `aging-priority`, and `earliest-deadline-first`, `DEPLOY-15`),
+  `SurrogateCacheIdentityConfig` tenant `cache_salt` and interpreter/protocol
+  provenance with `compare_kv_lifecycle_under_block_bijection` (`DEPLOY-16`),
+  and `SurrogateWallTimedAdmissionConfig` monotonic wall-timed concurrent
+  admission checked by `verify_wall_timed_conformance` (`DEPLOY-17`).
 
 ## Estimator model class
 
@@ -182,10 +190,22 @@ path retains its hashless-prepend and cached-tail ordering. The supported pin
 has no `max_num_partial_prefills` or `max_long_partial_prefills` fields, so
 neither is a surrogate input or provenance field. Records carry explicit
 sampled identities, one-time cached counts, post-step contexts, same-step
-preemptions and next-step finished identities. Multi-pool sessions, additional
-priority-policy modes, selectable prefix salts and interpreter pins, and
-wall-timed arrivals are separate opt-in extensions under DEPLOY-14 through
-DEPLOY-17.
+preemptions and next-step finished identities. The
+[surrogate loop extensions study](../../examples/surrogate_loop_extensions_v1/RESULTS.md)
+validates the four opt-in `ESTIMATE-LOOP` extensions while keeping the default
+`11`-field `causal_tuple`, C-API `_loop_accel` fast path, and all `60` published
+`F1`, `F2`, `F3` and `F5` conformance digests byte for byte: `SurrogatePdSession`
+composes multi-pool prefill and decode engines beneath `pd_session` with
+`RequestAdmissionGate` as sole external-arrival authority and handoff completion
+as sole decode-eligibility authority (`DEPLOY-14`),
+`SurrogatePriorityExtension` runs mandatory readiness and capacity checks before
+reordering under `shortest-remaining-prompt`, `aging-priority` and
+`earliest-deadline-first` (`DEPLOY-15`), `SurrogateCacheIdentityConfig` isolates
+tenant `cache_salt` prefixes and proves 1-to-1 block-ID bijection across pickle
+protocols and canonical framings (`DEPLOY-16`), and
+`SurrogateWallTimedAdmissionConfig` isolates wall-clock polling from virtual
+timestamps and `TTFT`/`TPOT` under the adjacent-step boundary rule and aggregate
+batch-size band (`DEPLOY-17`).
 
 The nonvoid
 [surrogate conformance study](../../examples/surrogate_conformance_v1/RESULTS.md)
@@ -387,28 +407,6 @@ campaign.
   by process interception and estimator-input inspection that no external row
   enters pricing. With no adapter selected, preserve the accepted frontier
   record and figure bytes exactly.
-- DEPLOY-14 (Completeness; P2; L): Add the multi-pool surrogate session slice
-  beneath the existing `pd_session` records and handoff policy. Keep
-  `RequestAdmissionGate` as the sole external-arrival authority and handoff
-  completion as the sole decode-eligibility authority. When multi-pool mode is
-  disabled, preserve every single-engine `ESTIMATE-LOOP` record, timestamp,
-  KV operation, price and request metric exactly.
-- DEPLOY-15 (Completeness; P2; M): Add priority-policy extensions beyond the
-  pinned native FCFS and priority choices behind the scheduler policy seam.
-  Mandatory readiness and capacity checks run before any extension may reorder
-  candidates. Selecting either installed native policy must preserve its
-  waiting order, preemption victim, timestamps and KV lifecycle exactly.
-- DEPLOY-16 (Completeness; P2; M): Add explicit prefix-salt and
-  interpreter-pinning modes to the surrogate cache identity. Record the salt,
-  Python version, pickle protocol and hash implementation in the model input,
-  compare lifecycle decisions under one stable block-ID bijection, and retain
-  the installed salt-free process-local mode exactly when neither option is
-  selected.
-- DEPLOY-17 (Completeness; P2; M): Add optional wall-timed request admission
-  for concurrent serving experiments. Keep virtual-time admission as the exact
-  identity off path, isolate wall time from virtual timestamps and TTFT/TPOT,
-  and accept only the separately frozen adjacent-step boundary rule and
-  aggregate batch-size band for the wall-timed mode.
 
 - DEPLOY-25 (Completeness; P1; L): close the loop between an estimated frontier
   point, its structural simulation and its measurement. DEPLOY-8 joins an
