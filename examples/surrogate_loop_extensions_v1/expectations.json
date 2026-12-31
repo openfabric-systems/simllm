@@ -1,0 +1,216 @@
+{
+  "baseline": {
+    "commit": "85b3af6e8b04a8b10b0345009b61ae3c2de7a23d",
+    "conformance_published_digest_count": 60,
+    "default_causal_tuple_length": 11,
+    "files": {
+      "docs/modules/deploy.md": "961d30895e07b880bf15beb8cb0575f0b39e73be041196951b6964b0209c0ac8",
+      "examples/surrogate_conformance_v1/record.json": "42aa5c6cf723f11412a96f9d803f55ea4992072e86ce30611bcff013053ece22",
+      "examples/surrogate_f6_kv_accounting_v1/expectations.json": "a8e835a7089f7041e6ddebb7f5def5f2d02825779c101c628a46780bc3821e30",
+      "examples/surrogate_loop_precision_v1/expectations.json": "771f4f2e0c9470cb6294563fa6e96a5ec520bc81f29080769d62a4b1c3050143",
+      "simllm/core/pd_session.py": "dcaf8550b1dfa1f6425245c3b4b3d9c186a6de142f1037609e141537ad078cc2",
+      "simllm/deploy/__init__.py": "dd158dc7bf1cb2fb045119f90fa44f0a44fcf749fa6ce1d9afd713969cf4a2fd",
+      "simllm/deploy/loop.py": "66ce21b2ab3ff01710176c1789f63c029e0695c28c41d5d76323c229a03aee2a",
+      "simllm/workload/admission.py": "639b5d93f70a0116f501a10c15f7098bece0d5455c3bdaeb294c4e42256a1bd9"
+    }
+  },
+  "behavioral_relations": {
+    "b1_multi_pool_scaling_and_handoff": {
+      "decode_pool_ladder_makespan_strictly_decreasing": [
+        "1P1D",
+        "1P2D",
+        "1P4D"
+      ],
+      "handoff_ladder_tpot_invariant_and_ttft_increasing": [
+        0,
+        500000,
+        2000000
+      ],
+      "prefill_pool_2p2d_beats_1p2d_mean_ttft": true
+    },
+    "b2_priority_extensions_and_deadlines": {
+      "aging_quantum_ladder_starved_wait_strictly_increasing": [
+        500000,
+        2000000,
+        10000000
+      ],
+      "edf_exceeds_fcfs_deadline_attainment": true,
+      "srp_strictly_below_fcfs_mean_completion": true
+    },
+    "b3_cache_salt_cardinality_and_eviction": {
+      "cached_tokens_strictly_decreasing_with_tenant_count": [
+        1,
+        2,
+        4
+      ],
+      "four_tenants_exceed_one_tenant_evictions": true
+    },
+    "b4_wall_timed_spacing_and_conformance": {
+      "conformance_accepts_adjacent_and_rejects_two_step_or_out_of_band": true,
+      "mean_batch_strictly_decreasing_with_wall_spacing_ns": [
+        500,
+        1000,
+        2000
+      ]
+    }
+  },
+  "calibration_claim": false,
+  "date": "2026-12-31",
+  "evidence": {
+    "exact_oracle_rows": 8,
+    "fatal_guards": 4,
+    "prospective_behavioral_families": 4,
+    "prospective_behavioral_instances": 10,
+    "rejection_controls": 12
+  },
+  "exact_oracles": {
+    "e1_pd_session_three_handoff_arms": {
+      "declared_constant_500us": {
+        "decode_token_completed_at_ps": [
+          3500000,
+          4500000,
+          5500000
+        ],
+        "decomposition_residual_ps": 0,
+        "kv_bytes": 786432,
+        "tpot_ps": 1000000,
+        "ttft_ps": 3500000
+      },
+      "off": {
+        "decode_token_completed_at_ps": [
+          3000000,
+          4000000,
+          5000000
+        ],
+        "decomposition_residual_ps": 0,
+        "kv_bytes": 786432,
+        "tpot_ps": 1000000,
+        "ttft_ps": 3000000
+      },
+      "packet_1250us": {
+        "decode_token_completed_at_ps": [
+          4250000,
+          5250000,
+          6250000
+        ],
+        "decomposition_residual_ps": 0,
+        "handoff_service_ps": 1000000,
+        "handoff_submission_ps": 250000,
+        "kv_bytes": 786432,
+        "tpot_ps": 1000000,
+        "ttft_ps": 4250000
+      }
+    },
+    "e2_pd_session_pool_topology_makespans": {
+      "decode_wait_sum_ps": {
+        "1P1D": 6000000,
+        "1P2D": 0,
+        "2P2D": 2000000
+      },
+      "makespan_ps": {
+        "1P1D": 14500000,
+        "1P2D": 11500000,
+        "2P2D": 8500000
+      }
+    },
+    "e3_srp_and_mandatory_capacity_gate": {
+      "capacity_gated_completion_ps": {
+        "r_anchor": 2000000,
+        "r_fit": 2000000,
+        "r_over": 3000000
+      },
+      "fcfs_order": [
+        "r_long",
+        "r_mid",
+        "r_short"
+      ],
+      "fcfs_r_short_completed_at_ps": 3000000,
+      "srp_order": [
+        "r_short",
+        "r_mid",
+        "r_long"
+      ],
+      "srp_r_short_completed_at_ps": 1000000
+    },
+    "e4_aging_priority_crossover": {
+      "aging_r_fresh_completed_at_ps": 5000000,
+      "aging_r_starved_completed_at_ps": 4000000,
+      "native_priority_r_fresh_completed_at_ps": 4000000,
+      "native_priority_r_starved_completed_at_ps": 5000000
+    },
+    "e5_tenant_cache_salt_isolation": {
+      "distinct_salts_bind_prefix_count": 0,
+      "distinct_salts_cached_tokens": [
+        0,
+        0,
+        0
+      ],
+      "distinct_salts_new_tokens": [
+        32,
+        32,
+        32
+      ],
+      "mixed_salts_bind_prefix_count": 1,
+      "mixed_salts_cached_tokens": [
+        0,
+        0,
+        16
+      ],
+      "same_salt_bind_prefix_count": 2,
+      "same_salt_cached_tokens": [
+        0,
+        16,
+        16
+      ],
+      "same_salt_new_tokens": [
+        32,
+        16,
+        16
+      ]
+    },
+    "e6_interpreter_pinning_and_block_bijection": {
+      "bijection_proto4_vs_canonical_holds": true,
+      "bijection_proto4_vs_proto5_holds": true,
+      "causal_tuple_length_with_cache_identity": 15,
+      "distinct_causal_tuples": 3,
+      "mapped_usable_block_count": 4,
+      "record_stream_diff_count": 0
+    },
+    "e7_wall_timed_virtual_isolation": {
+      "intra_step_jitter_max_step_shift": 0,
+      "intra_step_jitter_tpot_residual_ps": 0,
+      "intra_step_jitter_ttft_residual_ps": 0,
+      "intra_step_jitter_virtual_time_residual_ps": 0,
+      "wall_origin_offset_virtual_time_residual_ps": 0
+    },
+    "e8_wall_timed_adjacent_boundary_conformance": {
+      "band_holds": true,
+      "conforms": true,
+      "max_abs_step_shift": 1,
+      "shifted_request_id": "r2",
+      "shifted_step_delta": 1,
+      "step_conservation_residual_ps": 0
+    }
+  },
+  "rejection_controls": [
+    "pd_session_refuses_zero_prefill_or_decode_engines",
+    "pd_session_refuses_non_estimate_loop_stamp_or_invalid_handoff",
+    "pd_session_refuses_decode_eligibility_before_handoff_completion",
+    "priority_extension_refuses_unknown_kind_or_nonpositive_quantum",
+    "loop_refuses_request_deadline_without_edf_extension",
+    "cache_identity_refuses_blank_salt_bad_protocol_version_or_impl",
+    "loop_refuses_request_cache_salt_when_cache_identity_disabled",
+    "block_bijection_refuses_many_to_one_or_action_mismatch",
+    "wall_timed_config_refuses_bad_quantum_shift_above_one_or_bad_band",
+    "wall_timed_loop_refuses_non_monotonic_backward_wall_clock",
+    "wall_timed_conformance_refuses_two_step_boundary_shift",
+    "wall_timed_conformance_refuses_out_of_band_aggregate_batch_size"
+  ],
+  "schema": "simllm-surrogate-loop-extensions-expectations-v1",
+  "tasks": [
+    "DEPLOY-14",
+    "DEPLOY-15",
+    "DEPLOY-16",
+    "DEPLOY-17"
+  ]
+}
