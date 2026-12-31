@@ -1033,6 +1033,8 @@ participant-local destination readiness on asynchronous `ControlWork` in
 `CoarseDeviceRuntime` (`6/6` fatal guards, `5/5` exact oracles at `0 ps`
 residual, `12/12` behavioral instances, `8/8` refusal controls; see
 [early_completion_and_async_control_v1](../../examples/early_completion_and_async_control_v1/RESULTS.md)).
+The projection counts graph artifacts. `HtsimStepSink` converts that count into its
+own artifacts, because a placement can split one collective into its rounds.
 The selectable ATLAHS cross-check preserves that sole authority while keeping
 the independently constructed direct-GOAL schedule executable. The all-remote
 comparator inspects all 423 canonical effective edges and reports 94

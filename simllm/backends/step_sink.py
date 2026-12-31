@@ -2683,7 +2683,9 @@ class HtsimStepSink:
                 locality.phases[row.phase_index].phase.operation_id, []
             ).append(row_index)
         planned_artifacts = []
+        first_planned = []
         for artifact_index, artifact in enumerate(projection.artifacts):
+            first_planned.append(len(planned_artifacts))
             operations = tuple(
                 operation_by_id[operation_id]
                 for operation_id in artifact.operation_ids
@@ -3022,6 +3024,14 @@ class HtsimStepSink:
             raise ValueError(
                 "locality projection contains collectives absent from GOAL projection"
             )
+        # The projection counts graph artifacts. One of them becomes several planned
+        # ones where a placement splits a collective into its rounds.
+        first_planned.append(len(planned_artifacts))
+        completion_artifact_count = (
+            None
+            if projection.completion_artifact_count is None
+            else first_planned[projection.completion_artifact_count]
+        )
         planned_cross_check = None
         if cross_check_trace is not None:
             if cross_check_comparison is None:
@@ -3053,9 +3063,7 @@ class HtsimStepSink:
             bottleneck_widths = tuple(
                 len(work_by_id[a.collective_operation_id].ranks)
                 if a.collective_operation_id is not None else 1
-                for a in planned_artifacts[
-                    : projection.resolved_completion_artifact_count
-                ]
+                for a in planned_artifacts[:completion_artifact_count]
             )
         return _PlannedStep(
             step_index=record.step_index,
@@ -3145,7 +3153,7 @@ class HtsimStepSink:
                 for operation in collectives
             ),
             source_graph=graph,
-            completion_artifact_count=projection.completion_artifact_count,
+            completion_artifact_count=completion_artifact_count,
             collective_endpoint_rate=cfg.collective_endpoint_rate,
             collective_fabric_rounds=collective_fabric_rounds,
         )

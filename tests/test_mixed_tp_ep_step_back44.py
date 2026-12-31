@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 
 from simllm.backends import (
+    FlowCompletion,
     HtsimRequestMetricReducer,
     HtsimStepSink,
     HtsimStepSinkConfig,
+    RnicRunResult,
     SerialStepLowerer,
     SerialStepLowererConfig,
     attribute_step_detail,
@@ -59,6 +61,7 @@ _NEED_HTSIM = pytest.mark.skipif(
     find_txt2bin() is None or find_htsim_rnic() is None,
     reason="htsim binaries unavailable",
 )
+NETWORK_PS = 2_500_000
 
 
 class _FixedCompute(ComputeProvider):
@@ -84,6 +87,23 @@ def _moe_dims(num_layers: int = 2) -> ModelDims:
         moe_intermediate_size=512,
         local_num_experts=8,
     )
+
+
+def _without_the_simulator(sink: HtsimStepSink) -> HtsimStepSink:
+    """Give every network run the time ``NETWORK_PS``, so that the step also runs in CI."""
+
+    def run(plan, goal_path, completion_csv):
+        [artifact] = [one for one in plan.artifacts if one.goal_path == goal_path]
+        messages = artifact.goal_snapshot.messages if artifact.goal_snapshot else ()
+        ends = [(m.source_rank, m.destination_rank, m.tag, m.payload_bytes) for m in messages]
+        flows = [
+            FlowCompletion(plan.profile, index, *end, 0, NETWORK_PS, NETWORK_PS)
+            for index, end in enumerate(ends or [(0, 1, 0, 1)])
+        ]
+        return RnicRunResult(flows, [], True, NETWORK_PS)
+
+    sink._run_goal = run
+    return sink
 
 
 def _placement(hosts: tuple[str, ...]) -> PlacementManifest:
@@ -181,9 +201,9 @@ def test_mixed_tp2_ep4_projects_and_classifies_nvlink_tp_with_fabric_ep(tp_ranks
     assert sum(p.nvlink_service_ps for p in tp_only) == 12_000
 
 
-@_NEED_HTSIM
+@pytest.mark.parametrize("simulated", [False, pytest.param(True, marks=_NEED_HTSIM)])
 @pytest.mark.parametrize("tp_ranks", [(0, 1), (2, 3)])
-def test_mixed_tp2_ep4_executes_nvlink_tp_with_fabric_ep(tmp_path, tp_ranks):
+def test_mixed_tp2_ep4_executes_nvlink_tp_with_fabric_ep(tmp_path, tp_ranks, simulated):
     dims = _moe_dims(num_layers=2)
     record = StepRecord(
         step_index=0,
@@ -207,6 +227,8 @@ def test_mixed_tp2_ep4_executes_nvlink_tp_with_fabric_ep(tmp_path, tp_ranks):
         ),
         request_metric_reducer=reducer,
     )
+    if not simulated:
+        _without_the_simulator(sink)
     result = sink(record)
     assert result is not None
     locality = sink.locality_outcomes[-1]
@@ -282,6 +304,97 @@ def test_mixed_tp2_ep4_with_retained_peer_packets_and_all_remote_cross_check(tmp
     cc = remote_sink.dependency_cross_check_reports[-1]
     assert cc.authority_flow_count == cc.cross_check_flow_count
     assert cc.authority_quiescent and cc.cross_check_quiescent
+
+
+def _ring_with_late_work(completion: tuple[str, ...], *, late: bool = True) -> ExecutionGraph:
+    """Four computations and a ring over their ranks, then work that nothing waits for."""
+
+    before = tuple(
+        ExecutionOperation(
+            f"kernel-{rank}",
+            rank,
+            f"cuda:{rank}:compute",
+            ComputeWork("kernel", nominal_duration_ps=12_000_000),
+        )
+        for rank in range(4)
+    )
+    ring = ExecutionOperation(
+        "ring",
+        0,
+        "cuda:0:nccl",
+        CollectiveWork("all-reduce", (0, 1, 2, 3), 9_000, "ring", channel_hint="attention"),
+        depends_on=tuple(operation.operation_id for operation in before),
+        correlation=OperationCorrelation(layer=0),
+    )
+    audit = ExecutionOperation(
+        "audit",
+        0,
+        "cuda:0:compute:late",
+        ComputeWork("audit", nominal_duration_ps=5_000_000),
+        depends_on=("ring",),
+    )
+    operations = (*before, ring, audit) if late else (*before, ring)
+    return ExecutionGraph("early-boundary", 0, 0, operations, completion)
+
+
+@pytest.mark.parametrize(
+    ("hosts", "peers", "ring_ps", "rounds"),
+    [
+        # 9,000 bytes in four parts at 450 GB/s, rounded up to a nanosecond
+        (("a", "a", "a", "a"), False, 6 * 5_000, 6),
+        (("a", "a", "b", "b"), False, 6 * NETWORK_PS, 6),
+        (("a", "a", "b", "b"), True, 6 * NETWORK_PS, 6),
+        # with every rank on its own node, one network run holds the whole ring
+        (("a", "b", "c", "d"), False, NETWORK_PS, 1),
+    ],
+)
+def test_an_early_boundary_waits_for_every_round_before_it(
+    tmp_path, hosts, peers, ring_ps, rounds
+):
+    """The projection counts graph artifacts, and a placement may split one into its rounds."""
+
+    record = StepRecord(
+        step_index=0,
+        virtual_time_ps=0,
+        num_sampled=1,
+        scheduled=[ScheduledRequest("req-0", RequestPhase.PREFILL, 1, context_length=1)],
+    )
+    network = (
+        {"peer_packet": _two_node_peer_config()}
+        if peers
+        else {"nvlink_bandwidth_bytes_per_second": 450_000_000_000}
+    )
+
+    def run(name: str, graph: ExecutionGraph) -> int:
+        sink = _without_the_simulator(
+            HtsimStepSink(
+                HtsimStepSinkConfig(
+                    profile="rnic-nn-fluid",
+                    tp_ranks=(0, 1, 2, 3),
+                    dims=_moe_dims(num_layers=1),
+                    workdir=tmp_path / name,
+                    provider=_FixedCompute(2_000),
+                    placement_manifest=_placement(hosts),
+                    emit_packet_breakdown=True,
+                    emit_bottleneck_report=True,
+                    **network,
+                )
+            )
+        )
+        result = sink.consume_graph(record, graph)
+        assert result is not None
+        sink.packet_breakdowns[-1].validate_result(result)
+        report = sink.bottleneck_reports[-1]
+        report.validate_result(result)
+        assert {entry.participant_width for entry in report.step.classes} == {None, 4}
+        waits_for = sink.locality_outcomes[-1].artifact_count
+        assert waits_for == 1 + rounds + (graph.completion_operation_ids == ("audit",))
+        return result.step_latency_ps
+
+    alone_ps = run("alone", _ring_with_late_work(("ring",), late=False))
+    assert alone_ps == 12_000_000 + ring_ps
+    assert run("early", _ring_with_late_work(("ring",))) == alone_ps
+    assert run("all", _ring_with_late_work(("audit",))) == alone_ps + 5_000_000
 
 
 def test_two_site_tp_chain_projects_and_violation_controls_reject():
