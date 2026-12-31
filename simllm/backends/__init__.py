@@ -248,6 +248,11 @@ from simllm.backends.step_attribution import (
     compare_step_ownership_flip,
     inspect_step_crossing,
 )
+from simllm.backends.step_goal import (
+    StepGoalBlock,
+    StepRecordsGoal,
+    render_step_records_goal,
+)
 from simllm.backends.step_lowerer import (
     ObservedStepLowerer,
     SerialStepLowerer,
@@ -460,9 +465,11 @@ __all__ = [
     "StepCollectiveTimingOutcome",
     "StepCrossingReport",
     "StepFabricJoinOutcome",
+    "StepGoalBlock",
     "StepLocalityOutcome",
     "StepNetworkOutcome",
     "StepOwnershipFlipComparison",
+    "StepRecordsGoal",
     "assert_bypass_artifact_identity",
     "attribute_step",
     "attribute_step_detail",
@@ -501,6 +508,7 @@ __all__ = [
     "project_rnic_bookkeeping_to_ledger",
     "read_bypass_artifacts",
     "render_dcqcn",
+    "render_step_records_goal",
     "render_topology",
     "rnic_bookkeeping_projection_from_json",
     "rnic_session_config_from_json",

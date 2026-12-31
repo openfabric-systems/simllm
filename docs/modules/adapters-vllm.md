@@ -73,7 +73,7 @@ the three abstract methods (`_init_executor`, `collective_rpc`,
   exact sampled request identities whenever `0 < num_sampled < len(scheduled)`
   or `SIMLLM_VLLM_SAMPLED_REQUEST_IDS=1`, closing CORE-17),
   hands it to an injected sink, and accumulates it on `step_records` for the
-  offline GOAL emission (VLLM-9). The exact count is the sum of the same
+  offline trace described below. The exact count is the sum of the same
   `produces_token` flags used to fabricate `ModelRunnerOutput` rows, including
   zero for a mid-prompt chunk and a drain record. An empty-batch step that
   carries completions is recorded as a
@@ -132,12 +132,90 @@ metrics stay meaningful) and `virtual` (return immediately, report sim-native
 metrics). Configuration that no vLLM flag carries comes from `SIMLLM_VLLM_*`
 environment variables (`MODE`, `KV_MEMORY_BYTES`, `GPU`, `PEAK_FLOPS`,
 `MEM_BANDWIDTH`, `EFFICIENCY`, `HOST_INIT_PS`, `TOKEN_ID`, `STEP_RECORDS`,
-`REPLAY_RUN`), documented in the executor module docstring. Objects (a
+`STEP_RESULTS`, `VIRTUAL_STATS`, `GPUS_PER_NODE`, `REPLAY_RUN`), documented in
+the executor module docstring. Objects (a
 provider, a host model, a sink) go through `configure()`, which reaches the
 executor only when the engine core runs in the same process (`LLM(...)`, or
 `VLLM_ENABLE_V1_MULTIPROCESSING=0`). Call `reset_configuration()` between
 independent in-process engines to clear every accumulated hook. An explicit
 constructor config takes priority over hooks and the environment.
+
+Statistics in virtual time (`simllm/adapters/vllm/stat_logger.py`,
+`virtual_stats.py`): under the virtual clock vLLM's own latency metrics say how
+fast the simulator ran. `SimStatLogger` implements vLLM's `StatLoggerBase` and
+computes them from the recorded steps instead. Each report becomes one JSON row
+(`simllm-vllm-virtual-stats-v1`): the interval, its prompt and generated tokens
+beside the counts of the engine's front end, first tokens, gaps between tokens,
+and for every finished request the time to first token, the mean time per
+output token as an exact fraction, the end-to-end latency and the token count,
+all in picoseconds.
+
+- Behind `vllm serve`, name three files. The engine core writes its steps and
+  their results, and the logger, which lives in the API server process, reads
+  them:
+
+  ```
+  SIMLLM_VLLM_VIRTUAL_STATS=stats.jsonl \
+  SIMLLM_VLLM_STEP_RECORDS=steps.jsonl \
+  SIMLLM_VLLM_STEP_RESULTS=results.jsonl \
+  vllm serve ...
+  ```
+
+  The general plugin `simllm_virtual_stats` offers the logger to vLLM only where
+  the first variable is set. The package metadata has no static
+  `vllm.stat_logger_plugins` entry on purpose: vLLM 0.27.1 turns its statistics
+  on as soon as it finds one such plugin, even under `--disable-log-stats`.
+- In one process, pass `functools.partial(SimStatLogger, path=...)` in
+  `stat_loggers`. The logger then reads the executor itself, which needs
+  `SimExecutorConfig(emit_sampled_request_ids=True)`.
+- A saved run needs no engine: feed `VirtualRequestStats.consume` from
+  `step_records_from_jsonl` and `step_results_from_jsonl`.
+
+The time to first token starts when a request is first scheduled
+(`ttft_origin: "first-schedule"`), so the time in the queue is missing unless a
+step sink that knows the arrivals reports request metrics (`"step-sink"`);
+VLLM-54 tracks that. Several data-parallel replicas or API server processes
+would share the files and are refused (VLLM-55).
+
+Declared placement (`declared_placement.py`): `SimExecutor.placement` is the
+declared manifest that vLLM's parallel flags imply, together with this engine's
+rank, its tensor-parallel and expert groups and its per-rank geometry. A sink
+that prices the network is built from it, so the sizes are written once, as
+vLLM flags:
+
+```python
+configure(step_sink=StepSinkFromPlacement(lambda placement: HtsimStepSink(
+    HtsimStepSinkConfig(
+        dims=placement.dims,
+        tp_ranks=placement.tp_ranks,
+        placement_manifest=placement.manifest,
+        ...,
+    ))))
+```
+
+vLLM refuses more than one node for a custom executor class, so no flag says how
+many GPUs a node holds; `SIMLLM_VLLM_GPUS_PER_NODE` (default 8) does. A sink that
+is configured directly is used as before.
+
+Offline trace: `SimExecutor.render_goal_trace()` renders every step of a run
+into one GOAL trace ([goal](goal.md)), and a single network simulation times the
+run. The moments at which the engine waited for a request stay in the trace as
+release times; `keep_idle_gaps=False` drops them. The trace is the serial chain
+of the single-step renderer: computation and communication do not overlap, and
+the engine's own time between steps is not in it. Several pipeline stages are
+refused (VLLM-53). Mind the size: the time of the pinned network simulator grows
+with the square of the number of messages (HTSIM-42).
+
+Stand-in engine (`simllm/adapters/vllm_standin/`): inside `standin_vllm()` the
+adapter is loaded against transcribed vLLM 0.27.1 types, and `StandinEngine`
+drives the real `SimExecutor` through the initialization calls, the scheduler
+and the pipeline batch queue. It needs neither vLLM nor torch nor a GPU, so CI
+runs the adapter from end to end. It covers text requests that end at their
+token limit, with chunked prefill, one or several pipeline stages, both of
+vLLM's model runners and stat loggers. Prefix caching, preemption, speculative
+decoding, structured output and asynchronous scheduling are not transcribed.
+When the pin moves, `python -m simllm.adapters.vllm_standin.parity` lists every
+point in which the transcription differs from the installed vLLM.
 
 Disaggregated session driver (`simllm/adapters/vllm/pd_session.py`):
 
@@ -411,9 +489,16 @@ serialization, manifest assembly, the discovery helpers) are unit-tested
 from transcribed inputs in `tests/test_adapters_vllm.py`. The mirror tests use
 those same inputs against both the no-vLLM stand-in and the installed real
 v0.27.1 `Worker`; the test module never imports vLLM directly. The executor
-class itself, its RPC table and the streaming JSONL dump are exercised by a
-real end-to-end run, not by a complete unit stand-in (VLLM-5 tracks that CI
-harness):
+class itself, its RPC table and the streaming JSONL dump run in CI on the
+stand-in engine (`tests/test_vllm_adapter_completeness.py`).
+[The adapter completeness study](../../examples/vllm_adapter_completeness_v1/RESULTS.md)
+ties that engine to the pinned release and closes VLLM-3, VLLM-5, VLLM-7 and
+VLLM-9: it reproduces the recorded initialization order, schedules, pipeline
+events and step times of vLLM 0.27.1, its transcribed types show no difference
+from the installed ones, the statistics in virtual time equal their closed form
+exactly at tensor widths 2, 4 and 8, the derived manifests are byte-identical to
+declared ones, and a joined trace of up to 256 steps completes at exactly the
+sum of its steps. Live runs came first:
 on 2026-08-04 a live vLLM v0.26.0 from a machine-local pinned environment,
 whose resolved historical path is intentionally omitted, used in-process
 `LLM(...)` with `VLLM_ENABLE_V1_MULTIPROCESSING=0` and drove
@@ -1150,21 +1235,6 @@ so its frozen bytes keep the name and no new task may take it.
   the implemented Granite schedule and the producer-disabled serial path
   exactly.
 
-- VLLM-3 (Completeness; P2; S): sim-native metrics export via a
-  `vllm.stat_logger_plugins` stat logger for virtual-time runs.
-
-- VLLM-5 (Completeness; P2; M): CI harness with transcribed stand-ins for the
-  vLLM types (`Executor`, `ModelRunnerOutput`, `FullAttentionSpec`,
-  `CompilationTimes`) so the init-RPC sequence and the step loop run end to
-  end without a GPU stack installed.
-
-- VLLM-7 (Completeness; P2; S): the placement-side builder exists,
-  `simllm.placement.declared_manifest` computes a `source="declared"` manifest
-  from tp/pp/dp in the DP x PP x TP layout order, and the M4 closed-loop runs
-  drive the sink off it. Remaining half: `SimExecutor` deriving that declared
-  manifest from its own `ParallelConfig` automatically (today the caller
-  constructs it by hand and must keep the sizes in sync with the vLLM flags).
-
 - VLLM-8 (Completeness; P2; L): generate-only today. Speculative decoding and
   structured output are refused with explicit errors (fabricated tokens would
   silently model 0% draft acceptance or first-token grammar deaths); pooling
@@ -1174,6 +1244,24 @@ so its frozen bytes keep the name and no new task may take it.
   parallelism, DBO and asynchronous scheduling. Extend each with captured
   stage/tensor semantics and an exact disabled-path regression before enabling it.
 
-- VLLM-9 (Completeness; P2; M): render the accumulated `step_records` into a
-  `simllm.core.GoalTrace` (the offline open-loop mode's second half; the
-  records already carry phases, token counts and completions).
+- VLLM-53 (Completeness; P2; M): export a run with several pipeline stages as
+  one GOAL trace. `SimExecutor.render_goal_trace` refuses it, because it chains
+  whole steps and the stages of consecutive steps overlap. Give every stage its
+  own ranks and compute chain, carry the stage-boundary transfer and the return
+  of the sampled token that the dense pipeline timing already prices, and let a
+  step start on a stage as soon as that stage is free. An export with one stage
+  must stay byte-identical.
+
+- VLLM-54 (Completeness; P2; M): count the time in the queue. The executor
+  never learns when a request arrived, so `SimStatLogger` starts the time to
+  first token at the first schedule unless a step sink reports request metrics.
+  Carry an arrival in virtual time from the load generator to the statistics,
+  under its own `ttft_origin`, for the in-process engine and for `vllm serve`.
+  Without an arrival the rows must stay byte-identical.
+
+- VLLM-55 (Completeness; P2; S): step files for several data-parallel replicas
+  and API servers. The engine cores of one deployment inherit one environment,
+  so `SIMLLM_VLLM_STEP_RECORDS` and `SIMLLM_VLLM_STEP_RESULTS` name the same
+  files for all of them, and the stat logger refuses the combination. Give every
+  replica files of its own and every logger the matching pair. A single replica
+  keeps the names as given.

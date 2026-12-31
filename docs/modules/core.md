@@ -51,7 +51,9 @@ own modules.
 - Record serialization both ways: `step_record_to_json`,
   `step_records_to_json`, `write_step_records`, `step_record_from_json` and
   `step_records_from_jsonl`, plus `step_result_to_json` and
-  `step_result_from_json` for full results.
+  `step_result_from_json` for full results. `simllm.core.step_io` has the two
+  ends of a results file: `StepResultStream` appends one line per step as a run
+  goes, and `step_results_from_jsonl` reads them back.
 
 ### Disaggregated serving boundary
 

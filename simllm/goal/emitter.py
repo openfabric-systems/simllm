@@ -192,13 +192,52 @@ class RankProgram:
     rank: int
     _ops: list[GoalOperation] = field(default_factory=list)
     _deps: list[GoalDependency] = field(default_factory=list)
+    #: labels of ``_ops``, kept beside the list so that checking one dependency
+    #: does not walk every operation of the rank
+    _labels: set[str] = field(default_factory=set, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self._labels.update(operation.label for operation in self._ops)
+
+    @property
+    def operations(self) -> tuple[GoalOperation, ...]:
+        """Return this rank's operations in program order."""
+
+        return tuple(self._ops)
+
+    @property
+    def dependencies(self) -> tuple[GoalDependency, ...]:
+        """Return this rank's dependencies in the order they were declared."""
+
+        return tuple(self._deps)
+
+    def has_label(self, label: str) -> bool:
+        """Whether an operation of this rank carries ``label``."""
+
+        return label in self._labels
 
     def _add(self, text: str, operation_id: str | None = None) -> str:
         if operation_id is not None:
             _text(operation_id, "operation_id")
         label = f"r{self.rank}op{len(self._ops)}"
         self._ops.append(GoalOperation(self.rank, label, text, operation_id))
+        self._labels.add(label)
         return label
+
+    def copy_operation(self, operation: GoalOperation) -> str:
+        """Append a copy of ``operation`` under this program's next label.
+
+        The text and the semantic owner are kept; the caller maps the old
+        label to the returned one.
+        """
+
+        if not isinstance(operation, GoalOperation):
+            raise TypeError("operation: expected GoalOperation")
+        if operation.rank != self.rank:
+            raise ValueError(
+                f"operation of rank {operation.rank} cannot be copied to rank {self.rank}"
+            )
+        return self._add(operation.text, operation.operation_id)
 
     def calc(
         self,
@@ -261,10 +300,9 @@ class RankProgram:
         relation: str,
         provenance: GoalDependencyProvenance | None,
     ) -> None:
-        labels = {operation.label for operation in self._ops}
-        if op not in labels:
+        if op not in self._labels:
             raise ValueError(f"dependency operation label {op!r} is not present on rank {self.rank}")
-        if after not in labels:
+        if after not in self._labels:
             raise ValueError(
                 f"dependency predecessor label {after!r} is not present on rank {self.rank}"
             )
@@ -322,13 +360,9 @@ class GoalTrace:
                 raise ValueError(
                     f"message.{field_name}: rank {rank} is outside num_ranks={self.num_ranks}"
                 )
-        source_labels = {operation.label for operation in self._ranks[message.source_rank]._ops}
-        destination_labels = {
-            operation.label for operation in self._ranks[message.destination_rank]._ops
-        }
-        if message.send_label not in source_labels:
+        if not self._ranks[message.source_rank].has_label(message.send_label):
             raise ValueError("message.send_label: not present on the source rank")
-        if message.receive_label not in destination_labels:
+        if not self._ranks[message.destination_rank].has_label(message.receive_label):
             raise ValueError("message.receive_label: not present on the destination rank")
         self._messages.append(message)
 

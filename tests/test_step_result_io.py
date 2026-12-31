@@ -15,6 +15,7 @@ from simllm.core import (
     step_result_from_json,
     step_result_to_json,
 )
+from simllm.core.step_io import StepResultStream, step_results_from_jsonl
 
 
 def _additive(multiplier: int = 1) -> AdditiveVisitTotals:
@@ -171,3 +172,24 @@ def test_writer_revalidates_mutable_step_result():
     result.step_index = True
     with pytest.raises(ValueError, match="expected an integer"):
         step_result_to_json(result)
+
+
+def test_a_result_stream_starts_empty_and_reads_back(tmp_path):
+    path = tmp_path / "run" / "results.jsonl"
+    StepResultStream(path).append(StepResult(9, 1, 1))
+    stream = StepResultStream(path)  # the file of the earlier run is emptied at once
+    assert stream.path == path and path.read_bytes() == b""
+
+    results = [
+        StepResult(0, 9, 109, request_metrics=(_prefill(), _decode())),
+        StepResult(1, 0, 109),
+    ]
+    for result in results:
+        stream.append(result)
+    assert step_results_from_jsonl(path) == results
+    assert path.read_bytes().count(b"\n") == 2 and b"\r" not in path.read_bytes()
+
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write("\n{}\n")  # blank lines are skipped, bad ones are named
+    with pytest.raises(ValueError, match=r"results\.jsonl:4: "):
+        step_results_from_jsonl(path)

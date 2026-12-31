@@ -410,6 +410,8 @@ def _publish_executor_step(
             prepared.released_sending_ids, runtime.clock.now_ps
         )
     executor.step_results.append(result)
+    if executor._runtime.result_stream is not None:
+        executor._runtime.result_stream.append(result)
     executor._pending_output = prepared.model_output
     return prepared.model_output
 

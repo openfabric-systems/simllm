@@ -39,13 +39,18 @@ successful call emits a zero-time boundary event, lowers to ``CollectiveWork``,
 and enters the COMP-15 stack skeleton for multi-rank groups. Runtime completion
 projection and communication timing are intentionally not part of this slice.
 
+``SimStatLogger`` reports the request latencies of a run in virtual time.
+``SIMLLM_VLLM_VIRTUAL_STATS`` offers it to vLLM
+(:mod:`simllm.adapters.vllm.stat_logger`).
+
 Environment variables read by the executor (full table in
 :mod:`simllm.adapters.vllm.executor`): ``SIMLLM_VLLM_MODE``,
 ``SIMLLM_VLLM_KV_MEMORY_BYTES``, ``SIMLLM_VLLM_GPU``,
 ``SIMLLM_VLLM_PEAK_FLOPS``, ``SIMLLM_VLLM_MEM_BANDWIDTH``,
 ``SIMLLM_VLLM_EFFICIENCY``, ``SIMLLM_VLLM_HOST_INIT_PS``,
 ``SIMLLM_VLLM_TOKEN_ID``, ``SIMLLM_VLLM_STEP_RECORDS``,
-``SIMLLM_VLLM_REPLAY_RUN``.
+``SIMLLM_VLLM_STEP_RESULTS``, ``SIMLLM_VLLM_REPLAY_RUN``,
+``SIMLLM_VLLM_GPUS_PER_NODE``, ``SIMLLM_VLLM_VIRTUAL_STATS``.
 The worker-only entry gate is ``SIMLLM_VLLM_WORKER_MODE=skeleton``.
 
 Exports are resolved lazily through the module ``__getattr__``, so importing
@@ -165,6 +170,22 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         "moe_activation_precision_from_vllm_config",
     ),
     "write_step_records": ("executor", "write_step_records"),
+    "ExecutorPlacement": ("declared_placement", "ExecutorPlacement"),
+    "StepSinkFromPlacement": ("declared_placement", "StepSinkFromPlacement"),
+    "declared_manifest_from_vllm_config": (
+        "declared_placement",
+        "declared_manifest_from_vllm_config",
+    ),
+    "executor_placement": ("declared_placement", "executor_placement"),
+    "VIRTUAL_STATS_SCHEMA": ("stat_logger", "VIRTUAL_STATS_SCHEMA"),
+    "SimStatLogger": ("stat_logger", "SimStatLogger"),
+    "ExecutorStepSource": ("virtual_stats", "ExecutorStepSource"),
+    "FinishedRequest": ("virtual_stats", "FinishedRequest"),
+    "FirstToken": ("virtual_stats", "FirstToken"),
+    "StreamStepSource": ("virtual_stats", "StreamStepSource"),
+    "VirtualInterval": ("virtual_stats", "VirtualInterval"),
+    "VirtualRequestStats": ("virtual_stats", "VirtualRequestStats"),
+    "register_virtual_stats": ("virtual_stats", "register_virtual_stats"),
     "ReplayServingSnapshot": ("replay", "ReplayServingSnapshot"),
     "ReplayTokenSource": ("replay", "ReplayTokenSource"),
     "sample_adapter_tokens": ("replay", "sample_adapter_tokens"),
@@ -258,12 +279,17 @@ __all__ = [
     "SKELETON_INIT_CALL_SEQUENCE",
     "SKELETON_STEP_CALL_SEQUENCE",
     "SKELETON_WORKER_MODE",
+    "VIRTUAL_STATS_SCHEMA",
     "VLLM_KV_PROJECTION_SCHEMA",
     "VLLM_KV_PROJECTION_SCHEMA_V2",
     "VLLM_KV_PROJECTION_SCHEMA_V3",
     "WORKER_MODE_ENV",
+    "ExecutorPlacement",
+    "ExecutorStepSource",
     "ExpertGroupStepSink",
     "ExpertParallelGeometry",
+    "FinishedRequest",
+    "FirstToken",
     "GraniteScheduleTiming",
     "GroupCoordinatorEvent",
     "GroupCoordinatorObserver",
@@ -284,9 +310,14 @@ __all__ = [
     "SimGroupCoordinator",
     "SimModelRunner",
     "SimModelRunnerOutput",
+    "SimStatLogger",
     "SimWorker",
+    "StepSinkFromPlacement",
     "StepTranslator",
+    "StreamStepSource",
     "TranslatedStep",
+    "VirtualInterval",
+    "VirtualRequestStats",
     "VllmBatchSlice",
     "VllmDisaggregatedSession",
     "VllmKvGeometry",
@@ -308,7 +339,9 @@ __all__ = [
     "capture_vllm_native_step",
     "collective_capture_enabled",
     "configure",
+    "declared_manifest_from_vllm_config",
     "estimate_step_latency_ps",
+    "executor_placement",
     "expert_group_ranks",
     "expert_parallel_geometry",
     "fabricate_sampled_tokens",
@@ -327,6 +360,7 @@ __all__ = [
     "placement_entry",
     "read_vllm_kv_sidecar",
     "register_collective_timing_hooks",
+    "register_virtual_stats",
     "reset_configuration",
     "sample_adapter_tokens",
     "skeleton_mode_enabled",

@@ -48,10 +48,16 @@ Environment variable            Meaning (default)
 ``SIMLLM_VLLM_STEP_RECORDS``    JSONL path for the step records; each record
                                 is appended the moment its step completes
                                 (unset).
+``SIMLLM_VLLM_STEP_RESULTS``    JSONL path for the step results; each one is
+                                appended right after its record, and the file
+                                is emptied when the executor is built. Together
+                                with the records it feeds the virtual-time
+                                stat logger from another process (unset).
 ``SIMLLM_VLLM_SAMPLED_REQUEST_IDS``
                                 ``1`` adds exact sampled identities to each
                                 step projection; ``0`` retains accepted
-                                count-only record bytes (``0``).
+                                count-only record bytes (``0``, or ``1`` when
+                                ``SIMLLM_VLLM_VIRTUAL_STATS`` is set).
 ``SIMLLM_VLLM_NATIVE_STEPS``    JSONL path pairing the native scheduler fields
                                 with their step projection (unset).
 ``SIMLLM_VLLM_REPLAY_RUN``      joined ``simllm-preplay-replay-run-v1`` JSON
@@ -64,6 +70,13 @@ Environment variable            Meaning (default)
                                 the absent-observation path (``off``).
 ``SIMLLM_VLLM_POOL_ROLE``       declares this engine instance as ``single``,
                                 ``prefill``, or ``decode`` (``single``).
+``SIMLLM_VLLM_GPUS_PER_NODE``   GPUs per node in the declared placement that
+                                the executor derives from vLLM's own parallel
+                                sizes (``8``).
+``SIMLLM_VLLM_VIRTUAL_STATS``   JSONL path that turns on
+                                :class:`simllm.adapters.vllm.SimStatLogger`,
+                                which reports request latencies in virtual time
+                                (unset).
 ``SIMLLM_VLLM_WORKER_MODE``     ``skeleton`` enables the flagged
                                 :class:`simllm.adapters.vllm.SimWorker` path.
                                 Any other value is rejected when that worker
@@ -97,6 +110,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
+from functools import cached_property
 from numbers import Integral
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
@@ -139,10 +153,14 @@ from simllm.core import (
     step_records_to_json,
     write_step_records,
 )
+from simllm.core.step_io import StepResultStream
 from simllm.traffic import MoeActivationPrecision
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     from vllm.config import VllmConfig
+
+    from simllm.adapters.vllm.declared_placement import ExecutorPlacement
+    from simllm.backends import StepRecordsGoal
 
 logger = logging.getLogger(__name__)
 
@@ -342,6 +360,8 @@ class SimExecutorConfig:
     observed_schedule: str = OBSERVED_SCHEDULE_OFF
     pool_role: str = "single"
     directional_moe_precision: bool = True
+    step_results_path: str | None = None
+    gpus_per_node: int = 8
 
     def __post_init__(self) -> None:
         if self.mode not in ("virtual", "paced"):
@@ -359,6 +379,16 @@ class SimExecutorConfig:
             )
         if self.kv_memory_bytes <= 0:
             raise ValueError("SIMLLM_VLLM_KV_MEMORY_BYTES must be positive")
+        if self.step_results_path and self.step_results_path == self.step_records_path:
+            raise ValueError(
+                "SIMLLM_VLLM_STEP_RECORDS and SIMLLM_VLLM_STEP_RESULTS name the "
+                f"same file {self.step_results_path!r}"
+            )
+        if type(self.gpus_per_node) is not int or self.gpus_per_node < 1:
+            raise ValueError(
+                "SIMLLM_VLLM_GPUS_PER_NODE must be an integer of at least 1, "
+                f"got {self.gpus_per_node!r}"
+            )
         if not isinstance(self.emit_sampled_request_ids, bool):
             raise TypeError("emit_sampled_request_ids must be a boolean")
         if not isinstance(self.directional_moe_precision, bool):
@@ -407,7 +437,10 @@ class SimExecutorConfig:
             token_id=_env_int(env, "SIMLLM_VLLM_TOKEN_ID", None),
             step_records_path=_env_str(env, "SIMLLM_VLLM_STEP_RECORDS", None),
             emit_sampled_request_ids=_env_bool(
-                env, "SIMLLM_VLLM_SAMPLED_REQUEST_IDS", False
+                env,
+                "SIMLLM_VLLM_SAMPLED_REQUEST_IDS",
+                # the virtual-time statistics cannot do without the identities
+                bool(_env_str(env, "SIMLLM_VLLM_VIRTUAL_STATS", None)),
             ),
             native_step_capture_path=_env_str(
                 env, "SIMLLM_VLLM_NATIVE_STEPS", None
@@ -428,6 +461,8 @@ class SimExecutorConfig:
                 _env_bool(env, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
                 and _env_bool(env, "SIMLLM_VLLM_MOE_DIRECTIONAL_PRECISION", True)
             ),
+            step_results_path=_env_str(env, "SIMLLM_VLLM_STEP_RESULTS", None),
+            gpus_per_node=_env_int(env, "SIMLLM_VLLM_GPUS_PER_NODE", 8),
         )
 
     def gpu_spec(self) -> GpuSpec:
@@ -1684,6 +1719,11 @@ class _SimStepRuntime:
             if is_authority and config.step_records_path
             else None
         )
+        self.result_stream = (
+            StepResultStream(config.step_results_path)
+            if is_authority and config.step_results_path
+            else None
+        )
         self.native_step_stream = (
             VllmNativeStepCaptureStream(config.native_step_capture_path)
             if is_authority and config.native_step_capture_path
@@ -1770,6 +1810,8 @@ class _SimStepRuntime:
             self.step_results.append(result)
             if self.record_stream is not None:
                 self.record_stream.append(record)
+            if self.result_stream is not None:
+                self.result_stream.append(result)
             self.clock.advance_to(max(result.completed_at_ps, self.clock.now_ps))
             if self.config.mode == "paced" and result.step_latency_ps > 0:
                 time.sleep(result.step_latency_ps / PS_PER_SECOND)
@@ -1790,18 +1832,18 @@ class _SimStepRuntime:
         elif self.step_sink is not None:
             self.step_sink(record)
         if self.is_authority:
-            self.step_records.append(record)
-            self.step_results.append(
-                result
-                if result is not None
-                else StepResult(
+            if result is None:
+                result = StepResult(
                     step_index=record.step_index,
                     step_latency_ps=0,
                     completed_at_ps=self.clock.now_ps,
                 )
-            )
+            self.step_records.append(record)
+            self.step_results.append(result)
             if self.record_stream is not None:
                 self.record_stream.append(record)
+            if self.result_stream is not None:
+                self.result_stream.append(result)
         return True
 
 
@@ -1850,6 +1892,11 @@ class SimExecutor(_ExecutorBase):
     ) -> None:
         if _VLLM_IMPORT_ERROR is not None:
             raise _missing_vllm_error()
+        from simllm.adapters.vllm.declared_placement import (
+            StepSinkFromPlacement,
+            executor_placement,
+        )
+
         self.config = (
             config
             if config is not None
@@ -1883,6 +1930,11 @@ class SimExecutor(_ExecutorBase):
             )
         )
         self.step_sink: StepSink | None = step_sink or _HOOKS.step_sink
+        if isinstance(self.step_sink, StepSinkFromPlacement):
+            self.placement = executor_placement(
+                vllm_config, gpus_per_node=self.config.gpus_per_node
+            )
+            self.step_sink = self.step_sink.resolve(self.placement)
         self.replay = (
             ReplayTokenSource.from_path(
                 self.config.replay_run_path,
@@ -1979,6 +2031,20 @@ class SimExecutor(_ExecutorBase):
             self.config.mode,
             self.gpu.name,
             PINNED_VLLM_VERSION,
+        )
+
+    @cached_property
+    def placement(self) -> ExecutorPlacement:
+        """The declared placement that the engine's own flags imply.
+
+        Derived on first use: the manifest builder may refuse an expert layout,
+        and a run that never asks for a placement must not fail over it.
+        """
+
+        from simllm.adapters.vllm.declared_placement import executor_placement
+
+        return executor_placement(
+            self.vllm_config, gpus_per_node=self.config.gpus_per_node
         )
 
     @property
@@ -2338,6 +2404,51 @@ class SimExecutor(_ExecutorBase):
             logger.info(
                 "SimExecutor: %d step records streamed to %s", len(self.step_records), path
             )
+
+    def render_goal_trace(
+        self,
+        *,
+        keep_idle_gaps: bool = True,
+        num_goal_ranks: int | None = None,
+        base_tag: int = 1000,
+    ) -> StepRecordsGoal:
+        """Render every step so far as one GOAL trace, for one network run.
+
+        This is the second half of the offline mode: the engine ran to the end
+        under virtual time, and the trace replays its steps on the ranks of
+        :attr:`placement` with this executor's geometry and compute model. See
+        :func:`simllm.backends.render_step_records_goal` for what the trace
+        contains. ``keep_idle_gaps`` keeps the times at which the engine waited
+        for a request; without it every step follows the previous one.
+        """
+
+        if self.pp_size > 1:
+            raise NotImplementedError(
+                "a GOAL trace chains the steps of one tensor-parallel group, "
+                f"and the {self.pp_size} pipeline stages of this engine overlap; "
+                "tracked by VLLM-53"
+            )
+        from simllm.backends import SerialStepLowererConfig, render_step_records_goal
+
+        return render_step_records_goal(
+            self.step_records,
+            SerialStepLowererConfig(
+                dims=self.dims,
+                tp_ranks=self.placement.tp_ranks,
+                # the same rule as _bind_expert_group: only a reducing
+                # all-to-all puts expert traffic on the network
+                ep_ranks=(
+                    self.ep_ranks if self.expert_parallel.renders_expert_combine else None
+                ),
+                provider=self.compute_provider,
+                gpu=self.gpu,
+                host_model=self.host_model,
+                moe_activation_precision=self.moe_activation_precision,
+            ),
+            results=self.step_results if keep_idle_gaps else None,
+            num_goal_ranks=num_goal_ranks,
+            base_tag=base_tag,
+        )
 
     def dump_step_records(self, path: str | Path | None = None) -> Path | None:
         """Rewrite the full accumulated record set, for a caller-chosen path.

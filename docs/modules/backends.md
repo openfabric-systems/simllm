@@ -507,6 +507,10 @@ backend submodules.
   operations. Explicit framework observations bypass the fallback schedule and
   are enveloped without reconstructing framework policy. JSON-round-tripped
   graphs replay through `render_serial_execution_graph_goal`.
+- `render_step_records_goal` + `StepRecordsGoal`: a recorded run of steps as one
+  GOAL trace for a single network simulation. `SerialStepLowerer` prices every
+  step and `render_step_goal` renders it; [goal](goal.md) says how the steps are
+  joined.
 - `SerialStepLowererConfig.routed_compute` explicitly selects the causal routed
   schedule: attention, dispatch, per-owner expert projections, combine and
   output. `DeviceRuntimeStepSink` executes this graph through its existing
@@ -2211,6 +2215,15 @@ model the two flows as separate nodes and say so.
   endpoint-generated notification reproduces the measured 283 CNP per second
   per congested queue pair within 30 percent, and both paths off preserve
   every accepted result byte for byte.
+- HTSIM-42 (Completeness; P2; M): long traces on the null-network profiles. The
+  run time of `rnic-nn-fluid` and `rnic-nn` grows with the square of the number
+  of messages, or faster. `RnicFluidManifold` never drops a finished flow and
+  walks the whole table at every event; the packet profile scales the same way.
+  For one whole-run trace at width 4 over 4 layers, 8 steps (1,536 messages)
+  take 0.6 s, 64 steps (12,288) 25 s and 256 steps (49,152) 13 minutes on
+  `rnic-nn-fluid`, so this and not the export limits the offline mode. Retire a
+  flow once its completion has been reported. Completion times and CSV rows must
+  stay byte-identical.
 - ATLAHS-1 (Completeness; P2; S): correct the vendored-fallback wording (the
   vendored htsim tree
   cannot satisfy the resolver) and pin a known-good HTSIM commit. Audited on

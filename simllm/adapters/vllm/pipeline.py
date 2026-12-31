@@ -311,6 +311,8 @@ class PipelineController:
                 runtime.step_results.append(result)
                 if runtime.record_stream is not None:
                     runtime.record_stream.append(record)
+                if runtime.result_stream is not None:
+                    runtime.result_stream.append(result)
                 if runtime.config.mode == "paced" and runtime.clock.now_ps > previous:
                     time.sleep((runtime.clock.now_ps - previous) / 1_000_000_000_000)
             self.pending.popleft()
