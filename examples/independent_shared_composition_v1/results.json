@@ -1,0 +1,429 @@
+{
+  "behavioral_instances": {
+    "observations": {
+      "B1_grid": {
+        "200g_load1_m16": {
+          "fabric_service_ps": 29990400,
+          "step0_compute_ps": 5254000,
+          "step0_makespan_ps": 35244400,
+          "tpot_ps": 39261000,
+          "ttft_fabric_ps": 29990400,
+          "ttft_ps": 35244400
+        },
+        "200g_load1_m32": {
+          "fabric_service_ps": 33984000,
+          "step0_compute_ps": 5266000,
+          "step0_makespan_ps": 39250000,
+          "tpot_ps": 47284200,
+          "ttft_fabric_ps": 33984000,
+          "ttft_ps": 39250000
+        },
+        "200g_load1_m8": {
+          "fabric_service_ps": 27993600,
+          "step0_compute_ps": 5248000,
+          "step0_makespan_ps": 33241600,
+          "tpot_ps": 35250400,
+          "ttft_fabric_ps": 27993600,
+          "ttft_ps": 33241600
+        },
+        "200g_load2_m16": {
+          "fabric_service_ps": 30489600,
+          "step0_compute_ps": 5254000,
+          "step0_makespan_ps": 35743600,
+          "tpot_ps": 39593800,
+          "ttft_fabric_ps": 30489600,
+          "ttft_ps": 35743600
+        },
+        "200g_load2_m32": {
+          "fabric_service_ps": 35315200,
+          "step0_compute_ps": 5266000,
+          "step0_makespan_ps": 40581200,
+          "tpot_ps": 48282600,
+          "ttft_fabric_ps": 35315200,
+          "ttft_ps": 40581200
+        },
+        "200g_load2_m8": {
+          "fabric_service_ps": 28160000,
+          "step0_compute_ps": 5248000,
+          "step0_makespan_ps": 33408000,
+          "tpot_ps": 35416800,
+          "ttft_fabric_ps": 28160000,
+          "ttft_ps": 33408000
+        },
+        "200g_load3_m16": {
+          "fabric_service_ps": 30988800,
+          "step0_compute_ps": 5254000,
+          "step0_makespan_ps": 36242800,
+          "tpot_ps": 40259400,
+          "ttft_fabric_ps": 30988800,
+          "ttft_ps": 36242800
+        },
+        "200g_load3_m32": {
+          "fabric_service_ps": 36979200,
+          "step0_compute_ps": 5266000,
+          "step0_makespan_ps": 42245200,
+          "tpot_ps": 53908200,
+          "ttft_fabric_ps": 36979200,
+          "ttft_ps": 42245200
+        },
+        "200g_load3_m8": {
+          "fabric_service_ps": 28326400,
+          "step0_compute_ps": 5248000,
+          "step0_makespan_ps": 33574400,
+          "tpot_ps": 35583200,
+          "ttft_fabric_ps": 28326400,
+          "ttft_ps": 33574400
+        },
+        "400g_load1_m16": {
+          "fabric_service_ps": 26995200,
+          "step0_compute_ps": 5254000,
+          "step0_makespan_ps": 32249200,
+          "tpot_ps": 34269000,
+          "ttft_fabric_ps": 26995200,
+          "ttft_ps": 32249200
+        },
+        "400g_load1_m32": {
+          "fabric_service_ps": 28992000,
+          "step0_compute_ps": 5266000,
+          "step0_makespan_ps": 34258000,
+          "tpot_ps": 38298600,
+          "ttft_fabric_ps": 28992000,
+          "ttft_ps": 34258000
+        },
+        "400g_load1_m8": {
+          "fabric_service_ps": 25996800,
+          "step0_compute_ps": 5248000,
+          "step0_makespan_ps": 31244800,
+          "tpot_ps": 32255200,
+          "ttft_fabric_ps": 25996800,
+          "ttft_ps": 31244800
+        },
+        "400g_load2_m16": {
+          "fabric_service_ps": 27244800,
+          "step0_compute_ps": 5254000,
+          "step0_makespan_ps": 32498800,
+          "tpot_ps": 34435400,
+          "ttft_fabric_ps": 27244800,
+          "ttft_ps": 32498800
+        },
+        "400g_load2_m32": {
+          "fabric_service_ps": 29657600,
+          "step0_compute_ps": 5266000,
+          "step0_makespan_ps": 34923600,
+          "tpot_ps": 38797800,
+          "ttft_fabric_ps": 29657600,
+          "ttft_ps": 34923600
+        },
+        "400g_load2_m8": {
+          "fabric_service_ps": 26080000,
+          "step0_compute_ps": 5248000,
+          "step0_makespan_ps": 31328000,
+          "tpot_ps": 32338400,
+          "ttft_fabric_ps": 26080000,
+          "ttft_ps": 31328000
+        },
+        "400g_load3_m16": {
+          "fabric_service_ps": 27494400,
+          "step0_compute_ps": 5254000,
+          "step0_makespan_ps": 32748400,
+          "tpot_ps": 34768200,
+          "ttft_fabric_ps": 27494400,
+          "ttft_ps": 32748400
+        },
+        "400g_load3_m32": {
+          "fabric_service_ps": 30489600,
+          "step0_compute_ps": 5266000,
+          "step0_makespan_ps": 35755600,
+          "tpot_ps": 39297000,
+          "ttft_fabric_ps": 30489600,
+          "ttft_ps": 35755600
+        },
+        "400g_load3_m8": {
+          "fabric_service_ps": 26163200,
+          "step0_compute_ps": 5248000,
+          "step0_makespan_ps": 31411200,
+          "tpot_ps": 32421600,
+          "ttft_fabric_ps": 26163200,
+          "ttft_ps": 31411200
+        }
+      },
+      "B1_live_granite_tp4": {
+        "200g_load1": {
+          "max_tpot_ps": 705822720,
+          "max_ttft_ps": 1452933120
+        },
+        "200g_load2": {
+          "max_tpot_ps": 747133440,
+          "max_ttft_ps": 1453099520
+        },
+        "400g_load1": {
+          "max_tpot_ps": 678543360,
+          "max_ttft_ps": 1377730560
+        },
+        "400g_load2": {
+          "max_tpot_ps": 699198720,
+          "max_ttft_ps": 1377813760
+        }
+      },
+      "B1_midflight": {
+        "e0_isolated_completed_at_ps": 34258000,
+        "e0_midflight_completed_at_ps": 34709200,
+        "e1_arrival_at_ps": 7200000
+      },
+      "B2_peer_packet": {
+        "contended_32_nvlink_ps": 16735440,
+        "contended_8_nvlink_ps": 4201680,
+        "contended_slow_8_nvlink_ps": 8401360,
+        "isolated_32_completed_at_ps": 13906960,
+        "isolated_8_nvlink_ps": 2374080,
+        "live_granite_tp4": {
+          "load1": {
+            "max_tpot_ps": 177060000,
+            "max_ttft_ps": 484680000
+          },
+          "load2": {
+            "max_tpot_ps": 265476000,
+            "max_ttft_ps": 811040000
+          }
+        },
+        "midflight_32_completed_at_ps": 21305120
+      },
+      "B3_destination_sharing_2p1d_vs_2p2d": {
+        "disjoint_2p2d_r0_handoff_duration_ps": 24163200,
+        "disjoint_2p2d_r2_prefill_eligible_at_ps": 119587200,
+        "shared_2p1d_r0_handoff_duration_ps": 25993600,
+        "shared_2p1d_r2_prefill_eligible_at_ps": 121417600
+      }
+    },
+    "score": {
+      "passed": 16,
+      "total": 16
+    },
+    "status": {
+      "B1.1_400g_load_scaling_and_live_granite": true,
+      "B1.2_200g_load_scaling_and_live_granite": true,
+      "B1.3_400g_message_size_scaling_under_load2": true,
+      "B1.4_200g_message_size_scaling_under_load2": true,
+      "B1.5_rate_scaling_200g_vs_400g_and_fabric_attribution": true,
+      "B1.6_midflight_arrival_late_completion": true,
+      "B2.1_peer_packet_2engine_contention_and_live_granite": true,
+      "B2.2_peer_packet_midflight_late_completion": true,
+      "B2.3_peer_packet_payload_quadrupling_scaling": true,
+      "B2.4_peer_packet_rate_halving_kernel_invariance": true,
+      "B3.1_tight_retention_delays_r1_vs_unretained_and_ample": true,
+      "B3.2_tight_retention_200g_exceeds_400g_stall": true,
+      "B3.3_tight_retention_16tok_exceeds_8tok_stall": true,
+      "B3.4_destination_port_sharing_2p1d_vs_2p2d_delays_r2": true,
+      "B4.1_multiseq_1_2_4_makespan_reduction_and_vs_serialized": true,
+      "B4.2_joined_replay_early_stop_reduces_queued_ttft": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "observations": {
+      "E1_compatibility_baseline": {
+        "decode_service_ps": 77952000,
+        "handoff_ps": 100000000,
+        "independent_2p2d_last_completion_ps": 507232000,
+        "prefill_service_ps": 95424000,
+        "tpot_ps": 77952000,
+        "ttft_ps": 273376000
+      },
+      "E2_disjoint_shared_collective_fabric": {
+        "200g": {
+          "16": {
+            "compute_ps": 5254000,
+            "directed_bytes_per_engine": 393216,
+            "flows_per_engine": 48,
+            "makespan_ps": 35244400,
+            "per_collective_fabric_ps": 14995200
+          },
+          "32": {
+            "compute_ps": 5266000,
+            "directed_bytes_per_engine": 786432,
+            "flows_per_engine": 48,
+            "makespan_ps": 39250000,
+            "per_collective_fabric_ps": 16992000
+          },
+          "8": {
+            "compute_ps": 5248000,
+            "directed_bytes_per_engine": 196608,
+            "flows_per_engine": 48,
+            "makespan_ps": 33241600,
+            "per_collective_fabric_ps": 13996800
+          }
+        },
+        "400g": {
+          "16": {
+            "compute_ps": 5254000,
+            "directed_bytes_per_engine": 393216,
+            "flows_per_engine": 48,
+            "makespan_ps": 32249200,
+            "per_collective_fabric_ps": 13497600
+          },
+          "32": {
+            "compute_ps": 5266000,
+            "directed_bytes_per_engine": 786432,
+            "flows_per_engine": 48,
+            "makespan_ps": 34258000,
+            "per_collective_fabric_ps": 14496000
+          },
+          "8": {
+            "compute_ps": 5248000,
+            "directed_bytes_per_engine": 196608,
+            "flows_per_engine": 48,
+            "makespan_ps": 31244800,
+            "per_collective_fabric_ps": 12998400
+          }
+        }
+      },
+      "E3_registration_visibility_and_reducer": {
+        "channels_per_communicator": 1,
+        "cost_per_identity_ps": 20000000,
+        "granite_24_layer_first_step_registration_ps": 960000000,
+        "granite_24_layer_subsequent_step_registration_ps": 0,
+        "in_flight_arrival_at_ps": 15000000,
+        "in_flight_expected_wait_ps": 5000000,
+        "one_layer_first_step_registration_ps": 40000000,
+        "one_layer_subsequent_step_registration_ps": 0
+      },
+      "E4_native_producer_buffer_retention": {
+        "ample_retained_r1_prefill_eligible_8_200g_ps": 95424000,
+        "tight_retained_cells": {
+          "16_200g": {
+            "prefill_service_ps": 114936000,
+            "r0_join_completed_at_ps": 141096000,
+            "r1_prefill_eligible_at_ps": 141096000,
+            "r1_ttft_shift_vs_unretained_ps": 26160000
+          },
+          "16_400g": {
+            "prefill_service_ps": 114936000,
+            "r0_join_completed_at_ps": 139016000,
+            "r1_prefill_eligible_at_ps": 139016000,
+            "r1_ttft_shift_vs_unretained_ps": 24080000
+          },
+          "8_200g": {
+            "prefill_service_ps": 95424000,
+            "r0_join_completed_at_ps": 119587200,
+            "r1_prefill_eligible_at_ps": 119587200,
+            "r1_ttft_shift_vs_unretained_ps": 24163200
+          },
+          "8_400g": {
+            "prefill_service_ps": 95424000,
+            "r0_join_completed_at_ps": 118505600,
+            "r1_prefill_eligible_at_ps": 118505600,
+            "r1_ttft_shift_vs_unretained_ps": 23081600
+          }
+        },
+        "tight_unretained_r1_prefill_eligible_8_200g_ps": 95424000
+      },
+      "E5_multi_sequence_replay_and_paced": {
+        "multi_sequence_1p1d_4req_8tok": {
+          "1": {
+            "decode_service_ps": 77952000,
+            "last_completion_ps": 1442656000,
+            "prefill_service_ps": 95424000
+          },
+          "2": {
+            "decode_service_ps": 80664000,
+            "last_completion_ps": 860248000,
+            "prefill_service_ps": 114936000,
+            "wave0_ttft_ps": 295600000,
+            "wave1_ttft_ps": 618256000
+          },
+          "4": {
+            "all_ttft_ps": 339304000,
+            "decode_service_ps": 85392000,
+            "last_completion_ps": 595480000,
+            "prefill_service_ps": 153912000
+          }
+        },
+        "paced_2p2d": {
+          "makespan_ps": 507232000,
+          "sum_engine_step_latencies_ps": 814464000,
+          "total_paced_sleep_ps": 507232000
+        },
+        "replay_early_stop_1_vs_4_tokens": {
+          "r0_early_stop_tokens": [
+            38
+          ],
+          "r1_full_tokens": [
+            61,
+            62,
+            63,
+            64
+          ],
+          "r1_ttft_reduction_ps": 233856000
+        },
+        "serialized_max_num_seqs_2_last_completion_ps": 875184000
+      },
+      "E6_shared_peer_packet_isolation": {
+        "active_extents_after_drain": 0,
+        "disjoint_matches_isolated_residual_ps": 0,
+        "reducer_nvlink_attribution_residual_ps": 0
+      }
+    },
+    "status": {
+      "E1_compatibility_baseline": true,
+      "E2_disjoint_shared_collective_fabric": true,
+      "E3_registration_visibility_and_reducer": true,
+      "E4_native_producer_buffer_retention": true,
+      "E5_multi_sequence_replay_and_paced": true,
+      "E6_shared_peer_packet_isolation": true
+    }
+  },
+  "fatal_guards": {
+    "G1_preregistration_lineage_and_hashes": true,
+    "G2_tracked_baseline_and_default_off_preservation": true,
+    "G3_live_inproc_vllm_and_pinned_rnic_identity": true,
+    "G4_sole_clock_and_zero_premature_publication": true,
+    "G5_byte_packet_request_and_attribution_conservation": true,
+    "G6_native_producer_block_retention_lifecycle": true,
+    "G7_zero_constant_prepricing_of_shared_contention": true,
+    "G8_host_wall_and_memory_envelope": true
+  },
+  "guard_diagnostics": {
+    "attribution_conservation_ok": true,
+    "byte_conservation_ok": true,
+    "dynamic_none_while_inflight_ok": true,
+    "dynamic_receipts_checked": 114,
+    "pre_due_checks": 3051,
+    "sole_clock_ok": true,
+    "timeline_conservation_ok": true,
+    "zero_active_extents_ok": true,
+    "zero_early_pub_ok": true
+  },
+  "provenance": {
+    "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+    "expectations_json_sha256": "3d4cbb14ad05990c8203a93700acdfa0f28a887ceabcb7836e6a99b3310b5189",
+    "expectations_md_sha256": "ed9fd2b1e57f7db9f28c8c7bbb4bc3e5e29fc76be1ba1787a1cc0e1ac98e24df",
+    "freeze_commit": "b6d04f08b3f7c65d3b5ed1cf95493511a019e94b",
+    "htsim_rnic_sha256": "e33fcf89cfe8957cf51385d692a1c833da3ef1ba8a5acef4908a5d70fa7e4b61",
+    "htsim_source_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "live_children_after_exit": [],
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "peak_rss_bytes": 1549357056,
+    "run_head_commit": "a6ed73a04fb46f8ec5746c8759966aa0b0dd527a",
+    "vllm_version": "0.27.1",
+    "wall_seconds": 416.291
+  },
+  "refusal_controls": {
+    "passed": 10,
+    "status": {
+      "R10_replay_unjoined_request_or_token_mismatch_rejects_before_mutation": true,
+      "R1_default_composition_none_preserves_core68_rejections": true,
+      "R2_producer_retention_without_shared_pending_handoff_rejects": true,
+      "R3_vllm8_structured_output_rejects_naming_owner": true,
+      "R4_vllm8_speculative_decoding_rejects_naming_owner": true,
+      "R5_vllm10_pipeline_parallel_and_async_reject_naming_owner": true,
+      "R6_unpinned_vllm_version_or_non_inproc_client_rejects": true,
+      "R7_pending_mutation_poisons_dynamic_shared_step_without_publication": true,
+      "R8_close_with_pending_dynamic_work_or_retained_send_rejects_core69": true,
+      "R9_shared_fabric_tag_collision_or_invalid_endpoint_mapping_rejects": true
+    },
+    "total": 10
+  },
+  "schema": "simllm-independent-shared-composition-results-v1",
+  "task": "CORE-70",
+  "verdict": "PASS"
+}

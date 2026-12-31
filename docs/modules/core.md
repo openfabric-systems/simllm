@@ -1396,6 +1396,19 @@ identities are native for this ladder; SGLang physical binding remains a
 declared limitation. The ladder is complete, while CORE-66 remains open on the
 broader exact SGLang EP72 capture and communication remainder.
 
+CORE-70 is complete. `IndependentCompositionPolicy` extends `EngineStepRuntime`
+(`DynamicEngineStepReceipt` and `DynamicStepDriver`), `HtsimStepSink`,
+`NativeEngineCompletion`, `SimPdConnector` and `VllmDisaggregatedSession`
+across shared collective fabric (`SharedCollectiveFabricRuntime`), shared
+peer-packet domains (`SharedPeerPacketRuntime`), causal collective registration
+visibility (`SharedCollectiveRegistrationAuthority`), due-retirement
+`HtsimRequestMetricReducer` attribution, native producer `BlockPool` retention
+(`retain_producer_kv_blocks=True` paired with `PendingKvHandoffPolicy` until
+all-shard `KvHandoffJoin`), multi-sequence native scheduling, `ReplayTokenSource`
+and virtual-delta `paced` mode while keeping `composition=None` default
+rejections and serialized/independent compatibility baselines byte-identical;
+see [the independent shared composition results](../../examples/independent_shared_composition_v1/RESULTS.md).
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): CORE-64 into CORE-66. Both were slices
@@ -1609,23 +1622,6 @@ capture exists.
 
 ### Completeness
 
-- CORE-70 (Completeness; P2; L): extend independent native engine completion
-  beyond its isolated synchronous single-sequence envelope. Compose shared
-  collective fabric or peer-packet service, collective registration and the request-metric
-  sink reducer. Add explicitly admitted paced/replay, multi-sequence and native
-  version/request extensions with their existing framework owners (including
-  VLLM-8 and VLLM-10). CORE-68 admits in-process vLLM 0.27.1 with declared local
-  service and rejects these combinations before native scheduling mutates state.
-  Preserve that explicit rejection and the serialized compatibility path.
-  Join each shared resource's sole timing authority to the engine's due event,
-  including late completion, registration visibility and critical-path metric
-  attribution; never preprice shared contention as an isolated constant.
-  Freeze overlapping-engine load and message-size sweeps with exact byte,
-  request and completion conservation and a live TTFT/TPOT effect. Depends on
-  CORE-68 and each enabled resource's owning runtime. CORE-71 qualifies shared
-  modeled cache-transfer timing; native producer-buffer retention during that transfer
-  remains here and must not be inferred from the tensor-free connector.
-
 - CORE-69 (Completeness; P2; L): support cancellation, reset and recovery
   while an independent native engine step is pending. CORE-68's initial
   envelope rejects these operations before they mutate native request or
@@ -1719,8 +1715,10 @@ capture exists.
   virtual clock, with the declared-constant handoff, role-aware manifests and
   one-plus-one live run. This umbrella remains open on CORE-53, which owns
   kernel-cycle lookup-record pricing. CORE-52 qualifies live 56-engine /
-  448-worker host retention and routing, and CORE-68 qualifies independent
-  engine timing. PLACE-5, TRAF-61, TRAF-62, TRAF-64 and VLLM-35 are complete.
+  448-worker host retention and routing, and CORE-68 and CORE-70 qualify
+  independent engine timing, shared-resource composition and native
+  producer-buffer retention. PLACE-5, TRAF-61, TRAF-62, TRAF-64 and VLLM-35
+  are complete.
 - CORE-54 (Completeness; P1; L): reproduce the public DeepSeek-V3 deployment
   curve inside the simulator, evidence first. Freeze the published anchors
   from [the deployment disclosures](../papers/deepseek-deployment-disclosures.md)

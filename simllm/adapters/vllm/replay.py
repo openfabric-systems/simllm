@@ -45,6 +45,7 @@ class ReplayTokenSource:
         self._served: dict[str, list[int]] = {
             request.request_id: [] for request in run.requests
         }
+        self._runtime_aliases: dict[str, str] = {}
         self._completed: set[str] = set()
         self._drained: set[str] = set()
         self._validate_trace_authority()
@@ -118,9 +119,41 @@ class ReplayTokenSource:
             self.max_model_len = previous
             raise
 
+    def bind_runtime_request_id(
+        self, runtime_request_id: str, joined_request_id: str
+    ) -> str:
+        """Bind one vLLM internal request ID to its exact joined request ID."""
+
+        if (
+            not isinstance(runtime_request_id, str)
+            or not runtime_request_id
+            or not isinstance(joined_request_id, str)
+            or not joined_request_id
+        ):
+            raise ValueError("replay request IDs must be nonempty strings")
+        if joined_request_id not in self._requests:
+            raise RuntimeError(
+                f"vLLM request {joined_request_id!r} is missing from the joined replay run"
+            )
+        existing = self._runtime_aliases.get(runtime_request_id)
+        if existing is not None and existing != joined_request_id:
+            raise RuntimeError(
+                f"runtime request {runtime_request_id!r} cannot rebind across joined IDs"
+            )
+        for other_rt, other_joined in self._runtime_aliases.items():
+            if other_joined == joined_request_id and other_rt != runtime_request_id:
+                raise RuntimeError(
+                    f"joined request {joined_request_id!r} is already bound to {other_rt!r}"
+                )
+        self._runtime_aliases[runtime_request_id] = joined_request_id
+        return joined_request_id
+
     def _resolve_joined_id(self, runtime_request_id: str) -> str:
         if runtime_request_id in self._requests:
             return runtime_request_id
+        aliased = self._runtime_aliases.get(runtime_request_id)
+        if aliased is not None:
+            return aliased
         raise RuntimeError(
             f"vLLM request {runtime_request_id!r} is missing from the joined replay run"
         )
