@@ -515,6 +515,12 @@ backend submodules.
   through `bind_expert_exchange`. `None` keeps every output byte-identical, and an
   option that is not modeled for a step with all-gathers is refused before
   anything runs.
+- `HtsimStepSinkConfig.collective_endpoint_rate` and
+  `HtsimStepSinkConfig.collective_propagation_per_round` say who sets the rate
+  inside a node while a fixed cost is charged, and whether the propagation is
+  booked in every round ([traffic](traffic.md),
+  [results](../../examples/fixed_cost_arm_isolation_v1/RESULTS.md)).
+  Their defaults keep every output byte-identical.
 - `render_step_records_goal` + `StepRecordsGoal`: a recorded run of steps as one
   GOAL trace for a single network simulation. `SerialStepLowerer` prices every
   step and `render_step_goal` renders it; [goal](goal.md) says how the steps are

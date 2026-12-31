@@ -4,14 +4,19 @@ A profile's ``participant_latency_ps`` table is a *surcharge* added on top of
 whatever transport the backend prices, not a complete service time. The step
 sink composes one artifact as ``base_latency + max(local_service,
 fabric_transport)``, so a profile that charges nothing still leaves the
-backend's own per-collective fixed cost in place, which for the fluid null
-network is one propagation delay named by ``propagation_reference_ps``.
+backend's own fixed cost in place. On both null networks that is one propagation
+delay, named by ``propagation_reference_ps``, in every round that crosses the
+fabric: once for a pairwise exchange and ``2 (W-1)`` times for a ring all-reduce.
+The methods that realize or deduct it take that number as ``fabric_rounds``; one,
+the default, is the accounting of the accepted studies.
 
 :class:`CollectiveFixedCostEnvelope` turns the choice of that surcharge from a
 silent default into a named bracket with three arms: ``off`` charges no
 surcharge at all, ``lower`` charges the envelope's lower-bound profile and
 ``upper`` charges its upper-bound profile. A study runs the arms it wants and
-publishes the bracket instead of a single unattributed number.
+publishes the bracket instead of a single unattributed number. The arms of an
+envelope cover the same widths and payloads, or, with ``coverage="intersection"``,
+the envelope covers what both of them anchor.
 
 Every profile that participates in an envelope carries a
 :class:`CollectiveLatencyProvenance` record naming its source, its locator
@@ -50,6 +55,10 @@ COLLECTIVE_EVIDENCE_CLASSES = (
 
 #: the three states a fixed-cost envelope can be selected in
 COLLECTIVE_FIXED_COST_ARMS = ("off", "lower", "upper")
+
+#: ``identical`` refuses arms that differ in anything but their fixed cost;
+#: ``intersection`` covers the widths and the payloads that both arms anchor
+COLLECTIVE_ENVELOPE_COVERAGES = ("identical", "intersection")
 
 
 def _require_int(
@@ -533,17 +542,23 @@ class CollectiveLatencyProfile:
         participant_count: int,
         *,
         crosses_fabric: bool = True,
+        fabric_rounds: int = 1,
     ) -> int:
-        """Return backend-priced propagation subtracted from one surcharge."""
+        """Return backend-priced propagation subtracted from one surcharge.
+
+        The backend prices the propagation in each of ``fabric_rounds`` rounds. No
+        more than the transport inside the source intercept can be subtracted.
+        """
 
         if type(crosses_fabric) is not bool:
             raise TypeError("crosses_fabric must be a bool")
+        _require_int("fabric_rounds", fabric_rounds, minimum=int(crosses_fabric))
         self.base_latency_ps(participant_count)
         if not crosses_fabric or not self.deduplicate_backend_propagation:
             return 0
         return min(
             self.source_transport_latency_ps(participant_count),
-            self.propagation_reference_ps,
+            fabric_rounds * self.propagation_reference_ps,
         )
 
     def effective_surcharge_ps(
@@ -551,6 +566,7 @@ class CollectiveLatencyProfile:
         participant_count: int,
         *,
         crosses_fabric: bool = True,
+        fabric_rounds: int = 1,
     ) -> int:
         """Return the surcharge charged outside ``max(local, fabric)``."""
 
@@ -561,6 +577,7 @@ class CollectiveLatencyProfile:
         ) - self.deducted_propagation_ps(
             participant_count,
             crosses_fabric=crosses_fabric,
+            fabric_rounds=fabric_rounds,
         )
 
     def with_propagation_deduplication(
@@ -593,12 +610,13 @@ class CollectiveLatencyProfile:
         participant_count: int,
         *,
         crosses_fabric: bool = True,
+        fabric_rounds: int = 1,
     ) -> int:
         """Return the per-collective fixed cost the selected path realizes.
 
         When ``crosses_fabric`` is true (including the all-remote default),
-        the surcharge sits on top of a fluid fabric transport that already
-        charges ``propagation_reference_ps``; enabling
+        the surcharge sits on top of a null-network transport that already
+        charges ``propagation_reference_ps`` in every round; enabling
         ``deduplicate_backend_propagation`` subtracts only the source-intercept
         transport share already priced by the backend. When ``crosses_fabric``
         is false, the collective stays on intra-node NVLink and invokes no
@@ -610,8 +628,11 @@ class CollectiveLatencyProfile:
         surcharge = self.effective_surcharge_ps(
             participant_count,
             crosses_fabric=crosses_fabric,
+            fabric_rounds=fabric_rounds,
         )
-        return surcharge + (self.propagation_reference_ps if crosses_fabric else 0)
+        return surcharge + (
+            fabric_rounds * self.propagation_reference_ps if crosses_fabric else 0
+        )
 
     def _point_of_use_evidence(
         self,
@@ -1088,6 +1109,12 @@ class CollectiveFixedCostEnvelope:
     changes the fixed cost and nothing else, and the lower arm must be strictly
     cheaper at every supported width so the bracket is a bracket.
 
+    With ``coverage="intersection"`` the arms may come from captures of different
+    widths, payloads and endpoint rates. The envelope then covers the widths and the
+    payloads that both arms anchor and refuses every other. It brackets the fixed
+    cost alone, so a sink has to keep the endpoint rate out of the arm where the
+    rates differ (``shares_endpoint_rate``).
+
     The bracket is over the arms a study can select, not over the physical
     value. An arm's profile may declare an uncertainty band that reaches past
     the arm above it, and the ``claim`` string is required to say what the
@@ -1106,6 +1133,8 @@ class CollectiveFixedCostEnvelope:
     upper_profile: CollectiveLatencyProfile
     #: per-arm point-of-use downgrades, as ``(arm, evidence_class, reason)``
     applied_evidence_class: tuple[tuple[str, str, str], ...] = ()
+    #: the workloads the bracket covers, one of ``COLLECTIVE_ENVELOPE_COVERAGES``
+    coverage: str = "identical"
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -1117,6 +1146,8 @@ class CollectiveFixedCostEnvelope:
             raise ValueError("envelope_id must be a nonblank string")
         if not isinstance(self.claim, str) or not self.claim.strip():
             raise ValueError("claim must be a nonblank string")
+        if self.coverage not in COLLECTIVE_ENVELOPE_COVERAGES:
+            raise ValueError(f"coverage must be one of {COLLECTIVE_ENVELOPE_COVERAGES}")
         for name in ("lower_profile", "upper_profile"):
             if not isinstance(getattr(self, name), CollectiveLatencyProfile):
                 raise TypeError(f"{name} must be a CollectiveLatencyProfile")
@@ -1126,19 +1157,23 @@ class CollectiveFixedCostEnvelope:
         upper.require_provenance()
         if lower.profile_id == upper.profile_id:
             raise ValueError("envelope arms must name two different profiles")
-        if lower.bandwidth_bytes_per_second != upper.bandwidth_bytes_per_second:
+        identical = self.coverage == "identical"
+        if (
+            identical
+            and lower.bandwidth_bytes_per_second != upper.bandwidth_bytes_per_second
+        ):
             raise ValueError(
                 "envelope arms must share bandwidth_bytes_per_second so the "
                 "bracket isolates the fixed cost"
             )
         if lower.protocol_models != upper.protocol_models or lower.protocol_arm != upper.protocol_arm:
             raise ValueError("fixed-cost envelope arms must share their protocol service")
-        if lower.bandwidth_curves != upper.bandwidth_curves:
+        if identical and lower.bandwidth_curves != upper.bandwidth_curves:
             raise ValueError(
                 "envelope arms must share their bandwidth curves so the bracket "
                 "isolates the fixed cost"
             )
-        if (
+        if identical and (
             lower.source_payload_bytes_min != upper.source_payload_bytes_min
             or lower.source_payload_bytes_max != upper.source_payload_bytes_max
         ):
@@ -1156,9 +1191,21 @@ class CollectiveFixedCostEnvelope:
                 "envelope arms must share deduplicate_backend_propagation so "
                 "both arms apply the same propagation accounting convention"
             )
-        if lower.supported_participant_counts != upper.supported_participant_counts:
+        if (
+            identical
+            and lower.supported_participant_counts != upper.supported_participant_counts
+        ):
             raise ValueError("envelope arms must support the same participant counts")
-        for width in lower.supported_participant_counts:
+        if not self.supported_participant_counts:
+            raise ValueError(
+                f"the arms of envelope {self.envelope_id!r} share no participant count"
+            )
+        payload_min, payload_max = self.source_payload_bounds
+        if payload_min > payload_max:
+            raise ValueError(
+                f"the arms of envelope {self.envelope_id!r} share no source payload"
+            )
+        for width in self.supported_participant_counts:
             if lower.base_latency_ps(width) >= upper.base_latency_ps(width):
                 raise ValueError(
                     f"envelope {self.envelope_id!r} does not bracket participant "
@@ -1236,7 +1283,31 @@ class CollectiveFixedCostEnvelope:
     def supported_participant_counts(self) -> tuple[int, ...]:
         """Return the widths both arms support."""
 
-        return self.lower_profile.supported_participant_counts
+        return tuple(
+            width
+            for width in self.lower_profile.supported_participant_counts
+            if width in self.upper_profile.supported_participant_counts
+        )
+
+    @property
+    def source_payload_bounds(self) -> tuple[int, int]:
+        """Return the smallest and the largest source payload both arms anchor."""
+
+        arms = (self.lower_profile, self.upper_profile)
+        return (
+            max(profile.source_payload_bytes_min for profile in arms),
+            min(profile.source_payload_bytes_max for profile in arms),
+        )
+
+    @property
+    def shares_endpoint_rate(self) -> bool:
+        """Return whether both arms were fitted with the same endpoint service."""
+
+        lower, upper = self.lower_profile, self.upper_profile
+        return (
+            lower.bandwidth_bytes_per_second == upper.bandwidth_bytes_per_second
+            and lower.bandwidth_curves == upper.bandwidth_curves
+        )
 
     @property
     def arm_names(self) -> tuple[str, ...]:
@@ -1257,9 +1328,29 @@ class CollectiveFixedCostEnvelope:
             f"arm must be one of {COLLECTIVE_FIXED_COST_ARMS}, got {arm!r}"
         )
 
+    def require_anchored(
+        self, participant_count: int, endpoint_bytes: int | None = None
+    ) -> None:
+        """Refuse a width, or a load of one endpoint, that an arm does not anchor.
+
+        Both arms then accept and refuse the same workloads, whichever one runs.
+        """
+
+        for arm, profile in (("lower", self.lower_profile), ("upper", self.upper_profile)):
+            try:
+                profile.base_latency_ps(participant_count)
+                if endpoint_bytes is not None:
+                    profile.validate_endpoint_bytes(participant_count, endpoint_bytes)
+            except ValueError as error:
+                raise ValueError(
+                    f"envelope {self.envelope_id!r} has no bracket here, because its "
+                    f"{arm} arm has no anchor: {error}"
+                ) from error
+
     def bracket_ps(self, participant_count: int) -> tuple[int, int]:
         """Return the surcharge bracket at one participant width."""
 
+        self.require_anchored(participant_count)
         return (
             self.lower_profile.base_latency_ps(participant_count),
             self.upper_profile.base_latency_ps(participant_count),
@@ -1343,6 +1434,7 @@ class CollectiveFixedCostEnvelope:
             lower_profile=self.lower_profile.with_propagation_deduplication(enabled),
             upper_profile=self.upper_profile.with_propagation_deduplication(enabled),
             applied_evidence_class=self.applied_evidence_class,
+            coverage=self.coverage,
         )
 
     def realized_bracket_ps(
@@ -1350,21 +1442,33 @@ class CollectiveFixedCostEnvelope:
         participant_count: int,
         *,
         crosses_fabric: bool = True,
+        fabric_rounds: int = 1,
     ) -> tuple[int, int]:
-        """Return the realized fixed-cost bracket for the selected path."""
+        """Return the realized fixed-cost bracket for the selected path.
+
+        A deduction takes the same from both arms until one of them has no transport
+        left, so the arms can meet or change places at a number of rounds that the
+        constructor does not know. There is no bracket then, and the call refuses.
+        """
 
         if type(crosses_fabric) is not bool:
             raise TypeError("crosses_fabric must be a bool")
-        return (
-            self.lower_profile.realized_fixed_cost_ps(
+        self.require_anchored(participant_count)
+        low_ps, high_ps = (
+            profile.realized_fixed_cost_ps(
                 participant_count,
                 crosses_fabric=crosses_fabric,
-            ),
-            self.upper_profile.realized_fixed_cost_ps(
-                participant_count,
-                crosses_fabric=crosses_fabric,
-            ),
+                fabric_rounds=fabric_rounds,
+            )
+            for profile in (self.lower_profile, self.upper_profile)
         )
+        if low_ps >= high_ps:
+            raise ValueError(
+                f"envelope {self.envelope_id!r} does not bracket participant count "
+                f"{participant_count} over {fabric_rounds} rounds: with the propagation "
+                "of every round deducted, the lower arm is not strictly cheaper"
+            )
+        return low_ps, high_ps
 
 
 _OPERATION_SHAPE_DOWNGRADE = (
@@ -1412,6 +1516,35 @@ CROSS_NODE_COLLECTIVE_FIXED_COST_ENVELOPE = CollectiveFixedCostEnvelope(
             "for a collective whose steps cross the fabric",
         ),
     ),
+)
+
+MEASURED_CROSS_NODE_COLLECTIVE_FIXED_COST_ENVELOPE = CollectiveFixedCostEnvelope(
+    envelope_id="cross-node-fixed-cost-measured-v1",
+    claim=(
+        "for a collective of two ranks on two nodes, the selectable arms run from "
+        "the provisional-transferred cross-node estimate to the one fixed cost that "
+        "was measured between nodes, an 8-byte ALL-REDUCE over NCCL's kernel socket "
+        "transport between two A100 nodes. The arms name two different transports, "
+        "an RDMA estimate and a socket measurement, so the bracket says how far the "
+        "choice of the transport moves a result and bounds neither of them. It "
+        "covers width 2 and source payloads up to 262,144 bytes, where both arms "
+        "have an anchor, and it brackets no endpoint rate, because the two captures "
+        "have different ones"
+    ),
+    lower_profile=B200_NCCL_2_27_CROSS_NODE_PROVISIONAL_PROFILE,
+    upper_profile=A100_NCCL_2_31_CROSS_NODE_SOCKET_PROFILE,
+    applied_evidence_class=(
+        (
+            "upper",
+            "transferred-at-use",
+            (
+                "the source capture is an ALL-REDUCE of two A100 nodes over NCCL's "
+                "kernel socket transport, and this envelope charges its floor for "
+                "whatever collective and network the workload simulates"
+            ),
+        ),
+    ),
+    coverage="intersection",
 )
 
 COLLECTIVE_FIXED_COST_FLOOR_DEDUP_PROFILE = (
@@ -1497,6 +1630,7 @@ _NAMED_COLLECTIVE_FIXED_COST_ENVELOPES = (
     CROSS_NODE_COLLECTIVE_FIXED_COST_ENVELOPE,
     INTRA_NODE_COLLECTIVE_FIXED_COST_DEDUP_ENVELOPE,
     CROSS_NODE_COLLECTIVE_FIXED_COST_DEDUP_ENVELOPE,
+    MEASURED_CROSS_NODE_COLLECTIVE_FIXED_COST_ENVELOPE,
 )
 
 
@@ -1718,6 +1852,7 @@ __all__ = [
     "B200_NCCL_2_27_LOCAL_DEDUP_PROFILE",
     "B200_NCCL_2_27_LOCAL_PROFILE",
     "CASSINI_SLINGSHOT_PORT_BYTES_PER_SECOND",
+    "COLLECTIVE_ENVELOPE_COVERAGES",
     "COLLECTIVE_EVIDENCE_CLASSES",
     "COLLECTIVE_FIXED_COST_ARMS",
     "COLLECTIVE_FIXED_COST_FLOOR_DEDUP_PROFILE",
@@ -1732,6 +1867,7 @@ __all__ = [
     "INTRA_NODE_COLLECTIVE_FIXED_COST_DEDUP_ENVELOPE",
     "INTRA_NODE_COLLECTIVE_FIXED_COST_ENVELOPE",
     "LEGACY_COLLECTIVE_LATENCY_PROFILE",
+    "MEASURED_CROSS_NODE_COLLECTIVE_FIXED_COST_ENVELOPE",
     "NVLINK_RING_STEP_PS",
     "ArmRatioEnvelope",
     "CollectiveBandwidthCurve",

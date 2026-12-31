@@ -382,6 +382,13 @@ campaign.
 
 ### Precision
 
+- DEPLOY-27 (Precision; P2; S): count the propagation of every round when the
+  planner prices a collective without a network run.
+  `simllm.deploy.planning_extensions` adds `realized_fixed_cost_ps` for one round,
+  while a ring of width `W` between nodes has `2 (W-1)` rounds of 2,000,000 ps, as
+  `fixed_cost_arm_isolation_v1` shows for the step sink. Acceptance needs the
+  rounds of the planned collective in that term, a comparison with a simulated ring
+  at widths 2, 4 and 8, and the accepted frontiers unchanged with the selection off.
 - DEPLOY-26 (Precision; P1; M): resolve exact archived frontier agreement
   after publication uncertainty is represented explicitly. The active
   surrogate is a three-decimal throughput coordinate whose archive does not
