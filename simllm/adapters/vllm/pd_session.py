@@ -1174,7 +1174,7 @@ class VllmDisaggregatedSession:
                 retentions[state.prefill.engine_id].mark_handoff_completed(
                     join.request_id, self.clock.now_ps
                 )
-            if state.cancel_requested:
+            if getattr(state, "cancel_requested", False):
                 state.handoff_joined_awaiting_producer_release = (
                     state.prefill.engine_id in retentions
                 )
@@ -1261,7 +1261,9 @@ class VllmDisaggregatedSession:
     ) -> tuple[int, ...]:
         candidates = []
         for state in states:
-            if state.cancelled_terminal or state.cancel_requested:
+            if getattr(state, "cancelled_terminal", False) or getattr(
+                state, "cancel_requested", False
+            ):
                 continue
             if state.prefill_internal_id is None:
                 candidates.append(state.request.admitted_at_ps)
@@ -1277,7 +1279,9 @@ class VllmDisaggregatedSession:
             return
         retentions = getattr(self, "_producer_retentions", {})
         for state in states:
-            if not state.cancel_requested or state.cancelled_terminal:
+            if not getattr(state, "cancel_requested", False) or getattr(
+                state, "cancelled_terminal", False
+            ):
                 continue
             if state.decode_record_stop is not None:
                 # Completed naturally (e.g. completed_at_due_race on final token).
@@ -1336,7 +1340,7 @@ class VllmDisaggregatedSession:
         """Cancel one or more session requests across prefill, handoff, or decode."""
         if self._closed:
             raise RuntimeError("session is closed")
-        if self._aborted_failure_record is not None:
+        if getattr(self, "_aborted_failure_record", None) is not None:
             raise RuntimeError(
                 "cannot cancel requests after unrecovered session failure abort (CORE-69)"
             )
@@ -1368,7 +1372,8 @@ class VllmDisaggregatedSession:
         targets: list[_ConcurrentRequestState] = []
         for item in raw_ids:
             EngineCancellationAuthority.validate_request_id(item)
-            state = self._known_session_states.get(item)
+            known_states = getattr(self, "_known_session_states", {})
+            state = known_states.get(item)
             if state is None:
                 raise ValueError(
                     f"unknown session cancellation request_id {item!r} (CORE-69)"
@@ -1480,8 +1485,9 @@ class VllmDisaggregatedSession:
 
     def abort_on_failure(self, reason: str) -> EngineFailureRecoveryRecord:
         """Fail-closed pending-step abort across all pools and shared fabric/handoff children."""
-        if self._aborted_failure_record is not None:
-            return self._aborted_failure_record
+        aborted_rec = getattr(self, "_aborted_failure_record", None)
+        if aborted_rec is not None:
+            return aborted_rec
         authority = self.cancellation_authority
         if authority is None:
             if self.engine_runtime is not None:
@@ -1618,7 +1624,8 @@ class VllmDisaggregatedSession:
                 self._sync_cancelled_states(states)
 
                 all_terminal = all(
-                    state.decode_record_stop is not None or state.cancelled_terminal
+                    state.decode_record_stop is not None
+                    or getattr(state, "cancelled_terminal", False)
                     for state in states
                 )
                 if (
@@ -1644,16 +1651,16 @@ class VllmDisaggregatedSession:
 
                 for state in states:
                     if (
-                        not state.cancel_requested
-                        and not state.cancelled_terminal
+                        not getattr(state, "cancel_requested", False)
+                        and not getattr(state, "cancelled_terminal", False)
                         and state.prefill_internal_id is None
                         and state.request.admitted_at_ps <= self.clock.now_ps
                     ):
                         self._admit_prefill(state)
                 for state in states:
                     if (
-                        not state.cancel_requested
-                        and not state.cancelled_terminal
+                        not getattr(state, "cancel_requested", False)
+                        and not getattr(state, "cancelled_terminal", False)
                         and state.handoff is not None
                         and state.decode_internal_id is None
                         and state.handoff.completed_at_ps <= self.clock.now_ps
@@ -1751,10 +1758,11 @@ class VllmDisaggregatedSession:
     ) -> tuple[tuple[_ConcurrentRequestState, ...], Any]:
         if self._closed:
             raise RuntimeError("session is closed")
-        if self._aborted_failure_record is not None:
+        aborted_rec = getattr(self, "_aborted_failure_record", None)
+        if aborted_rec is not None:
             raise RuntimeError(
                 "cannot run requests on failed mutated session (CORE-69): "
-                + self._aborted_failure_record.reason
+                + aborted_rec.reason
             )
         rows = tuple(requests)
         if not rows:
@@ -1812,8 +1820,10 @@ class VllmDisaggregatedSession:
             self.decode_engines
         )
         self._request_ids.update(request_ids)
-        for state in states:
-            self._known_session_states[state.request.request_id] = state
+        known_states = getattr(self, "_known_session_states", None)
+        if known_states is not None:
+            for state in states:
+                known_states[state.request.request_id] = state
         return states, policy
 
     def start_requests(
@@ -2062,7 +2072,7 @@ class VllmDisaggregatedSession:
     def shutdown(self) -> None:
         if self._closed:
             return
-        if self._aborted_failure_record is not None:
+        if getattr(self, "_aborted_failure_record", None) is not None:
             failures = []
             if self._shared_handoff is not None:
                 try:
@@ -2264,7 +2274,7 @@ class VllmPdActiveRun:
                 completed.append(
                     self.session._build_completed_request_result(state)
                 )
-            elif state.cancelled_terminal:
+            elif getattr(state, "cancelled_terminal", False):
                 cancelled.append(
                     self.session._build_cancelled_request_result(state)
                 )
