@@ -34,7 +34,14 @@ from simllm.adapters.vllm.layer_kv import LayerKvObserver, require_observable_en
 from simllm.adapters.vllm.oracle import follow_oracle_rows
 from simllm.backends import DeviceRuntimeStepSink, SerialStepLowererConfig
 from simllm.compute import GPU_ENVELOPES, ModelDims
-from simllm.core import CoarseDeviceProfile, CoarseDeviceRuntime, KvCacheWork, KvPoolSpec
+from simllm.core import (
+    CoarseDeviceProfile,
+    CoarseDeviceRuntime,
+    KvCacheWork,
+    KvPoolSpec,
+    KvStatistics,
+    KvTail,
+)
 
 RECORDING = json.loads(
     (Path(__file__).parent / "fixtures/vllm/layer_kv_small_pool.json").read_text(encoding="utf-8")
@@ -179,7 +186,7 @@ def emit(row) -> None:
     oracle._emit(row["kind"], **{k: v for k, v in row.items() if k not in ("kind", "schema")})
 
 
-def step_sink(**pool):
+def step_sink(*, statistics=False, **pool):
     spec = KvPoolSpec(
         **{
             "pool_id": "pool",
@@ -197,6 +204,7 @@ def step_sink(**pool):
         runtime=CoarseDeviceRuntime(
             CoarseDeviceProfile(hbm_rate_bps=RATE_BPS), kv_pools=(spec,)
         ),
+        kv_statistics=KvStatistics(spec) if statistics else None,
     )
 
 
@@ -292,6 +300,66 @@ def test_a_recorded_engine_run_reads_and_writes_every_layer(observer):
     } == PREDICTED["tpot_added_ps"]
     assert today.model_runner.layer_kv is None
     assert today.model_runner.latest_observations is None
+
+
+def test_the_statistics_of_a_recorded_engine_run(observer):
+    """Request "c" is preempted in the third step and finds its tokens in the cache."""
+
+    plain, sink = step_sink(), step_sink(statistics=True)
+    without = worker_for(plain, "per-layer")
+    play(without)
+    observer.unlink()
+    worker = worker_for(sink, "per-layer")
+    play(worker)
+    assert worker.step_results == without.step_results
+    assert sink.runtime.kv_ledger.report() == plain.runtime.kv_ledger.report()
+    told = sink.kv_statistics.report()
+    steps = [result.step_latency_ps for result in worker.step_results[:4]]
+    live, cached = zip(*PREDICTED["pool_after_schedule"], strict=True)
+    assert told.live_block_ps == sum(map(int.__mul__, live, steps))
+    assert told.cached_block_ps == sum(map(int.__mul__, cached, steps))
+    assert told.ended_at_ps - told.started_at_ps == sum(steps)
+    assert told.written_tokens == sum(PREDICTED["new_tokens"])
+    assert told.found_tokens == PREDICTED["hit_tokens"]
+    assert (told.preemptions, told.lost_tokens) == (PREDICTED["preemptions"], 4)
+    assert (told.rewritten_tokens, told.refound_tokens, told.missing_tokens) == (0, 4, 0)
+    assert told.refusals == 0
+    # "b" ends with the third step, and the fourth one evicts a block that it had allocated
+    # in the second one
+    assert told.evicted_blocks == PREDICTED["evicted_blocks"] == 1
+    assert told.eviction_age_ps == KvTail(1, 0, 0, 0, 0)
+    assert told.eviction_lifetime_ps.max == steps[1] + steps[2]
+    waits = {row.request_id: (row.preempted_wait_ps, row.recompute_ps) for row in told.requests}
+    assert waits == {"a": (0, 0), "b": (0, 0), "c": (steps[2], 0)}
+    assert told.blocked_ps == steps[2]
+
+
+def test_the_observer_tells_the_statistics_who_found_no_blocks(observer):
+    """Add a request to the last pass that needs three blocks, when only two are left."""
+
+    last = max(index for index, row in enumerate(ROWS) if row["kind"] == "reserve-outcome")
+    attempt = next(row for row in ROWS if row.get("outcome") == "refused")
+    asked = next(row for row in ROWS if row.get("attempt_id") == attempt["attempt_id"])
+    changes = {
+        "request_id": "d",
+        "request_status": "WAITING",
+        "allocation_epoch": ROWS[last]["allocation_epoch"],
+        "attempt_id": ROWS[last]["attempt_id"] + 1,
+        "correlation_id": "of-d",
+    }
+    counts = {"new_blocks_needed": 3, "required_blocks": 3, "num_new_tokens": 9}
+    free = {"available_blocks": 2, "free_blocks_before": 2}
+    snapshot = {"free_blocks_after": 2, "pool_snapshot": ROWS[last]["pool_snapshot"]}
+    refused = [asked | changes | counts | free, attempt | changes | snapshot]
+    assert [row["kind"] for row in refused] == ["reserve-attempt", "reserve-outcome"]
+    sink = step_sink(statistics=True)
+    worker = worker_for(sink, "per-layer")
+    play(worker, rows=[*ROWS[: last + 1], *refused, *ROWS[last + 1 :]])
+    told = sink.kv_statistics.report()
+    assert told.refusals == 1
+    (row,) = (row for row in told.requests if row.request_id == "d")
+    assert row.refused_wait_ps == worker.step_results[3].step_latency_ps > 0
+    assert row.ttft_ps is None and row.preempted_wait_ps == 0
 
 
 def test_a_pass_without_a_step_leaves_its_rows_to_the_next_step(observer):

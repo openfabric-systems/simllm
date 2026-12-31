@@ -958,6 +958,25 @@ steps from the live engine ([adapter](adapters-vllm.md),
 operations, so the runtime and the reducer now need a time that grows with their number
 and not with its square: a step of 1,820 takes 0.2 seconds in place of 10.
 
+A `RECOMPUTE` says that a request lost its blocks and starts again. It moves no bytes
+and takes no time, because the scheduler gives the request the lost tokens once more:
+their compute and their KV writes are in later steps. The ledger remembers which tokens
+were lost (`simllm/core/kv_lost_tokens.py`). `KvServiceDemand.restored_tokens` and
+`restored_bytes` say how much of a write had been lost before. `KvPoolAccounting` counts
+the lost tokens that were computed again (`rewritten_tokens`, `rewritten_bytes`), those
+that a prefix hit gave back (`refound_tokens`) and those that are not back
+(`missing_tokens`). In a pool that declares its layers, a request loses exactly the
+tokens that it had, and only after it gave its blocks back in the same step.
+
+The ledger knows no time. `KvStatistics` (`simllm/core/kv_statistics.py`) follows the
+same operations together with the start and the end of every step
+([results](../../examples/vllm_kv_lifecycle_cases_v1/RESULTS.md)). It reports how full
+the pool was, how much room its blocks wasted, how old the evicted texts were, how long
+requests waited for blocks, what a preemption cost them, and the tails of TTFT, TPOT and
+single times between two tokens. `DeviceRuntimeStepSink(kv_statistics=...)` feeds it. It
+changes no time, and it replays the operations on a pool of its own, so it notices one
+that was left out.
+
 The [KV lifecycle study](../../examples/kv_cache_strategies/RESULTS.md)
 demonstrates the live relation. Shrinking the pool from 64 to 32 blocks raises
 the replayed request's TTFT by exactly 2.0000x, a preemption raises TPOT by
@@ -965,8 +984,7 @@ exactly 2,090,000,000 ps at both HBM rates, and capacities above the
 constraint threshold leave TTFT bit-identical. All 16 pre-registered scored
 instances and all four post-specified family B regression checks pass, all 17
 entailed relations hold and none of the 56 fatal guards is violated. CORE-3
-stays open for the case matrix, the remaining sweep axes, the remaining
-reporting surface and the lowering of `RECOMPUTE`.
+stays open for the cases and the sweeps of a live SGLang engine.
 
 CORE-5 is complete for the supported core path. `CompletionReducer` consumes
 the required graph boundary and the runtime's corrected critical-path
@@ -1706,32 +1724,20 @@ capture exists.
 
 ### Completeness
 
-- CORE-3 (Completeness; P1; L): widen the KV lifecycle case matrix, sweep and
-  reporting surface. The accounting itself has landed: `KvLifecycleLedger`
-  consumes all thirteen vocabulary members before resource contention, enforces
-  the allocation, ownership, reference-count, capacity and byte-conservation
-  invariants, and reaches TTFT and TPOT through the HBM queue with both off
-  paths preserved exactly; see
-  [the KV lifecycle study](../../examples/kv_cache_strategies/RESULTS.md),
-  which registered and demonstrated no reuse, repeated system prefixes,
-  capacity pressure, eviction and preemption/recompute over a six-level
-  capacity sweep at two HBM rates. What remains, all still under this ID
-  because its own entry already registered it: the SGLang cases, and the vLLM
-  cases for competing prefix pools, multi-turn sessions, chunked prefill,
-  mixed contexts and bursts; sweeps over block size, arrival rate, length,
-  sharing and concurrency; and reporting for fragmentation, eviction age, a
-  preemption counter, capacity wait and TTFT/TPOT tails. The observation
-  streams must come from the live engines rather than from the study's own
-  vLLM-policy fixture: `SIMLLM_VLLM_KV_SERVICE=per-layer` gives them for vLLM, and
-  SGL-9 owns the SGLang half. Acceptance keeps the frozen
-  cells of the landed study bit-identical. One lowering also remains under this
-  ID: `RECOMPUTE` is accounted as tokens and is not lowered at all. Complete the
-  architecture contract by lowering it to compute plus a KV write. Swaps and
-  transfers already take the copy engines and the network; see
-  [the movement study](../../examples/kv_movement_v1/RESULTS.md). Acceptance must
-  preserve the zero-byte and absent-action paths exactly and carry declared
-  bytes and tokens through the runtime report and TTFT/TPOT projection without
-  loss or duplication.
+- CORE-3 (Completeness; P1; L) (remaining half): the KV lifecycle cases of a live
+  SGLang engine. For vLLM they have landed: competing prefix pools, conversations of
+  several turns, chunked prefill, mixed contexts, bursts, and sweeps over block size,
+  arrival rate, length, sharing and concurrency
+  ([results](../../examples/vllm_kv_lifecycle_cases_v1/RESULTS.md)). The ledger, the
+  movements, the lost tokens and `KvStatistics` name no engine. What is missing is the
+  stream of a live SGLang engine, which SGL-9 owns, and the same cases under its rules:
+  a pool of single token slots below a radix tree in place of hashed blocks, and a
+  retraction that takes the request with the fewest output tokens in place of the last
+  one. Acceptance keeps the frozen cells of
+  [the KV lifecycle study](../../examples/kv_cache_strategies/RESULTS.md) and of the
+  vLLM cases bit-identical, preserves the zero-byte and absent-action paths exactly,
+  and carries declared bytes and tokens through the runtime report and TTFT/TPOT
+  projection without loss or duplication.
 - CORE-51 (Completeness; P1; L): run the disaggregated serving session toward
   the 40 decode plus 16 prefill node target: separate prefill-pool and
   decode-pool instances of a real frontend over simulated GPUs in one driven

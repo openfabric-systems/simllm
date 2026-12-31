@@ -525,7 +525,8 @@ backend submodules.
   shorter by what the read takes, and a write is new work. `DeviceRuntimeStepSink` needs
   a runtime that serves KV bytes at the same rate and has one pool that declares its
   layers. Its `kv_pool` and `kv_blocks()` let an adapter compare that pool with the
-  engine's. `None` keeps every output byte-identical.
+  engine's, and `kv_statistics` follows it from step to step ([core](core.md)). `None`
+  keeps every output byte-identical, and the statistics change none.
 - `HtsimStepSinkConfig.collective_endpoint_rate` and
   `HtsimStepSinkConfig.collective_propagation_per_round` say who sets the rate
   inside a node while a fixed cost is charged, and whether the propagation is

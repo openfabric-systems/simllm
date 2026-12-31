@@ -23,6 +23,7 @@ from simllm.core import (
     KvCacheWork,
     KvLifecycleLedger,
     KvPoolSpec,
+    KvStatistics,
     RequestPhase,
     ScheduledRequest,
     StepRecord,
@@ -609,6 +610,85 @@ def test_a_step_gets_longer_by_its_writes_alone():
     first = served.bottleneck_reports[0].step
     shares = {item.class_name: item.span_ps for item in first.classes}
     assert shares.pop("kv") > 0 and sum(shares.values()) > 0
+
+
+def test_statistics_follow_the_pool_of_the_sink_and_change_nothing():
+    statistics = KvStatistics(pool_spec())
+    plain = DeviceRuntimeStepSink(config(), runtime=runtime())
+    watched = DeviceRuntimeStepSink(config(), runtime=runtime(), kv_statistics=statistics)
+    assert plain.kv_statistics is None and watched.kv_statistics is statistics
+    clocks = [VirtualClock(), VirtualClock()]
+    for sink, clock in zip((plain, watched), clocks, strict=True):
+        sink.bind_clock(clock)
+    engine = Engine()
+    metrics, live_block_ps, live_token_ps = {}, 0, 0
+    for scheduled, options in (
+        ((("a", 12), ("b", 3)), {"shared": {"b": "a"}}),
+        ((("a", 1), ("b", 1)), {}),
+        ((("b", 1),), {"released": ("a",)}),
+    ):
+        record, observations = engine.step(*scheduled, at_ps=clocks[0].now_ps, **options)
+        result = watched(record, observations)
+        assert result == plain(record, observations)
+        metrics |= {(item.request_id, item.token_index): item for item in result.request_metrics}
+        pool = watched.runtime.last_kv_report.pool("pool")
+        live_block_ps += pool.live_blocks * result.step_latency_ps
+        live_token_ps += pool.live_tokens * result.step_latency_ps
+    assert repr(watched.runtime.last_report) == repr(plain.runtime.last_report)
+    assert watched.runtime.last_kv_report == plain.runtime.last_kv_report
+    told = statistics.report()
+    assert (told.started_at_ps, told.ended_at_ps) == (0, clocks[1].now_ps)
+    assert (told.live_block_ps, told.live_token_ps) == (live_block_ps, live_token_ps)
+    assert (told.peak_live_blocks, told.written_tokens, told.found_tokens) == (5, 18, 0)
+    assert {row.request_id: row.ttft_ps for row in told.requests} == {
+        name: metrics[name, 1].ttft_ps for name in ("a", "b")
+    }
+    assert {row.request_id: row.tpot_ps for row in told.requests} == {
+        "a": metrics["a", 2].tpot_ps, "b": metrics["b", 3].tpot_ps
+    }
+    assert told.inter_token_ps.count == 3
+
+
+def test_a_preempted_request_that_its_client_cancels_no_longer_waits():
+    statistics = KvStatistics(pool_spec())
+    sink = DeviceRuntimeStepSink(config(), runtime=runtime(), kv_statistics=statistics)
+    clock = VirtualClock()
+    sink.bind_clock(clock)
+    engine = Engine()
+    sink(*engine.step(("a", 12), ("b", 3)))
+    record, observations = engine.step(("b", 1), released=("a",), at_ps=clock.now_ps)
+    release, *others = observations.operations
+    lost = replace(
+        release,
+        operation_id="lost",
+        work=KvCacheWork(
+            KvCacheAction.RECOMPUTE, "pool", request_id="a", token_start=0, token_end=12
+        ),
+    )
+    waited_ps = sink(record, ExecutionObservations((release, lost, *others))).step_latency_ps
+    clock.advance_to(clock.now_ps + 10**6)
+    record, observations = engine.step(("b", 1), at_ps=clock.now_ps)
+    sink(replace(record, finished_request_ids=["a"]), observations)
+    (row,) = (row for row in statistics.report().requests if row.request_id == "a")
+    assert (row.preemptions, row.lost_tokens) == (1, 12)
+    assert row.preempted_wait_ps == waited_ps > 0
+
+
+@pytest.mark.parametrize(
+    ("changes", "error", "message"),
+    [
+        ({"config": {"kv_service_rate_bps": None}}, ValueError, "only a sink with kv_service_rate"),
+        ({"spec": {"capacity_blocks": 15}}, ValueError, "capacity_blocks=15"),
+        ({"spec": {"pool_id": "other"}}, ValueError, "pool_id='other'"),
+        ({"statistics": "all"}, TypeError, "must be a KvStatistics or None"),
+    ],
+)
+def test_statistics_belong_to_the_pool_of_the_sink(changes, error, message):
+    statistics = changes.get("statistics", KvStatistics(pool_spec(**changes.get("spec", {}))))
+    with pytest.raises(error, match=message):
+        DeviceRuntimeStepSink(
+            config(**changes.get("config", {})), runtime=runtime(), kv_statistics=statistics
+        )
 
 
 @pytest.mark.parametrize(

@@ -12,7 +12,9 @@ those of the whole context. Two sources say which tokens and blocks these are:
 
 The two check each other. A step is refused if the block pool was asked for other tokens
 than the scheduler output has. After each step the pool in the simulated runtime must hold
-as many blocks as the engine's own.
+as many blocks as the engine's own. If the sink keeps
+:class:`~simllm.core.KvStatistics`, the observer tells it which waiting requests found no
+blocks, because no KV operation says so.
 
 :class:`~simllm.backends.DeviceRuntimeStepSink` serves the operations if its configuration
 has a ``kv_service_rate_bps``.
@@ -84,6 +86,8 @@ class LayerKvObserver:
             raise ValueError("the step sink serves no KV pool")
         self._num_layers = num_layers
         self._sink = sink
+        #: the sink's statistics over time, if it keeps some
+        self._statistics = getattr(sink, "kv_statistics", None)
         self._pool = pool
         self._rows = follow_oracle_rows()
         self._stream: VllmKvStream | None = None
@@ -195,6 +199,10 @@ class LayerKvObserver:
                 f"step {record.step_index} computes {spans} (request, computed tokens, new "
                 f"tokens), but the block pool was asked for {asked}"
             )
+        if self._statistics is not None:
+            for decision in projection.reserve_decisions:
+                if decision.consequence == "deferred-waiting":
+                    self._statistics.refuse(decision.request_id, record.virtual_time_ps)
         return ExecutionObservations(
             operations=(
                 *(

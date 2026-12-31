@@ -120,8 +120,9 @@ primitive schedules explicitly submitted compute, memory and NCCL network
 kernels together so each finds its own limit, `DeviceRuntime` (CORE-4) and the
 composed native RNIC chain (`rnic_live_v1` Tiers A, B and C) carry native
 packet-issue and completion events into TTFT and TPOT, persistent HTSIM flow
-sessions retain fabric state across steps, `KvLifecycleLedger` prices prefix
-hits, evictions and recompute through the HBM queue, and `DisaggregatedSession`
+sessions retain fabric state across steps, `KvLifecycleLedger` follows the KV
+cache of the live engine through prefix hits, evictions and preemptions and
+prices its reads and writes through the HBM queue, and `DisaggregatedSession`
 couples separate prefill and decode engine pools (up to 56 live engines / 448
 simulated workers) over a shared virtual clock with 448-rank two-tier Clos
 packet KV handoffs. The full
@@ -212,6 +213,7 @@ results. Start with these:
 | [dgx_nvlink_v1](examples/dgx_nvlink_v1/RESULTS.md) | **Intra-node scale-up: how do switched NVLink domains and 16-byte flit mechanics behave?** | Exercises single-tier DGX A100/H100 NVSwitch topologies across TP and MoE dispatch/combine into request latency, paired with the opt-in 16-byte flit, VOQ/crossbar and receiver-owned credit-release alignment in [nvlink_mechanism_alignment_v1](examples/nvlink_mechanism_alignment_v1/RESULTS.md) (closing TRAF-79 and TRAF-80) |
 | [merlin_ss_fabric_loadbearing_v1](examples/merlin_ss_fabric_loadbearing_v1/RESULTS.md) | **Slingshot fabric calibration: does simulated shared-egress queueing match cluster captures?** | Couples measured per-stack endpoint floors with simulated Slingshot switch queueing, reproducing the captured `4x` shared-egress aggregate (`10.63` vs `11.10 GB/s`, `8/8` scored rows) and discriminating `4 MiB` drop against `32 MiB` completion |
 | [kv_cache_strategies](examples/kv_cache_strategies/RESULTS.md) | **KV cache lifecycle: how do prefix hits, capacity pressure and eviction move TTFT and TPOT?** | Drives the 13-event `KvLifecycleLedger` through the HBM queue across no-reuse, shared system prefixes, eviction and preemption/recompute over a six-level capacity sweep at two HBM rates |
+| [vllm_kv_lifecycle_cases_v1](examples/vllm_kv_lifecycle_cases_v1/RESULTS.md) | **What does a live vLLM engine do with a KV cache that is too small?** | Runs live `vLLM 0.27.1` in 45 cells: tenants and conversations that compete for the cache, long prompts in pieces, bursts, and sweeps over block size, arrival rate, length, sharing and concurrency. `KvStatistics` reports hits, the age of evicted texts, waits for blocks, preemptions and the tails of TTFT and TPOT, as predicted to the picosecond and equal to vLLM's own metrics. With room for about twelve conversations the engine finds 72 percent of the prompt tokens for twelve and 4 percent for sixteen (`4/4` fatal guards, `19/19` families, `2/2` controls) |
 | [sglang_live_replay_v1](examples/sglang_live_replay_v1/RESULTS.md) | **Does live in-process SGLang `Scheduler` replay conserve oracle tokens and off-path records?** | Drives `SglReplayTokenSource` through stock SGLang `Scheduler` across `v1` and `v2` traces, staggered `MIXED` chunked prefills (`13` mixed steps) and `max_running_requests=2` queue-release shifts (`18/18` exact oracles, `7/7` behavioral relations, byte-identical `replay_run_path=None` streams, closing PLAY-16) |
 | [dcqcn_micro](examples/dcqcn_micro/RESULTS.md) | **NIC calibration: message size and incast.** How does goodput scale with message size, and is incast bandwidth shared fairly? | Model tracks the real-NIC (UCCL) message-size anchors at saturation but undershoots at 64 to 256 KB (0.79x at 64 KB): WQ completion is BACK-9 and PCIe calibration is BACK-16 atop the landed BACK-10 fabric; persistent post-CNP DCQCN state is HTSIM-5; incast fair share is near-ideal (Jain 0.993 to 1.000 across fan-in 2 to 20) |
 | [dcqcn_vs_cn](examples/dcqcn_vs_cn/RESULTS.md) | When does DCQCN collapse, and when does it honestly win? | Buffer-exceeding incast collapses DCQCN by 2 to 3 orders of magnitude (32x64 KiB: p99 slowdown 1161x vs rnic-cn 1.60); buffer-absorbed incast is a registered DCQCN win (1.07 vs 1.68) |
@@ -430,8 +432,8 @@ fidelity plan).
       flow session (BRIDGE-2, `cosim_session_v1`), and
       steady-state plus load-bearing Slingshot calibration have landed;
       what remains is
-      adapter-fed KV lifecycle sweeps and recompute
-      lowering (CORE-3, SGL-9) and paced/transient capture
+      the KV lifecycle cases of a live SGLang engine
+      (CORE-3, SGL-9) and paced/transient capture
       closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play

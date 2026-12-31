@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from simllm.core.kv_lost_tokens import Spans, tokens_in
+
 
 @dataclass
 class _Commit:
@@ -20,6 +22,8 @@ class _Commit:
 
     token_start: int
     token_end: int
+    #: which of them the request had before a preemption
+    restored: Spans
     #: the next token of each layer
     cursors: list[int]
     #: how many layers have not written all of them
@@ -37,6 +41,8 @@ class LayerTraffic:
         self._commits: dict[str, _Commit] = {}
         #: per block that is being written, the tokens that each layer has in it
         self._partial: dict[str, list[int]] = {}
+        #: the tokens that a request had when it gave blocks back in this step
+        self._given_back: dict[str, int] = {}
 
     def clone(self) -> LayerTraffic:
         """Return an independent copy."""
@@ -47,12 +53,14 @@ class LayerTraffic:
             request_id: _Commit(
                 commit.token_start,
                 commit.token_end,
+                commit.restored,
                 list(commit.cursors),
                 commit.open_layers,
             )
             for request_id, commit in self._commits.items()
         }
         copy._partial = {block_id: list(fill) for block_id, fill in self._partial.items()}
+        copy._given_back = dict(self._given_back)
         return copy
 
     def commit(
@@ -61,8 +69,12 @@ class LayerTraffic:
         block_ids: tuple[str, ...],
         token_start: int,
         token_end: int,
+        restored: Spans = (),
     ) -> None:
-        """Take over a request's blocks and the new tokens that its layers will write."""
+        """Take over a request's blocks and the new tokens that its layers will write.
+
+        ``restored`` says which of the new tokens the request had before a preemption.
+        """
 
         if request_id in self._commits:
             raise ValueError(
@@ -85,6 +97,7 @@ class LayerTraffic:
         self._commits[request_id] = _Commit(
             token_start,
             token_end,
+            restored,
             [token_start] * self.num_layers,
             self.num_layers,
         )
@@ -99,8 +112,11 @@ class LayerTraffic:
         token_start: int,
         token_end: int,
         layer: int,
-    ) -> None:
-        """One layer writes a part of the new tokens."""
+    ) -> int:
+        """One layer writes a part of the new tokens.
+
+        Returns how many of them the request had before a preemption.
+        """
 
         self._require_layer(layer)
         commit = self._commits.get(request_id)
@@ -124,14 +140,16 @@ class LayerTraffic:
         for index, block_id in enumerate(block_ids, token_start // size):
             self._partial[block_id][layer] = min(token_end - index * size, size)
         commit.cursors[layer] = token_end
+        restored = tokens_in(commit.restored, token_start, token_end) if commit.restored else 0
         if token_end < commit.token_end:
-            return
+            return restored
         commit.open_layers -= 1
         if commit.open_layers:
-            return
+            return restored
         for block_id in self._held[request_id][0][commit.token_start // size :]:
             del self._partial[block_id]
         del self._commits[request_id]
+        return restored
 
     def read(
         self,
@@ -165,7 +183,25 @@ class LayerTraffic:
                 f"request {request_id!r} releases blocks while its layers still write; "
                 f"{self._progress(request_id)}"
             )
-        self._held.pop(request_id, None)
+        held = self._held.pop(request_id, None)
+        if held is not None:
+            self._given_back[request_id] = held[1]
+
+    def lose(self, request_id: str, token_start: int, token_end: int) -> None:
+        """Accept that a request loses its tokens: all that it had, after its blocks went."""
+
+        tokens = self._given_back.get(request_id)
+        if tokens is None:
+            raise ValueError(
+                f"request {request_id!r} has to compute tokens again, but it has not given "
+                "its blocks back in this step"
+            )
+        if (token_start, token_end) != (0, tokens):
+            raise ValueError(
+                f"request {request_id!r} has to compute tokens [{token_start}, {token_end}) "
+                f"again, but it had [0, {tokens})"
+            )
+        del self._given_back[request_id]
 
     def require_complete(self) -> None:
         """Refuse to end a step in which a layer left out tokens."""
@@ -175,6 +211,7 @@ class LayerTraffic:
                 f"request {request_id!r} has new tokens that not every layer wrote; "
                 f"{self._progress(request_id)}"
             )
+        self._given_back.clear()
 
     def _progress(self, request_id: str) -> str:
         commit = self._commits[request_id]

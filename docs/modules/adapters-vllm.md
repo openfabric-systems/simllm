@@ -237,6 +237,14 @@ step the pool in the runtime must hold as many live and as many reclaimable bloc
 the engine's own ([results](../../examples/vllm_layer_kv_service_v1/RESULTS.md)). One
 worker on one GPU is covered, and VLLM-58 lists what is refused.
 
+With `DeviceRuntimeStepSink(..., kv_statistics=KvStatistics(pool))` the sink also keeps
+statistics over time: how full the pool was, evictions, waits for blocks, preemptions
+and the tails of TTFT and TPOT. No KV operation says that a waiting request found no
+blocks, so the observer tells it from vLLM's own refusals. `arrive(request_id, at_ps)`
+says when a request came, and `report()` returns the numbers. Where vLLM has a metric of
+its own, the two are equal in all 45 cells of a study with the live engine
+([results](../../examples/vllm_kv_lifecycle_cases_v1/RESULTS.md)).
+
 Declared placement (`declared_placement.py`): `SimExecutor.placement` is the
 declared manifest that vLLM's parallel flags imply, together with this engine's
 rank, its tensor-parallel and expert groups and its per-rank geometry. A sink

@@ -77,9 +77,17 @@ relative to the installed ``vllm`` package root.
     longer exists), so these are exercised only by the opt-in offload
     connector under ``vllm/v1/kv_offload/``.
 ``RECOMPUTE``
-    The work a miss or a preemption forces back onto the model.  Preemption
-    frees the blocks and sets ``request.num_computed_tokens = 0``
-    (``scheduler.py:1221-1225``).
+    The tokens that a preemption takes from a request.  Preemption frees the
+    blocks and sets ``request.num_computed_tokens = 0``
+    (``scheduler.py:1221-1225``), so the request starts again.  The operation
+    itself moves no bytes and takes no time: the scheduler gives the request
+    the same tokens once more, and the later steps that have them carry their
+    compute and their KV writes.  A charge here would count them twice.  The
+    ledger keeps the lost tokens (:mod:`simllm.core.kv_lost_tokens`) and says
+    of each write how many of its tokens were lost before, of each prefix hit
+    how many it gives back, and how many are still missing.  In a pool that is
+    declared by layers the request has to give its blocks back first, in the
+    same step, and it loses exactly the tokens that it had.
 """
 
 from __future__ import annotations
@@ -90,6 +98,7 @@ from dataclasses import dataclass, field
 
 from simllm.core.execution import KvCacheAction, KvCacheWork
 from simllm.core.kv_layers import LayerTraffic
+from simllm.core.kv_lost_tokens import LostTokens
 
 #: Versioned name of the accounting report this module produces.
 KV_ACCOUNTING_SCHEMA = "simllm-kv-accounting-v1"
@@ -217,6 +226,11 @@ class KvServiceDemand:
     #: left out of the printed form, which published studies compare
     source: str | None = field(default=None, repr=False)
     destination: str | None = field(default=None, repr=False)
+    #: how many of a write's or a prefix hit's tokens its request had lost before, and
+    #: their share of the bytes.  With layers the scheduler's write has the tokens once,
+    #: and the write of every layer has them again, together with that layer's bytes.
+    restored_tokens: int = field(default=0, repr=False)
+    restored_bytes: int = field(default=0, repr=False)
 
 
 @dataclass(frozen=True)
@@ -246,6 +260,14 @@ class KvPoolAccounting:
     transfer_bytes: int
     recomputed_tokens: int
     eviction_causes: tuple[tuple[str, int], ...] = ()
+    #: tokens in the live blocks
+    live_tokens: int = field(default=0, repr=False)
+    #: what became of the recomputed tokens: later writes brought them back, with these
+    #: bytes, the prefix cache still had them, or they are not back yet
+    rewritten_tokens: int = field(default=0, repr=False)
+    rewritten_bytes: int = field(default=0, repr=False)
+    refound_tokens: int = field(default=0, repr=False)
+    missing_tokens: int = field(default=0, repr=False)
 
     @property
     def live_bytes(self) -> int:
@@ -333,6 +355,10 @@ _COUNTERS = (
     "swap_bytes",
     "transfer_bytes",
     "recomputed_tokens",
+    "live_tokens",
+    "rewritten_tokens",
+    "rewritten_bytes",
+    "refound_tokens",
 )
 
 
@@ -343,7 +369,7 @@ class _PoolState:
     A copy shares its blocks with the original until one of them changes a block, so a
     step costs what it touches and not what the pool holds. Every change therefore goes
     through :meth:`writable` and the methods after it, which also keep the counts of live
-    and reclaimable blocks.
+    and reclaimable blocks and of the tokens in the live ones.
     """
 
     spec: KvPoolSpec
@@ -366,6 +392,11 @@ class _PoolState:
     swap_bytes: int = 0
     transfer_bytes: int = 0
     recomputed_tokens: int = 0
+    live_tokens: int = 0
+    rewritten_tokens: int = 0
+    rewritten_bytes: int = 0
+    refound_tokens: int = 0
+    lost: LostTokens = field(default_factory=LostTokens)
     eviction_causes: dict[str, int] = field(default_factory=dict)
     #: the blocks that a swap has put into another tier than the pool's own
     away: set[str] = field(default_factory=set)
@@ -382,6 +413,7 @@ class _PoolState:
             blocks=dict(self.blocks),
             reservations=dict(self.reservations),
             layers=None if self.layers is None else self.layers.clone(),
+            lost=self.lost.clone(),
             eviction_causes=dict(self.eviction_causes),
             away=set(self.away),
         )
@@ -434,6 +466,7 @@ class _PoolState:
         if block.ref_count == 0:
             self.reclaimable_count -= 1
             self.live_count += 1
+            self.live_tokens += block.filled_tokens
         block.owners[request_id] = block.owners.get(request_id, 0) + 1
         block.ref_count += 1
 
@@ -447,9 +480,19 @@ class _PoolState:
         block.ref_count -= 1
         if block.ref_count == 0:
             self.live_count -= 1
+            self.live_tokens -= block.filled_tokens
             if block.content:
                 self.reclaimable_count += 1
         return block
+
+    def fill(self, block_id: str, tokens: int) -> None:
+        """Put more tokens into a block that a request holds."""
+
+        block = self.writable(block_id)
+        block.filled_tokens += tokens
+        self.live_tokens += tokens
+        if block.filled_tokens == self.spec.block_tokens:
+            block.content = True
 
     def live_blocks(self) -> int:
         return self.live_count
@@ -484,7 +527,22 @@ class _PoolState:
             transfer_bytes=self.transfer_bytes,
             recomputed_tokens=self.recomputed_tokens,
             eviction_causes=tuple(sorted(self.eviction_causes.items())),
+            live_tokens=self.live_tokens,
+            rewritten_tokens=self.rewritten_tokens,
+            rewritten_bytes=self.rewritten_bytes,
+            refound_tokens=self.refound_tokens,
+            missing_tokens=self.lost.count,
         )
+
+
+@dataclass(frozen=True)
+class _Effect:
+    """What the ledger says about an operation beside what the operation says itself."""
+
+    #: the tier that the bytes of a swap or a transfer leave
+    source: str | None = None
+    #: the tokens that the request had lost and that this operation brings back
+    restored_tokens: int = 0
 
 
 class KvLifecycleLedger:
@@ -535,6 +593,11 @@ class KvLifecycleLedger:
         block = pool.blocks.get(block_id)
         return KvBlockState.FREE if block is None else block.state()
 
+    def missing_tokens(self, pool_id: str, request_id: str) -> int:
+        """Return how many of its lost tokens one request has not got back."""
+
+        return self._pool(pool_id).lost.of(request_id)
+
     def report(self, demands: Sequence[KvServiceDemand] = ()) -> KvAccountingReport:
         """Return the accounting projection, optionally with a batch's demands."""
 
@@ -574,7 +637,11 @@ class KvLifecycleLedger:
         self._check_bytes(pool, work, tokens)
 
         handler = getattr(self, _HANDLER_NAMES[work.action])
-        source = handler(pool, work, tokens)
+        effect = handler(pool, work, tokens) or _Effect()
+        restored_bytes = 0
+        if effect.restored_tokens:
+            restored_bytes = effect.restored_tokens * work.byte_count // tokens
+            pool.rewritten_bytes += restored_bytes
 
         self._check_reference_count(pool, work)
         self._check_conservation(pool)
@@ -588,8 +655,10 @@ class KvLifecycleLedger:
             tier=self._demand_tier(pool, work),
             request_id=work.request_id,
             block_count=len(work.block_ids),
-            source=source,
-            destination=None if source is None else work.cause,
+            source=effect.source,
+            destination=None if effect.source is None else work.cause,
+            restored_tokens=effect.restored_tokens,
+            restored_bytes=restored_bytes,
         )
 
     # -- validation helpers ------------------------------------------------
@@ -745,7 +814,7 @@ class KvLifecycleLedger:
         return tiers.pop()
 
     # -- action handlers ---------------------------------------------------
-    # A swap or a transfer with bytes returns the tier that they leave.
+    # A handler returns an effect only if there is one.
 
     def _observe_reserve(
         self,
@@ -804,8 +873,8 @@ class KvLifecycleLedger:
         pool: _PoolState,
         work: KvCacheWork,
         tokens: int | None,
-    ) -> None:
-        self._require_request(work)
+    ) -> _Effect | None:
+        request_id = self._require_request(work)
         block_ids = self._require_blocks(work)
         for block_id in block_ids:
             block = pool.blocks.get(block_id)
@@ -815,8 +884,15 @@ class KvLifecycleLedger:
                     "content"
                 )
         pool.prefix_hit_blocks += len(block_ids)
-        if tokens is not None:
-            pool.prefix_hit_tokens += tokens
+        if tokens is None:
+            return None
+        pool.prefix_hit_tokens += tokens
+        back = pool.lost.bring_back(request_id, work.token_start, work.token_end)
+        if not back:
+            return None
+        refound = sum(end - start for start, end in back)
+        pool.refound_tokens += refound
+        return _Effect(restored_tokens=refound)
 
     def _observe_touch(
         self,
@@ -861,14 +937,13 @@ class KvLifecycleLedger:
         pool: _PoolState,
         work: KvCacheWork,
         tokens: int | None,
-    ) -> str | None:
+    ) -> _Effect | None:
         request_id = self._require_request(work)
         if work.action is not KvCacheAction.TRANSFER:
             self._require_in_place(pool, work)
         layers = pool.layers
         if self._is_of_one_layer(pool, work):
-            self._observe_layer(pool, layers, work, tokens)
-            return None
+            return self._observe_layer(pool, layers, work, tokens)
         block_ids = self._require_blocks(work)
         if layers is not None and work.action is not KvCacheAction.TRANSFER:
             self._require_new_tokens(work, tokens)
@@ -877,7 +952,6 @@ class KvLifecycleLedger:
             for block_id in block_ids
         ]
         moved_tokens = self._moved_tokens(pool, work, tokens)
-        source = None
         if work.action is KvCacheAction.WRITE:
             if layers is not None:
                 resident = sum(block.filled_tokens for block in blocks)
@@ -886,9 +960,17 @@ class KvLifecycleLedger:
                         f"request {request_id!r} gets new tokens from {work.token_start} "
                         f"on, but its blocks hold {resident} tokens"
                     )
-                layers.commit(request_id, block_ids, work.token_start, work.token_end)
+            back = ()
+            if tokens is not None:
+                back = pool.lost.bring_back(request_id, work.token_start, work.token_end)
+            if layers is not None:
+                layers.commit(request_id, block_ids, work.token_start, work.token_end, back)
             self._fill(pool, blocks, moved_tokens)
             pool.write_bytes += work.byte_count
+            if back:
+                rewritten = sum(end - start for start, end in back)
+                pool.rewritten_tokens += rewritten
+                return _Effect(restored_tokens=rewritten)
         elif work.action is KvCacheAction.READ:
             resident = sum(block.filled_tokens for block in blocks)
             if moved_tokens > resident:
@@ -906,7 +988,8 @@ class KvLifecycleLedger:
                     "resident in the blocks it names"
                 )
             pool.transfer_bytes += work.byte_count
-        return source
+            return _Effect(source=source)
+        return None
 
     @staticmethod
     def _is_of_one_layer(pool: _PoolState, work: KvCacheWork) -> bool:
@@ -936,7 +1019,7 @@ class KvLifecycleLedger:
         layers: LayerTraffic,
         work: KvCacheWork,
         tokens: int | None,
-    ) -> None:
+    ) -> _Effect | None:
         """Account what one layer reads or writes of a request's tokens."""
 
         if tokens is None or not work.byte_count:
@@ -945,11 +1028,12 @@ class KvLifecycleLedger:
             )
         access = (work.request_id, work.block_ids, work.token_start, work.token_end, work.layer)
         if work.action is KvCacheAction.WRITE:
-            layers.write(*access)
+            restored = layers.write(*access)
             pool.write_bytes += work.byte_count
-        else:
-            layers.read(*access)
-            pool.read_bytes += work.byte_count
+            return _Effect(restored_tokens=restored) if restored else None
+        layers.read(*access)
+        pool.read_bytes += work.byte_count
+        return None
 
     @staticmethod
     def _moved_tokens(
@@ -984,11 +1068,8 @@ class KvLifecycleLedger:
             if room == 0 and block.content:
                 continue
             taken = min(room, remaining)
-            block = pool.writable(block.block_id)
-            block.filled_tokens += taken
+            pool.fill(block.block_id, taken)
             remaining -= taken
-            if block.filled_tokens == pool.spec.block_tokens:
-                block.content = True
         if remaining:
             raise ValueError(
                 f"write leaves {remaining} tokens with no slot in the blocks it names"
@@ -1061,7 +1142,7 @@ class KvLifecycleLedger:
         pool: _PoolState,
         work: KvCacheWork,
         tokens: int | None,
-    ) -> str | None:
+    ) -> _Effect:
         block_ids = self._require_blocks(work)
         if work.cause is None:
             raise ValueError("swap requires a cause naming the destination tier")
@@ -1086,7 +1167,7 @@ class KvLifecycleLedger:
         for block_id in block_ids:
             pool.move(block_id, work.cause)
         pool.swap_bytes += work.byte_count
-        return source
+        return _Effect(source=source)
 
     def _observe_recompute(
         self,
@@ -1094,7 +1175,7 @@ class KvLifecycleLedger:
         work: KvCacheWork,
         tokens: int | None,
     ) -> None:
-        self._require_request(work)
+        request_id = self._require_request(work)
         if tokens is None:
             raise ValueError("recompute requires the token interval it replays")
         if work.block_ids:
@@ -1102,7 +1183,10 @@ class KvLifecycleLedger:
                 "recompute restores tokens rather than blocks; the allocation that "
                 "follows names the blocks"
             )
+        if pool.layers is not None:
+            pool.layers.lose(request_id, work.token_start, work.token_end)
         pool.recomputed_tokens += tokens
+        pool.lost.lose(request_id, work.token_start, work.token_end)
 
     @staticmethod
     def _require_owned(
