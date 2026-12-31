@@ -259,26 +259,35 @@ projection without charging the analytic local duration again.
   and it refuses a pair that does not isolate the fixed cost: both arms must
   share the endpoint rate, the source payload interval, the propagation
   reference and the supported widths, both must carry provenance, and the
-  lower arm must be strictly cheaper at every width. The bracket is over the
+  lower arm must be strictly cheaper at every width. With
+  `coverage="intersection"` the arms may differ in their rate, widths and
+  payloads. The envelope then covers what both of them anchor, and refuses a
+  width or a payload that only one anchors. The bracket is over the
   arms a study can select, not over the physical value: an arm's own declared
   band may reach past the arm above it, and the envelope's `claim` string has
-  to say what the bracket does and does not assert. Two envelopes ship.
+  to say what the bracket does and does not assert. Three envelopes ship.
   `intra-node-fixed-cost-v1` runs from `collective-fixed-cost-floor-v1`, which
   adds no surcharge so the claimed fixed cost is `0` ps on an all-local
   collective and the `2,000,000` ps propagation reference the fabric backend
   already charges when a collective crosses the fabric, to
   `b200-nccl-2.27-local-v1` (`realized_bracket_ps` `[0, 30,128,029]` ps at
-  width 8 locally vs `[2,000,000, 32,128,029]` ps across the fabric).
+  width 8 locally vs `[2,000,000, 32,128,029]` ps for one round across the
+  fabric).
   `cross-node-fixed-cost-provisional-v1` runs from `b200-nccl-2.27-local-v1`,
   a floor because a fabric hop cannot be cheaper than the NVLink hop it
   replaces, to `b200-nccl-2.27-cross-node-provisional-v1`, which is the
   pessimistic selectable edge rather than a ceiling: its own band reaches
   77,487,789 ps at width 8, 57 percent above the 49,487,789 ps it charges, and
-  no evidence here establishes a ceiling at all. Both
+  no evidence here establishes a ceiling at all.
+  `cross-node-fixed-cost-measured-v1` covers width 2 and runs from that estimate
+  to the measurement in `a100-nccl-2.31-cross-node-socket-v1`, which are two
+  different transports. Both
   `CollectiveLatencyProfile.realized_fixed_cost_ps` and
   `CollectiveFixedCostEnvelope.realized_bracket_ps` accept
-  `crosses_fabric: bool = True` so a locality-bearing consumer queries the
-  realized fixed cost of the path that actually ran. Every profile also declares
+  `crosses_fabric: bool = True` and `fabric_rounds: int = 1` so a consumer
+  queries the realized fixed cost of the path that actually ran. The null
+  networks charge the propagation reference in every round, which is once for a
+  pairwise exchange and `2 (W-1)` times for a ring. Every profile also declares
   `source_transport_ps` per width (`0` ps on `collective-fixed-cost-floor-v1`,
   `2 * (W - 1) * 1,617,160` ps on `b200-nccl-2.27-local-v1`,
   `2 * (W - 1) * 3,000,000` ps on `b200-nccl-2.27-cross-node-provisional-v1`,
@@ -291,7 +300,11 @@ projection without charging the analytic local duration again.
   `v1` baselines byte-identical. `HtsimStepSinkConfig` takes the envelope and
   the arm as one selection (plus optional `deduplicate_backend_propagation`),
   mutually exclusive with the bare profile spelling; the `off` arm resolves to
-  no profile and is exactly the default path.
+  no profile and is exactly the default path. Two more selections qualify an
+  arm. `collective_endpoint_rate="declared"` keeps the declared NVLink rate on
+  every arm and admits `rnic-nn`, while the default lets the profile set the rate.
+  `collective_propagation_per_round=True` books and deducts the propagation in
+  every round, while the default counts it once per collective.
 - Every profile that joins an envelope carries a
   `CollectiveLatencyProvenance` record: an evidence class of `calibrated`,
   `transferred-at-use`, `provisional-transferred` or `structural-floor`, the
@@ -334,14 +347,14 @@ projection without charging the analytic local duration again.
   GPUDirect RDMA disabled. It charges a 40,140,799 ps width-2 floor, banded to
   the 55,808,000 ps isolated reading, and carries a four-anchor
   `CollectiveBandwidthCurve`. It supports width 2 and fails closed at every
-  other width, so it cannot be an envelope arm beside the B200 profiles, which
-  is registered as TRAF-49. The measured floor is 3.744 times the
+  other width, so it is an envelope arm at width 2 only. The measured floor is
+  3.744 times the
   `b200-nccl-2.27-local-v1` width-2 intercept the cross-node envelope charges on
   its `lower` arm, and the measured 20.070 us fabric ring step is 4.0 times the
   5.000 us upper edge this module prices a fabric step at. That is one transport
   on one machine and not the 400 Gbit/s RDMA path the reference configuration
-  assumes; TRAF-48 owns that capture. Nothing selects the profile, no envelope
-  contains it, and no reported TTFT or TPOT moves.
+  assumes; TRAF-48 owns that capture. No default selects the profile, and no
+  reported TTFT or TPOT moves.
 - The regime break that
   [collective regime curve](../../examples/collective_regime_curve_v1/RESULTS.md)
   could only hypothesize is now a measured mechanism. NCCL logs its algorithm
@@ -417,9 +430,10 @@ projection without charging the analytic local duration again.
   code change. It changes no profile, no envelope and no reported
   metric.
 - Because the table is a surcharge on a transport that already contains one
-  propagation delay, `realized_fixed_cost_ps` is what a run actually charges,
-  and it exceeds a source capture that was itself a complete fixed cost by up
-  to `propagation_reference_ps`. TRAF-37 owns that over-count.
+  propagation delay a round, `realized_fixed_cost_ps` is what a run actually
+  charges, and it exceeds a source capture that was itself a complete fixed cost
+  by up to `propagation_reference_ps` in every round. The deduction removes one
+  of them, and all of them when the propagation is booked per round.
 - `arm_ratio_envelope` is the reporting helper an envelope study publishes
   with. Given one `(arm, numerator_ps, denominator_ps)` row per arm it returns
   the per-arm ratios, the interval they span, and whether that interval
@@ -1081,7 +1095,8 @@ service is 10,052,000 ps at 450,000,000,000 bytes/s and 63,746,000 ps at the
 profile's 70,027,079,100 bytes/s, so on a locality-bearing cell the `lower`
 arm is a bandwidth arm rather than a null arm. That coupling is intended, since
 the intercept and the slope were fitted together, and it is recorded here so a
-study reports all three arms rather than treating `lower` as `off`. Opt-in
+study reports all three arms rather than treating `lower` as `off`; the declared
+endpoint rate described below removes it. Opt-in
 backend-propagation deduplication (TRAF-37) is validated by
 [examples/collective_propagation_dedup_v1](../../examples/collective_propagation_dedup_v1/RESULTS.md)
 (6/6 fatal guards, 8/8 exact-oracle rows, 6/6 prospective behavioral instances
@@ -1094,6 +1109,22 @@ unchanged to 0 ps, cuts fabric 4 KiB held-out residuals across widths 2, 4 and
 double-counted propagation surcharge (`-96,000,000` ps on a 48-fabric-collective
 step), and preserves `composed_step_budget_v1`, `collective_latency_floor_v1`
 and `collective_fixed_cost_locality_v1` at 0 ps residual when left off.
+
+[examples/fixed_cost_arm_isolation_v1](../../examples/fixed_cost_arm_isolation_v1/RESULTS.md)
+measured what an arm changes besides the fixed cost, on four placements and both
+null networks. With `collective_endpoint_rate="declared"` two arms differ by their
+fixed cost at 0 ps, and the GOAL files, the completion files and every other term of
+the step are byte-identical. With the default the zero-cost `lower` arm makes an
+all-local prefill step of width 8 1.718 times as long, 39,656,000 against
+23,080,000 ps, because it also sets the rate. The study also found that the ledger
+and the deduction count the propagation once per collective, while a ring of width 8
+between nodes waits for it 14 times. The brackets and the deductions above are
+therefore those of a one-round exchange. Counted once, a deducted ring costs 1.148,
+1.416 and 1.525 times the provisional estimate at widths 2, 4 and 8. Booked per
+round it costs exactly that estimate, and an 8-byte all-reduce between two nodes
+charged with the socket measurement takes the measured 40,140,799 ps plus 160 ps for
+its bytes. The simulated times always contained every round. Only the deduction was
+too small for a ring, and a step changes only where the new booking is selected.
 
 The interim collective-registration cost is implemented in
 `simllm.traffic.collective_registration` and gated at the mirrored plugin seam
@@ -2578,19 +2609,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   node network. Each of them needs a definition for groups that run side by side.
   Until it has one, the refusal is the path to preserve. The refusal of sequence
   parallelism beside a reducing all-to-all names this entry too; TRAF-98 owns it.
-- TRAF-49 (Completeness; P2; M): let a profile that supports only the widths it
-  measured join a fixed-cost envelope. `CollectiveFixedCostEnvelope` requires
-  both arms to support identical participant counts, and every shipped arm
-  supports 2, 4 and 8 because it is derived from one capture that covers all
-  three. `a100-nccl-2.31-cross-node-socket-v1` supports only the widths its
-  study realized and fails closed elsewhere, which is the correct behavior for a
-  measurement and makes it ineligible as an arm, so the first measured
-  cross-node profile cannot be bracketed against the transferred one it exists
-  to check. Acceptance needs an envelope that brackets on the intersection of
-  its arms' supported widths and refuses a width only one arm anchors, with the
-  refusal driven by a test, and it must preserve both existing envelopes'
-  `bracket_ps` and `realized_bracket_ps` at every width exactly. The off path is
-  the current refusal to construct such an envelope at all.
 - TRAF-34 (Completeness; P2; M): render mixed dense and routed layer
   schedules. `ModelDims` carries one whole-model mixture geometry, so
   `num_experts > 0` means every layer is routed and both the allreduce-site
@@ -2615,18 +2633,14 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   subgroup membership on the dims or the group inputs, that rendered subgroup
   allreduce, and byte-identical `moe_tp` equal to 1 and dense renders as the
   off path.
-- TRAF-38 (Completeness; P2; M): make the fixed-cost arms selectable outside
-  the all-remote fluid path. An arm currently also selects its profile's
-  endpoint bandwidth, and the sink refuses any network profile other than
-  `rnic-nn-fluid`, so switching arms isolates the fixed cost only when the
-  placement produces no NVLink-local bytes. In a mixed or all-local placement
-  the `lower` and `upper` arms of `intra-node-fixed-cost-v1` differ from the
-  `off` arm by the endpoint rate as well as by the surcharge, and the published
-  bracket therefore stops being a bracket on the fixed cost alone. Separate the
-  endpoint-rate selection from the arm selection, keep the current coupled
-  behavior as the explicit off path so accepted local and mixed-placement
-  timestamps are preserved exactly, and demonstrate an arm sweep on a mixed
-  placement whose non-arm terms are byte-identical across arms.
+- TRAF-100 (Completeness; P2; M): select the fixed-cost arm of a collective by
+  its locality. One envelope serves every collective of a step, so a placement
+  in which the all-reduces stay inside a node and the exchanges between engines
+  leave it charges both with intra-node costs or both with cross-node costs.
+  Acceptance needs one selection that names an envelope for local and one for
+  crossing collectives, a ledger entry that says which of them was charged, and
+  a mixed-placement study with a closed form for every arm pair. The off path is
+  the single envelope of today, byte for byte.
 - TRAF-44 (Completeness; P1; M): add a selectable A100-scoped intra-node
   collective profile so an A100 study stops borrowing B200 numbers. The only
   calibrated local profile today is `b200-nccl-2.27-local-v1`, fitted from a
