@@ -22,6 +22,10 @@ from simllm.compute import (
     ModelDims,
     RooflineProvider,
     RoutedComputeConfig,
+    layer_durations_ps,
+    layer_work,
+    layers_are_alike,
+    reads_as_plain,
     step_kernel,
 )
 from simllm.core.execution import (
@@ -220,6 +224,11 @@ class SerialStepLowererConfig:
                 raise ValueError("routed compute requires TP1 at the token-owning engine")
             if self.dims.num_experts <= 0 or self.dims.defaulted_fields:
                 raise ValueError("routed compute requires explicit all-MoE model geometry")
+            if not reads_as_plain(self.dims):
+                raise ValueError(
+                    "routed compute prices routed experts only; a dense layer or a shared "
+                    "expert has no group to run in (COMP-94)"
+                )
             for name in (
                 "num_layers", "hidden_size", "num_heads", "num_kv_heads",
                 "head_size", "vocab_size", "dtype_bytes", "num_experts",
@@ -375,11 +384,24 @@ class SerialStepLowerer(ExecutionLowerer):
             cfg.gpu,
             dims.num_layers,
         )
-        if estimates is None:
+        alike = layers_are_alike(dims)
+        if estimates is None and alike:
             per_layer_calc_ns = compute_estimate_ps // (
                 dims.num_layers * 1000
             )
             layer_calc_ns = (per_layer_calc_ns,) * dims.num_layers
+        elif estimates is None:
+            layer_calc_ns = self._to_goal_layer_calc_ns(
+                layer_durations_ps(
+                    dims,
+                    kernel,
+                    cfg.gpu,
+                    bound=fused.bound,
+                    duration_ps=compute_estimate_ps,
+                    head_in_last_layer=False,
+                )
+            )
+            per_layer_calc_ns = None
         else:
             if len(estimates) != dims.num_layers:
                 raise ValueError(
@@ -399,6 +421,15 @@ class SerialStepLowerer(ExecutionLowerer):
                     "provider layer breakdown sum "
                     f"{sum(layer_duration_ps)} ps does not match fused estimate "
                     f"{fused.duration_ps} ps"
+                )
+            if not alike:
+                layer_duration_ps = layer_durations_ps(
+                    dims,
+                    kernel,
+                    cfg.gpu,
+                    bound=fused.bound,
+                    duration_ps=fused.duration_ps,
+                    head_in_last_layer=True,
                 )
             layer_calc_ns = self._to_goal_layer_calc_ns(
                 (
@@ -613,9 +644,13 @@ class SerialStepLowerer(ExecutionLowerer):
         operations: list[ExecutionOperation] = []
         #: the operations that each rank has to finish before it goes on
         tails: dict[int, tuple[str, ...]] = {}
+        #: what a mixed stack finishes before anything goes on. All engines run in step, but
+        #: a dense layer has no collective that joins them, and in the all-to-all form only
+        #: the first engine's reductions are in the graph.
+        last_stage: tuple[str, ...] = ()
+        in_step = not reads_as_plain(cfg.dims)
 
-        total_flops = int(kernel.flops)
-        total_hbm_bytes = int(kernel.bytes_moved)
+        work_of_layers = layer_work(cfg.dims, kernel)
 
         if (
             resolved_split is not None
@@ -732,8 +767,7 @@ class SerialStepLowerer(ExecutionLowerer):
                     batch_id=execution_id,
                     layer=layer,
                 )
-                layer_flops = _split_integer(total_flops, cfg.dims.num_layers, layer)
-                layer_bytes = _split_integer(total_hbm_bytes, cfg.dims.num_layers, layer)
+                layer_flops, layer_bytes = work_of_layers[layer]
                 pre_ns = resolved_split.pre_dispatch_ns[layer]
                 routed_by_rank = resolved_split.routed_expert_by_rank_ns[layer]
                 shared_ns = resolved_split.shared_expert_ns[layer]
@@ -801,7 +835,7 @@ class SerialStepLowerer(ExecutionLowerer):
                         )
         else:
             per_rank_timing: dict[int, SerialStepTiming] | None = None
-            per_rank_work: dict[int, tuple[int, int]] | None = None
+            per_rank_work: dict[int, tuple[tuple[int, int], ...]] | None = None
             if cfg.local_experts_by_rank is not None:
                 per_rank_timing = {}
                 per_rank_work = {}
@@ -815,20 +849,24 @@ class SerialStepLowerer(ExecutionLowerer):
                         rank_dims, record, num_sampled=rank_timing.num_sampled
                     )
                     per_rank_timing[rank] = rank_timing
-                    per_rank_work[rank] = (
-                        int(rank_kernel.flops),
-                        int(rank_kernel.bytes_moved),
-                    )
+                    per_rank_work[rank] = layer_work(rank_dims, rank_kernel)
             stages: dict[tuple[int, bool], list[StepCollective]] = {}
             for item in collectives:
                 stages.setdefault((item.layer, item.before_compute), []).append(item)
 
+            def _others(own: tuple[str, ...]) -> tuple[str, ...]:
+                """The rest of the last stage, which only a mixed stack waits for."""
+
+                return tuple(name for name in last_stage if name not in own)
+
             def _emit_collectives(
                 items: Sequence[StepCollective], corr: OperationCorrelation
             ) -> None:
+                nonlocal last_stage
                 for item in items:
                     op_id = f"{execution_id}:layer-{item.layer}:{item.name}"
                     root = item.work.ranks[0]
+                    own = _unique(tuple(name for rank in item.work.ranks for name in tails[rank]))
                     operations.append(
                         ExecutionOperation(
                             operation_id=op_id,
@@ -837,12 +875,13 @@ class SerialStepLowerer(ExecutionLowerer):
                             work=item.work,
                             correlation=corr,
                             placement_epoch=item.placement_epoch,
-                            participant_local_depends_on=_unique(
-                                tuple(name for rank in item.work.ranks for name in tails[rank])
-                            ),
+                            depends_on=_others(own),
+                            participant_local_depends_on=own,
                         )
                     )
                     tails.update(dict.fromkeys(item.work.ranks, (op_id,)))
+                    if in_step:
+                        last_stage = (op_id,)
 
             for layer in range(cfg.dims.num_layers):
                 correlation = OperationCorrelation(
@@ -851,17 +890,17 @@ class SerialStepLowerer(ExecutionLowerer):
                     layer=layer,
                 )
                 _emit_collectives(stages.get((layer, True), ()), correlation)
+                computations = []
                 for rank in participants:
                     if per_rank_timing is None or per_rank_work is None:
                         per_layer_duration_ps = timing.layer_calc_ns[layer] * 1000
-                        rank_flops = total_flops
-                        rank_hbm_bytes = total_hbm_bytes
+                        rank_flops, rank_hbm_bytes = work_of_layers[layer]
                         rank_uncertainty = timing.uncertainty_fraction
                     else:
                         per_layer_duration_ps = (
                             per_rank_timing[rank].layer_calc_ns[layer] * 1000
                         )
-                        rank_flops, rank_hbm_bytes = per_rank_work[rank]
+                        rank_flops, rank_hbm_bytes = per_rank_work[rank][layer]
                         rank_uncertainty = per_rank_timing[
                             rank
                         ].uncertainty_fraction
@@ -874,16 +913,20 @@ class SerialStepLowerer(ExecutionLowerer):
                             work=ComputeWork(
                                 kernel=kernel.name,
                                 config=kernel.config + (("layer", layer),),
-                                flops=_split_integer(rank_flops, cfg.dims.num_layers, layer),
-                                hbm_bytes=_split_integer(rank_hbm_bytes, cfg.dims.num_layers, layer),
+                                flops=rank_flops,
+                                hbm_bytes=rank_hbm_bytes,
                                 nominal_duration_ps=per_layer_duration_ps,
                                 uncertainty_fraction=rank_uncertainty,
                             ),
                             correlation=correlation,
+                            depends_on=_others(tails.get(rank, ())),
                             participant_local_depends_on=tails.get(rank, ()),
                         )
                     )
                     tails[rank] = (operation_id,)
+                    computations.append(operation_id)
+                if in_step:
+                    last_stage = tuple(computations)
 
                 _emit_collectives(stages.get((layer, False), ()), correlation)
 

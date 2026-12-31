@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from simllm.backends.step_lowerer import SerialStepLowerer, SerialStepLowererConfig
-from simllm.compute import ModelDims, step_kernel, step_kernels, step_shape
+from simllm.compute import ModelDims, reads_as_plain, step_kernel, step_kernels, step_shape
 from simllm.compute.device_model import ShapeAxis, ShapeSchema, ShapeVector
 from simllm.compute.kimi_k3 import KIMI_K3_GEOMETRY_SCHEMA, KimiK3Spec
 from simllm.core import (
@@ -692,6 +692,11 @@ def validate_framework_dims(
     if dims.defaulted_fields:
         raise ModelExtractionError(
             "framework geometry used defaults: " + ", ".join(dims.defaulted_fields)
+        )
+    if not reads_as_plain(dims):
+        raise ModelExtractionError(
+            "framework geometry has dense layers or a shared expert, which the checkpoint "
+            "identity does not state (COMP-94)"
         )
     expected = _expected_dims(identity, deepseek_stack)
     fields = (

@@ -1757,20 +1757,18 @@ def _granite_config_with_moe_field(name, value):
     return config
 
 
-def test_shared_expert_and_mixed_schedule_moe_configs_are_refused():
-    """Geometries whose reduction inventory ModelDims cannot carry fail closed.
+def test_a_field_that_the_model_class_does_not_read_is_refused():
+    """Granite routes every layer and has no shared expert, whatever its configuration says.
 
-    A shared expert is all-reduced over the tensor-parallel group even when the
-    combine kernel already reduced the routed output (pinned vLLM 0.26.0,
-    model_executor/layers/fused_moe/runner/moe_runner.py:416-433), and a dense
-    prefix leaves some layers with two allreduce sites and no all-to-all, so
-    both are refused rather than priced as fully routed (VLLM-25).
+    A checkpoint that asks for either would be priced as something that it is not, so the
+    reader refuses it (VLLM-57). The classes that do read such a field are tested in
+    ``test_mixed_moe_layers.py``.
     """
-    from simllm.adapters.vllm.executor import (
+    from simllm.adapters.vllm.executor import model_dims_from_vllm_config
+    from simllm.adapters.vllm.expert_fields import (
         UNSUPPORTED_LAYER_LIST_MOE_FIELDS,
         UNSUPPORTED_POSITIVE_MOE_FIELDS,
         UNSUPPORTED_STRIDE_MOE_FIELDS,
-        model_dims_from_vllm_config,
     )
 
     # every field the SGLang reader refuses is refused here too
@@ -1789,29 +1787,28 @@ def test_shared_expert_and_mixed_schedule_moe_configs_are_refused():
     }
     assert set(UNSUPPORTED_LAYER_LIST_MOE_FIELDS) == {"mlp_only_layers"}
 
-    # a positive count or size declares an unsupported mechanism, zero does not
+    def refused(name, value):
+        with pytest.raises(NotImplementedError, match=f"{name}=.*GraniteMoe.*VLLM-57"):
+            model_dims_from_vllm_config(_granite_config_with_moe_field(name, value))
+
+    # a positive count or size asks for something, zero does not
     for name in UNSUPPORTED_POSITIVE_MOE_FIELDS:
-        with pytest.raises(NotImplementedError, match="VLLM-25"):
-            model_dims_from_vllm_config(_granite_config_with_moe_field(name, 1))
+        refused(name, 1)
         zeroed = _granite_config_with_moe_field(name, 0)
         assert model_dims_from_vllm_config(zeroed).num_experts == 32
 
-    # a routed stride is fully routed at exactly 1 and mixed at anything else
+    # a stride routes every layer at exactly 1
     for name in UNSUPPORTED_STRIDE_MOE_FIELDS:
         fully_routed = _granite_config_with_moe_field(name, 1)
         assert model_dims_from_vllm_config(fully_routed).num_experts == 32
         for value in (0, 2, 4):
-            with pytest.raises(NotImplementedError, match="VLLM-25"):
-                model_dims_from_vllm_config(
-                    _granite_config_with_moe_field(name, value)
-                )
+            refused(name, value)
 
-    # a per-layer exception list is mixed exactly when it is non-empty
+    # a list of dense layers asks for them exactly when it is not empty
     for name in UNSUPPORTED_LAYER_LIST_MOE_FIELDS:
         empty = _granite_config_with_moe_field(name, [])
         assert model_dims_from_vllm_config(empty).num_experts == 32
-        with pytest.raises(NotImplementedError, match="VLLM-25"):
-            model_dims_from_vllm_config(_granite_config_with_moe_field(name, [3]))
+        refused(name, [3])
 
     # a non-integer count is a reader defect rather than an unsupported model
     with pytest.raises(TypeError, match="must be an integer"):

@@ -627,12 +627,11 @@ def test_granite_moe_changes_active_and_resident_mlp_geometry():
             "moe_intermediate_size": 512,
         },
         {
-            "model_type": "qwen2_moe",
-            "architectures": ["Qwen2MoeForCausalLM"],
-            "num_experts": 60,
-            "num_experts_per_tok": 4,
-            "moe_intermediate_size": 1408,
-            "shared_expert_intermediate_size": 5632,
+            "model_type": "olmoe",
+            "architectures": ["OlmoeForCausalLM"],
+            "intermediate_size": 1024,
+            "num_experts": 64,
+            "num_experts_per_tok": 8,
         },
         {
             "model_type": "deepseek_v3",

@@ -9,9 +9,9 @@ allreduces :func:`layer_tp_allreduce_sites` reports for this step. A dense
 layer has two (the attention output projection and the MLP output
 projection); a layer whose rendered combine all-to-all returns its output has
 only the attention one, because that combine already returns finished expert
-vectors and no partial sum spans the TP group. Every layer reduces its MLP
-output exactly once, in exactly one of those two mechanisms. Each allreduce
-moves
+vectors and no partial sum spans the TP group. The output of a shared expert
+is such a partial sum, so a routed layer with one keeps the second reduction
+for it. Each allreduce moves
 
     payload_bytes = record.total_new_tokens * dims.hidden_size * dims.dtype_bytes
 
@@ -19,7 +19,7 @@ which is the activation tensor of every token computed this step. A TP
 world of size 1 (or a drain record with zero new tokens) produces no
 operations.
 
-Expert parallel (:func:`step_moe_alltoalls`): per MoE layer, a dispatch
+Expert parallel (:func:`step_moe_alltoalls`): per routed layer, a dispatch
 pairwise all-to-allv (tokens to their experts' owner ranks) followed by a
 combine pairwise all-to-allv (expert outputs back). An optional captured
 routing supply selects per-token destinations at an explicit placement epoch
@@ -53,8 +53,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from functools import cache
+from typing import Any
 
-from simllm.compute import ModelDims
+from simllm.compute import (
+    ModelDims,
+    layers_are_alike,
+    routed_layers,
+    shared_expert_width,
+)
 from simllm.core import (
     CollectiveWork,
     ComputeWork,
@@ -267,6 +273,11 @@ class MoeLayerComputeSplit:
             raise ValueError(
                 "MoeLayerComputeSplit requires MoE ModelDims with num_experts > 0"
             )
+        if len(routed_layers(dims)) < dims.num_layers:
+            raise ValueError(
+                "MoeLayerComputeSplit gives every layer the stages of a routed one; "
+                "dims with a dense layer need stages of its own (TRAF-102)"
+            )
         ep_tuple = () if ep_ranks is None else tuple(ep_ranks)
         if len(ep_tuple) < 2:
             raise ValueError(
@@ -278,11 +289,11 @@ class MoeLayerComputeSplit:
         post = _expand_layer_ns("post_combine_ns", self.post_combine_ns, num_layers)
 
         r_val = self.routed_expert_ns
-        routed_layers: list[dict[int, int]] = []
+        routed_by_layer: list[dict[int, int]] = []
         if isinstance(r_val, int) and not isinstance(r_val, bool):
             checked = _require_nonneg_ns("routed_expert_ns", r_val)
             for _ in range(num_layers):
-                routed_layers.append({rank: checked for rank in ep_tuple})
+                routed_by_layer.append({rank: checked for rank in ep_tuple})
         elif isinstance(r_val, Mapping):
             missing = [rank for rank in ep_tuple if rank not in r_val]
             if missing:
@@ -294,7 +305,7 @@ class MoeLayerComputeSplit:
                 for rank in ep_tuple
             }
             for _ in range(num_layers):
-                routed_layers.append(dict(per_rank))
+                routed_by_layer.append(dict(per_rank))
         else:
             assert isinstance(r_val, Sequence)
             if all(isinstance(item, Mapping) for item in r_val):
@@ -310,7 +321,7 @@ class MoeLayerComputeSplit:
                         raise ValueError(
                             f"routed_expert_ns[{layer_idx}] omits active EP ranks {missing}"
                         )
-                    routed_layers.append(
+                    routed_by_layer.append(
                         {
                             rank: _require_nonneg_ns(
                                 f"routed_expert_ns[{layer_idx}][{rank}]",
@@ -327,16 +338,16 @@ class MoeLayerComputeSplit:
                     for idx, (rank, item) in enumerate(zip(ep_tuple, r_val, strict=True))
                 }
                 for _ in range(num_layers):
-                    routed_layers.append(dict(per_rank))
+                    routed_by_layer.append(dict(per_rank))
             else:
                 layer_scalars = _expand_layer_ns("routed_expert_ns", r_val, num_layers)  # type: ignore[arg-type]
                 for val in layer_scalars:
-                    routed_layers.append({rank: val for rank in ep_tuple})
+                    routed_by_layer.append({rank: val for rank in ep_tuple})
 
         return ResolvedMoeLayerComputeSplit(
             ordering=self.ordering,
             pre_dispatch_ns=pre,
-            routed_expert_by_rank_ns=tuple(routed_layers),
+            routed_expert_by_rank_ns=tuple(routed_by_layer),
             shared_expert_ns=shared,
             post_combine_ns=post,
             retain_mlp_tp_allreduce=self.retain_mlp_tp_allreduce,
@@ -351,16 +362,16 @@ def renders_expert_combine(
     routed_supply: RoutedMoeSupply | None = None,
     activation_precision: MoeActivationPrecision | None = None,
 ) -> bool:
-    """Whether this step renders a combine that returns a layer's MLP output.
+    """Whether this step renders a combine that returns a routed layer's MLP output.
 
     This is the single authority for the question, and
     :func:`step_moe_alltoalls` takes its own early exits from it, so the
     combine inventory and the allreduce site inventory cannot disagree about
     whether a layer's output arrives over the fabric.
 
-    False for dense dims, for an expert-parallel group below two ranks, for a
-    zero-new-token drain record, and for the one degenerate case of the uniform
-approximation: when ``total_new_tokens * top_k * hidden_size *
+    False for dims without a routed layer, for an expert-parallel group below two
+    ranks, for a zero-new-token drain record, and for the one degenerate case of
+    the uniform approximation: when ``total_new_tokens * top_k * hidden_size *
     dtype_bytes`` floors to zero bytes per ordered pair, that approximation
     renders no all-to-all at all, so nothing returns the layer output and the
     reduction stays on the tensor-parallel allreduce. A captured
@@ -378,7 +389,7 @@ approximation: when ``total_new_tokens * top_k * hidden_size *
     ):
         raise TypeError("activation_precision must be a MoeActivationPrecision")
     ranks = () if ep_ranks is None else tuple(ep_ranks)
-    if dims.num_experts <= 0 or len(ranks) < 2:
+    if not routed_layers(dims) or len(ranks) < 2:
         return False
     if record.total_new_tokens <= 0:
         return False
@@ -405,8 +416,11 @@ def layer_tp_allreduce_sites(
     ep_ranks: Sequence[int] | None = None,
     routed_supply: RoutedMoeSupply | None = None,
     activation_precision: MoeActivationPrecision | None = None,
+    layer: int | None = None,
 ) -> tuple[str, ...]:
     """The tensor-parallel allreduce sites one layer of this step executes.
+
+    ``layer`` may be left out if all layers are dense or all are routed.
 
     Every layer reduces its MLP output exactly once, and the site rule names
     which mechanism does it. A dense layer reduces twice overall, after the
@@ -445,26 +459,36 @@ def layer_tp_allreduce_sites(
     sequence parallelism, have their own inventory in
     :func:`gathering_step_collectives`; this rule does not apply to them.
 
-    One documented exception is refused rather than mis-rendered. A shared
-    expert is all-reduced over the tensor-parallel group even on the reducing
-    all-to-all path
-    (``model_executor/layers/fused_moe/runner/moe_runner.py:416-433``), so a
-    shared-expert model keeps an mlp-site reduction this rule would drop; both
-    frontend readers refuse those geometries, and VLLM-25 and SGL-18 own
-    supporting them.
+    A shared expert (:class:`~simllm.compute.MixedModelDims`) is row-parallel
+    over the tensor-parallel group whatever the experts do. The reducing
+    all-to-all does not carry its output, so the layer all-reduces it on its
+    own, after the exchange
+    (``model_executor/layers/fused_moe/runner/moe_runner.py:416-433``), and
+    keeps both sites.
 
-    ``ModelDims`` carries one whole-model mixture geometry, so mixed dense and
-    routed layer schedules are not expressible (TRAF-34), and an
-    expert-parallel group that leaves ``moe_tp`` above 1 is not expressible
-    either (TRAF-35). Neither is guessed here.
+    An expert-parallel group that leaves ``moe_tp`` above 1 is not expressible
+    (TRAF-35) and not guessed here.
     """
 
-    if renders_expert_combine(
-        record,
-        dims,
-        ep_ranks,
-        routed_supply=routed_supply,
-        activation_precision=activation_precision,
+    routed = routed_layers(dims)
+    if layer is None:
+        if not layers_are_alike(dims):
+            raise ValueError(
+                "dense and routed layers have different allreduce sites; name the layer"
+            )
+        layer = 0
+    elif type(layer) is not int or not 0 <= layer < dims.num_layers:
+        raise ValueError(f"layer {layer!r} is not one of the {dims.num_layers} of the model")
+    if (
+        layer in routed
+        and not shared_expert_width(dims)
+        and renders_expert_combine(
+            record,
+            dims,
+            ep_ranks,
+            routed_supply=routed_supply,
+            activation_precision=activation_precision,
+        )
     ):
         return EXPERT_PARALLEL_TP_ALLREDUCE_SITES
     return TP_ALLREDUCE_SITES
@@ -845,7 +869,7 @@ def routed_moe_conservation(
             for request in record.scheduled
             if request.num_new_tokens > 0
         ),
-        num_layers=dims.num_layers,
+        num_layers=len(routed_layers(dims)),
         top_k=dims.top_k,
         vector_bytes=dims.hidden_size * dispatch_elem,
         combine_vector_bytes=combine_vector_bytes,
@@ -1019,6 +1043,8 @@ class TpAllReduce:
     site: str
     ranks: tuple[int, ...]
     payload_bytes: int
+    #: whether it follows the expert exchange of its layer, as a shared expert's does
+    after_exchange: bool = False
 
 
 def step_tp_allreduces(
@@ -1034,8 +1060,8 @@ def step_tp_allreduces(
     """The step's TP collectives, empty when the step produces no traffic.
 
     Each layer contributes the sites :func:`layer_tp_allreduce_sites` reports
-    for this step, in execution order, so a layer whose rendered combine
-    all-to-all returns its output contributes the attention site only.
+    for it, in execution order, so a layer whose rendered combine all-to-all
+    returns its whole output contributes the attention site only.
     Omitting ``ep_ranks`` declares no reducing all-to-all and keeps both
     sites, which is also the correct rendering of naive expert parallelism.
     Pass the same ``routed_supply`` the MoE renderer receives, so both
@@ -1050,8 +1076,10 @@ def step_tp_allreduces(
     payload = record.total_new_tokens * dims.hidden_size * dims.dtype_bytes
     if payload <= 0:
         return []
-    sites = (
-        TP_ALLREDUCE_SITES
+    routed = frozenset(routed_layers(dims))
+    # all layers of one kind have the same sites, so one of each kind is asked
+    sites = {
+        kind: TP_ALLREDUCE_SITES
         if retain_mlp_site
         else layer_tp_allreduce_sites(
             record,
@@ -1059,12 +1087,21 @@ def step_tp_allreduces(
             ep_ranks=ep_ranks,
             routed_supply=routed_supply,
             activation_precision=activation_precision,
+            layer=layer,
         )
-    )
+        for kind, layer in {layer in routed: layer for layer in range(dims.num_layers)}.items()
+    }
+    shared = shared_expert_width(dims) > 0
     return [
-        TpAllReduce(layer=layer, site=site, ranks=ranks, payload_bytes=payload)
+        TpAllReduce(
+            layer=layer,
+            site=site,
+            ranks=ranks,
+            payload_bytes=payload,
+            after_exchange=shared and layer in routed and site == "mlp",
+        )
         for layer in range(dims.num_layers)
-        for site in sites
+        for site in sites[layer in routed]
     ]
 
 
@@ -1330,7 +1367,8 @@ def _routed_moe_dispatch_layers(
 ) -> tuple[_RoutedMoeDispatchLayer, ...]:
     """Build the shared ordered authority for captured routed traffic."""
 
-    if dims.num_experts <= 0 or len(ranks) < 2 or record.total_new_tokens <= 0:
+    expected_layers = routed_layers(dims)
+    if not expected_layers or len(ranks) < 2 or record.total_new_tokens <= 0:
         return ()
     if len(ranks) != len(set(ranks)):
         raise ValueError("ep_ranks: contains duplicate ranks")
@@ -1350,7 +1388,6 @@ def _routed_moe_dispatch_layers(
         )
     if routing.top_k != dims.top_k:
         raise ValueError(f"{authority_name}.top_k: disagrees with model top_k")
-    expected_layers = tuple(range(dims.num_layers))
     if routing.moe_layer_indices != expected_layers:
         raise ValueError(
             f"{authority_name}.moe_layer_indices: disagree with model layers"
@@ -1388,13 +1425,13 @@ def _routed_moe_dispatch_layers(
     scheduled_requests = _scheduled_routed_tokens(record, supply)
     vector_bytes = dims.hidden_size * dims.dtype_bytes
     layers: list[_RoutedMoeDispatchLayer] = []
-    for layer in expected_layers:
+    for position, layer in enumerate(expected_layers):
         messages: list[RoutedMoeMessage] = []
         assignments: list[RoutedExpertAssignment] = []
         for scheduled_request in scheduled_requests:
             if supply.routed_experts is not None:
                 token_rows = (
-                    (token.token_index, token.layers[layer].expert_ids)
+                    (token.token_index, token.layers[position].expert_ids)
                     for token in scheduled_request.tokens
                 )
             else:
@@ -1748,7 +1785,7 @@ def step_moe_alltoalls(
 ) -> list[MoeAllToAll]:
     """The step's MoE all-to-alls, empty when the step produces none.
 
-    Per MoE layer (every layer of an MoE ``dims``): a dispatch pairwise
+    Per routed layer (:func:`simllm.compute.routed_layers`): a dispatch pairwise
     all-to-allv routing each token's activation to its ``top_k`` experts'
     owner ranks, then a combine pairwise all-to-allv returning the expert
     outputs, both over the expert-parallel group ``ep_ranks`` of W ranks.
@@ -1786,9 +1823,9 @@ def step_moe_alltoalls(
     Its default uses ``dims.dtype_bytes`` in both directions and preserves all
     callers that do not select a directional precision contract.
 
-    Empty means: dense dims (``num_experts == 0``), an EP world smaller
-    than 2, or a zero-new-token drain record. The uniform path also returns
-    empty when its per-pair share rounds to zero bytes.
+    Empty means: dims without a routed layer, an EP world smaller than 2, or a
+    zero-new-token drain record. The uniform path also returns empty when its
+    per-pair share rounds to zero bytes.
     """
     if routed_supply is not None and uniform_tokens_per_rank is not None:
         raise ValueError(
@@ -1863,20 +1900,35 @@ def step_moe_alltoalls(
             per_pair_bytes=0,
             pair_payload_bytes=(dispatch if phase == "dispatch" else combine),
         )
-        for layer in range(dims.num_layers)
+        for layer in routed_layers(dims)
         for phase in MOE_A2A_PHASES
     ]
+
+
+def _in_step_order(
+    tp_ops: Iterable[TpAllReduce], exchanges: Iterable[MoeAllToAll | MoeMessageSequence]
+) -> list[tuple[Any, int]]:
+    """The collectives of a step in their order, each with its index among its kind.
+
+    A layer reduces first and exchanges afterwards (TRAF-9 owns this order).
+    Only the reduction of a shared expert follows the exchange.
+    """
+
+    reductions = [(operation, index) for index, operation in enumerate(tp_ops)]
+    ordered = (
+        *(item for item in reductions if not item[0].after_exchange),
+        *((operation, index) for index, operation in enumerate(exchanges)),
+        *(item for item in reductions if item[0].after_exchange),
+    )
+    return sorted(ordered, key=lambda item: item[0].layer)
 
 
 def serial_step_collectives(
     tp_ops: Iterable[TpAllReduce], moe_ops: Iterable[MoeAllToAll]
 ) -> list[StepCollective]:
-    """Merge the all-reduces and all-to-alls of a step into their order.
+    """Merge the all-reduces and all-to-alls of a step into their order."""
 
-    A layer reduces first and exchanges afterwards (TRAF-9 owns this order).
-    """
-
-    collectives = [
+    return [
         StepCollective(
             operation.layer,
             f"tp-{operation.site}",
@@ -1888,10 +1940,8 @@ def serial_step_collectives(
                 channel_hint=operation.site,
             ),
         )
-        for operation in tp_ops
-    ]
-    collectives.extend(
-        StepCollective(
+        if isinstance(operation, TpAllReduce)
+        else StepCollective(
             operation.layer,
             f"ep-{operation.phase}",
             CollectiveWork(
@@ -1907,9 +1957,8 @@ def serial_step_collectives(
             ),
             placement_epoch=operation.placement_epoch,
         )
-        for operation in moe_ops
-    )
-    return sorted(collectives, key=lambda item: item.layer)
+        for operation, _ in _in_step_order(tp_ops, moe_ops)
+    ]
 
 
 def gathering_step_collectives(
@@ -2107,7 +2156,7 @@ def step_moe_message_sequences(
     return sequences
 
 
-def _moe_operation_id(record: StepRecord, operation: MoeAllToAll) -> str:
+def _moe_operation_id(record: StepRecord, operation: MoeAllToAll | MoeMessageSequence) -> str:
     return f"step-{record.step_index}:layer-{operation.layer}:ep-{operation.phase}"
 
 
@@ -2271,8 +2320,9 @@ def render_step_goal(
     Every participating rank executes the serial chain over layers: ``calc``
     of the corresponding ``per_layer_calc_ns`` GOAL units (ns), then the
     layer's allreduce sites in execution order (only when the TP world
-    produces collectives), then, for MoE dims with ``ep_ranks`` given,
-    the dispatch and combine all-to-allvs over the EP group; the next layer's
+    produces collectives), then, in every routed layer and with ``ep_ranks``
+    given, the dispatch and combine all-to-allvs over the EP group, and after
+    them the reduction of a shared expert; the next layer's
     calc waits for the previous layer's last collective. This is the serial
     compatibility off path; observation-aware execution uses
     :func:`lower_step_observations`. The fixed
@@ -2285,7 +2335,7 @@ def render_step_goal(
     Tags: allreduce k, counted over the emitted sites in layer-major order,
     takes the disjoint block ``base_tag + k * 2(W-1)`` onward, one tag per
     round; MoE all-to-allvs take one tag each, ``base_tag + tp_tag_slots + j``
-    for all-to-all j (layer * 2 + phase index), starting right after the
+    for all-to-all j (two for every routed layer), starting right after the
     allreduce blocks. A layer that emits one site therefore consumes one
     block, so the all-to-all base moves down with the shortened list instead
     of leaving a hole. A model with two sites per layer keeps the historical
@@ -2629,14 +2679,9 @@ def render_sequenced_step_goal(
                 participants.append(rank)
     tag_stride = 2 * (len(ranks) - 1) if tp_ops else 0
     moe_base_tag = base_tag + len(tp_ops) * tag_stride
-    tp_by_key = {
-        (operation.layer, operation.site): (index, operation)
-        for index, operation in enumerate(tp_ops)
-    }
-    moe_by_key = {
-        (sequence.layer, sequence.phase): sequence
-        for sequence in moe_sequences
-    }
+    by_layer: dict[int, list[tuple[Any, int]]] = {}
+    for operation, index in _in_step_order(tp_ops, moe_sequences):
+        by_layer.setdefault(operation.layer, []).append((operation, index))
     if num_goal_ranks is None:
         num_goal_ranks = max(participants) + 1
     minimum_ranks = max(participants) + 1
@@ -2659,34 +2704,20 @@ def render_sequenced_step_goal(
                 trace.rank(rank).requires(calc, previous[rank])
             calc_done[rank] = calc
         previous = {**previous, **calc_done}
-        if tp_ops:
-            for site in TP_ALLREDUCE_SITES:
-                entry = tp_by_key.get((layer, site))
-                if entry is None:
-                    continue
-                op_index, operation = entry
+        for operation, index in by_layer.get(layer, ()):
+            if isinstance(operation, TpAllReduce):
                 done = ring_allreduce(
                     trace,
                     ranks=list(operation.ranks),
                     size_bytes=operation.payload_bytes,
-                    base_tag=base_tag + op_index * tag_stride,
+                    base_tag=base_tag + index * tag_stride,
                     after=previous,
                     operation_id=_tp_operation_id(record, operation),
                 )
-                previous = {**previous, **done}
-        if moe_sequences:
-            for phase_index, phase in enumerate(MOE_A2A_PHASES):
-                moe_index = layer * len(MOE_A2A_PHASES) + phase_index
-                sequence = moe_by_key.get((layer, phase))
-                if sequence is None:
-                    continue
-                operation_id = (
-                    f"step-{record.step_index}:layer-{sequence.layer}:"
-                    f"ep-{sequence.phase}"
-                )
+            else:
                 done = ordered_pairwise_messages(
                     trace,
-                    ranks=list(sequence.ranks),
+                    ranks=list(operation.ranks),
                     messages=tuple(
                         (
                             message.request_id,
@@ -2694,13 +2725,13 @@ def render_sequenced_step_goal(
                             message.destination_rank,
                             message.payload_bytes,
                         )
-                        for message in sequence.messages
+                        for message in operation.messages
                     ),
-                    tag=moe_base_tag + moe_index,
+                    tag=moe_base_tag + index,
                     after=previous,
-                    operation_id=operation_id,
+                    operation_id=_moe_operation_id(record, operation),
                 )
-                previous = {**previous, **done}
+            previous = {**previous, **done}
 
     used = set(participants)
     for rank in range(num_goal_ranks):
@@ -2846,40 +2877,22 @@ def step_communication_phases(
         uniform_tokens_per_rank=uniform_tokens_per_rank,
         activation_precision=activation_precision,
     )
-    tp_by_key = {
-        (operation.layer, operation.site): (index, operation)
-        for index, operation in enumerate(tp_ops)
-    }
-    moe_by_key = {(operation.layer, operation.phase): operation for operation in moe_ops}
-    tp_ranks_tuple = tuple(tp_ranks)
-    tag_stride = 2 * (len(tp_ranks_tuple) - 1) if tp_ops else 0
+    tag_stride = 2 * (len(tuple(tp_ranks)) - 1) if tp_ops else 0
     moe_base_tag = base_tag + len(tp_ops) * tag_stride
-    moe_tag_by_key = {
-        (operation.layer, operation.phase): moe_base_tag + index
-        for index, operation in enumerate(moe_ops)
-    }
 
-    phases = []
-    for layer in range(dims.num_layers):
-        for site in TP_ALLREDUCE_SITES:
-            entry = tp_by_key.get((layer, site))
-            if entry is None:
-                continue
-            operation_index, operation = entry
+    phases: list[CollectiveCommunicationPhase] = []
+    for operation, index in _in_step_order(tp_ops, moe_ops):
+        if isinstance(operation, TpAllReduce):
             phases.extend(
                 _ring_communication_phases(
-                    operation,
-                    operation_base_tag=base_tag + operation_index * tag_stride,
+                    operation, operation_base_tag=base_tag + index * tag_stride
                 )
             )
-        for phase_index, phase in enumerate(MOE_A2A_PHASES):
-            operation = moe_by_key.get((layer, phase))
-            if operation is None:
-                continue
+        else:
             phases.append(
                 _moe_communication_phase(
                     operation,
-                    tag=moe_tag_by_key[(operation.layer, operation.phase)],
+                    tag=moe_base_tag + index,
                     operation_id=_moe_operation_id(record, operation),
                 )
             )

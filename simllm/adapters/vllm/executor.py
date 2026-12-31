@@ -117,7 +117,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from functools import cached_property
-from numbers import Integral
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
 
@@ -126,6 +125,7 @@ from simllm.adapters.vllm.capture import (
     VllmNativeStepCaptureStream,
     capture_vllm_native_step,
 )
+from simllm.adapters.vllm.expert_fields import ExpertFields, expert_fields
 from simllm.adapters.vllm.replay import ReplayTokenSource, sample_adapter_tokens
 from simllm.adapters.vllm.schedule import (
     OBSERVED_SCHEDULE_COMMUNICATOR,
@@ -142,6 +142,7 @@ from simllm.compute import (
     RooflineProvider,
     estimate_step_latency_ps,
     step_kernel,
+    with_routed_layers,
 )
 from simllm.core import (
     DependencyLevel,
@@ -1028,115 +1029,6 @@ def _num_redundant_experts(parallel_config: Any) -> int:
     return max(int(getattr(eplb_config, "num_redundant_experts", 0) or 0), 0)
 
 
-#: fields whose positive value declares a mechanism ``ModelDims`` cannot carry
-UNSUPPORTED_POSITIVE_MOE_FIELDS = (
-    "n_shared_experts",
-    "num_shared_experts",
-    "shared_expert_intermediate_size",
-    "moe_shared_expert_intermediate_size",
-    "shared_intermediate_size",
-    "first_k_dense_replace",
-    "num_dense_layers",
-)
-
-#: routed-layer strides whose only fully routed value is 1
-UNSUPPORTED_STRIDE_MOE_FIELDS = ("moe_layer_freq", "decoder_sparse_step")
-
-#: per-layer exception lists whose non-empty value declares a mixed schedule
-UNSUPPORTED_LAYER_LIST_MOE_FIELDS = ("mlp_only_layers",)
-
-#: every field the reader refuses, in one tuple for tests and documentation
-UNSUPPORTED_VLLM_MOE_FIELDS = (
-    UNSUPPORTED_POSITIVE_MOE_FIELDS
-    + UNSUPPORTED_STRIDE_MOE_FIELDS
-    + UNSUPPORTED_LAYER_LIST_MOE_FIELDS
-)
-
-
-def _moe_field_values(*configs: Any, name: str) -> list[Any]:
-    return [
-        value
-        for config in configs
-        if config is not None
-        for value in (getattr(config, name, None),)
-        if value is not None
-    ]
-
-
-def _require_integer_moe_field(name: str, value: Any) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral):
-        raise TypeError(
-            f"vLLM MoE mechanism field {name} must be an integer, got {value!r}"
-        )
-    return int(value)
-
-
-def _reject_unsupported_moe_mechanisms(*configs: Any) -> None:
-    """Refuse MoE geometries whose reduction inventory would be wrong.
-
-    This reaches parity with the SGLang reader
-    (``simllm/adapters/sglang/worker.py:775-834``) on the shared-expert and
-    mixed dense-and-routed families, with the same per-field predicates,
-    because both readers feed the same whole-model ``ModelDims`` and the same
-    allreduce site rule. The two lists are not identical in either direction.
-    This one adds ``num_shared_experts`` and ``shared_intermediate_size``,
-    which the vLLM model definitions spell and the SGLang reader does not
-    carry. The SGLang reader additionally refuses MLA (``kv_lora_rank``,
-    ``q_lora_rank``, ``qk_nope_head_dim``, ``qk_rope_head_dim``), speculative
-    (``num_nextn_predict_layers``) and quantization fields, which are compute
-    and sampling concerns outside this guard's reduction-inventory scope.
-
-    A shared expert's output is all-reduced over the tensor-parallel group even
-    when the combine kernel already reduced the routed output
-    (``model_executor/layers/fused_moe/runner/moe_runner.py:416-433``), so a
-    shared-expert layer keeps an mlp-site allreduce that
-    ``simllm.traffic.layer_tp_allreduce_sites`` drops for a routed all-to-all
-    layer. The shared MLP itself rides a row-parallel projection with
-    ``reduce_results=True`` (``model_executor/models/granitemoeshared.py:48``
-    and ``:108``), which is the shared sibling of the family this repository
-    drives live, and other families spell the same thing
-    ``num_shared_experts`` (``model_executor/models/cohere2_moe.py:286-289``,
-    ``exaone_moe.py:116-117``).
-
-    A mixed dense and routed schedule leaves some layers with two allreduce
-    sites and no all-to-all, which one whole-model ``ModelDims`` cannot
-    express. It is spelled as a dense prefix (``first_k_dense_replace``,
-    ``num_dense_layers``), as a routed stride whose fully routed value is 1
-    (``moe_layer_freq``, and ``decoder_sparse_step`` at
-    ``model_executor/models/qwen2_moe.py:310-316`` and
-    ``qwen3_moe.py:385-391``), or as an explicit per-layer exception list
-    (``mlp_only_layers`` in the same two models).
-
-    All are refused rather than priced as fully routed. VLLM-25 owns
-    supporting them here and TRAF-34 owns the traffic-side per-layer schedule.
-    """
-
-    for name in UNSUPPORTED_POSITIVE_MOE_FIELDS:
-        for value in _moe_field_values(*configs, name=name):
-            if _require_integer_moe_field(name, value) > 0:
-                raise NotImplementedError(
-                    f"vLLM MoE field {name}={int(value)} needs shared-expert or "
-                    "mixed dense and routed geometry that ModelDims cannot "
-                    "represent; tracked by VLLM-25"
-                )
-    for name in UNSUPPORTED_STRIDE_MOE_FIELDS:
-        for value in _moe_field_values(*configs, name=name):
-            if _require_integer_moe_field(name, value) != 1:
-                raise NotImplementedError(
-                    f"vLLM MoE field {name}={int(value)} declares a mixed dense "
-                    "and routed layer schedule that ModelDims cannot represent; "
-                    "tracked by VLLM-25"
-                )
-    for name in UNSUPPORTED_LAYER_LIST_MOE_FIELDS:
-        for value in _moe_field_values(*configs, name=name):
-            if value:
-                raise NotImplementedError(
-                    f"vLLM MoE field {name}={value!r} declares a mixed dense and "
-                    "routed layer schedule that ModelDims cannot represent; "
-                    "tracked by VLLM-25"
-                )
-
-
 def expert_parallel_geometry(vllm_config: VllmConfig) -> ExpertParallelGeometry:
     """Resolve the MoE parallel shape of the config's own global rank."""
 
@@ -1194,6 +1086,9 @@ SEQUENCE_PARALLELISM_BY_ARCHITECTURE: Mapping[str, SequenceParallelism] = {
     "OlmoeForCausalLM": SequenceParallelism.NONE,
     "PhiMoEForCausalLM": SequenceParallelism.NONE,
     "MiniMaxM2ForCausalLM": SequenceParallelism.NONE,
+    "Qwen2MoeForCausalLM": SequenceParallelism.NONE,
+    "Glm4MoeForCausalLM": SequenceParallelism.NONE,
+    "Ernie4_5_MoeForCausalLM": SequenceParallelism.NONE,
     "GraniteMoeForCausalLM": SequenceParallelism.EXPERT_BLOCK,
     "GptOssForCausalLM": SequenceParallelism.EXPERT_BLOCK,
     "Qwen3MoeForCausalLM": SequenceParallelism.EXPERT_BLOCK,
@@ -1208,8 +1103,14 @@ def _architecture(model_config: Any) -> str | None:
     resolved = getattr(model_config, "architecture", None)
     if isinstance(resolved, str) and resolved:
         return resolved
-    named = getattr(getattr(model_config, "hf_config", None), "architectures", None)
-    return named[0] if named else None
+    for config in (
+        getattr(model_config, "hf_config", None),
+        _safe(lambda: model_config.hf_text_config),
+    ):
+        named = getattr(config, "architectures", None)
+        if named:
+            return named[0]
+    return None
 
 
 def all_gather_form(vllm_config: VllmConfig) -> StepCollectiveForm:
@@ -1281,7 +1182,7 @@ def _vllm_is_moe_model(vllm_config: Any) -> bool:
     for cfg in (text_config, hf_config):
         if cfg is None:
             continue
-        for attr in ("num_local_experts", "num_experts", "n_routed_experts"):
+        for attr in ("num_local_experts", "num_experts", "n_routed_experts", "moe_num_experts"):
             val = getattr(cfg, attr, None)
             if isinstance(val, int) and not isinstance(val, bool) and val > 0:
                 return True
@@ -1490,14 +1391,69 @@ def expert_group_ranks(vllm_config: VllmConfig) -> tuple[int, ...] | None:
     group to report rather than a group of one.
     """
 
-    model_config = vllm_config.model_config
-    text_config = _safe(lambda: model_config.hf_text_config)
-    is_moe = getattr(model_config, "is_moe", None)
-    if is_moe is None:
-        is_moe = bool(getattr(text_config, "num_local_experts", None))
-    if not is_moe:
+    if not _vllm_is_moe_model(vllm_config):
         return None
     return expert_parallel_geometry(vllm_config).ep_ranks
+
+
+def _expert_fields(vllm_config: VllmConfig) -> ExpertFields | None:
+    model_config = vllm_config.model_config
+    return expert_fields(
+        _architecture(model_config),
+        _safe(lambda: model_config.hf_text_config),
+        _safe(lambda: model_config.hf_config),
+        has_experts=_vllm_is_moe_model(vllm_config),
+    )
+
+
+def routed_layers_of_the_model(vllm_config: VllmConfig) -> tuple[int, ...]:
+    """The layers with experts in all pipeline stages, counted from the first of the model."""
+
+    fields = _expert_fields(vllm_config)
+    if fields is None:
+        return ()
+    model_config = vllm_config.model_config
+    layers = range(int(model_config.get_total_num_hidden_layers()))
+    return tuple(layer for layer in layers if fields.routes(model_config.hf_text_config, layer))
+
+
+def _first_layer(vllm_config: VllmConfig) -> int:
+    """Where the pipeline stage of the config's own rank begins in the model."""
+
+    parallel_config = vllm_config.parallel_config
+    if _parallel_size(parallel_config, "pipeline_parallel_size") == 1:
+        return 0
+    first, _ = vllm_config.model_config.get_layers_start_end_indices(parallel_config)
+    return int(first)
+
+
+def _shared_expert_width(
+    vllm_config: VllmConfig, fields: ExpertFields, geometry: ExpertParallelGeometry
+) -> int:
+    """The width of a rank's part of the shared expert, 0 without one.
+
+    It is sharded over the tensor-parallel group whatever the experts do. A class
+    whose ranks split the tokens of an expert layer runs it on their own tokens
+    instead, and that is refused.
+    """
+
+    width = fields.shared_width(vllm_config.model_config.hf_text_config)
+    parallel_config = vllm_config.parallel_config
+    tp_size = _parallel_size(parallel_config, "tensor_parallel_size")
+    if width <= 0 or tp_size == 1:
+        return max(width, 0)
+    architecture = _architecture(vllm_config.model_config)
+    if (
+        SEQUENCE_PARALLELISM_BY_ARCHITECTURE.get(architecture) is not SequenceParallelism.NONE
+        and geometry.use_ep
+        and _parallel_size(parallel_config, "data_parallel_size") > 1
+    ):
+        raise NotImplementedError(
+            f"the tensor-parallel ranks of {architecture} split the tokens of an expert "
+            "layer, and a shared expert that runs on a part of the tokens has no geometry "
+            "here; tracked by VLLM-57"
+        )
+    return max(width // tp_size, 1)
 
 
 def model_dims_from_vllm_config(vllm_config: VllmConfig) -> ModelDims:
@@ -1509,6 +1465,10 @@ def model_dims_from_vllm_config(vllm_config: VllmConfig) -> ModelDims:
     internal degrades the estimate instead of taking the run down, but a
     fallback is never silent: the defaulted field names are warned once and
     stamped on ``ModelDims.defaulted_fields``.
+
+    The experts are read by the rule of the model's own class
+    (:mod:`simllm.adapters.vllm.expert_fields`). A model with dense and routed
+    layers or with a shared expert gets :class:`simllm.compute.MixedModelDims`.
     """
     model_config = vllm_config.model_config
     parallel_config = vllm_config.parallel_config
@@ -1538,38 +1498,22 @@ def model_dims_from_vllm_config(vllm_config: VllmConfig) -> ModelDims:
             4 * hidden_size,
         )
     )
-    raw_num_experts = getattr(text_config, "num_local_experts", None)
-    # The Hugging Face field named num_local_experts is the GLOBAL expert count
-    # of one Granite MoE layer; vLLM passes it straight through as num_experts
-    # (model_executor/models/granitemoe.py:247-254). vLLM then adds the EPLB
-    # redundant copies to obtain its global count
-    # (model_executor/layers/fused_moe/layer.py:73-96), which defaults to zero
-    # (config/parallel.py:70).
-    routed_experts = (
-        int(geom("num_experts", lambda: raw_num_experts, 0))
-        if raw_num_experts is not None
-        else 0
-    )
-    num_experts = (
-        routed_experts + _num_redundant_experts(parallel_config)
-        if routed_experts > 0
-        else 0
-    )
-    top_k = (
-        int(
-            geom(
-                "top_k",
-                lambda: getattr(text_config, "num_experts_per_tok", None),
-                0,
+    fields = _expert_fields(vllm_config)
+    num_experts = top_k = expert_width = 0
+    if fields is not None:
+        # The count is that of the whole layer, also where its name is
+        # num_local_experts. vLLM adds the redundant copies of EPLB to it
+        # (model_executor/layers/fused_moe/layer.py:73-96), none by default
+        # (config/parallel.py:70).
+        num_experts = int(getattr(text_config, fields.experts)) + _num_redundant_experts(
+            parallel_config
+        )
+        top_k = int(geom("top_k", lambda: getattr(text_config, fields.top_k, None), 0))
+        expert_width = intermediate
+        if fields.width != "intermediate_size":
+            expert_width = int(
+                geom(fields.width, lambda: getattr(text_config, fields.width, None), intermediate)
             )
-        )
-        if num_experts > 0
-        else 0
-    )
-    if num_experts > 0:
-        _reject_unsupported_moe_mechanisms(
-            text_config, _safe(lambda: model_config.hf_config)
-        )
     geometry = expert_parallel_geometry(vllm_config)
     if num_experts > 0 and geometry.ep_size > num_experts:
         raise ValueError(
@@ -1617,10 +1561,21 @@ def model_dims_from_vllm_config(vllm_config: VllmConfig) -> ModelDims:
         # it they shard across the FLATTENED dp * pcp * tp device set, not
         # across tp alone (fused_moe/config.py:1217-1252, 1324-1329).
         moe_intermediate_size=(
-            max(intermediate // geometry.moe_tp_size, 1) if num_experts > 0 else None
+            max(expert_width // geometry.moe_tp_size, 1) if num_experts > 0 else None
         ),
         local_num_experts=local_num_experts,
     )
+    if fields is not None:
+        first = _first_layer(vllm_config)
+        dims = with_routed_layers(
+            dims,
+            [
+                layer
+                for layer in range(dims.num_layers)
+                if fields.routes(text_config, first + layer)
+            ],
+            shared_expert_intermediate_size=_shared_expert_width(vllm_config, fields, geometry),
+        )
     if defaulted:
         logger.warning(
             "ModelDims: geometry fields defaulted to Llama-8B-shaped values: %s. "

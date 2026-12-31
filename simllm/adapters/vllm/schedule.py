@@ -20,6 +20,7 @@ from simllm.compute import (
     GpuSpec,
     HostInitiationModel,
     ModelDims,
+    reads_as_plain,
     step_kernel,
 )
 from simllm.core import (
@@ -431,6 +432,11 @@ def build_granite_execution_observations(
         raise TypeError("record must be a StepRecord")
     if not isinstance(dims, ModelDims):
         raise TypeError("dims must be ModelDims")
+    if not reads_as_plain(dims):
+        raise ValueError(
+            "the Granite schedule has an exchange in every layer and no shared expert; "
+            "COMP-94 owns other layers"
+        )
     if not ranks or len(set(ranks)) != len(ranks):
         raise ValueError("ep_ranks must be a nonempty unique sequence")
     if any(type(rank) is not int or rank < 0 for rank in ranks):
