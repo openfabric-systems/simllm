@@ -481,9 +481,15 @@ class HtsimCosimBackend:
                 local_phase_ps.append(dur_ps)
                 local_phase_medium.append(GPU_COMPUTE_MEDIUM)
 
-        completed_at_ps = graph.released_at_ps + offset_ps
-        if artifact_results and completed_at_ps != artifact_results[-1].completed_at_ps:
+        final_artifact_ps = graph.released_at_ps + offset_ps
+        if artifact_results and final_artifact_ps != artifact_results[-1].completed_at_ps:
             raise CosimSessionError("step makespan disagrees with final artifact boundary")
+        fg_count = projection.resolved_completion_artifact_count
+        completed_at_ps = (
+            artifact_results[fg_count - 1].completed_at_ps
+            if (artifact_results and fg_count > 0)
+            else graph.released_at_ps
+        )
 
         # Optional cross-step unawaited background flows released at the step's logical
         # completion boundary (e.g. asynchronous KV/checkpoint writeback still in flight
@@ -511,13 +517,15 @@ class HtsimCosimBackend:
             q_update = self._flow_session.await_quiescence()
             self._last_authority_counters = dict(q_update.authority_counters)
             quiescent = True
-            quiesced_at_ps: int | None = max(q_update.event_time_ps, completed_at_ps)
+            quiesced_at_ps: int | None = max(
+                q_update.event_time_ps, final_artifact_ps
+            )
         else:
             if not self._flow_session.pending_sequences:
                 q_update = self._flow_session.await_quiescence()
                 self._last_authority_counters = dict(q_update.authority_counters)
                 quiescent = True
-                quiesced_at_ps = max(q_update.event_time_ps, completed_at_ps)
+                quiesced_at_ps = max(q_update.event_time_ps, final_artifact_ps)
             else:
                 quiescent = False
                 quiesced_at_ps = None

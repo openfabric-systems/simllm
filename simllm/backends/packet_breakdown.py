@@ -225,8 +225,18 @@ def build_packet_breakdown(plan: _PlannedStep, fabric_services, starts, finishes
     masked_local = masked_fabric = 0
     if local_services is None:
         local_services = tuple(artifact.local_service_ps for artifact in plan.artifacts)
+    comp_count = (
+        len(plan.artifacts)
+        if plan.completion_artifact_count is None
+        else plan.completion_artifact_count
+    )
     for artifact, fabric, first, last, local in zip(
-        plan.artifacts, fabric_services, starts, finishes, local_services, strict=True
+        plan.artifacts[:comp_count],
+        fabric_services[:comp_count],
+        starts[:comp_count],
+        finishes[:comp_count],
+        local_services[:comp_count],
+        strict=True,
     ):
         operation_id = artifact.artifact_id
         compute = artifact.collective_operation_id is None
