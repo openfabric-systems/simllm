@@ -27,6 +27,7 @@ from simllm.adapters.vllm.executor import (
     _parallel_size,
     expert_group_ranks,
     model_dims_from_vllm_config,
+    routed_layers_of_the_model,
 )
 from simllm.placement import (
     DeclaredExpertLayout,
@@ -109,31 +110,28 @@ def executor_placement(
 def _declared_expert_layout(
     vllm_config: VllmConfig, context_parallel: int
 ) -> DeclaredExpertLayout | None:
-    if expert_group_ranks(vllm_config) is None:
+    moe_layers = routed_layers_of_the_model(vllm_config)
+    if not moe_layers:
         return None
-    parallel_config = vllm_config.parallel_config
-    dims = model_dims_from_vllm_config(vllm_config)
-    redundant = _num_redundant_experts(parallel_config)
-    if dims.num_experts <= 0:
+    model_config, parallel_config = vllm_config.model_config, vllm_config.parallel_config
+    strategy = str(getattr(parallel_config, "expert_placement_strategy", None) or "linear")
+    groups = getattr(model_config.hf_text_config, "n_group", None) or 1
+    if strategy == "round_robin" and groups > 1:
         raise NotImplementedError(
-            "the model routes tokens to experts, but its expert count is in a "
-            "field this adapter does not read, so no expert layout can be "
-            "declared; tracked by VLLM-25"
+            f"vLLM keeps a round-robin map for a model with {groups} groups of experts "
+            "under some expert backends, and this adapter does not declare it; tracked by "
+            "VLLM-57"
         )
-    num_layers = int(vllm_config.model_config.get_total_num_hidden_layers())
+    redundant = _num_redundant_experts(parallel_config)
     return DeclaredExpertLayout(
-        num_layers=num_layers,
-        # the geometry reader refuses a model that mixes dense and routed layers
-        moe_layers=tuple(range(num_layers)),
-        num_experts=dims.num_experts - redundant,
-        placement_strategy=str(
-            getattr(parallel_config, "expert_placement_strategy", None) or "linear"
-        ),
+        num_layers=int(model_config.get_total_num_hidden_layers()),
+        moe_layers=moe_layers,
+        num_experts=model_dims_from_vllm_config(vllm_config).num_experts - redundant,
+        placement_strategy=strategy,
         expert_parallel=bool(getattr(parallel_config, "enable_expert_parallel", False)),
         exceptions=DeclaredExpertMapExceptions(
-            # No model of the pinned vLLM whose expert count this adapter reads
-            # gives its expert layer a group count, and without one the
-            # framework replaces a round-robin map by the linear one.
+            # With one group of experts the framework replaces a round-robin map
+            # by the linear one.
             single_expert_group=True,
             eplb=bool(getattr(parallel_config, "enable_eplb", False)),
         ),

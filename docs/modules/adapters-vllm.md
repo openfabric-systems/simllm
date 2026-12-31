@@ -127,12 +127,24 @@ symmetric bypass) to a sink implementing
 disabled the executor binds nothing and the sink keeps the group and precision
 its own configuration declared.
 
+The experts themselves are read by the rule of the model's own class
+([results](../../examples/mixed_moe_layers_v1/RESULTS.md)).
+`EXPERT_FIELDS_BY_ARCHITECTURE` (`expert_fields.py`) holds, for ten classes of the
+pinned version, the names of the fields for the count, the top-k and the width of the
+experts, which layers are routed, and how wide the shared expert is. A model with
+dense and routed layers or with a shared expert gets
+[`MixedModelDims`](compute.md), and a pipeline stage gets its own layers.
+`routed_layers_of_the_model` gives the same answer to the declared placement. Refused
+with VLLM-57 are a class that is not in the table, a field that asks for a dense layer
+or a shared expert and that the class does not read, and a shared expert whose
+tensor-parallel ranks split the tokens.
+
 vLLM's default expert backend, `allgather_reducescatter`, gathers the tokens of
 all data-parallel engines, and one engine does not see how many the others
 schedule. It is therefore refused unless `SIMLLM_VLLM_DP_PEERS=mirror` declares
 that each of them schedules as many as this one. `all_gather_form` then derives
 the `StepCollectiveForm` of the model: `SEQUENCE_PARALLELISM_BY_ARCHITECTURE`
-records, for nine architectures of the pinned version, whether the model code
+records, for twelve architectures of the pinned version, whether the model code
 splits the tokens over the tensor-parallel ranks around the expert block, around
 the whole decoder layer, or not at all. The executor binds the group and the form
 to a sink implementing `ExpertExchangeStepSink.bind_expert_exchange`, as
@@ -1156,37 +1168,6 @@ so its frozen bytes keep the name and no new task may take it.
   inventory bytes, every StepRecord and every existing physical capture byte
   exactly.
 
-- VLLM-25 (Completeness; P2; M): support shared-expert and mixed dense and
-  routed MoE geometries in the config reader. `model_dims_from_vllm_config`
-  refuses them instead of pricing them as one whole-model routed geometry,
-  reaching parity with the SGLang reader on the shared-expert and mixed
-  dense-and-routed families with the same per-field predicates, though the two
-  lists are not identical in either direction: this one adds
-  `num_shared_experts` and `shared_intermediate_size`, which the vLLM model
-  definitions spell, while the SGLang reader also refuses MLA, speculative and
-  quantization fields that are compute and sampling concerns outside this
-  guard's reduction-inventory scope. The refused values are a positive
-  `n_shared_experts`, `num_shared_experts`,
-  `shared_expert_intermediate_size`, `moe_shared_expert_intermediate_size`,
-  `shared_intermediate_size`, `first_k_dense_replace` or `num_dense_layers`; a
-  `moe_layer_freq` or `decoder_sparse_step` other than 1, since 1 is the only
-  fully routed stride; and a non-empty `mlp_only_layers`. The refusal exists
-  because the collective inventory would be wrong, not only the FLOP count. A
-  shared expert's output is all-reduced over the tensor-parallel group even
-  when the combine kernel already reduced the routed output (pinned vLLM
-  0.26.0, `model_executor/layers/fused_moe/runner/moe_runner.py:416-433`), and
-  the shared MLP itself rides a row-parallel projection with
-  `reduce_results=True` (`model_executor/models/granitemoeshared.py:48` and
-  `:108`), so the layer keeps an mlp-site allreduce that
-  `layer_tp_allreduce_sites` drops for a routed all-to-all layer. A mixed
-  schedule leaves some layers with two allreduce sites and no all-to-all at
-  all (`model_executor/models/qwen2_moe.py:310-316`,
-  `qwen3_moe.py:385-391`). Acceptance needs shared-expert weight bytes and
-  active FLOPs in `ModelDims`, the retained mlp-site allreduce for those
-  layers, a per-layer routed schedule shared with TRAF-34, and a
-  byte-identical fully routed baseline plus the preserved refusal for every
-  geometry still unsupported.
-
 - VLLM-12 (Completeness; P1; L): add a thin source-backed producer for the
   supported model runner's physical device schedule. Emit one concrete
   `ExecutionGraph` instance, a total set of observed
@@ -1289,3 +1270,16 @@ so its frozen bytes keep the name and no new task may take it.
   prices neither that traffic nor the work on the tokens of the others. Each needs
   the bytes and the groups of the pinned code as its check, and the forms that are
   derived today must stay as they are.
+- VLLM-57 (Completeness; P2; L): the expert geometries of vLLM that the reader still
+  refuses. Latent attention (`DeepseekV2ForCausalLM`, `DeepseekV3ForCausalLM`) has
+  projections that the dims cannot hold. `GraniteMoeSharedForCausalLM` runs a shared
+  MLP with a width of its own beside every mixture. Where the tensor-parallel ranks
+  split the tokens of an expert layer, each one computes a shared expert whole for its
+  own part. A model with several groups of experts keeps a round-robin map under some
+  backends. Every other class with experts was not read. The earlier reader took six of
+  them for fully routed stacks without a word: Llama 4, which has a shared expert;
+  Jamba, whose layers alternate; and LongCat-Flash, Qwen3-VL-MoE, Mellum and
+  MiMo-V2-Flash, whose experts got the width of a dense layer. So a class enters
+  `EXPERT_FIELDS_BY_ARCHITECTURE` only after its code was read. Each needs the layers
+  that vLLM's own constructors build and the collectives that its forward code calls as
+  the check, and the refusal is the path to preserve until then.

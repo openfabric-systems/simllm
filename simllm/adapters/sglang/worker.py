@@ -129,6 +129,7 @@ from simllm.compute import (
     NcclStackConfig,
     RooflineProvider,
     estimate_step_latency_ps,
+    with_routed_layers,
 )
 from simllm.core import (
     ExecutionObservations,
@@ -908,6 +909,7 @@ _MOE_SENTINEL_FIELDS = (
     "n_routed_experts",
     "moe_num_experts",
     "moe_top_k",
+    "moe_k",
     "ffn_config",
 )
 
@@ -919,21 +921,97 @@ _UNSUPPORTED_MOE_MODEL_TYPES = {
     "deepseek_v2",
     "deepseek_v3",
     "exaone_moe",
-    "glm4_moe",
     "gpt_oss",
     "hunyuan_moe",
     "kimi_linear",
     "lfm2_moe",
-    "qwen2_moe",
 }
 
 _UNSUPPORTED_MOE_ARCHITECTURES = {
     "quantmixtralforcausallm",
-    "qwen2moeforcausallm",
     "deepseekv2forcausallm",
     "deepseekv3forcausallm",
     "dbrxforcausallm",
 }
+
+
+@dataclass(frozen=True)
+class _MoeFamily:
+    """How one model class of SGLang reads its expert layers.
+
+    ``width_fields`` are the names of the width of an expert. ``routes`` says whether a
+    layer is routed, and ``shared_width`` how wide its shared experts are together. A
+    class may put them into the kernel of the routed ones, which changes neither their
+    width nor what they hold. ``reads`` names the fields that
+    :func:`_reject_unsupported_moe_mechanisms` lets pass, because the class uses them or
+    because they change nothing in the model that it builds.
+    """
+
+    model_type: str
+    architecture: str
+    width_fields: tuple[str, ...] = ("moe_intermediate_size",)
+    routes: Callable[[Any, int], bool] = lambda hf, layer: True
+    shared_width: Callable[[Any], int] = lambda hf: 0
+    reads: frozenset[str] = frozenset()
+
+
+def _layer_field(hf: Any, name: str, default: int | None = None) -> int:
+    value = getattr(hf, name, None)
+    return _strict_nonnegative_int(name, default if value is None else value)
+
+
+def _several_shared_experts(count: str) -> Callable[[Any], int]:
+    """Shared experts that are each as wide as a routed one."""
+
+    return lambda hf: _layer_field(hf, "moe_intermediate_size") * _layer_field(hf, count, 0)
+
+
+def _ernie_routes(hf: Any, layer: int) -> bool:
+    """``ernie4.py:182-192``. The interval counts from the first routed layer."""
+
+    # without a first layer the class routes none
+    first = _layer_field(hf, "moe_layer_start_index", layer + 1)
+    last = _layer_field(hf, "moe_layer_end_index", layer)
+    return first <= layer <= last and (layer - first) % _layer_field(hf, "moe_layer_interval") == 0
+
+
+#: The model classes whose expert layers were read. ``qwen2_moe.py:844`` and
+#: ``qwen3_moe.py:761`` route every layer whatever the configuration says.
+_MOE_FAMILIES = (
+    _MoeFamily(
+        "granitemoe",
+        "GraniteMoeForCausalLM",
+        width_fields=("intermediate_size", "moe_intermediate_size"),
+    ),
+    _MoeFamily(
+        "mixtral",
+        "MixtralForCausalLM",
+        width_fields=("intermediate_size", "moe_intermediate_size"),
+    ),
+    _MoeFamily("qwen3_moe", "Qwen3MoeForCausalLM"),
+    _MoeFamily(
+        "qwen2_moe",
+        "Qwen2MoeForCausalLM",
+        shared_width=lambda hf: _layer_field(hf, "shared_expert_intermediate_size", 0),
+        reads=frozenset({"shared_expert_intermediate_size"}),
+    ),
+    _MoeFamily(
+        "glm4_moe",
+        "Glm4MoeForCausalLM",
+        # glm4_moe.py:902-906
+        routes=lambda hf, layer: layer >= _layer_field(hf, "first_k_dense_replace"),
+        shared_width=_several_shared_experts("n_shared_experts"),
+        # the layers that predict further tokens belong to a draft model
+        reads=frozenset({"first_k_dense_replace", "n_shared_experts", "num_nextn_predict_layers"}),
+    ),
+    _MoeFamily(
+        "ernie4_5_moe",
+        "Ernie4_5_MoeForCausalLM",
+        routes=_ernie_routes,
+        shared_width=_several_shared_experts("moe_num_shared_experts"),
+        reads=frozenset({"num_nextn_predict_layers"}),
+    ),
+)
 
 
 def _config_field_values(model_config: Any, hf: Any, name: str) -> tuple[Any, ...]:
@@ -981,7 +1059,7 @@ def _strict_nonnegative_int(name: str, value: Any) -> int:
     return result
 
 
-def _matching_moe_family(model_config: Any, hf: Any) -> str | None:
+def _matching_moe_family(model_config: Any, hf: Any) -> _MoeFamily | str | None:
     model_types = {
         str(value).strip().lower().replace("-", "_")
         for value in _config_field_values(model_config, hf, "model_type")
@@ -997,16 +1075,16 @@ def _matching_moe_family(model_config: Any, hf: Any) -> str | None:
             except TypeError as exc:
                 raise ValueError("SGLang model architectures must be a string sequence") from exc
 
-    matches: list[str] = []
-    if "granitemoe" in model_types or "granitemoeforcausallm" in architectures:
-        matches.append("granite")
-    if "mixtral" in model_types or "mixtralforcausallm" in architectures:
-        matches.append("mixtral")
-    if "qwen3_moe" in model_types or "qwen3moeforcausallm" in architectures:
-        matches.append("qwen3_moe")
-    supported = set(matches)
+    supported = [
+        family
+        for family in _MOE_FAMILIES
+        if family.model_type in model_types or family.architecture.lower() in architectures
+    ]
     if len(supported) > 1:
-        raise ValueError(f"SGLang model config identifies conflicting MoE families: {matches}")
+        raise ValueError(
+            "SGLang model config identifies conflicting MoE families: "
+            f"{[family.model_type for family in supported]}"
+        )
     explicit_unsupported = bool(
         model_types.intersection(_UNSUPPORTED_MOE_MODEL_TYPES)
         or architectures.intersection(_UNSUPPORTED_MOE_ARCHITECTURES)
@@ -1025,7 +1103,7 @@ def _matching_moe_family(model_config: Any, hf: Any) -> str | None:
             f"model_types={sorted(model_types)}, architectures={sorted(architectures)}"
         )
     if supported:
-        return next(iter(supported))
+        return supported[0]
     if qwen35_dense:
         return "dense"
     return "unsupported" if explicit_unsupported or architecture_identifies_moe else None
@@ -1054,7 +1132,9 @@ def _has_moe_sentinel(model_config: Any, hf: Any) -> bool:
     )
 
 
-def _reject_unsupported_moe_mechanisms(model_config: Any, hf: Any) -> None:
+def _reject_unsupported_moe_mechanisms(
+    model_config: Any, hf: Any, reads: frozenset[str] = frozenset()
+) -> None:
     positive_fields = (
         "n_shared_experts",
         "shared_expert_intermediate_size",
@@ -1068,6 +1148,8 @@ def _reject_unsupported_moe_mechanisms(model_config: Any, hf: Any) -> None:
         "qk_rope_head_dim",
     )
     for name in positive_fields:
+        if name in reads:
+            continue
         for value in _config_field_values(model_config, hf, name):
             if isinstance(value, bool) or not isinstance(value, Integral):
                 raise TypeError(
@@ -1125,7 +1207,9 @@ def _moe_geometry(
     moe_tp_size: Any,
     moe_dp_size: Any,
     ep_num_redundant_experts: Any,
-) -> tuple[int, int, int, int] | None:
+) -> tuple[_MoeFamily, int, int, int] | None:
+    """The family of a mixture, with its experts, those of a token and their width."""
+
     family = _matching_moe_family(model_config, hf)
     if family == "dense":
         return None
@@ -1152,7 +1236,7 @@ def _moe_geometry(
             "SGLang multimodal MoE wrappers need vision and text geometry; "
             "tracked by SGL-18"
         )
-    if family in (None, "unsupported"):
+    if not isinstance(family, _MoeFamily):
         label = "unknown" if family is None else "shared or hybrid"
         raise NotImplementedError(
             f"SGLang {label} MoE config cannot be projected as dense; tracked by SGL-18"
@@ -1183,7 +1267,7 @@ def _moe_geometry(
             "SGLang MoE geometry currently requires TP=EP=MoE-DP=1; "
             f"got {parallel}; tracked by SGL-18"
         )
-    _reject_unsupported_moe_mechanisms(model_config, hf)
+    _reject_unsupported_moe_mechanisms(model_config, hf, family.reads)
     redundant_experts = _strict_nonnegative_int(
         "ep_num_redundant_experts", ep_num_redundant_experts
     )
@@ -1195,7 +1279,7 @@ def _moe_geometry(
 
     expert_aliases = tuple(
         value
-        for name in ("num_local_experts", "num_experts", "n_routed_experts")
+        for name in ("num_local_experts", "num_experts", "n_routed_experts", "moe_num_experts")
         for value in _config_field_values(model_config, hf, name)
     )
     num_experts = _strict_positive_int("num_experts", expert_aliases)
@@ -1203,7 +1287,7 @@ def _moe_geometry(
         "num_experts_per_tok",
         tuple(
             value
-            for name in ("num_experts_per_tok", "moe_top_k")
+            for name in ("num_experts_per_tok", "moe_top_k", "moe_k")
             for value in _config_field_values(model_config, hf, name)
         ),
     )
@@ -1211,20 +1295,15 @@ def _moe_geometry(
         raise ValueError(
             f"SGLang MoE top-k {top_k} exceeds global expert count {num_experts}"
         )
-    width_fields = (
-        ("intermediate_size", "moe_intermediate_size")
-        if family in ("granite", "mixtral")
-        else ("moe_intermediate_size",)
-    )
     expert_width = _strict_positive_int(
         "moe_intermediate_size",
         tuple(
             value
-            for name in width_fields
+            for name in family.width_fields
             for value in _config_field_values(model_config, hf, name)
         ),
     )
-    return num_experts, top_k, expert_width, num_experts
+    return family, num_experts, top_k, expert_width
 
 
 def model_dims_from_sglang(
@@ -1244,6 +1323,9 @@ def model_dims_from_sglang(
     internal degrades the estimate instead of taking the run down, but a
     fallback is never silent: the defaulted field names are warned once and
     stamped on ``ModelDims.defaulted_fields``.
+
+    A mixture is read by the rule of its model class. One with dense and routed
+    layers or with a shared expert gets :class:`simllm.compute.MixedModelDims`.
     """
     raw_tp_size = tp_size
     tp_size = max(int(tp_size or 1), 1)
@@ -1272,6 +1354,7 @@ def model_dims_from_sglang(
         moe_dp_size=moe_dp_size,
         ep_num_redundant_experts=ep_num_redundant_experts,
     )
+    family, num_experts, top_k, expert_width = moe or (None, 0, 0, None)
     hidden_size = int(geom("hidden_size", lambda: getattr(hf, "hidden_size", None), 4096))
     num_heads_total = int(
         geom(
@@ -1332,11 +1415,17 @@ def model_dims_from_sglang(
         ),
         dtype_bytes=int(geom("dtype_bytes", lambda: getattr(dtype, "itemsize", None), 2)),
         defaulted_fields=tuple(defaulted),
-        num_experts=0 if moe is None else moe[0],
-        top_k=0 if moe is None else moe[1],
-        moe_intermediate_size=None if moe is None else moe[2],
-        local_num_experts=0 if moe is None else moe[3],
+        num_experts=num_experts,
+        top_k=top_k,
+        moe_intermediate_size=expert_width,
+        local_num_experts=num_experts,
     )
+    if family is not None:
+        dims = with_routed_layers(
+            dims,
+            [layer for layer in range(dims.num_layers) if family.routes(hf, layer)],
+            shared_expert_intermediate_size=family.shared_width(hf),
+        )
     if defaulted:
         logger.warning(
             "ModelDims: geometry fields defaulted to Llama-8B-shaped values: %s. "

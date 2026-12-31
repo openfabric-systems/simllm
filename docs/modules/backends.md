@@ -506,7 +506,10 @@ backend submodules.
   from a `StepRecord` to per-layer compute plus semantic TP/EP collective
   operations. Explicit framework observations bypass the fallback schedule and
   are enveloped without reconstructing framework policy. JSON-round-tripped
-  graphs replay through `render_serial_execution_graph_goal`.
+  graphs replay through `render_serial_execution_graph_goal`. In a stack with dense
+  and routed layers or shared experts ([`MixedModelDims`](compute.md)) every stage
+  waits for all of the one before it, because a dense layer has no collective that
+  joins the engines, which run in step. The graphs of other stacks keep their bytes.
 - `SerialStepLowererConfig.collective_form` and
   `HtsimStepSinkConfig.collective_form` declare how a step exchanges its expert
   tokens and where its tensor-parallel ranks split them

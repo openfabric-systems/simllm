@@ -19,7 +19,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from simllm.compute import ModelDims
+from simllm.compute import ModelDims, routed_layers
 from simllm.core import CollectiveWork
 
 
@@ -205,6 +205,13 @@ def all_gather_collectives(
     t of the others. Otherwise all ranks exchange, each with its share of the
     tokens, rounded up. The tensor-parallel collectives cover every engine's
     block, because the engines run in step and share the network.
+
+    A dense layer exchanges nothing and reduces twice over its block. Decoder
+    layers split the tokens only if they are routed. The layer after a split
+    one gathers the hidden states, and the residual as well if it is dense, as
+    the end of the model does. A shared expert adds no collective: its partial
+    sums join those of the routed experts before their reduction, or every rank
+    computes it whole for its own tokens.
     """
 
     width = len(tp_ranks)
@@ -232,36 +239,39 @@ def all_gather_collectives(
             exchanged * dims.hidden_size * combine_bytes_per_element,
         ),
     ]
-    before: list[tuple[str, CollectiveWork]] = []
-    after = exchange
-    tail: list[tuple[str, CollectiveWork]] = []
-    if form.sequence_parallelism is SequenceParallelism.DECODER_LAYER:
-        before = [_ring("tp-input-all-gather", "all-gather", blocks, share * vector_bytes)]
-        after = [
-            _ring("tp-attention-reduce-scatter", "reduce-scatter", blocks, share * vector_bytes),
-            *exchange,
-        ]
-        # the hidden states and the residual are gathered together
-        tail = [_ring("tp-final-all-gather", "all-gather", blocks, 2 * share * vector_bytes)]
-    elif width > 1:
-        after = [
-            _ring("tp-attention", "all-reduce", blocks, tokens * vector_bytes),
-            *exchange,
-            _ring("tp-mlp-all-gather", "all-gather", blocks, share * vector_bytes)
-            if split
-            else _ring("tp-mlp", "all-reduce", blocks, tokens * vector_bytes),
-        ]
-    last = dims.num_layers - 1
-    return [
-        StepCollective(layer, name, work, before_compute)
-        for layer in range(dims.num_layers)
-        for before_compute, stage in (
-            (True, before if layer else []),
-            (False, after),
-            (False, tail if layer == last else []),
+
+    def tensor(name: str, collective: str, vectors: int) -> tuple[str, CollectiveWork]:
+        return _ring(name, collective, blocks, vectors * vector_bytes)
+
+    reductions = (
+        [tensor("tp-attention", "all-reduce", tokens), tensor("tp-mlp", "all-reduce", tokens)]
+        if width > 1
+        else []
+    )
+    whole_layers = form.sequence_parallelism is SequenceParallelism.DECODER_LAYER
+    if whole_layers:
+        routed = [tensor("tp-attention-reduce-scatter", "reduce-scatter", share), *exchange]
+    elif split:
+        routed = [reductions[0], *exchange, tensor("tp-mlp-all-gather", "all-gather", share)]
+    else:
+        routed = [*reductions[:1], *exchange, *reductions[1:]]
+
+    exchanging = frozenset(routed_layers(dims))
+    collectives: list[StepCollective] = []
+    for layer in range(dims.num_layers):
+        is_routed = layer in exchanging
+        if whole_layers and layer - 1 in exchanging:
+            vectors = share if is_routed else 2 * share
+            gather = tensor("tp-input-all-gather", "all-gather", vectors)
+            collectives.append(StepCollective(layer, *gather, before_compute=True))
+        collectives.extend(
+            StepCollective(layer, *item) for item in (routed if is_routed else reductions)
         )
-        for name, work in stage
-    ]
+    if whole_layers and dims.num_layers - 1 in exchanging:
+        # the hidden states and the residual are gathered together
+        gather = tensor("tp-final-all-gather", "all-gather", 2 * share)
+        collectives.append(StepCollective(dims.num_layers - 1, *gather))
+    return collectives
 
 
 def split_reductions(

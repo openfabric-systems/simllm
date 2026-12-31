@@ -41,7 +41,14 @@ class ModelConfig:
 
     @property
     def is_moe(self) -> bool:
-        return getattr(self.hf_config, "num_local_experts", 0) > 0
+        return self.get_num_experts() > 0
+
+    def get_num_experts(self) -> int:
+        # the first of these names that the model has, in the order of vLLM
+        for name in ("num_experts", "moe_num_experts", "n_routed_experts", "num_local_experts"):
+            if hasattr(self.hf_config, name):
+                return getattr(self.hf_config, name) or 0
+        return 0
 
     def get_hidden_size(self) -> int:
         return self.hf_config.hidden_size
@@ -55,15 +62,18 @@ class ModelConfig:
     def get_total_num_hidden_layers(self) -> int:
         return self.hf_config.num_hidden_layers
 
-    def get_num_layers(self, parallel_config: ParallelConfig) -> int:
+    def get_layers_start_end_indices(self, parallel_config: ParallelConfig) -> tuple[int, int]:
         stage = (
             parallel_config.rank // parallel_config.tensor_parallel_size
         ) % parallel_config.pipeline_parallel_size
-        start, end = get_pp_indices(
+        return get_pp_indices(
             self.get_total_num_hidden_layers(),
             stage,
             parallel_config.pipeline_parallel_size,
         )
+
+    def get_num_layers(self, parallel_config: ParallelConfig) -> int:
+        start, end = self.get_layers_start_end_indices(parallel_config)
         return end - start
 
     def get_num_attention_heads(self, parallel_config: ParallelConfig) -> int:

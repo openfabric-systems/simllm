@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from simllm.compute.mixed import reads_as_plain
 from simllm.compute.provider import KernelRequestShape, KernelSpec
 from simllm.compute.transformer import ModelDims, step_shape
 from simllm.core import StepRecord
@@ -59,6 +60,11 @@ class HybridModelDims:
     def __post_init__(self) -> None:
         if self.shared_expert_intermediate_size and self.dims.num_experts == 0:
             raise ValueError("shared_expert_intermediate_size needs MoE dims")
+        if self.shared_expert_intermediate_size and not reads_as_plain(self.dims):
+            raise ValueError(
+                "shared_expert_intermediate_size counts in every layer; a geometry with "
+                "dense layers or its own shared expert already states it"
+            )
         if not 0 <= self.linear_attention_layers <= self.dims.num_layers:
             raise ValueError("linear_attention_layers must lie in [0, num_layers]")
         if self.linear_attention_layers > 0:
