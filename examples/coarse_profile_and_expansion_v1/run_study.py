@@ -668,13 +668,13 @@ def run_campaign(output_dir: Path) -> dict[str, Any]:
     }
     e3_pass = e3_obs == e3_exp
 
-    # B2: 4-rank ring (0, 1, 2, 3) across 0, 2, and 4 cross-node ring edges
-    p_1node, f_1node = _custom_manifest_pair((("host-solo", (0, 1, 2, 3), 1),))
+    # B2: 4-rank ring (0, 1, 2, 3) across 0, 2, and 4 cross-node ring edges on 1-NIC hosts
+    p_1node, f_1node = _custom_manifest_pair((("host-solo", (0, 1, 2, 3), 4),))
     p_2node_contig, f_2node_contig = _custom_manifest_pair(
-        (("host-a", (0, 1), 1), ("host-b", (2, 3), 1))
+        (("host-a", (0, 1), 2), ("host-b", (2, 3), 2))
     )
     p_2node_alt, f_2node_alt = _custom_manifest_pair(
-        (("host-a", (0, 2), 1), ("host-b", (1, 3), 1))
+        (("host-a", (0, 2), 2), ("host-b", (1, 3), 2))
     )
     b2_0 = _run_locality_ring(p_1node, f_1node, (0, 1, 2, 3), 4_194_304)
     b2_2 = _run_locality_ring(
