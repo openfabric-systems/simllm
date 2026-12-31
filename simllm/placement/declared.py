@@ -219,12 +219,40 @@ emits, so a consumer can always tell which layout rules it is holding.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from simllm.placement.manifest import GroupMembership, PlacementManifest, RankPlacement
+from simllm.placement.manifest import (
+    ExpertTensorShard,
+    GroupMembership,
+    PlacementManifest,
+    RankPlacement,
+)
 
 #: Expert placement strategies the pinned vLLM fused MoE layer implements.
 DECLARED_EXPERT_PLACEMENT_STRATEGIES = ("linear", "round_robin")
+
+#: All-to-all backends declared by the pinned vLLM 0.27.1 ParallelConfig.
+DECLARED_VLLM_ALL2ALL_BACKENDS = (
+    "naive",
+    "pplx",
+    "deepep_high_throughput",
+    "deepep_low_latency",
+    "deepep_v2",
+    "mori_high_throughput",
+    "mori_low_latency",
+    "nixl_ep",
+    "allgather_reducescatter",
+    "flashinfer_all2allv",
+    "flashinfer_nvlink_two_sided",
+    "flashinfer_nvlink_one_sided",
+)
+
+#: Backends that supply round-robin routing tables in vLLM FusedMoEParallelConfig.
+DECLARED_VLLM_ROUND_ROBIN_ALL2ALL_BACKENDS = (
+    "deepep_low_latency",
+    "nixl_ep",
+)
 
 
 def _plain_bool(name: str, value: object) -> bool:
@@ -390,17 +418,58 @@ class DeclaredExpertLayout:
     placement_epoch: int = 0
     expert_parallel: bool = True
     exceptions: DeclaredExpertMapExceptions | None = None
+    record_expert_tensor_shard: bool = False
+    expert_intermediate_size: int | None = None
+    num_redundant_experts: int | None = None
+    physical_to_logical_map: (
+        Sequence[int]
+        | Mapping[int, Sequence[int]]
+        | tuple[tuple[int, tuple[int, ...]], ...]
+        | None
+    ) = None
+    num_fused_shared_experts: int = 0
+    sp_size: int = 1
+    pcp_size: int = 1
+    all2all_backend: str | None = None
 
     def __post_init__(self) -> None:
         _positive_int("num_layers", self.num_layers, minimum=1)
         _positive_int("num_experts", self.num_experts, minimum=1)
         _plain_bool("expert_parallel", self.expert_parallel)
+        _plain_bool("record_expert_tensor_shard", self.record_expert_tensor_shard)
         if self.exceptions is not None and not isinstance(
             self.exceptions, DeclaredExpertMapExceptions
         ):
             raise ValueError(
                 "exceptions must be a DeclaredExpertMapExceptions or None, "
                 f"got {self.exceptions!r}"
+            )
+        if self.expert_intermediate_size is not None:
+            _positive_int(
+                "expert_intermediate_size",
+                self.expert_intermediate_size,
+                minimum=1,
+            )
+        if self.num_redundant_experts is not None:
+            _positive_int(
+                "num_redundant_experts",
+                self.num_redundant_experts,
+                minimum=0,
+            )
+        _positive_int(
+            "num_fused_shared_experts",
+            self.num_fused_shared_experts,
+            minimum=0,
+        )
+        _positive_int("sp_size", self.sp_size, minimum=1)
+        _positive_int("pcp_size", self.pcp_size, minimum=1)
+        if (
+            self.all2all_backend is not None
+            and self.all2all_backend not in DECLARED_VLLM_ALL2ALL_BACKENDS
+        ):
+            raise ValueError(
+                "all2all_backend must be one of "
+                f"{DECLARED_VLLM_ALL2ALL_BACKENDS}, got {self.all2all_backend!r}"
             )
         _positive_int("placement_epoch", self.placement_epoch, minimum=0)
         if self.placement_strategy not in DECLARED_EXPERT_PLACEMENT_STRATEGIES:
@@ -427,6 +496,146 @@ class DeclaredExpertLayout:
                 )
             previous = layer
         object.__setattr__(self, "moe_layers", layers)
+        if self.physical_to_logical_map is not None:
+            expected_slots = self.num_experts + (self.num_redundant_experts or 0)
+            object.__setattr__(
+                self,
+                "physical_to_logical_map",
+                _normalize_physical_to_logical_map(
+                    self.physical_to_logical_map,
+                    moe_layers=layers,
+                    num_experts=self.num_experts,
+                    expected_slots=expected_slots,
+                ),
+            )
+
+    @property
+    def emits_tensor_shard(self) -> bool:
+        """Whether this layout opts into emitting ``expert_tensor_shard``."""
+
+        return (
+            self.record_expert_tensor_shard
+            or self.expert_intermediate_size is not None
+        )
+
+    @property
+    def emits_physical_expert_map(self) -> bool:
+        """Whether this layout opts into emitting physical-to-logical slots."""
+
+        return (
+            self.num_redundant_experts is not None
+            or self.physical_to_logical_map is not None
+        )
+
+    def resolve_layer_physical_to_logical(
+        self, layer: int, total_physical_slots: int
+    ) -> tuple[int, ...]:
+        """Return the ``physical_slot -> logical_expert`` vector for one layer."""
+
+        base_slots = self.num_experts + (self.num_redundant_experts or 0)
+        if self.physical_to_logical_map is None:
+            base_row = tuple(
+                slot % self.num_experts for slot in range(base_slots)
+            )
+        elif (
+            self.physical_to_logical_map
+            and isinstance(self.physical_to_logical_map[0], tuple)
+        ):
+            by_layer = dict(self.physical_to_logical_map)  # type: ignore[arg-type]
+            base_row = by_layer[layer]
+        else:
+            base_row = tuple(self.physical_to_logical_map)  # type: ignore[arg-type]
+        if total_physical_slots < len(base_row):
+            raise ValueError(
+                f"total_physical_slots {total_physical_slots} is smaller than "
+                f"declared physical map width {len(base_row)}"
+            )
+        if total_physical_slots == len(base_row):
+            return base_row
+        extra = tuple(
+            offset % self.num_experts
+            for offset in range(total_physical_slots - len(base_row))
+        )
+        return base_row + extra
+
+
+def _validate_physical_row(
+    row: object,
+    *,
+    label: str,
+    num_experts: int,
+    expected_slots: int,
+) -> tuple[int, ...]:
+    if not isinstance(row, Sequence) or isinstance(row, (str, bytes)):
+        raise TypeError(f"{label} must be a sequence of logical expert ids")
+    values = tuple(row)
+    if len(values) != expected_slots:
+        raise ValueError(
+            f"{label} must have length {expected_slots} "
+            f"(num_experts + num_redundant_experts), got {len(values)}"
+        )
+    for idx, logical_id in enumerate(values):
+        _positive_int(f"{label}[{idx}]", logical_id, minimum=0)
+        if logical_id >= num_experts:
+            raise ValueError(
+                f"{label}[{idx}] must be < num_experts {num_experts}, "
+                f"got {logical_id}"
+            )
+    missing = sorted(set(range(num_experts)) - set(values))
+    if missing:
+        raise ValueError(
+            f"{label} must cover every logical expert 0..{num_experts - 1}; "
+            f"missing {missing[0]}"
+        )
+    return values
+
+
+def _normalize_physical_to_logical_map(
+    raw: object,
+    *,
+    moe_layers: tuple[int, ...],
+    num_experts: int,
+    expected_slots: int,
+) -> tuple[int, ...] | tuple[tuple[int, tuple[int, ...]], ...]:
+    if isinstance(raw, Mapping):
+        normalized: dict[int, tuple[int, ...]] = {}
+        for key, row in raw.items():
+            layer = _positive_int("physical_to_logical_map layer", key, minimum=0)
+            normalized[layer] = _validate_physical_row(
+                row,
+                label=f"physical_to_logical_map[{layer}]",
+                num_experts=num_experts,
+                expected_slots=expected_slots,
+            )
+        missing_layers = [layer for layer in moe_layers if layer not in normalized]
+        extra_layers = sorted(set(normalized) - set(moe_layers))
+        if missing_layers or extra_layers:
+            raise ValueError(
+                "physical_to_logical_map layer keys must match moe_layers"
+            )
+        return tuple((layer, normalized[layer]) for layer in moe_layers)
+    if (
+        isinstance(raw, tuple)
+        and raw
+        and all(
+            isinstance(item, tuple) and len(item) == 2 for item in raw
+        )
+    ):
+        as_dict = {item[0]: item[1] for item in raw}
+        if len(as_dict) != len(raw):
+            raise ValueError("physical_to_logical_map contains duplicate layers")
+        return _normalize_physical_to_logical_map(
+            as_dict,
+            moe_layers=moe_layers,
+            num_experts=num_experts,
+            expected_slots=expected_slots,
+        )
+    return _validate_physical_row(
+        raw,
+        label="physical_to_logical_map",
+        num_experts=num_experts,
+        expected_slots=expected_slots,
+    )
 
 
 def declared_pipeline_partition(num_layers: int, pp: int) -> tuple[tuple[int, int], ...]:
@@ -475,7 +684,10 @@ def _check_round_robin_expert_count(num_experts: int, ep_size: int, strategy: st
 
 
 def declared_resolved_placement_strategy(
-    experts: DeclaredExpertLayout, ep_size: int
+    experts: DeclaredExpertLayout,
+    ep_size: int,
+    *,
+    dp_size: int = 1,
 ) -> str:
     """Return the expert map the framework would really build for a layout.
 
@@ -491,19 +703,40 @@ def declared_resolved_placement_strategy(
     first line, ``if requested_strategy != "round_robin": return
     requested_strategy``. A declared ``round_robin`` becomes ``linear`` when
     expert parallelism is off or the expert-parallel size is one, which are the
-    two ways the framework reaches its ``ep_size == 1`` branch, or when any
-    framework condition of :class:`DeclaredExpertMapExceptions` holds.
+    two ways the framework reaches its ``ep_size == 1`` branch, when
+    ``num_redundant_experts > 0``, when any framework condition of
+    :class:`DeclaredExpertMapExceptions` holds, or when an explicit
+    ``all2all_backend`` runs with ``use_all2all_kernels`` true
+    (``dp_size > 1 or pcp_size > 1 or sp_size > 1``) on a backend outside
+    ``("deepep_low_latency", "nixl_ep")``.
     """
 
     if not isinstance(experts, DeclaredExpertLayout):
         raise TypeError("experts must be a DeclaredExpertLayout")
     _positive_int("ep_size", ep_size, minimum=1)
+    _positive_int("dp_size", dp_size, minimum=1)
     if experts.placement_strategy != "round_robin":
         return experts.placement_strategy
     if not experts.expert_parallel or ep_size == 1:
         return "linear"
+    if (
+        experts.num_redundant_experts is not None
+        and experts.num_redundant_experts > 0
+    ):
+        return "linear"
     if experts.exceptions is not None and experts.exceptions.forces_linear:
         return "linear"
+    if experts.all2all_backend is not None:
+        use_all2all_kernels = (
+            dp_size > 1 or experts.pcp_size > 1 or experts.sp_size > 1
+        )
+        needs_round_robin_tables = (
+            use_all2all_kernels
+            and experts.all2all_backend
+            in DECLARED_VLLM_ROUND_ROBIN_ALL2ALL_BACKENDS
+        )
+        if use_all2all_kernels and not needs_round_robin_tables:
+            return "linear"
     return "round_robin"
 
 
@@ -517,15 +750,33 @@ def _check_expert_map_exceptions(
     """
 
     exceptions = experts.exceptions
+    eplb_enabled = exceptions is not None and exceptions.eplb
+    if experts.num_redundant_experts is not None:
+        if experts.num_redundant_experts > 0 and not eplb_enabled:
+            raise ValueError(
+                f"num_redundant_experts {experts.num_redundant_experts} > 0 "
+                "requires exceptions.eplb=True"
+            )
+        if (
+            experts.num_redundant_experts == 0
+            and exceptions is not None
+            and exceptions.redundant_experts
+        ):
+            raise ValueError(
+                "num_redundant_experts 0 contradicts "
+                "exceptions.redundant_experts=True"
+            )
     if exceptions is None:
         return
-    # The declared layout counts logical experts. vLLM's EPLB refusal counts
-    # global_num_experts, which layer.py builds as
-    # num_experts + num_redundant_experts, so with redundant_experts declared
-    # the two can disagree about which counts divide. The declared layout does
-    # not represent the redundant copies, so it cannot compute the framework's
-    # number; PLACE-15 owns closing that gap.
-    remainder = experts.num_experts % ep_size
+    global_num_experts = experts.num_experts + (
+        experts.num_redundant_experts or 0
+    )
+    remainder = global_num_experts % ep_size
+    count_label = (
+        f"num_experts {experts.num_experts}"
+        if experts.num_redundant_experts is None
+        else f"global_num_experts {global_num_experts}"
+    )
     # The framework's own EPLB refusal is guarded by ``use_ep``, so it cannot
     # fire with expert parallelism off; neither does this one. The
     # uniform-block refusal below is deliberately not guarded, because the
@@ -533,13 +784,12 @@ def _check_expert_map_exceptions(
     # survives the flag. See DeclaredExpertMapExceptions.
     if exceptions.eplb and experts.expert_parallel and remainder:
         raise ValueError(
-            f"num_experts {experts.num_experts} must be divisible by ep_size "
-            f"{ep_size} under eplb"
+            f"{count_label} must be divisible by ep_size {ep_size} under eplb"
         )
     if exceptions.model_uniform_expert_blocks and remainder:
         raise ValueError(
-            f"num_experts {experts.num_experts} must be divisible by ep_size "
-            f"{ep_size} under model_uniform_expert_blocks"
+            f"{count_label} must be divisible by ep_size {ep_size} under "
+            "model_uniform_expert_blocks"
         )
     if exceptions.model_refuses_tp_above_experts and tp > experts.num_experts:
         raise ValueError(
@@ -590,6 +840,7 @@ def declared_manifest(
     tp: int = 1,
     pp: int = 1,
     dp: int = 1,
+    pcp: int | None = None,
     nodes: int | None = None,
     gpus_per_node: int = 8,
     hostname_pattern: str = "node-{}",
@@ -597,7 +848,7 @@ def declared_manifest(
     framework_version: str | None = None,
     experts: DeclaredExpertLayout | None = None,
 ) -> PlacementManifest:
-    """Build a ``source="declared"`` manifest for a DP x PP x TP layout.
+    """Build a ``source="declared"`` manifest for a DP x PP x (PCP x) TP layout.
 
     ``nodes`` defaults to the minimum node count that fits the world at
     ``gpus_per_node``; passing it explicitly (e.g. to model an
@@ -606,26 +857,36 @@ def declared_manifest(
 
     ``experts`` is the optional declared MoE layout. With it present every
     rank additionally carries an ``ep`` group membership (inserted after
-    ``tp``, ``pp`` and ``dp``), the ``[start, end)`` hidden-layer interval of
-    its pipeline stage, the global expert ids it owns in each MoE layer of
-    that interval, and the declared placement epoch. With it absent the
-    manifest is exactly the expert-free placement, byte for byte.
-
-    Two fields of that layout select the variants this builder additionally
-    models. With ``expert_parallel`` false the ``ep`` group keeps its ranks and
-    its index but every rank owns the full ``[0, num_experts)`` list in each of
-    its stage's MoE layers, and the tensor shard of each expert is not
-    represented. With ``exceptions.eplb`` true every rank also carries an
-    ``eplb`` membership, inserted after ``ep``, with the same ranks and index.
-    With both absent the manifest is byte identical to the output before either
-    existed.
+    ``tp``, ``pp`` and ``dp``, or after ``pcp`` when ``pcp > 1``), the
+    ``[start, end)`` hidden-layer interval of its pipeline stage, the global
+    expert ids it owns in each MoE layer of that interval, and the declared
+    placement epoch. With it absent the manifest is exactly the expert-free
+    placement, byte for byte.
     """
     for name, value in (("tp", tp), ("pp", pp), ("dp", dp)):
-        if value < 1:
+        if type(value) is bool or value < 1:
             raise ValueError(f"{name} must be >= 1, got {value}")
+    if pcp is not None:
+        _positive_int("pcp", pcp, minimum=1)
     if gpus_per_node < 1:
         raise ValueError(f"gpus_per_node must be >= 1, got {gpus_per_node}")
-    world = tp * pp * dp
+    if experts is not None and not isinstance(experts, DeclaredExpertLayout):
+        raise TypeError("experts must be a DeclaredExpertLayout or None")
+    if (
+        pcp is not None
+        and experts is not None
+        and experts.pcp_size != 1
+        and experts.pcp_size != pcp
+    ):
+        raise ValueError(
+            f"pcp {pcp} disagrees with experts.pcp_size {experts.pcp_size}"
+        )
+    effective_pcp = (
+        pcp
+        if pcp is not None
+        else (experts.pcp_size if experts is not None else 1)
+    )
+    world = tp * effective_pcp * pp * dp
     min_nodes = -(-world // gpus_per_node)
     if nodes is None:
         nodes = min_nodes
@@ -638,30 +899,47 @@ def declared_manifest(
     # built, so a refusal never leaves a half-populated manifest behind.
     stage_intervals: tuple[tuple[int, int], ...] = ()
     stage_moe_layers: tuple[tuple[int, ...], ...] = ()
-    ep_size = tp * dp
+    ep_size = tp * effective_pcp * dp
     resolved_strategy = "linear"
     owns_every_expert = False
     emits_eplb_group = False
+    emits_tensor_shard = False
+    shard_count = 1
+    part_intermediate: int | None = None
+    global_num_experts = 0
     if experts is not None:
-        if not isinstance(experts, DeclaredExpertLayout):
-            raise TypeError("experts must be a DeclaredExpertLayout or None")
         if experts.num_layers < pp:
             raise ValueError(
                 f"num_layers must be >= pp {pp} so every stage owns a layer, "
                 f"got {experts.num_layers}"
             )
         _check_expert_map_exceptions(experts, tp, ep_size)
-        resolved_strategy = declared_resolved_placement_strategy(experts, ep_size)
+        resolved_strategy = declared_resolved_placement_strategy(
+            experts, ep_size, dp_size=dp
+        )
+        global_num_experts = experts.num_experts + (
+            experts.num_redundant_experts or 0
+        )
         # The arange refusal is checked against the resolved strategy, not the
         # declared one: when the framework falls back to linear it never
         # reaches the arange that fails, so refusing there would reject a
         # layout the framework runs.
         _check_round_robin_expert_count(
-            experts.num_experts, ep_size, resolved_strategy
+            global_num_experts, ep_size, resolved_strategy
         )
         # With expert parallelism off the framework's ep_size is one, so
         # determine_expert_map returns every expert to every rank.
         owns_every_expert = not experts.expert_parallel
+        use_ep = ep_size > 1 and experts.expert_parallel
+        emits_tensor_shard = experts.emits_tensor_shard
+        shard_count = 1 if use_ep else ep_size
+        if experts.expert_intermediate_size is not None:
+            if experts.expert_intermediate_size % shard_count:
+                raise ValueError(
+                    f"expert_intermediate_size {experts.expert_intermediate_size} "
+                    f"must be divisible by MoE tensor shard count {shard_count}"
+                )
+            part_intermediate = experts.expert_intermediate_size // shard_count
         emits_eplb_group = (
             experts.exceptions is not None and experts.exceptions.eplb
         )
@@ -674,63 +952,140 @@ def declared_manifest(
     ranks: list[RankPlacement] = []
     for dp_index in range(dp):
         for pp_index in range(pp):
-            for tp_index in range(tp):
-                global_rank = (dp_index * pp + pp_index) * tp + tp_index
-                tp_ranks = [(dp_index * pp + pp_index) * tp + t for t in range(tp)]
-                pp_ranks = [(dp_index * pp + p) * tp + tp_index for p in range(pp)]
-                dp_ranks = [(d * pp + pp_index) * tp + tp_index for d in range(dp)]
-                groups = {
-                    "tp": GroupMembership(tp_index, tp_ranks),
-                    "pp": GroupMembership(pp_index, pp_ranks),
-                    "dp": GroupMembership(dp_index, dp_ranks),
-                }
-                layer_range: tuple[int, int] | None = None
-                local_expert_ids: dict[int, list[int]] = {}
-                placement_epoch = 0
-                if experts is not None:
-                    # The EP group of this rank is its whole pipeline stage
-                    # flattened data-parallel major, tensor-parallel minor.
-                    ep_ranks = [
-                        (d * pp + pp_index) * tp + t
-                        for d in range(dp)
-                        for t in range(tp)
+            for pcp_index in range(effective_pcp):
+                for tp_index in range(tp):
+                    global_rank = (
+                        (dp_index * pp + pp_index) * effective_pcp + pcp_index
+                    ) * tp + tp_index
+                    tp_base = (
+                        (dp_index * pp + pp_index) * effective_pcp + pcp_index
+                    ) * tp
+                    tp_ranks = [tp_base + t for t in range(tp)]
+                    pp_ranks = [
+                        ((dp_index * pp + p) * effective_pcp + pcp_index) * tp
+                        + tp_index
+                        for p in range(pp)
                     ]
-                    ep_rank = dp_index * tp + tp_index
-                    groups["ep"] = GroupMembership(ep_rank, ep_ranks)
-                    if emits_eplb_group:
-                        # initialize_model_parallel builds the eplb group from
-                        # the same rank lists as ep, so a declared manifest
-                        # that omitted it would differ from an extracted one
-                        # in group inventory alone.
-                        groups["eplb"] = GroupMembership(ep_rank, list(ep_ranks))
-                    layer_range = stage_intervals[pp_index]
-                    owned = (
-                        list(range(experts.num_experts))
-                        if owns_every_expert
-                        else list(
-                            declared_local_expert_ids(
-                                experts.num_experts,
-                                ep_size,
-                                ep_rank,
-                                resolved_strategy,
+                    dp_ranks = [
+                        ((d * pp + pp_index) * effective_pcp + pcp_index) * tp
+                        + tp_index
+                        for d in range(dp)
+                    ]
+                    groups = {
+                        "tp": GroupMembership(tp_index, tp_ranks),
+                        "pp": GroupMembership(pp_index, pp_ranks),
+                        "dp": GroupMembership(dp_index, dp_ranks),
+                    }
+                    if effective_pcp > 1:
+                        pcp_ranks = [
+                            ((dp_index * pp + pp_index) * effective_pcp + c) * tp
+                            + tp_index
+                            for c in range(effective_pcp)
+                        ]
+                        groups["pcp"] = GroupMembership(pcp_index, pcp_ranks)
+                    layer_range: tuple[int, int] | None = None
+                    local_expert_ids: dict[int, list[int]] = {}
+                    local_physical_map: dict[int, list[tuple[int, int]]] = {}
+                    fused_shared: dict[int, list[int]] = {}
+                    tensor_shard: ExpertTensorShard | None = None
+                    placement_epoch = 0
+                    if experts is not None:
+                        # The EP group of this rank is its whole pipeline stage
+                        # flattened DP-major, PCP-middle, TP-minor.
+                        ep_ranks = [
+                            ((d * pp + pp_index) * effective_pcp + c) * tp + t
+                            for d in range(dp)
+                            for c in range(effective_pcp)
+                            for t in range(tp)
+                        ]
+                        ep_rank = (
+                            dp_index * effective_pcp + pcp_index
+                        ) * tp + tp_index
+                        groups["ep"] = GroupMembership(ep_rank, ep_ranks)
+                        if emits_eplb_group:
+                            groups["eplb"] = GroupMembership(
+                                ep_rank, list(ep_ranks)
                             )
+                        layer_range = stage_intervals[pp_index]
+                        if emits_tensor_shard:
+                            shard_rank = 0 if shard_count == 1 else ep_rank
+                            tensor_shard = ExpertTensorShard(
+                                shard_rank=shard_rank,
+                                shard_count=shard_count,
+                                intermediate_size_per_partition=part_intermediate,
+                            )
+                        if experts.emits_physical_expert_map:
+                            phys_slots = (
+                                list(range(global_num_experts))
+                                if owns_every_expert
+                                else list(
+                                    declared_local_expert_ids(
+                                        global_num_experts,
+                                        ep_size,
+                                        ep_rank,
+                                        resolved_strategy,
+                                    )
+                                )
+                            )
+                            for layer in stage_moe_layers[pp_index]:
+                                layer_map = (
+                                    experts.resolve_layer_physical_to_logical(
+                                        layer, global_num_experts
+                                    )
+                                )
+                                pairs = [
+                                    (slot, layer_map[slot]) for slot in phys_slots
+                                ]
+                                local_physical_map[layer] = pairs
+                                local_expert_ids[layer] = sorted(
+                                    {logical for _, logical in pairs}
+                                )
+                        else:
+                            owned = (
+                                list(range(experts.num_experts))
+                                if owns_every_expert
+                                else list(
+                                    declared_local_expert_ids(
+                                        experts.num_experts,
+                                        ep_size,
+                                        ep_rank,
+                                        resolved_strategy,
+                                    )
+                                )
+                            )
+                            local_expert_ids = {
+                                layer: list(owned)
+                                for layer in stage_moe_layers[pp_index]
+                            }
+                        if experts.num_fused_shared_experts > 0:
+                            shared_ids = list(
+                                range(
+                                    experts.num_experts,
+                                    experts.num_experts
+                                    + experts.num_fused_shared_experts,
+                                )
+                            )
+                            fused_shared = {
+                                layer: list(shared_ids)
+                                for layer in stage_moe_layers[pp_index]
+                            }
+                        placement_epoch = experts.placement_epoch
+                    ranks.append(
+                        RankPlacement(
+                            global_rank=global_rank,
+                            hostname=hostname_pattern.format(
+                                global_rank // gpus_per_node
+                            ),
+                            local_rank=global_rank % gpus_per_node,
+                            groups=groups,
+                            pipeline_layer_range=layer_range,
+                            local_expert_ids=local_expert_ids,
+                            placement_epoch=placement_epoch,
+                            expert_tensor_shard=tensor_shard,
+                            local_physical_expert_map=local_physical_map,
+                            fused_shared_expert_ids=fused_shared,
                         )
                     )
-                    local_expert_ids = {
-                        layer: list(owned) for layer in stage_moe_layers[pp_index]
-                    }
-                    placement_epoch = experts.placement_epoch
-                ranks.append(
-                    RankPlacement(
-                        global_rank=global_rank,
-                        hostname=hostname_pattern.format(global_rank // gpus_per_node),
-                        local_rank=global_rank % gpus_per_node,
-                        groups=groups,
-                        pipeline_layer_range=layer_range,
-                        local_expert_ids=local_expert_ids,
-                        placement_epoch=placement_epoch,
-                    )
-                )
     ranks.sort(key=lambda placement: placement.global_rank)
     return PlacementManifest(
         ranks=ranks,
@@ -740,21 +1095,72 @@ def declared_manifest(
     )
 
 
+def _parse_sglang_layer_partition(
+    layer_partition: Sequence[int] | str,
+    *,
+    pp: int,
+    num_layers: int | None,
+) -> tuple[tuple[int, int], ...]:
+    if isinstance(layer_partition, str):
+        parts_raw = [token.strip() for token in layer_partition.split(",")]
+        if not parts_raw or any(not token for token in parts_raw):
+            raise ValueError(
+                f"invalid SGLANG_PP_LAYER_PARTITION string: {layer_partition!r}"
+            )
+        try:
+            sizes = tuple(int(token) for token in parts_raw)
+        except ValueError as exc:
+            raise ValueError(
+                f"invalid SGLANG_PP_LAYER_PARTITION string: {layer_partition!r}"
+            ) from exc
+    elif isinstance(layer_partition, Sequence) and not isinstance(
+        layer_partition, (bytes, bytearray)
+    ):
+        sizes = tuple(
+            _positive_int(f"layer_partition[{idx}]", item, minimum=1)
+            for idx, item in enumerate(layer_partition)
+        )
+    else:
+        raise TypeError(
+            "layer_partition must be a comma-separated string or sequence of ints"
+        )
+    for idx, count in enumerate(sizes):
+        if count < 1:
+            raise ValueError(
+                f"layer_partition[{idx}] must be >= 1, got {count}"
+            )
+    if len(sizes) != pp:
+        raise ValueError(
+            f"layer_partition length {len(sizes)} does not match pp {pp}"
+        )
+    if num_layers is not None and sum(sizes) != num_layers:
+        raise ValueError(
+            f"layer_partition sum {sum(sizes)} does not match "
+            f"num_layers {num_layers}"
+        )
+    intervals: list[tuple[int, int]] = []
+    start = 0
+    for count in sizes:
+        intervals.append((start, start + count))
+        start += count
+    return tuple(intervals)
+
+
 def declared_sglang_pipeline_partition(
-    num_layers: int, pp: int
+    num_layers: int,
+    pp: int,
+    *,
+    layer_partition: Sequence[int] | str | None = None,
 ) -> tuple[tuple[int, int], ...]:
     """Return one ``[start, end)`` layer interval per SGLang pipeline stage.
 
-    This is the pinned ``get_pp_indices`` rule of SGLang at commit
-    ``bfeae4e7`` with no environment override: every stage takes
-    ``num_layers // pp`` layers and each of the last ``num_layers mod pp``
-    stages takes one extra layer, so stage ``p`` starts at
-    ``p * (base + 1) - (pp - remainder)`` when it is one of those and at
-    ``p * base`` otherwise. vLLM hands the same remainder to the stages
-    indexed ``-2, -3, ...``, which is why :func:`declared_pipeline_partition`
-    returns different intervals for the same ``(num_layers, pp)``. A stage
-    with zero layers is refused rather than emitted, because a pipeline stage
-    that owns no layer has no work and no meaningful expert ownership.
+    With ``layer_partition`` omitted this is the pinned ``get_pp_indices`` rule
+    of SGLang at commit ``bfeae4e7`` with no environment override: every stage
+    takes ``num_layers // pp`` layers and each of the last ``num_layers mod pp``
+    stages takes one extra layer. With ``layer_partition`` provided (either the
+    comma-separated ``SGLANG_PP_LAYER_PARTITION`` string or a sequence of stage
+    layer counts), the explicit partition is validated against ``pp`` and
+    ``num_layers`` and converted to contiguous ``[start, end)`` intervals.
     """
 
     _positive_int("num_layers", num_layers, minimum=1)
@@ -763,6 +1169,10 @@ def declared_sglang_pipeline_partition(
         raise ValueError(
             f"num_layers must be >= pp {pp} so every stage owns a layer, "
             f"got {num_layers}"
+        )
+    if layer_partition is not None:
+        return _parse_sglang_layer_partition(
+            layer_partition, pp=pp, num_layers=num_layers
         )
     base, remainder = divmod(num_layers, pp)
     without_extra = pp - remainder
@@ -825,35 +1235,26 @@ def declared_sglang_manifest(
     hostname_pattern: str = "node-{}",
     framework_version: str | None = None,
     experts: DeclaredExpertLayout | None = None,
+    attn_dp_size: int = 1,
+    attn_cp_size: int = 1,
+    decode_cp_size: int = 1,
+    pp_layer_partition: Sequence[int] | str | None = None,
+    ep_join_rank_offset: int = 0,
+    elastic_ep_initial_size: int | None = None,
+    base_gpu_id: int = 0,
+    gpu_id_step: int = 1,
 ) -> PlacementManifest:
     """Build a ``source="declared"``, ``framework="sglang"`` manifest.
 
-    The world is ``tp * pp`` with no data-parallel term, so every rank carries
-    a ``tp`` membership, a ``pp`` membership and a singleton ``dp`` membership,
-    in that order. ``ep_size`` is SGLang's ``--ep-size`` and ``moe_dp_size``
-    its ``--moe-dp-size``; the MoE tensor width follows as
-    ``tp // ep_size // moe_dp_size``. ``nodes`` is ``--nnodes`` and defaults to
-    the fewest that fit the world at ``gpus_per_node``.
-
-    ``experts`` is the optional declared MoE layout, the same
-    :class:`DeclaredExpertLayout` the vLLM builder takes. With it present every
-    rank additionally carries the ``ep``, ``moe_tp`` and ``moe_dp``
-    memberships, in that order after ``dp``, the ``[start, end)`` hidden-layer
-    interval of its SGLang pipeline stage, the contiguous block of global
-    expert ids its EP rank owns in each MoE layer of that interval, and the
-    declared placement epoch. With it absent the manifest carries the three
-    base memberships and nothing else.
-
-    Every refusal is a :class:`ValueError` naming the field at fault, raised
-    before the first rank is built so a refusal never leaves a half-populated
-    manifest behind.
-
-    The two vLLM-specific selections of :class:`DeclaredExpertLayout` are
-    refused rather than reinterpreted: ``expert_parallel=False`` because
-    SGLang spells that ``ep_size=1``, which gives each rank a singleton ``ep``
-    group and the full expert range, and a non-default ``exceptions`` because
-    the pinned SGLang expert map has no round-robin placement to fall back
-    from.
+    The world is ``tp * pp`` with no data-parallel term in the rank space, so
+    every rank carries ``tp``, ``pp`` and singleton ``dp`` memberships, in that
+    order. Optional SGLang selections add decode context parallelism (``dcp``),
+    attention data/context/tensor groups (``attn_dp``, ``attn_cp``,
+    ``attn_tp``), ``SGLANG_PP_LAYER_PARTITION`` stage overrides, redundant
+    physical experts and non-identity EPLB maps, fused shared experts, the
+    elastic EP scale-joiner offset, ``--base-gpu-id`` and ``--gpu-id-step``
+    launcher GPU numbering, and ``moe_tp`` expert tensor shards. Omitting every
+    new selection preserves prior SGLang manifests byte for byte.
     """
 
     _positive_int("tp", tp, minimum=1)
@@ -861,10 +1262,34 @@ def declared_sglang_manifest(
     _positive_int("ep_size", ep_size, minimum=1)
     _positive_int("moe_dp_size", moe_dp_size, minimum=1)
     _positive_int("gpus_per_node", gpus_per_node, minimum=1)
+    _positive_int("attn_dp_size", attn_dp_size, minimum=1)
+    _positive_int("attn_cp_size", attn_cp_size, minimum=1)
+    _positive_int("decode_cp_size", decode_cp_size, minimum=1)
+    _positive_int("ep_join_rank_offset", ep_join_rank_offset, minimum=0)
+    if elastic_ep_initial_size is not None:
+        _positive_int(
+            "elastic_ep_initial_size", elastic_ep_initial_size, minimum=1
+        )
+    _positive_int("base_gpu_id", base_gpu_id, minimum=0)
+    _positive_int("gpu_id_step", gpu_id_step, minimum=1)
     if tp % (ep_size * moe_dp_size):
         raise ValueError(
             f"tp {tp} must be divisible by ep_size * moe_dp_size "
             f"({ep_size * moe_dp_size})"
+        )
+    if tp % (attn_dp_size * attn_cp_size):
+        raise ValueError(
+            f"tp {tp} must be divisible by attn_dp_size * attn_cp_size "
+            f"({attn_dp_size * attn_cp_size})"
+        )
+    if attn_cp_size > 1 and attn_cp_size != moe_dp_size and moe_dp_size != 1:
+        raise ValueError(
+            f"attn_cp_size {attn_cp_size} != moe_dp_size {moe_dp_size} "
+            "requires moe_dp_size == 1"
+        )
+    if tp % decode_cp_size:
+        raise ValueError(
+            f"tp {tp} must be divisible by decode_cp_size {decode_cp_size}"
         )
     if moe_dp_size > 1:
         if pp > 1:
@@ -874,14 +1299,63 @@ def declared_sglang_manifest(
                 f"moe_dp_size {moe_dp_size} with ep_size {ep_size} requires "
                 f"ep_size * moe_dp_size == tp {tp}"
             )
+    if ep_join_rank_offset > 0 or elastic_ep_initial_size is not None:
+        if elastic_ep_initial_size is None:
+            raise ValueError(
+                "ep_join_rank_offset > 0 requires elastic_ep_initial_size"
+            )
+        if pp != 1:
+            raise ValueError(
+                f"elastic EP requires pp 1, got pp {pp}"
+            )
+        if moe_dp_size != 1 or attn_cp_size != 1:
+            raise ValueError(
+                "elastic EP requires moe_dp_size == 1 and attn_cp_size == 1"
+            )
+        if ep_size != tp:
+            raise ValueError(
+                f"elastic EP requires ep_size {ep_size} == tp {tp}"
+            )
+        if ep_join_rank_offset > 0:
+            if elastic_ep_initial_size > ep_join_rank_offset:
+                raise ValueError(
+                    f"elastic_ep_initial_size {elastic_ep_initial_size} cannot "
+                    f"exceed ep_join_rank_offset {ep_join_rank_offset}"
+                )
+        elif elastic_ep_initial_size != tp:
+            raise ValueError(
+                f"primary elastic_ep_initial_size {elastic_ep_initial_size} "
+                f"must equal tp {tp} when ep_join_rank_offset == 0"
+            )
+
     nodes, ranks_per_node = _sglang_node_fill(tp, pp, nodes, gpus_per_node)
+    pp_per_node = pp // nodes if nodes <= pp else 1
+    tp_per_node = tp if nodes <= pp else tp // (nodes // pp)
+    max_gpu_id = (
+        base_gpu_id
+        + (pp_per_node - 1) * tp_per_node
+        + (tp_per_node - 1) * gpu_id_step
+    )
+    if max_gpu_id >= gpus_per_node:
+        raise ValueError(
+            f"launcher gpu_id {max_gpu_id} exceeds gpus_per_node {gpus_per_node} "
+            f"(base_gpu_id={base_gpu_id}, gpu_id_step={gpu_id_step})"
+        )
+
     moe_tp_size = tp // ep_size // moe_dp_size
     moe_dp_stride = tp // moe_dp_size
+    attn_tp_size = tp // attn_cp_size // attn_dp_size
+    attn_span = attn_tp_size * attn_cp_size
 
     # Resolve everything the expert layout implies before the first rank is
     # built, so a refusal never leaves a half-populated manifest behind.
     stage_intervals: tuple[tuple[int, int], ...] = ()
     stage_moe_layers: tuple[tuple[int, ...], ...] = ()
+    emits_tensor_shard = False
+    part_intermediate: int | None = None
+    total_physical_experts = 0
+    local_physical_count = 0
+    emits_physical_map = False
     if experts is not None:
         if not isinstance(experts, DeclaredExpertLayout):
             raise TypeError("experts must be a DeclaredExpertLayout or None")
@@ -891,38 +1365,76 @@ def declared_sglang_manifest(
                 f"map, got {experts.placement_strategy!r}"
             )
         if not experts.expert_parallel:
-            # SGLang's own off switch is --ep-size 1, which this builder
-            # already takes: at ep_size 1 the EP group is the rank's own
-            # singleton and the block map is the full expert range. The vLLM
-            # meaning of the flag, a group that still spans DP x TP while
-            # every rank owns everything, has no SGLang counterpart, so two
-            # spellings of one thing would be two different geometries.
             raise ValueError(
                 "expert_parallel False has no SGLang spelling; declare "
                 "ep_size=1 instead"
             )
         if experts.exceptions is not None:
-            # The pinned SGLang expert map has no round-robin placement at
-            # all, and this builder already refuses the strategy, so no SGLang
-            # run can take the fallback these conditions describe.
             raise ValueError(
                 "exceptions must be None under the SGLang expert map, which "
                 "has no round_robin placement to fall back from"
             )
-        if experts.num_experts % ep_size:
+        if (
+            experts.pcp_size != 1
+            or experts.sp_size != 1
+            or experts.all2all_backend is not None
+        ):
             raise ValueError(
-                f"num_experts {experts.num_experts} must be divisible by "
-                f"ep_size {ep_size}"
+                "pcp_size, sp_size and all2all_backend are vLLM selections; "
+                "declare SGLang attention or decode context parallelism instead"
             )
+        base_num_physical_experts = experts.num_experts + (
+            experts.num_redundant_experts or 0
+        )
+        storage_ep_size = (
+            elastic_ep_initial_size
+            if elastic_ep_initial_size is not None
+            else ep_size
+        )
+        if base_num_physical_experts % storage_ep_size:
+            count_name = (
+                f"num_experts {experts.num_experts}"
+                if experts.num_redundant_experts is None
+                else f"num_physical_experts {base_num_physical_experts}"
+            )
+            raise ValueError(
+                f"{count_name} must be divisible by ep_size {storage_ep_size}"
+            )
+        local_physical_count = base_num_physical_experts // storage_ep_size
+        effective_ep_size = (
+            max(ep_size, ep_join_rank_offset + tp)
+            if elastic_ep_initial_size is not None and ep_join_rank_offset > 0
+            else ep_size
+        )
+        total_physical_experts = local_physical_count * effective_ep_size
+        emits_physical_map = (
+            experts.emits_physical_expert_map
+            or ep_join_rank_offset > 0
+            or elastic_ep_initial_size is not None
+        )
         if experts.num_layers < pp:
             raise ValueError(
                 f"num_layers must be >= pp {pp} so every stage owns a layer, "
                 f"got {experts.num_layers}"
             )
-        stage_intervals = declared_sglang_pipeline_partition(experts.num_layers, pp)
+        emits_tensor_shard = experts.emits_tensor_shard
+        if experts.expert_intermediate_size is not None:
+            if experts.expert_intermediate_size % moe_tp_size:
+                raise ValueError(
+                    f"expert_intermediate_size {experts.expert_intermediate_size} "
+                    f"must be divisible by SGLang moe_tp_size {moe_tp_size}"
+                )
+            part_intermediate = experts.expert_intermediate_size // moe_tp_size
+        stage_intervals = declared_sglang_pipeline_partition(
+            experts.num_layers, pp, layer_partition=pp_layer_partition
+        )
         stage_moe_layers = tuple(
             tuple(layer for layer in experts.moe_layers if start <= layer < end)
             for start, end in stage_intervals
+        )
+    elif pp_layer_partition is not None:
+        stage_intervals = _parse_sglang_layer_partition(
+            pp_layer_partition, pp=pp, num_layers=None
         )
 
     ranks: list[RankPlacement] = []
@@ -937,8 +1449,57 @@ def declared_sglang_manifest(
                 # a separate world, so this rank is its own dp group.
                 "dp": GroupMembership(0, [global_rank]),
             }
-            layer_range: tuple[int, int] | None = None
+            if decode_cp_size > 1:
+                dcp_block = tp_index // decode_cp_size
+                groups["dcp"] = GroupMembership(
+                    tp_index % decode_cp_size,
+                    list(
+                        range(
+                            base + dcp_block * decode_cp_size,
+                            base + (dcp_block + 1) * decode_cp_size,
+                        )
+                    ),
+                )
+            attn_dp_index = tp_index // attn_span
+            attn_cp_index = (tp_index // attn_tp_size) % attn_cp_size
+            attn_tp_index = tp_index % attn_tp_size
+            attn_cp_group: GroupMembership | None = None
+            if attn_dp_size > 1:
+                attn_dp_offset = tp_index % attn_span
+                groups["attn_dp"] = GroupMembership(
+                    attn_dp_index,
+                    [
+                        base + d * attn_span + attn_dp_offset
+                        for d in range(attn_dp_size)
+                    ],
+                )
+            if attn_cp_size > 1:
+                cp_start = base + attn_dp_index * attn_span + attn_tp_index
+                attn_cp_group = GroupMembership(
+                    attn_cp_index,
+                    list(range(cp_start, cp_start + attn_span, attn_tp_size)),
+                )
+                groups["attn_cp"] = attn_cp_group
+            if attn_dp_size > 1 or attn_cp_size > 1:
+                cp_dp_block = tp_index // attn_tp_size
+                groups["attn_tp"] = GroupMembership(
+                    attn_tp_index,
+                    list(
+                        range(
+                            base + cp_dp_block * attn_tp_size,
+                            base + (cp_dp_block + 1) * attn_tp_size,
+                        )
+                    ),
+                )
+
+            layer_range: tuple[int, int] | None = (
+                stage_intervals[pp_index] if stage_intervals else None
+            )
             local_expert_ids: dict[int, list[int]] = {}
+            local_physical_map: dict[int, list[tuple[int, int]]] = {}
+            fused_shared: dict[int, list[int]] = {}
+            tensor_shard: ExpertTensorShard | None = None
+            elastic_ep_rank: int | None = None
             placement_epoch = 0
             if experts is not None:
                 moe_dp_index = tp_index // moe_dp_stride
@@ -965,36 +1526,90 @@ def declared_sglang_manifest(
                         )
                     ),
                 )
-                moe_dp_offset = tp_index % moe_dp_stride
-                groups["moe_dp"] = GroupMembership(
-                    moe_dp_index,
-                    list(
-                        range(
-                            base + moe_dp_offset,
-                            base + tp + moe_dp_offset,
-                            moe_dp_stride,
-                        )
-                    ),
-                )
-                layer_range = stage_intervals[pp_index]
-                owned = list(
-                    declared_local_expert_ids(
-                        experts.num_experts, ep_size, ep_rank, "linear"
+                if attn_cp_size > moe_dp_size and attn_cp_group is not None:
+                    groups["moe_dp"] = GroupMembership(
+                        attn_cp_group.rank_in_group,
+                        list(attn_cp_group.global_ranks),
                     )
+                else:
+                    moe_dp_offset = tp_index % moe_dp_stride
+                    groups["moe_dp"] = GroupMembership(
+                        moe_dp_index,
+                        list(
+                            range(
+                                base + moe_dp_offset,
+                                base + tp + moe_dp_offset,
+                                moe_dp_stride,
+                            )
+                        ),
+                    )
+                if emits_tensor_shard:
+                    tensor_shard = ExpertTensorShard(
+                        shard_rank=moe_tp_index,
+                        shard_count=moe_tp_size,
+                        intermediate_size_per_partition=part_intermediate,
+                    )
+                storage_rank = (
+                    ep_join_rank_offset + ep_rank
+                    if ep_join_rank_offset > 0
+                    else ep_rank
                 )
-                local_expert_ids = {
-                    layer: list(owned) for layer in stage_moe_layers[pp_index]
-                }
+                if ep_join_rank_offset > 0:
+                    elastic_ep_rank = storage_rank
+                if emits_physical_map:
+                    slot_start = storage_rank * local_physical_count
+                    phys_slots = list(
+                        range(slot_start, slot_start + local_physical_count)
+                    )
+                    for layer in stage_moe_layers[pp_index]:
+                        layer_map = experts.resolve_layer_physical_to_logical(
+                            layer, total_physical_experts
+                        )
+                        pairs = [(slot, layer_map[slot]) for slot in phys_slots]
+                        local_physical_map[layer] = pairs
+                        local_expert_ids[layer] = sorted(
+                            {logical for _, logical in pairs}
+                        )
+                else:
+                    owned = list(
+                        declared_local_expert_ids(
+                            experts.num_experts, ep_size, ep_rank, "linear"
+                        )
+                    )
+                    local_expert_ids = {
+                        layer: list(owned) for layer in stage_moe_layers[pp_index]
+                    }
+                if experts.num_fused_shared_experts > 0:
+                    shared_ids = list(
+                        range(
+                            experts.num_experts,
+                            experts.num_experts
+                            + experts.num_fused_shared_experts,
+                        )
+                    )
+                    fused_shared = {
+                        layer: list(shared_ids)
+                        for layer in stage_moe_layers[pp_index]
+                    }
                 placement_epoch = experts.placement_epoch
+            gpu_id = (
+                base_gpu_id
+                + (pp_index % pp_per_node) * tp_per_node
+                + (tp_index % tp_per_node) * gpu_id_step
+            )
             ranks.append(
                 RankPlacement(
                     global_rank=global_rank,
                     hostname=hostname_pattern.format(global_rank // ranks_per_node),
-                    local_rank=global_rank % ranks_per_node,
+                    local_rank=gpu_id,
                     groups=groups,
                     pipeline_layer_range=layer_range,
                     local_expert_ids=local_expert_ids,
                     placement_epoch=placement_epoch,
+                    expert_tensor_shard=tensor_shard,
+                    local_physical_expert_map=local_physical_map,
+                    fused_shared_expert_ids=fused_shared,
+                    elastic_ep_rank=elastic_ep_rank,
                 )
             )
     ranks.sort(key=lambda placement: placement.global_rank)
@@ -1004,3 +1619,51 @@ def declared_sglang_manifest(
         framework="sglang",
         framework_version=framework_version,
     )
+
+
+def local_experts_by_rank_from_manifest(
+    manifest: PlacementManifest,
+    ep_ranks: Sequence[int],
+) -> dict[int, int]:
+    """Derive per-rank resident expert counts from one manifest's EP group.
+
+    Physical slots take precedence over logical ids when redundant or rebalanced
+    physical expert slots are recorded, and any fused shared experts resident on
+    the rank are included in its HBM-resident expert count.
+    """
+
+    if not isinstance(manifest, PlacementManifest):
+        raise TypeError("manifest must be a PlacementManifest")
+    ranks = tuple(ep_ranks)
+    if not ranks:
+        raise ValueError("ep_ranks must not be empty")
+    if len(set(ranks)) != len(ranks):
+        raise ValueError("ep_ranks must not contain duplicates")
+    counts: dict[int, int] = {}
+    for rank in ranks:
+        _positive_int("ep_rank", rank, minimum=0)
+        try:
+            placement = manifest.by_rank(rank)
+        except KeyError as exc:
+            raise ValueError(f"manifest is missing EP rank {rank}") from exc
+        if not placement.local_expert_ids and not placement.local_physical_expert_map:
+            raise ValueError(f"rank {rank} carries no declared MoE expert ownership")
+        layers = sorted(
+            set(placement.local_expert_ids)
+            | set(placement.local_physical_expert_map)
+        )
+        per_layer_counts = set()
+        for layer in layers:
+            routed_count = (
+                len(placement.local_physical_expert_map[layer])
+                if layer in placement.local_physical_expert_map
+                else len(placement.local_expert_ids.get(layer, ()))
+            )
+            shared_count = len(placement.fused_shared_expert_ids.get(layer, ()))
+            per_layer_counts.add(routed_count + shared_count)
+        if len(per_layer_counts) != 1:
+            raise ValueError(
+                f"rank {rank} disagrees on resident expert count across MoE layers"
+            )
+        counts[rank] = next(iter(per_layer_counts))
+    return counts

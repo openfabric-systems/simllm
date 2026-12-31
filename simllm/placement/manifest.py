@@ -50,6 +50,37 @@ class GroupMembership:
     global_ranks: list[int]
 
 
+@dataclass(frozen=True)
+class ExpertTensorShard:
+    """One rank's slice of an expert's intermediate projection weights."""
+
+    shard_rank: int
+    shard_count: int
+    intermediate_size_per_partition: int | None = None
+
+    def __post_init__(self) -> None:
+        if type(self.shard_count) is not int or self.shard_count < 1:
+            raise ValueError(
+                f"shard_count must be an integer >= 1, got {self.shard_count!r}"
+            )
+        if (
+            type(self.shard_rank) is not int
+            or not 0 <= self.shard_rank < self.shard_count
+        ):
+            raise ValueError(
+                f"shard_rank must be in [0, {self.shard_count}), "
+                f"got {self.shard_rank!r}"
+            )
+        if self.intermediate_size_per_partition is not None and (
+            type(self.intermediate_size_per_partition) is not int
+            or self.intermediate_size_per_partition < 1
+        ):
+            raise ValueError(
+                "intermediate_size_per_partition must be an integer >= 1 or None, "
+                f"got {self.intermediate_size_per_partition!r}"
+            )
+
+
 @dataclass
 class RankPlacement:
     """Physical and logical placement of one global rank."""
@@ -70,6 +101,16 @@ class RankPlacement:
     placement_epoch: int = 0
     #: disaggregated serving pool role; absent for ordinary placements
     pool_role: str | None = None
+    #: optional slice of each owned expert's intermediate weights (PLACE-15 / PLACE-14)
+    expert_tensor_shard: ExpertTensorShard | None = None
+    #: optional MoE layer id -> [(physical_slot_id, logical_expert_id), ...] (PLACE-15 / PLACE-14)
+    local_physical_expert_map: dict[int, list[tuple[int, int]]] = field(
+        default_factory=dict
+    )
+    #: optional MoE layer id -> fused shared expert ids on this rank (PLACE-14)
+    fused_shared_expert_ids: dict[int, list[int]] = field(default_factory=dict)
+    #: optional expanded EP storage rank under SGLang elastic EP join (PLACE-14)
+    elastic_ep_rank: int | None = None
 
 
 @dataclass
@@ -97,6 +138,21 @@ class PlacementManifest:
         for rank in raw["ranks"]:
             if rank["pool_role"] is None:
                 del rank["pool_role"]
+            if rank["expert_tensor_shard"] is None:
+                del rank["expert_tensor_shard"]
+            elif (
+                rank["expert_tensor_shard"]["intermediate_size_per_partition"]
+                is None
+            ):
+                del rank["expert_tensor_shard"][
+                    "intermediate_size_per_partition"
+                ]
+            if not rank["local_physical_expert_map"]:
+                del rank["local_physical_expert_map"]
+            if not rank["fused_shared_expert_ids"]:
+                del rank["fused_shared_expert_ids"]
+            if rank["elastic_ep_rank"] is None:
+                del rank["elastic_ep_rank"]
         path.write_text(
             json.dumps(raw, indent=2) + "\n",
             encoding="utf-8",
@@ -118,12 +174,27 @@ class PlacementManifest:
             expert_ids = {
                 int(layer): ids for layer, ids in r.pop("local_expert_ids", {}).items()
             }
+            shard_raw = r.pop("expert_tensor_shard", None)
+            tensor_shard = (
+                None if shard_raw is None else ExpertTensorShard(**shard_raw)
+            )
+            physical_map = {
+                int(layer): [(int(phys), int(log)) for phys, log in pairs]
+                for layer, pairs in r.pop("local_physical_expert_map", {}).items()
+            }
+            fused_shared = {
+                int(layer): [int(expert_id) for expert_id in ids]
+                for layer, ids in r.pop("fused_shared_expert_ids", {}).items()
+            }
             ranks.append(
                 RankPlacement(
                     **r,
                     groups=groups,
                     pipeline_layer_range=tuple(layer_range) if layer_range else None,
                     local_expert_ids=expert_ids,
+                    expert_tensor_shard=tensor_shard,
+                    local_physical_expert_map=physical_map,
+                    fused_shared_expert_ids=fused_shared,
                 )
             )
         return cls(

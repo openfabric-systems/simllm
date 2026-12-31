@@ -1471,14 +1471,55 @@ def _deepseek_total_work(
     return flops, hbm_bytes
 
 
-def _case_dims(dims: ModelDims, cell: dict[str, Any]) -> ModelDims:
+def _case_dims(
+    dims: ModelDims,
+    cell: dict[str, Any],
+    *,
+    allow_uneven_experts: bool = False,
+) -> ModelDims:
+    if type(allow_uneven_experts) is not bool:
+        raise TypeError("allow_uneven_experts must be a bool")
     if cell["family"] != "moe-communication-decode":
         return dims
     participants = cell["expert_participants"]
-    if dims.num_experts % participants:
+    if type(participants) is not int or participants < 1:
         raise ModelExtractionError(
-            f"case {cell['id']!r}: experts do not divide participant count"
+            f"case {cell['id']!r}: expert_participants must be a positive integer"
         )
+    if cell.get("all_owner_experts") is True:
+        return replace(dims, local_num_experts=dims.num_experts)
+    explicit_local = cell.get("local_num_experts")
+    if explicit_local is not None:
+        if (
+            type(explicit_local) is not int
+            or not 1 <= explicit_local <= dims.num_experts
+        ):
+            raise ModelExtractionError(
+                f"case {cell['id']!r}: local_num_experts must be in "
+                f"1..{dims.num_experts}"
+            )
+        return replace(dims, local_num_experts=explicit_local)
+    uneven_opted_in = (
+        allow_uneven_experts or cell.get("uneven_expert_ownership") is True
+    )
+    if dims.num_experts % participants:
+        if not uneven_opted_in:
+            raise ModelExtractionError(
+                f"case {cell['id']!r}: experts do not divide participant count"
+            )
+        ep_rank = cell.get("expert_rank", 0)
+        if type(ep_rank) is not int or not 0 <= ep_rank < participants:
+            raise ModelExtractionError(
+                f"case {cell['id']!r}: expert_rank must be in "
+                f"0..{participants - 1}"
+            )
+        base, remainder = divmod(dims.num_experts, participants)
+        local_experts = base + 1 if ep_rank < remainder else base
+        if local_experts < 1:
+            raise ModelExtractionError(
+                f"case {cell['id']!r}: expert_rank {ep_rank} owns zero experts"
+            )
+        return replace(dims, local_num_experts=local_experts)
     return replace(dims, local_num_experts=dims.num_experts // participants)
 
 
@@ -1888,6 +1929,7 @@ def extract_model_inventory(
     step_records_path: Path,
     framework_projection: FrameworkConfigurationProjection | None = None,
     attention_shape_version: int = 1,
+    allow_uneven_experts: bool = False,
 ) -> ModelKernelInventory:
     """Build a checked inventory; v1 preserves historical extraction identities.
 
@@ -1950,7 +1992,12 @@ def extract_model_inventory(
     records = _records_from_suite(suite, step_records_path)
     cells = suite["graph_cells"]
     case_dims = tuple(
-        _case_dims(framework_dims, cell) for cell in cells
+        _case_dims(
+            framework_dims,
+            cell,
+            allow_uneven_experts=allow_uneven_experts,
+        )
+        for cell in cells
     )
     has_gated_delta_net = text_stack is not None and (
         "linear_attention" in text_stack.layer_types

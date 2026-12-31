@@ -41,9 +41,19 @@ def _ranks(values: Sequence[int], path: str) -> tuple[int, ...]:
     return ranks
 
 
+MULTI_OWNER_SNAPSHOT_POLICIES = (
+    "refuse",
+    "local-or-lowest",
+    "lowest-rank",
+    "round-robin",
+)
+
+
 @dataclass(frozen=True, kw_only=True)
 class ExpertPlacementSnapshot:
     """One complete `(layer, expert, owner rank)` table at an EPLB epoch."""
+
+    MULTI_OWNER_POLICIES = MULTI_OWNER_SNAPSHOT_POLICIES
 
     placement_epoch: int
     expert_owners: tuple[tuple[int, int, int], ...]
@@ -52,14 +62,11 @@ class ExpertPlacementSnapshot:
         object.__setattr__(self, "expert_owners", tuple(self.expert_owners))
         validate_expert_placement_snapshot(self)
 
-    @classmethod
-    def from_manifest(
-        cls,
+    @staticmethod
+    def _collect_manifest_owners(
         manifest: PlacementManifest,
         ep_ranks: Sequence[int],
-    ) -> ExpertPlacementSnapshot:
-        """Project one manifest's selected EP group into an immutable snapshot."""
-
+    ) -> tuple[int, dict[tuple[int, int], tuple[int, ...]], tuple[int, ...]]:
         if not isinstance(manifest, PlacementManifest):
             raise TypeError("manifest: expected PlacementManifest")
         if manifest.schema != PLACEMENT_SCHEMA:
@@ -75,14 +82,102 @@ class ExpertPlacementSnapshot:
         if len(epochs) != 1:
             raise ValueError("manifest: EP ranks disagree on placement_epoch")
         epoch = next(iter(epochs))
-        entries = []
+        by_pair: dict[tuple[int, int], list[int]] = {}
         for placement in placements:
             for layer, expert_ids in placement.local_expert_ids.items():
                 for expert_id in expert_ids:
-                    entries.append((layer, expert_id, placement.global_rank))
+                    by_pair.setdefault((layer, expert_id), []).append(
+                        placement.global_rank
+                    )
+        frozen_owners = {
+            pair: tuple(sorted(owner_ranks))
+            for pair, owner_ranks in sorted(by_pair.items())
+        }
+        return epoch, frozen_owners, ranks
+
+    @classmethod
+    def all_owners_from_manifest(
+        cls,
+        manifest: PlacementManifest,
+        ep_ranks: Sequence[int],
+    ) -> dict[tuple[int, int], tuple[int, ...]]:
+        """Return every `(layer, expert) -> sorted owner_ranks` entry."""
+
+        _epoch, frozen_owners, _ranks_tuple = cls._collect_manifest_owners(
+            manifest, ep_ranks
+        )
+        if not frozen_owners:
+            raise ValueError("snapshot.expert_owners: must not be empty")
+        return frozen_owners
+
+    @classmethod
+    def from_manifest(
+        cls,
+        manifest: PlacementManifest,
+        ep_ranks: Sequence[int],
+        *,
+        multi_owner: str = "refuse",
+        local_rank: int | None = None,
+    ) -> ExpertPlacementSnapshot:
+        """Project one manifest's selected EP group into an immutable snapshot.
+
+        ``multi_owner="refuse"`` preserves the default single-owner requirement.
+        Explicit policies resolve all-owner (``expert_parallel=False``),
+        ``moe_tp > 1``, or EPLB redundant-replica manifests deterministically:
+        ``"local-or-lowest"`` prefers ``local_rank`` whenever it owns a copy and
+        falls back to the lowest owner rank; ``"lowest-rank"`` selects the
+        lowest owner rank; and ``"round-robin"`` spreads multi-owner pairs
+        deterministically across their sorted owner ranks.
+        """
+
+        if multi_owner not in MULTI_OWNER_SNAPSHOT_POLICIES:
+            raise ValueError(
+                f"multi_owner: expected one of {MULTI_OWNER_SNAPSHOT_POLICIES}, "
+                f"got {multi_owner!r}"
+            )
+        epoch, frozen_owners, ranks = cls._collect_manifest_owners(
+            manifest, ep_ranks
+        )
+        if multi_owner == "local-or-lowest":
+            if local_rank is None:
+                raise ValueError(
+                    "local_rank: required when multi_owner='local-or-lowest'"
+                )
+            _integer(local_rank, "local_rank", nonnegative=True)
+            if local_rank not in ranks:
+                raise ValueError(
+                    f"local_rank: rank {local_rank} is outside ep_ranks"
+                )
+        elif local_rank is not None:
+            raise ValueError(
+                "local_rank: only valid when multi_owner='local-or-lowest'"
+            )
+
+        if multi_owner == "refuse":
+            entries = [
+                (layer, expert_id, owner_rank)
+                for (layer, expert_id), owner_ranks in frozen_owners.items()
+                for owner_rank in owner_ranks
+            ]
+            return cls(
+                placement_epoch=epoch,
+                expert_owners=tuple(sorted(entries)),
+            )
+
+        resolved_entries = []
+        for (layer, expert_id), owner_ranks in frozen_owners.items():
+            distinct = tuple(dict.fromkeys(owner_ranks))
+            if multi_owner == "local-or-lowest":
+                assert local_rank is not None
+                chosen = local_rank if local_rank in distinct else distinct[0]
+            elif multi_owner == "lowest-rank":
+                chosen = distinct[0]
+            else:
+                chosen = distinct[(layer + expert_id) % len(distinct)]
+            resolved_entries.append((layer, expert_id, chosen))
         return cls(
             placement_epoch=epoch,
-            expert_owners=tuple(sorted(entries)),
+            expert_owners=tuple(sorted(resolved_entries)),
         )
 
     def owner_map(self) -> dict[tuple[int, int], int]:
