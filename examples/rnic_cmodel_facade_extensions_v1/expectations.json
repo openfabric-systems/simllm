@@ -1,0 +1,237 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "Two-axis sweep over window limit axis (max_inflight_wqes in {1, 2, 4}, max_inflight_bytes in {4096, 8192, 16384}, max_inflight_packets in {1, 2, 4, 8}) on cx5_100g (32 WQEs of 8,192 B = 64 packets, fixed 500,000 ps wire RTT): achieved goodput increases strictly monotonically as each active limit widens and peak observed tx_inflight_packets never exceeds the active packet, byte, or WQE bound.",
+      "expected": {
+        "byte_caps": [
+          4096,
+          8192,
+          16384
+        ],
+        "packet_caps": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "strictly_increasing_goodput": true,
+        "wqe_caps": [
+          1,
+          2,
+          4
+        ]
+      },
+      "id": "B1_inflight_window_axis_sweep_wqes_bytes_packets"
+    },
+    {
+      "description": "Reconfiguring (max_inflight_wqes, max_inflight_bytes, max_inflight_packets) across 3 sequential idle scenarios on one endpoint via rnic_cm_set_inflight_limits and rnic_dpi_set_inflight_limits ((1, 0, 1) -> (2, 8192, 2) -> (4, 0, 6)) reproduces identical per-scenario packet issue spans and peak tx_inflight_packets ({1, 2, 6}) to freshly constructed endpoints.",
+      "expected": {
+        "expected_peak_inflight_packets": [
+          1,
+          2,
+          6
+        ],
+        "fresh_endpoint_span_residual_ps": 0
+      },
+      "id": "B2_dynamic_per_scenario_set_inflight_limits_parity"
+    },
+    {
+      "description": "Two-axis sweep over operating MTU in {512, 1024, 2048, 4096} B and opcode in {SEND, RDMA_WRITE, RDMA_WRITE_WITH_IMM} for 16,384 B messages ({32, 16, 8, 4} packets) under exact_wire_headers=1 vs flat 64 B: exact wire bytes rise strictly as MTU decreases, SEND saves 2*N bytes vs flat (-64, -32, -16, -8 B), RDMA_WRITE shifts by 16 - 2*N bytes (-48, -16, 0, +8 B, crossing zero at N=8 / MTU=2048), and RDMA_WRITE_WITH_IMM shifts by 20 - 2*N bytes (-44, -12, +4, +12 B).",
+      "expected": {
+        "mtus": [
+          512,
+          1024,
+          2048,
+          4096
+        ],
+        "rdma_write_delta_vs_flat_bytes": [
+          -48,
+          -16,
+          0,
+          8
+        ],
+        "rdma_write_imm_delta_vs_flat_bytes": [
+          -44,
+          -12,
+          4,
+          12
+        ],
+        "send_delta_vs_flat_bytes": [
+          -64,
+          -32,
+          -16,
+          -8
+        ]
+      },
+      "id": "B3_mtu_and_opcode_exact_vs_flat_wire_overhead_sweep"
+    },
+    {
+      "description": "Streaming 256 messages of 1,024 B on cx5_100g (exact_wire_headers=1, MTU=4096): 2-SGE RC SEND triggers ANOM-02 segmentation on every WQE, doubling tx_packets from 256 (1-SGE SEND control) to 512 and adding 256 * 62 = 15,872 wire header bytes (293,888 vs 278,016 B), while 2-SGE RDMA_WRITE emits 256 single-packet WRITE_ONLY frames (282,112 B wire).",
+      "expected": {
+        "control_1sge_send_packets": 256,
+        "control_1sge_send_wire_bytes": 278016,
+        "control_2sge_write_packets": 256,
+        "control_2sge_write_wire_bytes": 282112,
+        "two_sge_send_packets": 512,
+        "two_sge_send_wire_bytes": 293888
+      },
+      "id": "B4_anom02_two_sge_512b_goodput_and_packet_rate_shift"
+    },
+    {
+      "description": "Two-axis sweep over page_size_bytes in {4096, 2097152} and signaled WQE batch B in {1, 2, 4, 8} targeting 4-page registered DataRegion offsets (page_index = wqe_idx % 4) through C facade and DPI-C: rnic_cm_memory_access_count == 4 * B, mtt_mpt_transactions == 4 * B, mtt_mpt_useful_bytes == 88 * B, qpc_icm_transactions == B with 0 QPC MKey/MPT/MTT stages, and every DataRegion record carries [Mkey, Mpt, Mtt] stages and exact page_index.",
+      "expected": {
+        "batch_sizes": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "mtt_mpt_transactions_per_wqe": 4,
+        "mtt_mpt_useful_bytes_per_wqe": 88,
+        "page_sizes": [
+          4096,
+          2097152
+        ],
+        "qpc_icm_transactions_per_wqe": 1,
+        "qpc_translation_stages": 0
+      },
+      "id": "B5_host_memory_batch_and_page_size_scaling_via_facade_and_dpi"
+    },
+    {
+      "description": "Repeating the exact_wire_headers=1, max_inflight_packets=8 multi-opcode workload (64 messages across SEND, RDMA_WRITE, and RDMA_WRITE_WITH_IMM at 8,192 B = 128 packets) on cx7_400g vs cx5_100g preserves identical packet counts and exact wire bytes (0 B diff) while scaling steady wire issue rate by 4.00x within [3.98, 4.02].",
+      "expected": {
+        "scale_ratio_band": [
+          3.98,
+          4.02
+        ],
+        "wire_byte_difference": 0
+      },
+      "id": "B6_cx5_vs_cx7_exact_header_and_packet_window_4x_scaling"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "Across per-scenario max_inflight_packets K in {1, 2, 3, 5} (4 WQEs of 16,384 B = 16 packets at MTU 4096, max_inflight_wqes=4, max_inflight_bytes=65536) on both C facade and DPI-C shim, withholding completions caps issued packets at exact tx_inflight_packets == K, tx_inflight_bytes == 4096 * K, tx_inflight_wqes == ceil(K / 4), with rnic_cm_counter_count() == rnic_dpi_counter_count() == 69 and rnic_cm_counter/rnic_dpi_counter_by_name(\"tx_inflight_packets\") == K, and sliding 1 completion at a time drains all 16 packets to tx_inflight_packets == 0.",
+      "expected": {
+        "packet_caps": [
+          1,
+          2,
+          3,
+          5
+        ],
+        "terminal_inflight_packets": 0,
+        "total_named_counters": 69,
+        "total_packets": 16
+      },
+      "id": "E1_inflight_packet_window_and_named_counter_parity"
+    },
+    {
+      "description": "With exact_wire_headers=1 on cx5_100g (MTU=4096), exact RoCEv2 per-packet header charges (Ethernet 14 + IPv4 20 + UDP 8 + BTH 12 + [RETH 16 on first WRITE | DETH 8 on UD] + [ImmDt 4 on last/only Imm] + ICRC 4 + FCS 4) yield [62, 62] B on 2-pkt RC SEND (8,316 B wire), [62, 66] B on 2-pkt RC SEND_WITH_IMM (8,320 B wire), [78, 62, 62] B on 3-pkt RC RDMA_WRITE (12,490 B wire), [82] B on 1-pkt RC RDMA_WRITE_WITH_IMM (4,178 B wire) and [78, 62, 66] B on 3-pkt RC RDMA_WRITE_WITH_IMM (12,494 B wire), and [70] B / [74] B on 1,024 B UD SEND / UD SEND_WITH_IMM (1,094 B / 1,098 B wire).",
+      "expected": {
+        "rc_send_2pkt_headers": [
+          62,
+          62
+        ],
+        "rc_send_imm_2pkt_headers": [
+          62,
+          66
+        ],
+        "rc_write_3pkt_headers": [
+          78,
+          62,
+          62
+        ],
+        "rc_write_imm_1pkt_headers": [
+          82
+        ],
+        "rc_write_imm_3pkt_headers": [
+          78,
+          62,
+          66
+        ],
+        "ud_send_1pkt_headers": [
+          70
+        ],
+        "ud_send_imm_1pkt_headers": [
+          74
+        ]
+      },
+      "id": "E2_exact_rocev2_per_opcode_and_position_header_table"
+    },
+    {
+      "description": "Under exact_wire_headers=1 on cx5_100g (MTU=4096), REF-5 (16,384 B 4-packet RC RDMA_WRITE: 78 + 62 + 62 + 62 = 264 B headers, 16,648 B wire vs 16,640 B flat) and REF-10 (ANOM-02 1,024 B 2-SGE RC SEND segmented into 2 packets of 512 B payload + 62 B header = [574, 574] B = 1,148 B wire at payload offsets [0, 512] vs 1,088 B flat) close their wire-byte gaps against the RTL packetizer contract to 0 B, while 1-SGE 1,024 B SEND (1 pkt, 1,086 B), 2-SGE 1,024 B RDMA_WRITE (1 pkt, 1,102 B), and 2-SGE 2,048 B SEND (1 pkt, 2,110 B) do not trigger ANOM-02.",
+      "expected": {
+        "control_1sge_1024b_send_packets": 1,
+        "control_1sge_1024b_send_wire_bytes": 1086,
+        "control_2sge_1024b_write_packets": 1,
+        "control_2sge_1024b_write_wire_bytes": 1102,
+        "control_2sge_2048b_send_packets": 1,
+        "control_2sge_2048b_send_wire_bytes": 2110,
+        "ref10_exact_gap_bytes": 0,
+        "ref10_exact_packets": 2,
+        "ref10_exact_wire_bytes": 1148,
+        "ref10_flat_unsegmented_wire_bytes": 1088,
+        "ref5_exact_gap_bytes": 0,
+        "ref5_exact_wire_bytes": 16648,
+        "ref5_flat_wire_bytes": 16640
+      },
+      "id": "E3_anom02_two_sge_512b_send_segmentation_and_ref5_ref10_zero_gap"
+    },
+    {
+      "description": "Walking the host-memory access ledger and metadata accounting via C facade and DPI-C for 1 signaled 64 B WQE targeting page 1 (offset 4096 B) of a 2-page registered DataRegion (allocation_id=16, mkey=77, page_size_bytes=4096) yields 4 records in exact order [SqRing(QueuePageList), QpcIcm(), DataRegion(Mkey, Mpt, Mtt; page_index=1, mkey=77, translation_tx_count=2), CqRing(QueuePageList)] and metadata accounting mtt_mpt_transactions=4, mtt_mpt_useful_bytes=88, qpc_icm_transactions=1, qpc_icm_useful_bytes=256.",
+      "expected": {
+        "access_record_count": 4,
+        "data_region_allocation_id": 16,
+        "data_region_mkey": 77,
+        "data_region_page_index": 1,
+        "data_region_stages": [
+          "mkey",
+          "mpt",
+          "mtt"
+        ],
+        "data_region_translation_tx_count": 2,
+        "mtt_mpt_transactions": 4,
+        "mtt_mpt_useful_bytes": 88,
+        "qpc_icm_transactions": 1,
+        "qpc_icm_useful_bytes": 256
+      },
+      "id": "E4_host_memory_access_ledger_stage_sequence_and_mtt_mpt_accounting"
+    },
+    {
+      "description": "Traces recorded with max_inflight_packets=2 and exact_wire_headers=1 across multi-opcode WQEs (SEND, SEND_WITH_IMM, RDMA_WRITE, RDMA_WRITE_WITH_IMM, UD_SEND, and 2-SGE 1,024 B ANOM-02 SEND) replay through rnic_dpi_replay_trace_file with first_diff_line == 0 and 0 per-transaction mismatches across all 69 counters.",
+      "expected": {
+        "first_diff_line": 0,
+        "per_transaction_counter_mismatches": 0,
+        "total_counters_verified": 69
+      },
+      "id": "E5_dpi_trace_replay_roundtrip_with_69_counters_and_exact_headers"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+    "G2_native_rnic_ctest_including_pure_c11_dpi_driver_clean",
+    "G3_svh_and_c_header_dpi_signature_and_struct_layout_bijection",
+    "G4_default_flat_profile_sha256_and_slice_c_d_rows_preserved",
+    "G5_zero_late_releases_and_byte_conservation_across_all_cells",
+    "G6_host_memory_ledger_and_metadata_accounting_read_only_determinism"
+  ],
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_unknown_or_null_named_counter_rejected_on_c_and_dpi",
+    "R2_set_inflight_limits_refused_without_packetization_or_while_active",
+    "R3_invalid_wqe_opcode_rejected_without_mutating_counters",
+    "R4_ud_send_above_operating_mtu_rejected_fail_closed",
+    "R5_invalid_exact_wire_headers_flag_rejected",
+    "R6_host_memory_out_of_range_or_null_ledger_query_rejected",
+    "R7_host_memory_invalid_mkey_or_out_of_bounds_offset_rejected",
+    "R8_host_memory_bad_geometry_rejected_at_create"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_cmodel_facade_extensions_v1",
+  "task_ids": [
+    "BACK-63",
+    "BACK-65",
+    "BACK-67"
+  ]
+}

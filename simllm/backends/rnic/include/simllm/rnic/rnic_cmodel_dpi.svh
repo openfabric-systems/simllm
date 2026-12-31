@@ -13,9 +13,9 @@ package rnic_cmodel_dpi_pkg;
 
     localparam int unsigned SIMLLM_RNIC_CM_ABI_VERSION          = 32'd1;
     localparam int unsigned SIMLLM_RNIC_DPI_ABI_VERSION         = 32'd1;
-    localparam int unsigned SIMLLM_RNIC_DPI_DEVICE_COUNTER_COUNT = 32'd25;
+    localparam int unsigned SIMLLM_RNIC_DPI_DEVICE_COUNTER_COUNT = 32'd26;
     localparam int unsigned SIMLLM_RNIC_DPI_NIC_COUNTER_COUNT   = 32'd43;
-    localparam int unsigned SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT = 32'd68;
+    localparam int unsigned SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT = 32'd69;
 
     localparam int RNIC_CM_OK                = 0;
     localparam int RNIC_CM_ERROR_ARGUMENT    = 1;
@@ -98,7 +98,7 @@ package rnic_cmodel_dpi_pkg;
         byte unsigned    global_pause_tx;
         byte unsigned    pause_propagates;
         byte unsigned    firmware_counter_variant;
-        byte unsigned    reserved0;
+        byte unsigned    exact_wire_headers;
         byte unsigned    reserved1;
         byte unsigned    reserved2;
         int unsigned     reserved3;
@@ -130,7 +130,16 @@ package rnic_cmodel_dpi_pkg;
         longint unsigned max_inflight_wqes;
         longint unsigned max_inflight_bytes;
         longint unsigned mtu_bytes;
+        longint unsigned max_inflight_packets;
     } rnic_dpi_config_t;
+
+    typedef struct {
+        int unsigned     version;
+        int unsigned     mkey;
+        longint unsigned data_allocation_id;
+        longint unsigned page_size_bytes;
+        longint unsigned page_count;
+    } rnic_dpi_host_memory_config_t;
 
     typedef struct {
         int unsigned     version;
@@ -247,6 +256,7 @@ package rnic_cmodel_dpi_pkg;
         longint unsigned tx_inflight_bytes;
         longint unsigned tx_packets_dropped;
         longint unsigned tx_late_releases;
+        longint unsigned tx_inflight_packets;
     } rnic_dpi_counter_set_t;
 
     typedef struct {
@@ -298,6 +308,37 @@ package rnic_cmodel_dpi_pkg;
     } rnic_dpi_nic_counter_set_t;
 
     typedef struct {
+        longint unsigned allocation_id;
+        int unsigned     mkey;
+        int unsigned     object_kind;
+        longint unsigned page_index;
+        int unsigned     client_id;
+        int unsigned     stage_count;
+        longint unsigned client_token;
+        int unsigned     stage_0;
+        int unsigned     stage_1;
+        int unsigned     stage_2;
+        int unsigned     translation_tx_count;
+        longint unsigned translation_tx_id_0;
+        longint unsigned translation_tx_id_1;
+        longint unsigned access_transaction_id;
+        longint unsigned submitted_at_ps;
+        longint unsigned completed_at_ps;
+    } rnic_dpi_memory_access_record_t;
+
+    typedef struct {
+        int unsigned     version;
+        int unsigned     reserved0;
+        longint unsigned mtt_mpt_transactions;
+        longint unsigned mtt_mpt_useful_bytes;
+        longint unsigned mtt_mpt_transferred_bytes;
+        longint unsigned mtt_mpt_device_to_host_tlps;
+        longint unsigned qpc_icm_transactions;
+        longint unsigned qpc_icm_useful_bytes;
+        longint unsigned qpc_icm_transferred_bytes;
+    } rnic_dpi_metadata_accounting_set_t;
+
+    typedef struct {
         int unsigned     version;
         int unsigned     use_caller_profile;
         int unsigned     has_config_overrides;
@@ -311,6 +352,7 @@ package rnic_cmodel_dpi_pkg;
         longint unsigned max_inflight_bytes;
         longint unsigned mtu_bytes;
         longint unsigned default_rx_last_of_message;
+        longint unsigned max_inflight_packets;
     } rnic_dpi_replay_options_t;
 
     typedef struct {
@@ -364,13 +406,44 @@ package rnic_cmodel_dpi_pkg;
         input rnic_dpi_rx_service_config_t service_in
     );
 
+    import "DPI-C" function chandle rnic_dpi_create_preset_with_host_memory(
+        input string                        preset_name,
+        input rnic_dpi_config_t             config_in,
+        input rnic_dpi_host_memory_config_t host_memory_in
+    );
+
+    import "DPI-C" function chandle rnic_dpi_create_with_host_memory(
+        input string                        profile_name,
+        input string                        derived_from,
+        input rnic_dpi_profile_params_t     profile_in,
+        input rnic_dpi_config_t             config_in,
+        input rnic_dpi_host_memory_config_t host_memory_in
+    );
+
     import "DPI-C" function void rnic_dpi_destroy(
         input chandle handle
+    );
+
+    import "DPI-C" function int rnic_dpi_set_inflight_limits(
+        input chandle          handle,
+        input longint unsigned max_inflight_wqes,
+        input longint unsigned max_inflight_bytes,
+        input longint unsigned max_inflight_packets
     );
 
     import "DPI-C" function int rnic_dpi_post(
         input  chandle          handle,
         input  rnic_dpi_wqe_t   wqe,
+        input  longint unsigned now_ps,
+        output longint unsigned out_wqe_id
+    );
+
+    import "DPI-C" function int rnic_dpi_post_data_region(
+        input  chandle          handle,
+        input  rnic_dpi_wqe_t   wqe,
+        input  longint unsigned allocation_id,
+        input  int unsigned     mkey,
+        input  longint unsigned allocation_offset_bytes,
         input  longint unsigned now_ps,
         output longint unsigned out_wqe_id
     );
@@ -438,6 +511,22 @@ package rnic_cmodel_dpi_pkg;
         input  chandle          handle,
         input  string           name,
         output longint unsigned out_value
+    );
+
+    import "DPI-C" function int rnic_dpi_memory_access_count(
+        input  chandle          handle,
+        output longint unsigned out_count
+    );
+
+    import "DPI-C" function int rnic_dpi_memory_access_at(
+        input  chandle                          handle,
+        input  longint unsigned                 index,
+        output rnic_dpi_memory_access_record_t  out_record
+    );
+
+    import "DPI-C" function int rnic_dpi_metadata_accounting(
+        input  chandle                            handle,
+        output rnic_dpi_metadata_accounting_set_t out_accounting
     );
 
     import "DPI-C" function int rnic_dpi_write_trace(

@@ -392,7 +392,7 @@ status and numbered open tasks; the README stays a map.
 | `simllm/traffic` | Semantic collectives to physical flows: `CollectivePlan` lowering default with reducing-combine TP site inventory, split MoE layer ordering and shared-expert overlap (`MoeLayerComputeSplit`), directional MoE dispatch/combine activation precision (`MoeActivationPrecision`), locality and switched NVLink packet domains, source-ordered NCCL Ring channel FIFOs with buffered Simple peer-read placement (`buffered_read`, TRAF-93), explicit H200 collective-completion authority selection (`floor-v1` vs `anchor-v4`), locality-aware collective fixed-cost brackets, per-collective evidence ledgers, and opt-in backend-propagation deduplication (`*-dedup-v1`), Slingshot fabric calibration, shared KV handoff sessions, and 448-rank Clos packet KV handoffs | [traffic](docs/modules/traffic.md) |
 | `simllm/goal` | GOAL dependency-graph trace emission | [goal](docs/modules/goal.md) |
 | `simllm/preplay` | Offline CPU inference oracle: capture, `v1`/`v2` arrival joins, framework CPU comparison, paged-KV pressure vs scheduler-recompute reconciliation, live-qualified vLLM and SGLang replay sources, and routed-expert supply | [preplay](docs/modules/preplay.md) |
-| `simllm/backends` | Modular RNIC device (`SQ/RQ/SRQ` and shared standalone `CQ` registry, `QPC`, `PCIe/DMA`, `CC`) over a Qt-style signal-slot NoC subsystem bus with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, near-crossing `nvlink`, `co-critical`, and `fabric` step ownership attribution, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade control events and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
+| `simllm/backends` | Modular RNIC device (`SQ/RQ/SRQ` and shared standalone `CQ` registry, `QPC`, `PCIe/DMA`, `CC`) over a Qt-style signal-slot NoC subsystem bus with shape-dependent second-device effective-hardware snapshots, composed persistent HTSIM flow sessions, `ns-tm3` Clos projection, near-crossing `nvlink`, `co-critical`, and `fabric` step ownership attribution, packet critical-path breakdowns, and mlx5-class golden C-model TX/RX/CC slices with C-facade and DPI-C control events, in-flight packet window limits, opt-in exact RoCEv2 headers, read-only host-memory access ledger, and shared multi-QP per-NIC pacer arbitration | [backends](docs/modules/backends.md) |
 | `simllm/adapters/vllm` | `SimExecutor` (pluggable, no fork), 56-engine / 448-worker `VllmDisaggregatedSession` over the scheduler-side KV connector, native `BlockPool` `v2` and `v3` KV reserve-decision, `slot-write`, and reference-count ownership projection, placement exporter, simulated communicator, and flagged model-runner skeleton | [adapters-vllm](docs/modules/adapters-vllm.md) |
 | `simllm/adapters/sglang` | `SimTpModelWorker` with live-confirmed sampled-row identity, `SglangTpCohortPump` live multi-rank `gloo` shard alignment (`require_tp_shard_match`), `configure(dims=...)` per-rank geometry alignment, live nonideal host-step composition, multi-architecture `framework-layer-id` MoE routing audit to TTFT/TPOT, `SglangDisaggregatedSession` across pool arrangements (driver-level join and opt-in bufferless native P/D connector), `SglReplayTokenSource`, single-GPU MoE geometry, open-loop generate driver, and simulated vendored communicator | [adapters-sglang](docs/modules/adapters-sglang.md) |
 
@@ -501,8 +501,11 @@ fidelity plan).
       (BACK-12), and the
       opt-in mlx5-class
       golden C-model TX/RX/CC slices with complete C-facade control events,
-      shared multi-QP per-NIC pacer arbitration, and IEEE 1800-2017 DPI-C UVM
-      stimulus trace replay (BACK-55, BACK-56, BACK-59) have landed;
+      shared multi-QP per-NIC pacer arbitration, IEEE 1800-2017 DPI-C UVM
+      stimulus trace replay, per-scenario in-flight packet window limits, opt-in
+      exact RoCEv2 per-packet header accounting and `ANOM-02` segmentation, and
+      read-only host-memory access ledger iteration (BACK-55, BACK-56, BACK-59,
+      BACK-63, BACK-65, BACK-67) have landed;
       the model-runner seam
       under a real GPU worker (VLLM-13) remains
 

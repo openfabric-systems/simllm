@@ -116,6 +116,11 @@ struct NetworkTxDescriptor {
     // from a replay. A v1 flow extent leaves both at zero.
     std::uint32_t psn{0};
     std::uint32_t transmission_attempt{0};
+    // Optional RoCEv2 WQE metadata and packetizer-computed byte geometry.
+    std::uint8_t roce_opcode{0};
+    std::uint32_t sge_count{1};
+    std::uint64_t payload_offset_bytes{0};
+    std::uint64_t wire_bytes{0};
 };
 
 struct NetworkPortCapabilities {

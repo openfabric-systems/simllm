@@ -7,7 +7,8 @@
 #include <string.h>
 
 _Static_assert(sizeof(rnic_dpi_profile_params) == 304, "dpi profile size");
-_Static_assert(sizeof(rnic_dpi_config) == 72, "dpi config size");
+_Static_assert(sizeof(rnic_dpi_config) == 80, "dpi config size");
+_Static_assert(sizeof(rnic_dpi_host_memory_config) == 32, "dpi hm config size");
 _Static_assert(sizeof(rnic_dpi_rx_service_config) == 48, "dpi rx_service size");
 _Static_assert(sizeof(rnic_dpi_wqe) == 48, "dpi wqe size");
 _Static_assert(sizeof(rnic_dpi_doorbell_batch) == 32, "dpi doorbell size");
@@ -15,13 +16,19 @@ _Static_assert(sizeof(rnic_dpi_packet) == 80, "dpi packet size");
 _Static_assert(sizeof(rnic_dpi_rx_result) == 48, "dpi rx_result size");
 _Static_assert(sizeof(rnic_dpi_event_info) == 24, "dpi event size");
 _Static_assert(sizeof(rnic_dpi_cqe) == 72, "dpi cqe size");
-_Static_assert(sizeof(rnic_dpi_counter_set) == 208, "dpi counter_set size");
+_Static_assert(sizeof(rnic_dpi_counter_set) == 216, "dpi counter_set size");
 _Static_assert(
     sizeof(rnic_dpi_nic_counter_set) == 352,
     "dpi nic_counter_set size");
-_Static_assert(sizeof(rnic_dpi_replay_options) == 64, "dpi options size");
+_Static_assert(
+    sizeof(rnic_dpi_memory_access_record) == 96,
+    "dpi memory_access_record size");
+_Static_assert(
+    sizeof(rnic_dpi_metadata_accounting_set) == 64,
+    "dpi metadata_accounting_set size");
+_Static_assert(sizeof(rnic_dpi_replay_options) == 72, "dpi options size");
 _Static_assert(sizeof(rnic_dpi_replay_report) == 56, "dpi report size");
-_Static_assert(sizeof(rnic_dpi_step_record) == 584, "dpi step_record size");
+_Static_assert(sizeof(rnic_dpi_step_record) == 592, "dpi step_record size");
 
 static int g_failures = 0;
 
@@ -370,10 +377,10 @@ static void test_serialized_rx_and_refusals(const char* scratch_dir) {
             rnic_dpi_progress(dev, 12500u, &changes) == RNIC_CM_OK,
             "progress to 12500 ps");
 
-        /* Check all 68 named counters via rnic_dpi_counter_by_name. */
+        /* Check all 69 named counters via rnic_dpi_counter_by_name. */
         check_cond(
             rnic_dpi_counter_count() == SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT,
-            "counter_count == 68");
+            "counter_count == 69");
         for (uint32_t i = 0u; i < rnic_dpi_counter_count(); ++i) {
             const char* cname = rnic_dpi_counter_name_at(i);
             uint64_t val = 0u;
@@ -429,10 +436,296 @@ static void test_serialized_rx_and_refusals(const char* scratch_dir) {
         "mismatched sha256 fails closed at line 1");
 }
 
+static void test_facade_extensions_and_host_memory(const char* scratch_dir) {
+    /* Exact wire headers + ANOM-02 + max_inflight_packets trace replay. */
+    rnic_dpi_profile_params prof;
+    check_cond(
+        rnic_dpi_profile_preset("cx5_100g", &prof) == RNIC_CM_OK
+            && prof.exact_wire_headers == 0u,
+        "dpi preset defaults exact_wire_headers to 0");
+    prof.exact_wire_headers = 1u;
+
+    rnic_dpi_config cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    cfg.qpn = 17u;
+    cfg.policy_context_token = 1u;
+    cfg.sq_depth = 8u;
+    cfg.cq_depth = 16u;
+    cfg.packetization = 1u;
+    cfg.trace_enabled = 1u;
+    cfg.max_inflight_packets = 2u;
+
+    void* ex_dev = rnic_dpi_create("cx5_exact_c11", "", &prof, &cfg);
+    check_cond(ex_dev != NULL, "rnic_dpi_create with exact_wire_headers=1");
+    if (ex_dev != NULL) {
+        check_cond(
+            rnic_dpi_set_inflight_limits(ex_dev, 8u, 0u, 2u) == RNIC_CM_OK,
+            "rnic_dpi_set_inflight_limits on idle endpoint succeeds");
+
+        rnic_dpi_wqe w1;
+        memset(&w1, 0, sizeof(w1));
+        w1.wr_id = 1u;
+        w1.destination = 2u;
+        w1.payload_bytes = 1024u;
+        w1.sge_count = 2u;
+        w1.opcode = RNIC_CM_OPCODE_SEND;
+        w1.signaled = 1u;
+
+        rnic_dpi_wqe w2;
+        memset(&w2, 0, sizeof(w2));
+        w2.wr_id = 2u;
+        w2.destination = 2u;
+        w2.payload_bytes = 8192u;
+        w2.sge_count = 1u;
+        w2.opcode = RNIC_CM_OPCODE_RDMA_WRITE_WITH_IMM;
+        w2.signaled = 1u;
+
+        uint64_t id1 = 0u;
+        uint64_t id2 = 0u;
+        check_cond(
+            rnic_dpi_post(ex_dev, &w1, 0u, &id1) == RNIC_CM_OK
+                && rnic_dpi_post(ex_dev, &w2, 0u, &id2) == RNIC_CM_OK,
+            "rnic_dpi_post multi-opcode WQEs");
+        rnic_dpi_doorbell_batch db;
+        rnic_dpi_doorbell(ex_dev, 0u, &db);
+
+        uint64_t pending_tok[16];
+        uint64_t pending_due[16];
+        size_t pending_n = 0u;
+        uint64_t completed = 0u;
+        uint64_t now_ps = 0u;
+        uint64_t peak_inflight_pkts = 0u;
+        for (uint32_t guard = 0u; completed < 2u && guard < 256u; ++guard) {
+            size_t wr = 0u;
+            for (size_t i = 0u; i < pending_n; ++i) {
+                if (pending_due[i] <= now_ps) {
+                    rnic_dpi_event_info ev;
+                    memset(&ev, 0, sizeof(ev));
+                    ev.token = pending_tok[i];
+                    ev.kind = RNIC_CM_EVENT_PACKET_TX_FINISHED;
+                    rnic_dpi_event(ex_dev, &ev, pending_due[i]);
+                    ev.kind = RNIC_CM_EVENT_PACKET_RX_ARRIVED;
+                    rnic_dpi_event(ex_dev, &ev, pending_due[i]);
+                    ev.kind = RNIC_CM_EVENT_PACKET_DELIVERED;
+                    rnic_dpi_event(ex_dev, &ev, pending_due[i]);
+                } else {
+                    pending_tok[wr] = pending_tok[i];
+                    pending_due[wr] = pending_due[i];
+                    ++wr;
+                }
+            }
+            pending_n = wr;
+
+            uint64_t ch = 0u;
+            rnic_dpi_progress(ex_dev, now_ps, &ch);
+            for (;;) {
+                uint32_t has_p = 0u;
+                rnic_dpi_packet pkt;
+                rnic_dpi_tx_pop_one(ex_dev, &has_p, &pkt);
+                if (!has_p) {
+                    break;
+                }
+                pending_tok[pending_n] = pkt.token;
+                pending_due[pending_n] = pkt.issued_at_ps + 2600000u;
+                ++pending_n;
+            }
+            uint64_t cur_inflight = 0u;
+            rnic_dpi_counter_by_name(
+                ex_dev, "tx_inflight_packets", &cur_inflight);
+            if (cur_inflight > peak_inflight_pkts) {
+                peak_inflight_pkts = cur_inflight;
+            }
+            for (;;) {
+                uint32_t has_c = 0u;
+                rnic_dpi_cqe cqe;
+                rnic_dpi_poll_one(ex_dev, now_ps, &has_c, &cqe);
+                if (!has_c) {
+                    break;
+                }
+                ++completed;
+            }
+            if (completed >= 2u) {
+                break;
+            }
+            uint64_t best = UINT64_MAX;
+            uint64_t dev_next = 0u;
+            if (rnic_dpi_next_event_ps(ex_dev, &dev_next) == RNIC_CM_OK) {
+                best = dev_next;
+            }
+            for (size_t i = 0u; i < pending_n; ++i) {
+                if (pending_due[i] < best) {
+                    best = pending_due[i];
+                }
+            }
+            if (best == UINT64_MAX) {
+                break;
+            }
+            if (best > now_ps) {
+                now_ps = best;
+            }
+        }
+        check_cond(
+            completed == 2u && peak_inflight_pkts == 2u,
+            "DPI packet window caps peak tx_inflight_packets at 2");
+
+        char ex_trace[512];
+        make_path(
+            ex_trace, sizeof(ex_trace), scratch_dir, "c11_exact_hdr.trace");
+        check_cond(
+            rnic_dpi_write_trace(ex_dev, ex_trace) == RNIC_CM_OK,
+            "write exact_wire_headers trace");
+        rnic_dpi_destroy(ex_dev);
+
+        rnic_dpi_replay_options opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.version = SIMLLM_RNIC_DPI_ABI_VERSION;
+        opts.use_caller_profile = 1u;
+        opts.has_config_overrides = 1u;
+        opts.policy_context_token = 1u;
+        opts.max_inflight_packets = 2u;
+        rnic_dpi_replay_report rep;
+        rnic_dpi_counter_set dcnt;
+        check_cond(
+            rnic_dpi_replay_trace_file(
+                ex_trace,
+                &opts,
+                "cx5_exact_c11",
+                "",
+                &prof,
+                &rep,
+                &dcnt,
+                NULL)
+                    == RNIC_CM_OK
+                && rep.first_diff_line == 0u
+                && dcnt.tx_packets == 4u
+                && dcnt.tx_wire_bytes == 1148u + 8192u + 78u + 66u,
+            "exact_wire_headers + ANOM-02 trace replays with 0 diff lines");
+    }
+
+    /* Host-memory DPI-C inspection. */
+    rnic_dpi_config hm_ep;
+    memset(&hm_ep, 0, sizeof(hm_ep));
+    hm_ep.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    hm_ep.qpn = 19u;
+    hm_ep.policy_context_token = 1u;
+    hm_ep.sq_depth = 8u;
+    hm_ep.cq_depth = 16u;
+    hm_ep.packetization = 1u;
+    rnic_dpi_host_memory_config hm_cfg;
+    memset(&hm_cfg, 0, sizeof(hm_cfg));
+    hm_cfg.version = SIMLLM_RNIC_CM_HOST_MEMORY_VERSION;
+    hm_cfg.mkey = 77u;
+    hm_cfg.data_allocation_id = 16u;
+    hm_cfg.page_size_bytes = 4096u;
+    hm_cfg.page_count = 2u;
+
+    void* hm_dev =
+        rnic_dpi_create_preset_with_host_memory("cx5_100g", &hm_ep, &hm_cfg);
+    check_cond(hm_dev != NULL, "rnic_dpi_create_preset_with_host_memory");
+    if (hm_dev != NULL) {
+        rnic_dpi_wqe wqe;
+        memset(&wqe, 0, sizeof(wqe));
+        wqe.wr_id = 1u;
+        wqe.destination = 2u;
+        wqe.payload_bytes = 64u;
+        wqe.sge_count = 1u;
+        wqe.signaled = 1u;
+        uint64_t wid = 0u;
+        check_cond(
+            rnic_dpi_post_data_region(hm_dev, &wqe, 16u, 77u, 4096u, 0u, &wid)
+                == RNIC_CM_OK,
+            "rnic_dpi_post_data_region succeeds");
+        rnic_dpi_doorbell_batch db;
+        rnic_dpi_doorbell(hm_dev, 0u, &db);
+        uint64_t p_tok[8];
+        uint64_t p_due[8];
+        size_t p_n = 0u;
+        uint64_t now_ps = 0u;
+        uint32_t polled_ok = 0u;
+        for (uint32_t guard = 0u; guard < 128u && !polled_ok; ++guard) {
+            size_t wr = 0u;
+            for (size_t i = 0u; i < p_n; ++i) {
+                if (p_due[i] <= now_ps) {
+                    rnic_dpi_event_info ev;
+                    memset(&ev, 0, sizeof(ev));
+                    ev.token = p_tok[i];
+                    ev.kind = RNIC_CM_EVENT_PACKET_TX_FINISHED;
+                    rnic_dpi_event(hm_dev, &ev, p_due[i]);
+                    ev.kind = RNIC_CM_EVENT_PACKET_RX_ARRIVED;
+                    rnic_dpi_event(hm_dev, &ev, p_due[i]);
+                    ev.kind = RNIC_CM_EVENT_PACKET_DELIVERED;
+                    rnic_dpi_event(hm_dev, &ev, p_due[i]);
+                } else {
+                    p_tok[wr] = p_tok[i];
+                    p_due[wr] = p_due[i];
+                    ++wr;
+                }
+            }
+            p_n = wr;
+            uint64_t ch = 0u;
+            rnic_dpi_progress(hm_dev, now_ps, &ch);
+            for (;;) {
+                uint32_t has_p = 0u;
+                rnic_dpi_packet pkt;
+                rnic_dpi_tx_pop_one(hm_dev, &has_p, &pkt);
+                if (!has_p) {
+                    break;
+                }
+                p_tok[p_n] = pkt.token;
+                p_due[p_n] = pkt.issued_at_ps + 10000u;
+                ++p_n;
+            }
+            uint32_t has_c = 0u;
+            rnic_dpi_cqe cqe;
+            rnic_dpi_poll_one(hm_dev, now_ps, &has_c, &cqe);
+            if (has_c) {
+                polled_ok = 1u;
+                break;
+            }
+            uint64_t best = UINT64_MAX;
+            uint64_t next_ps = 0u;
+            if (rnic_dpi_next_event_ps(hm_dev, &next_ps) == RNIC_CM_OK) {
+                best = next_ps;
+            }
+            for (size_t i = 0u; i < p_n; ++i) {
+                if (p_due[i] < best) {
+                    best = p_due[i];
+                }
+            }
+            if (best == UINT64_MAX) {
+                break;
+            }
+            if (best > now_ps) {
+                now_ps = best;
+            }
+        }
+        uint64_t rec_cnt = 0u;
+        rnic_dpi_memory_access_record drec;
+        rnic_dpi_metadata_accounting_set meta;
+        check_cond(
+            rnic_dpi_memory_access_count(hm_dev, &rec_cnt) == RNIC_CM_OK
+                && rec_cnt == 4u
+                && rnic_dpi_memory_access_at(hm_dev, 2u, &drec) == RNIC_CM_OK
+                && drec.object_kind == RNIC_CM_MEM_OBJ_DATA_REGION
+                && drec.mkey == 77u
+                && drec.page_index == 1u
+                && drec.stage_count == 3u
+                && rnic_dpi_metadata_accounting(hm_dev, &meta) == RNIC_CM_OK
+                && meta.mtt_mpt_transactions == 4u
+                && meta.mtt_mpt_useful_bytes == 88u
+                && meta.qpc_icm_transactions == 1u
+                && meta.qpc_icm_useful_bytes == 256u,
+            "DPI host-memory ledger and metadata accounting match");
+        rnic_dpi_destroy(hm_dev);
+    }
+}
+
 int main(int argc, char** argv) {
     const char* scratch_dir = argc >= 2 ? argv[1] : ".";
     test_replay_and_dut_comparison(scratch_dir);
     test_serialized_rx_and_refusals(scratch_dir);
+    test_facade_extensions_and_host_memory(scratch_dir);
     if (g_failures != 0) {
         fprintf(stderr, "%d C11 DPI-C checks failed\n", g_failures);
         return 1;

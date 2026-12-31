@@ -1,9 +1,11 @@
 #include "simllm/rnic/rnic_cmodel_c.h"
 
+#include <cstddef>
 #include <cstring>
 #include <deque>
 #include <exception>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -11,6 +13,7 @@
 
 #include "simllm/rnic/rnic_device.h"
 #include "simllm/rnic/rnic_hw_profile.h"
+#include "simllm/rnic/rnic_tx_extensions.h"
 
 namespace {
 
@@ -69,6 +72,7 @@ public:
         std::uint64_t wire_bytes{0};
         Picoseconds issued_at_ps{0};
         std::uint8_t traffic_class{0};
+        std::uint8_t roce_opcode{0};
     };
 
     CapturePort(
@@ -109,15 +113,18 @@ public:
         attempt.packet_index = descriptor.extent_index;
         attempt.packet_count = descriptor.extent_count;
         attempt.extent_index = descriptor.extent_index;
-        // The packetizer segments at the MTU, so the packet index and the MTU
-        // are the offset. A flow extent starts at zero by construction.
+        // The packetizer segments at the MTU (or at 512 B under ANOM-02), and
+        // records exact offset and wire bytes on ABI v2 descriptors.
         attempt.payload_offset_bytes = packetized_
-            ? static_cast<std::uint64_t>(descriptor.extent_index) * mtu_bytes_
+            ? descriptor.payload_offset_bytes
             : 0;
         attempt.payload_bytes = descriptor.payload_bytes;
-        attempt.wire_bytes = descriptor.payload_bytes + wire_header_bytes_;
+        attempt.wire_bytes = (packetized_ && descriptor.wire_bytes != 0)
+            ? descriptor.wire_bytes
+            : (descriptor.payload_bytes + wire_header_bytes_);
         attempt.issued_at_ps = now_ps;
         attempt.traffic_class = descriptor.traffic_class;
+        attempt.roce_opcode = descriptor.roce_opcode;
         live_.emplace(token, attempt);
         emitted_.push_back(std::make_pair(token, attempt));
         return NetworkSubmitResult::accepted(token);
@@ -208,6 +215,7 @@ void toCProfile(const RnicHwProfile& profile, rnic_cm_profile* out) {
     out->pause_propagates = profile.pause_propagates ? 1u : 0u;
     out->firmware_counter_variant =
         static_cast<std::uint8_t>(profile.firmware_counter_variant);
+    out->exact_wire_headers = profile.exact_wire_headers ? 1u : 0u;
 }
 
 // Compares the hardware values of two profiles while ignoring identity and
@@ -314,6 +322,7 @@ RnicHwProfile valuesFromCProfile(const rnic_cm_profile& source) {
     profile.firmware_counter_variant = source.firmware_counter_variant == 0
         ? RnicFirmwareCounterVariant::Fw1632
         : RnicFirmwareCounterVariant::Fw1631;
+    profile.exact_wire_headers = source.exact_wire_headers != 0;
     return profile;
 }
 
@@ -382,6 +391,12 @@ struct rnic_cm_device {
     bool pfc_enabled{false};
     bool fatal{false};
     bool trace_enabled{false};
+    bool host_memory_enabled{false};
+    std::uint64_t operating_mtu{4096};
+    std::uint64_t data_allocation_id{0};
+    std::uint32_t data_mkey{0};
+    std::uint64_t data_length_bytes{0};
+    std::map<WqeId, std::uint8_t> wqe_opcodes;
     std::unique_ptr<CapturePort> port;
     std::unique_ptr<RnicDevice> device;
     std::vector<std::string> trace;
@@ -435,7 +450,8 @@ int rnic_cm_profile_sha256(
     const rnic_cm_profile* profile,
     char* out,
     size_t bytes) {
-    if (profile == nullptr || out == nullptr || bytes < 65) {
+    if (profile == nullptr || out == nullptr || bytes < 65
+        || profile->exact_wire_headers > 1) {
         return RNIC_CM_ERROR_ARGUMENT;
     }
     try {
@@ -451,12 +467,53 @@ int rnic_cm_profile_sha256(
     }
 }
 
+static bool isPowerOfTwoU64(std::uint64_t value) noexcept {
+    return value != 0 && (value & (value - 1ULL)) == 0;
+}
+
+static simllm::rnic::HostMemoryAllocation makeFacadeHostAllocation(
+    std::uint64_t allocation_id,
+    std::uint64_t device_owner_id,
+    simllm::rnic::HostMemoryObjectKind object_kind,
+    simllm::rnic::HostMemoryOwnerKind owner_kind,
+    std::uint64_t owner_id,
+    std::uint64_t page_size_bytes,
+    std::uint64_t slot_index,
+    std::uint64_t page_count,
+    std::uint64_t length_bytes,
+    std::optional<std::uint32_t> mkey = std::nullopt) {
+    simllm::rnic::HostMemoryAllocation allocation;
+    allocation.allocation_id = allocation_id;
+    allocation.device_owner_id = device_owner_id;
+    allocation.object_kind = object_kind;
+    allocation.owner_kind = owner_kind;
+    allocation.owner_id = owner_id;
+    allocation.endpoint = simllm::rnic::PcieEndpointKind::HostPinnedMemory;
+    allocation.path_id = 2;
+    const std::uint64_t stride_pages = page_count + 2ULL;
+    allocation.virtual_address =
+        UINT64_C(0x100000000) + slot_index * stride_pages * page_size_bytes;
+    allocation.length_bytes = length_bytes;
+    allocation.pages.page_size_bytes = page_size_bytes;
+    allocation.pages.physical_page_addresses.reserve(
+        static_cast<std::size_t>(page_count));
+    for (std::uint64_t p = 0; p < page_count; ++p) {
+        allocation.pages.physical_page_addresses.push_back(
+            UINT64_C(0x200000000)
+            + (slot_index * stride_pages + p) * page_size_bytes);
+    }
+    allocation.mkey = mkey;
+    return allocation;
+}
+
 static rnic_cm_device* createWithOptions(
     const rnic_cm_profile* profile,
     const rnic_cm_config* config,
     const rnic_cm_rx_service_config* service,
-    rnic_cm_nic_pacer* nic_pacer) {
-    if (profile == nullptr || config == nullptr) {
+    rnic_cm_nic_pacer* nic_pacer,
+    const rnic_cm_host_memory_config* host_memory = nullptr) {
+    if (profile == nullptr || config == nullptr
+        || profile->exact_wire_headers > 1) {
         return nullptr;
     }
     if (nic_pacer != nullptr
@@ -474,6 +531,20 @@ static rnic_cm_device* createWithOptions(
     }
     if (config->version != SIMLLM_RNIC_CM_ABI_VERSION) {
         return nullptr;
+    }
+    if (host_memory != nullptr) {
+        if (host_memory->version != SIMLLM_RNIC_CM_HOST_MEMORY_VERSION
+            || host_memory->mkey == 0
+            || host_memory->data_allocation_id == 0
+            || host_memory->page_count == 0
+            || host_memory->page_count > 65536ULL
+            || host_memory->page_size_bytes < 4096ULL
+            || !isPowerOfTwoU64(host_memory->page_size_bytes)
+            || host_memory->page_count
+                > std::numeric_limits<std::uint64_t>::max()
+                    / host_memory->page_size_bytes) {
+            return nullptr;
+        }
     }
     try {
         auto handle = std::make_unique<rnic_cm_device>();
@@ -521,6 +592,115 @@ static rnic_cm_device* createWithOptions(
         const std::uint64_t operating_mtu = config->mtu_bytes != 0
             ? config->mtu_bytes
             : handle->profile.mtu_bytes;
+        handle->operating_mtu = operating_mtu;
+        if (host_memory != nullptr) {
+            constexpr std::uint64_t kOwnerId = 900ULL;
+            constexpr std::uint64_t kSqId = 101ULL;
+            constexpr std::uint64_t kRqId = 102ULL;
+            constexpr std::uint64_t kCqId = 103ULL;
+            const std::uint64_t base_id =
+                (host_memory->data_allocation_id >= 11ULL
+                 && host_memory->data_allocation_id <= 15ULL)
+                ? 10011ULL
+                : 11ULL;
+            const std::uint64_t page_sz = host_memory->page_size_bytes;
+            const std::uint64_t sq_bytes = config->sq_depth * 64ULL;
+            const std::uint64_t cq_bytes = config->cq_depth * 64ULL;
+            const std::uint64_t sq_pages =
+                std::max<std::uint64_t>(1ULL, (sq_bytes + page_sz - 1ULL) / page_sz);
+            const std::uint64_t cq_pages =
+                std::max<std::uint64_t>(1ULL, (cq_bytes + page_sz - 1ULL) / page_sz);
+            const std::uint64_t data_bytes =
+                page_sz * host_memory->page_count;
+
+            device_config.work_queue.sq_id = kSqId;
+            device_config.work_queue.cq_id = kCqId;
+            device_config.work_queue.doorbell_service_ps = 0;
+            device_config.work_queue.wqe_fetch_service_ps = 0;
+            device_config.work_queue.qpc_lookup_service_ps = 0;
+            device_config.work_queue.cqe_write_service_ps = 0;
+            device_config.dma.enabled = true;
+            device_config.qpc.enabled = true;
+            device_config.host_memory.enabled = true;
+            device_config.host_memory.device_owner_id = kOwnerId;
+            device_config.host_memory.work_queue.qpc_icm_allocation_id =
+                base_id;
+            device_config.host_memory.work_queue.sq_ring_allocation_id =
+                base_id + 1ULL;
+            device_config.host_memory.work_queue.rq_ring_allocation_id =
+                base_id + 2ULL;
+            device_config.host_memory.work_queue.cq_ring_allocation_id =
+                base_id + 3ULL;
+            device_config.host_memory.work_queue.doorbell_record_allocation_id =
+                base_id + 4ULL;
+            device_config.host_memory.allocations = {
+                makeFacadeHostAllocation(
+                    base_id,
+                    kOwnerId,
+                    simllm::rnic::HostMemoryObjectKind::QpcIcm,
+                    simllm::rnic::HostMemoryOwnerKind::QueuePair,
+                    config->qpn,
+                    page_sz,
+                    1ULL,
+                    1ULL,
+                    256ULL),
+                makeFacadeHostAllocation(
+                    base_id + 1ULL,
+                    kOwnerId,
+                    simllm::rnic::HostMemoryObjectKind::SqRing,
+                    simllm::rnic::HostMemoryOwnerKind::SendQueue,
+                    kSqId,
+                    page_sz,
+                    2ULL,
+                    sq_pages,
+                    sq_bytes),
+                makeFacadeHostAllocation(
+                    base_id + 2ULL,
+                    kOwnerId,
+                    simllm::rnic::HostMemoryObjectKind::RqRing,
+                    simllm::rnic::HostMemoryOwnerKind::ReceiveQueue,
+                    kRqId,
+                    page_sz,
+                    3ULL,
+                    sq_pages,
+                    sq_bytes),
+                makeFacadeHostAllocation(
+                    base_id + 3ULL,
+                    kOwnerId,
+                    simllm::rnic::HostMemoryObjectKind::CqRing,
+                    simllm::rnic::HostMemoryOwnerKind::CompletionQueue,
+                    kCqId,
+                    page_sz,
+                    4ULL,
+                    cq_pages,
+                    cq_bytes),
+                makeFacadeHostAllocation(
+                    base_id + 4ULL,
+                    kOwnerId,
+                    simllm::rnic::HostMemoryObjectKind::DoorbellRecord,
+                    simllm::rnic::HostMemoryOwnerKind::SendQueue,
+                    kSqId,
+                    page_sz,
+                    5ULL,
+                    1ULL,
+                    4ULL),
+                makeFacadeHostAllocation(
+                    host_memory->data_allocation_id,
+                    kOwnerId,
+                    simllm::rnic::HostMemoryObjectKind::DataRegion,
+                    simllm::rnic::HostMemoryOwnerKind::MemoryRegion,
+                    host_memory->mkey,
+                    page_sz,
+                    6ULL,
+                    host_memory->page_count,
+                    data_bytes,
+                    host_memory->mkey),
+            };
+            handle->host_memory_enabled = true;
+            handle->data_allocation_id = host_memory->data_allocation_id;
+            handle->data_mkey = host_memory->mkey;
+            handle->data_length_bytes = data_bytes;
+        }
         if (handle->packetized) {
             simllm::rnic::RnicTxPipelineConfig pipeline;
             pipeline.enabled = true;
@@ -530,8 +710,9 @@ static rnic_cm_device* createWithOptions(
                 ? config->max_inflight_wqes
                 : config->sq_depth;
             pipeline.max_inflight_bytes = config->max_inflight_bytes;
-            pipeline.max_inflight_packets =
-                handle->profile.max_inflight_packets;
+            pipeline.max_inflight_packets = config->max_inflight_packets != 0
+                ? config->max_inflight_packets
+                : handle->profile.max_inflight_packets;
             // The pacer runs at the rate that makes a full calibration-MTU
             // packet deliver exactly the profile's goodput, so the header
             // bytes are paid once, here.
@@ -629,6 +810,13 @@ static rnic_cm_device* createWithOptions(
         }
         handle->device = std::make_unique<RnicDevice>(
             device_config, attachments);
+        if (handle->packetized && handle->profile.exact_wire_headers) {
+            simllm::rnic::RnicTxPipeline* tx =
+                handle->device->mutableTxPipeline();
+            if (tx != nullptr) {
+                simllm::rnic::setRnicTxPipelineExactWireHeaders(*tx, true);
+            }
+        }
 
         handle->note(
             0,
@@ -668,6 +856,51 @@ rnic_cm_device* rnic_cm_create_with_rx_service(
         return nullptr;
     }
     return createWithOptions(profile, config, service, nullptr);
+}
+
+rnic_cm_device* rnic_cm_create_with_host_memory(
+    const rnic_cm_profile* profile,
+    const rnic_cm_config* config,
+    const rnic_cm_host_memory_config* host_memory) {
+    if (host_memory == nullptr) {
+        return nullptr;
+    }
+    return createWithOptions(profile, config, nullptr, nullptr, host_memory);
+}
+
+int rnic_cm_set_inflight_limits(
+    rnic_cm_device* device,
+    uint64_t max_inflight_wqes,
+    uint64_t max_inflight_bytes,
+    uint64_t max_inflight_packets) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (!device->packetized) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    simllm::rnic::RnicTxPipeline* tx = device->device->mutableTxPipeline();
+    if (tx == nullptr) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    if (device->device->hasPendingPhysicalWork()
+        || device->device->occupiedSqEntries() != 0
+        || device->device->unpublishedWqeCount() != 0) {
+        return RNIC_CM_ERROR_STATE;
+    }
+    try {
+        simllm::rnic::setRnicTxPipelineInflightLimits(
+            *tx,
+            max_inflight_wqes != 0
+                ? max_inflight_wqes
+                : device->device->workQueueConfig().sq_depth,
+            max_inflight_bytes,
+            max_inflight_packets);
+        return RNIC_CM_OK;
+    } catch (const std::exception&) {
+        return RNIC_CM_ERROR_STATE;
+    }
 }
 
 rnic_cm_nic_pacer* rnic_cm_nic_pacer_create(const rnic_cm_profile* profile) {
@@ -723,16 +956,26 @@ rnic_cm_device* rnic_cm_create_on_nic(
     return createWithOptions(profile, config, nullptr, pacer);
 }
 
-int rnic_cm_post(
+static int postImpl(
     rnic_cm_device* device,
     const rnic_cm_wqe* wqe,
+    const std::optional<simllm::rnic::WorkRequestDataMemory>& data_mem,
     uint64_t now_ps,
     uint64_t* out_wqe_id) {
     const int ready = guard(device);
     if (ready != RNIC_CM_OK) {
         return ready;
     }
-    if (wqe == nullptr || wqe->opcode != 0) {
+    if (wqe == nullptr || wqe->opcode > RNIC_CM_OPCODE_UD_SEND_WITH_IMM) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    if ((wqe->opcode == RNIC_CM_OPCODE_UD_SEND
+         || wqe->opcode == RNIC_CM_OPCODE_UD_SEND_WITH_IMM)
+        && (!device->packetized || wqe->payload_bytes > device->operating_mtu)) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    if (device->host_memory_enabled && wqe->payload_bytes > 0
+        && !data_mem.has_value()) {
         return RNIC_CM_ERROR_ARGUMENT;
     }
     try {
@@ -744,23 +987,38 @@ int rnic_cm_post(
         request.payload_bytes = wqe->payload_bytes;
         request.traffic_class = wqe->traffic_class;
         request.signaled = wqe->signaled != 0;
+        request.data_memory = data_mem;
         const auto result = device->device->postSend(request, now_ps);
         device->last_time_ps = now_ps;
         if (out_wqe_id != nullptr) {
             *out_wqe_id = result.wqe_id;
         }
+        if (result.status == PostStatus::Accepted) {
+            device->wqe_opcodes[result.wqe_id] = wqe->opcode;
+            if (device->packetized) {
+                simllm::rnic::RnicTxPipeline* tx =
+                    device->device->mutableTxPipeline();
+                if (tx != nullptr) {
+                    simllm::rnic::registerRnicTxPipelineWqeMetadata(
+                        *tx, result.wqe_id, wqe->opcode, wqe->sge_count);
+                }
+            }
+        }
         const char* status = result.status == PostStatus::Accepted
             ? "accepted"
             : (result.status == PostStatus::SqFull ? "sq_full" : "fatal");
-        device->note(
-            now_ps,
-            "post " + keyValue("wr_id", wqe->wr_id) + " "
-                + keyValue("bytes", wqe->payload_bytes) + " "
-                + keyValue("sge", wqe->sge_count) + " "
-                + keyValue("signaled", wqe->signaled != 0 ? 1 : 0) + " "
-                + keyValue("dest", wqe->destination) + " status="
-                + status + " " + keyValue("wqe", result.wqe_id) + " "
-                + keyValue("seq", result.sq_sequence));
+        std::string line = "post " + keyValue("wr_id", wqe->wr_id) + " "
+            + keyValue("bytes", wqe->payload_bytes) + " "
+            + keyValue("sge", wqe->sge_count) + " "
+            + keyValue("signaled", wqe->signaled != 0 ? 1 : 0) + " "
+            + keyValue("dest", wqe->destination);
+        if (wqe->opcode != RNIC_CM_OPCODE_SEND) {
+            line += " " + keyValue("opcode", wqe->opcode);
+        }
+        line += std::string(" status=") + status + " "
+            + keyValue("wqe", result.wqe_id) + " "
+            + keyValue("seq", result.sq_sequence);
+        device->note(now_ps, line);
         if (result.status == PostStatus::Accepted) {
             return RNIC_CM_OK;
         }
@@ -769,6 +1027,44 @@ int rnic_cm_post(
     } catch (const std::exception&) {
         return RNIC_CM_ERROR_STATE;
     }
+}
+
+int rnic_cm_post(
+    rnic_cm_device* device,
+    const rnic_cm_wqe* wqe,
+    uint64_t now_ps,
+    uint64_t* out_wqe_id) {
+    return postImpl(device, wqe, std::nullopt, now_ps, out_wqe_id);
+}
+
+int rnic_cm_post_data_region(
+    rnic_cm_device* device,
+    const rnic_cm_wqe* wqe,
+    uint64_t allocation_id,
+    uint32_t mkey,
+    uint64_t allocation_offset_bytes,
+    uint64_t now_ps,
+    uint64_t* out_wqe_id) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (!device->host_memory_enabled) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    if (wqe == nullptr || wqe->payload_bytes == 0
+        || allocation_id != device->data_allocation_id
+        || mkey != device->data_mkey
+        || allocation_offset_bytes > device->data_length_bytes
+        || wqe->payload_bytes
+            > device->data_length_bytes - allocation_offset_bytes) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    simllm::rnic::WorkRequestDataMemory dm;
+    dm.allocation_id = allocation_id;
+    dm.mkey = mkey;
+    dm.allocation_offset_bytes = allocation_offset_bytes;
+    return postImpl(device, wqe, dm, now_ps, out_wqe_id);
 }
 
 int rnic_cm_doorbell(
@@ -1261,7 +1557,10 @@ int rnic_cm_poll(
             slot.polled_at_ps = entry.polled_at_ps;
             slot.qpn = entry.qpn;
             slot.status = completionStatusCode(entry.status);
-            slot.opcode = 0;
+            const auto op_it = device->wqe_opcodes.find(entry.wqe_id);
+            slot.opcode = op_it != device->wqe_opcodes.end()
+                ? static_cast<std::uint32_t>(op_it->second)
+                : 0u;
             slot.valid_fields = entry.valid_fields;
             device->note(
                 now_ps,
@@ -1314,7 +1613,11 @@ int rnic_cm_tx_next(
             ? RNIC_CM_PACKET_DATA
             : RNIC_CM_PACKET_RETRANSMISSION;
         slot.traffic_class = entry.second.traffic_class;
-        slot.service = RNIC_CM_SERVICE_RC;
+        slot.service = (entry.second.roce_opcode == RNIC_CM_OPCODE_UD_SEND
+                        || entry.second.roce_opcode
+                            == RNIC_CM_OPCODE_UD_SEND_WITH_IMM)
+            ? RNIC_CM_SERVICE_UD
+            : RNIC_CM_SERVICE_RC;
         slot.last_of_message =
             entry.second.packet_index + 1 == entry.second.packet_count ? 1u
                                                                        : 0u;
@@ -1376,6 +1679,7 @@ int rnic_cm_counters(rnic_cm_device* device, rnic_cm_counter_set* out) {
         out->tx_inflight_bytes = tx.inflight_bytes;
         out->tx_late_releases = tx.late_releases;
         out->tx_packets_dropped = tx.packets_dropped;
+        out->tx_inflight_packets = tx.inflight_packets;
     }
     return RNIC_CM_OK;
 }
@@ -1445,6 +1749,319 @@ int rnic_cm_nic_counters(
         out->rp_alpha_ppm = tx.alpha_ppm;
         out->rp_rate_cuts = tx.rate_cuts;
         out->rp_rate_increases = tx.rate_increases;
+    }
+    return RNIC_CM_OK;
+}
+
+namespace {
+
+struct CmCounterEntry {
+    const char* name;
+    bool is_nic;
+    std::size_t byte_offset;
+};
+
+#define SIMLLM_CM_DEV_CNT(field) \
+    { #field, false, offsetof(rnic_cm_counter_set, field) }
+#define SIMLLM_CM_NIC_CNT(field) \
+    { #field, true, offsetof(rnic_cm_nic_counter_set, field) }
+
+constexpr CmCounterEntry kCmCounters[] = {
+    SIMLLM_CM_DEV_CNT(posted_wqes),
+    SIMLLM_CM_DEV_CNT(sq_full_rejections),
+    SIMLLM_CM_DEV_CNT(doorbells),
+    SIMLLM_CM_DEV_CNT(doorbelled_wqes),
+    SIMLLM_CM_DEV_CNT(network_submit_attempts),
+    SIMLLM_CM_DEV_CNT(network_accepted),
+    SIMLLM_CM_DEV_CNT(network_busy),
+    SIMLLM_CM_DEV_CNT(network_rejected),
+    SIMLLM_CM_DEV_CNT(network_delivered),
+    SIMLLM_CM_DEV_CNT(network_dropped),
+    SIMLLM_CM_DEV_CNT(cqes_visible),
+    SIMLLM_CM_DEV_CNT(cqes_polled),
+    SIMLLM_CM_DEV_CNT(cq_overruns),
+    SIMLLM_CM_DEV_CNT(sq_reclaimed_wqes),
+    SIMLLM_CM_DEV_CNT(sq_high_watermark),
+    SIMLLM_CM_DEV_CNT(cq_high_watermark),
+    SIMLLM_CM_DEV_CNT(tx_packets),
+    SIMLLM_CM_DEV_CNT(tx_payload_bytes),
+    SIMLLM_CM_DEV_CNT(tx_wire_bytes),
+    SIMLLM_CM_DEV_CNT(tx_window_stalls),
+    SIMLLM_CM_DEV_CNT(tx_pacer_stalls),
+    SIMLLM_CM_DEV_CNT(tx_inflight_wqes),
+    SIMLLM_CM_DEV_CNT(tx_inflight_bytes),
+    SIMLLM_CM_DEV_CNT(tx_packets_dropped),
+    SIMLLM_CM_DEV_CNT(tx_late_releases),
+    SIMLLM_CM_DEV_CNT(tx_inflight_packets),
+
+    SIMLLM_CM_NIC_CNT(packet_seq_err),
+    SIMLLM_CM_NIC_CNT(roce_adp_retrans),
+    SIMLLM_CM_NIC_CNT(roce_slow_restart_cnps),
+    SIMLLM_CM_NIC_CNT(local_ack_timeout_err),
+    SIMLLM_CM_NIC_CNT(rp_cnp_handled),
+    SIMLLM_CM_NIC_CNT(rp_cnp_ignored),
+    SIMLLM_CM_NIC_CNT(out_of_sequence),
+    SIMLLM_CM_NIC_CNT(duplicate_request),
+    SIMLLM_CM_NIC_CNT(rx_discards_phy),
+    SIMLLM_CM_NIC_CNT(rx_prio0_discards),
+    SIMLLM_CM_NIC_CNT(tx_pause_ctrl_phy),
+    SIMLLM_CM_NIC_CNT(tx_global_pause),
+    SIMLLM_CM_NIC_CNT(np_cnp_sent),
+    SIMLLM_CM_NIC_CNT(rx_write_requests),
+    SIMLLM_CM_NIC_CNT(rx_packets_phy),
+    SIMLLM_CM_NIC_CNT(rx_bytes_phy),
+    SIMLLM_CM_NIC_CNT(tx_packets_phy),
+    SIMLLM_CM_NIC_CNT(tx_bytes_phy),
+    SIMLLM_CM_NIC_CNT(np_ecn_marked_roce_packets),
+    SIMLLM_CM_NIC_CNT(rx_pause_ctrl_phy),
+    SIMLLM_CM_NIC_CNT(rx_global_pause),
+    SIMLLM_CM_NIC_CNT(rx_out_of_buffer),
+    SIMLLM_CM_NIC_CNT(outbound_pci_stalled_rd),
+    SIMLLM_CM_NIC_CNT(outbound_pci_stalled_wr),
+    SIMLLM_CM_NIC_CNT(rx_packets_offered),
+    SIMLLM_CM_NIC_CNT(rx_packets_delivered),
+    SIMLLM_CM_NIC_CNT(rx_discards_meter),
+    SIMLLM_CM_NIC_CNT(rx_discards_rate),
+    SIMLLM_CM_NIC_CNT(rx_discards_sequence),
+    SIMLLM_CM_NIC_CNT(rx_payload_bytes_delivered),
+    SIMLLM_CM_NIC_CNT(rx_ingress_occupancy_bytes),
+    SIMLLM_CM_NIC_CNT(rx_ingress_high_watermark_bytes),
+    SIMLLM_CM_NIC_CNT(tx_packets_retransmitted),
+    SIMLLM_CM_NIC_CNT(tx_recovery_episodes),
+    SIMLLM_CM_NIC_CNT(tx_timeouts),
+    SIMLLM_CM_NIC_CNT(tx_stale_terminals),
+    SIMLLM_CM_NIC_CNT(np_congestion_observed),
+    SIMLLM_CM_NIC_CNT(np_cnps_suppressed),
+    SIMLLM_CM_NIC_CNT(rp_current_rate_bps),
+    SIMLLM_CM_NIC_CNT(rp_min_rate_bps),
+    SIMLLM_CM_NIC_CNT(rp_alpha_ppm),
+    SIMLLM_CM_NIC_CNT(rp_rate_cuts),
+    SIMLLM_CM_NIC_CNT(rp_rate_increases),
+};
+
+#undef SIMLLM_CM_DEV_CNT
+#undef SIMLLM_CM_NIC_CNT
+
+constexpr std::uint32_t kCmCounterCount =
+    static_cast<std::uint32_t>(sizeof(kCmCounters) / sizeof(kCmCounters[0]));
+
+std::uint32_t toCmMemObjectKind(
+    simllm::rnic::HostMemoryObjectKind kind) noexcept {
+    switch (kind) {
+    case simllm::rnic::HostMemoryObjectKind::QpcIcm:
+        return RNIC_CM_MEM_OBJ_QPC_ICM;
+    case simllm::rnic::HostMemoryObjectKind::SqRing:
+        return RNIC_CM_MEM_OBJ_SQ_RING;
+    case simllm::rnic::HostMemoryObjectKind::RqRing:
+        return RNIC_CM_MEM_OBJ_RQ_RING;
+    case simllm::rnic::HostMemoryObjectKind::CqRing:
+        return RNIC_CM_MEM_OBJ_CQ_RING;
+    case simllm::rnic::HostMemoryObjectKind::DoorbellRecord:
+        return RNIC_CM_MEM_OBJ_DOORBELL_RECORD;
+    case simllm::rnic::HostMemoryObjectKind::DataRegion:
+        return RNIC_CM_MEM_OBJ_DATA_REGION;
+    case simllm::rnic::HostMemoryObjectKind::DescriptorQueue:
+        return RNIC_CM_MEM_OBJ_DESCRIPTOR_QUEUE;
+    }
+    return RNIC_CM_MEM_OBJ_QPC_ICM;
+}
+
+std::uint32_t toCmMemStage(
+    simllm::rnic::HostMemoryTranslationStage stage) noexcept {
+    switch (stage) {
+    case simllm::rnic::HostMemoryTranslationStage::QueuePageList:
+        return RNIC_CM_MEM_STAGE_QUEUE_PAGE_LIST;
+    case simllm::rnic::HostMemoryTranslationStage::Mkey:
+        return RNIC_CM_MEM_STAGE_MKEY;
+    case simllm::rnic::HostMemoryTranslationStage::Mpt:
+        return RNIC_CM_MEM_STAGE_MPT;
+    case simllm::rnic::HostMemoryTranslationStage::Mtt:
+        return RNIC_CM_MEM_STAGE_MTT;
+    }
+    return RNIC_CM_MEM_STAGE_NONE;
+}
+
+}  // namespace
+
+uint32_t rnic_cm_counter_count(void) {
+    return kCmCounterCount;
+}
+
+const char* rnic_cm_counter_name(uint32_t index) {
+    if (index >= kCmCounterCount) {
+        return "";
+    }
+    return kCmCounters[index].name;
+}
+
+int rnic_cm_counter(
+    rnic_cm_device* device,
+    const char* name,
+    uint64_t* out_value) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (name == nullptr || out_value == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    for (std::uint32_t idx = 0; idx < kCmCounterCount; ++idx) {
+        if (std::strcmp(kCmCounters[idx].name, name) == 0) {
+            if (kCmCounters[idx].is_nic) {
+                rnic_cm_nic_counter_set nic{};
+                const int rc = rnic_cm_nic_counters(device, &nic);
+                if (rc != RNIC_CM_OK) {
+                    return rc;
+                }
+                std::memcpy(
+                    out_value,
+                    reinterpret_cast<const char*>(&nic)
+                        + kCmCounters[idx].byte_offset,
+                    sizeof(*out_value));
+            } else {
+                rnic_cm_counter_set dev{};
+                const int rc = rnic_cm_counters(device, &dev);
+                if (rc != RNIC_CM_OK) {
+                    return rc;
+                }
+                std::memcpy(
+                    out_value,
+                    reinterpret_cast<const char*>(&dev)
+                        + kCmCounters[idx].byte_offset,
+                    sizeof(*out_value));
+            }
+            return RNIC_CM_OK;
+        }
+    }
+    return RNIC_CM_ERROR_ARGUMENT;
+}
+
+int rnic_cm_memory_access_count(
+    rnic_cm_device* device,
+    uint64_t* out_count) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (out_count == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    std::uint64_t count = 0;
+    for (const auto& rec : device->device->memoryAccesses()) {
+        if (rec.object_kind
+            != simllm::rnic::HostMemoryObjectKind::DoorbellRecord) {
+            ++count;
+        }
+    }
+    *out_count = count;
+    return RNIC_CM_OK;
+}
+
+int rnic_cm_memory_access_at(
+    rnic_cm_device* device,
+    uint64_t index,
+    rnic_cm_memory_access_record* out_record) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (out_record == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    const auto& accesses = device->device->memoryAccesses();
+    const simllm::rnic::HostMemoryAccessRecord* matched = nullptr;
+    std::uint64_t seen = 0;
+    for (const auto& rec : accesses) {
+        if (rec.object_kind
+            == simllm::rnic::HostMemoryObjectKind::DoorbellRecord) {
+            continue;
+        }
+        if (seen == index) {
+            matched = &rec;
+            break;
+        }
+        ++seen;
+    }
+    if (matched == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    std::memset(out_record, 0, sizeof(*out_record));
+    const auto& src = *matched;
+    out_record->allocation_id = src.allocation_id;
+    std::uint32_t resolved_mkey = 0;
+    const simllm::rnic::VirtualHostMemory* hm = device->device->hostMemory();
+    if (hm != nullptr) {
+        try {
+            const auto& alloc = hm->allocation(src.allocation_id);
+            if (alloc.mkey.has_value()) {
+                resolved_mkey = *alloc.mkey;
+            }
+        } catch (const std::exception&) {
+            if (device->host_memory_enabled
+                && src.allocation_id == device->data_allocation_id) {
+                resolved_mkey = device->data_mkey;
+            }
+        }
+    } else if (device->host_memory_enabled
+               && src.allocation_id == device->data_allocation_id) {
+        resolved_mkey = device->data_mkey;
+    }
+    out_record->mkey = resolved_mkey;
+    out_record->object_kind = toCmMemObjectKind(src.object_kind);
+    out_record->page_index = src.page_index;
+    out_record->client_id = src.client_id;
+    out_record->stage_count =
+        static_cast<std::uint32_t>(src.translation_stages.size());
+    out_record->client_token = src.client_token;
+    if (src.translation_stages.size() >= 1) {
+        out_record->stage_0 = toCmMemStage(src.translation_stages[0]);
+    }
+    if (src.translation_stages.size() >= 2) {
+        out_record->stage_1 = toCmMemStage(src.translation_stages[1]);
+    }
+    if (src.translation_stages.size() >= 3) {
+        out_record->stage_2 = toCmMemStage(src.translation_stages[2]);
+    }
+    out_record->translation_tx_count =
+        static_cast<std::uint32_t>(src.translation_transaction_ids.size());
+    if (src.translation_transaction_ids.size() >= 1) {
+        out_record->translation_tx_id_0 = src.translation_transaction_ids[0];
+    }
+    if (src.translation_transaction_ids.size() >= 2) {
+        out_record->translation_tx_id_1 = src.translation_transaction_ids[1];
+    }
+    out_record->access_transaction_id = src.access_transaction_id;
+    out_record->submitted_at_ps = src.submitted_at_ps;
+    out_record->completed_at_ps = src.completed_at_ps;
+    return RNIC_CM_OK;
+}
+
+int rnic_cm_metadata_accounting(
+    rnic_cm_device* device,
+    rnic_cm_metadata_accounting_set* out_accounting) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (out_accounting == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    std::memset(out_accounting, 0, sizeof(*out_accounting));
+    out_accounting->version = SIMLLM_RNIC_CM_ABI_VERSION;
+    const simllm::rnic::PcieFabric* fabric = device->device->pcieFabric();
+    if (fabric != nullptr) {
+        const auto mtt_mpt =
+            fabric->accounting(simllm::rnic::PcieServiceClass::MttMpt);
+        const auto qpc_icm =
+            fabric->accounting(simllm::rnic::PcieServiceClass::QpcIcm);
+        out_accounting->mtt_mpt_transactions = mtt_mpt.transactions;
+        out_accounting->mtt_mpt_useful_bytes = mtt_mpt.useful_bytes;
+        out_accounting->mtt_mpt_transferred_bytes = mtt_mpt.transferred_bytes;
+        out_accounting->mtt_mpt_device_to_host_tlps =
+            mtt_mpt.device_to_host.tlps;
+        out_accounting->qpc_icm_transactions = qpc_icm.transactions;
+        out_accounting->qpc_icm_useful_bytes = qpc_icm.useful_bytes;
+        out_accounting->qpc_icm_transferred_bytes = qpc_icm.transferred_bytes;
     }
     return RNIC_CM_OK;
 }

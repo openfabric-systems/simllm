@@ -44,6 +44,35 @@ enum {
     RNIC_CM_COMPLETION_NETWORK_REJECTED = 2
 };
 
+/* WQE opcodes for transmit packetization and RoCEv2 header accounting. */
+enum {
+    RNIC_CM_OPCODE_SEND = 0,
+    RNIC_CM_OPCODE_SEND_WITH_IMM = 1,
+    RNIC_CM_OPCODE_RDMA_WRITE = 2,
+    RNIC_CM_OPCODE_RDMA_WRITE_WITH_IMM = 3,
+    RNIC_CM_OPCODE_UD_SEND = 4,
+    RNIC_CM_OPCODE_UD_SEND_WITH_IMM = 5
+};
+
+/* Host-memory object kinds and logical translation stages (BACK-67). */
+enum {
+    RNIC_CM_MEM_OBJ_QPC_ICM = 0,
+    RNIC_CM_MEM_OBJ_SQ_RING = 1,
+    RNIC_CM_MEM_OBJ_RQ_RING = 2,
+    RNIC_CM_MEM_OBJ_CQ_RING = 3,
+    RNIC_CM_MEM_OBJ_DOORBELL_RECORD = 4,
+    RNIC_CM_MEM_OBJ_DATA_REGION = 5,
+    RNIC_CM_MEM_OBJ_DESCRIPTOR_QUEUE = 6
+};
+
+enum {
+    RNIC_CM_MEM_STAGE_NONE = 0,
+    RNIC_CM_MEM_STAGE_QUEUE_PAGE_LIST = 1,
+    RNIC_CM_MEM_STAGE_MKEY = 2,
+    RNIC_CM_MEM_STAGE_MPT = 3,
+    RNIC_CM_MEM_STAGE_MTT = 4
+};
+
 /* Packet kinds, mirroring the native NetworkPacketKind subset the transmit
  * path can emit and the receive path can be handed. */
 enum {
@@ -182,7 +211,8 @@ typedef struct rnic_cm_profile {
     uint8_t global_pause_tx;
     uint8_t pause_propagates;
     uint8_t firmware_counter_variant; /* 0 fw 16.32, 1 fw 16.31 */
-    uint8_t reserved[7];
+    uint8_t exact_wire_headers;       /* 0 flat wire_header_bytes, 1 exact RoCEv2 */
+    uint8_t reserved[6];
 
     /* The congestion-control parameters, appended so every field above keeps
      * its offset and an ABI v1 caller that only reads those keeps working.
@@ -255,7 +285,19 @@ typedef struct rnic_cm_config {
      * rate, so running at a smaller MTU pays more header bytes on the same
      * wire instead of silently speeding the wire up. */
     uint64_t mtu_bytes;
+    /* 0 uses the profile's max_inflight_packets (0 means no packet bound). */
+    uint64_t max_inflight_packets;
 } rnic_cm_config;
+
+#define SIMLLM_RNIC_CM_HOST_MEMORY_VERSION 1u
+
+typedef struct rnic_cm_host_memory_config {
+    uint32_t version;
+    uint32_t mkey;
+    uint64_t data_allocation_id;
+    uint64_t page_size_bytes;
+    uint64_t page_count;
+} rnic_cm_host_memory_config;
 
 #define SIMLLM_RNIC_CM_RX_SERVICE_VERSION 1u
 
@@ -398,6 +440,8 @@ typedef struct rnic_cm_counter_set {
      * already announced. Nonzero means the caller did not step to the times
      * it was given, which voids a pacing measurement. */
     uint64_t tx_late_releases;
+    /* Live outstanding packet slots currently on the wire (BACK-63). */
+    uint64_t tx_inflight_packets;
 } rnic_cm_counter_set;
 
 /*
@@ -476,6 +520,39 @@ typedef struct rnic_cm_nic_counter_set {
     uint64_t rp_rate_increases;
 } rnic_cm_nic_counter_set;
 
+/* Read-only projection of one HostMemoryAccessRecord (BACK-67). */
+typedef struct rnic_cm_memory_access_record {
+    uint64_t allocation_id;
+    uint32_t mkey;
+    uint32_t object_kind;
+    uint64_t page_index;
+    uint32_t client_id;
+    uint32_t stage_count;
+    uint64_t client_token;
+    uint32_t stage_0;
+    uint32_t stage_1;
+    uint32_t stage_2;
+    uint32_t translation_tx_count;
+    uint64_t translation_tx_id_0;
+    uint64_t translation_tx_id_1;
+    uint64_t access_transaction_id;
+    uint64_t submitted_at_ps;
+    uint64_t completed_at_ps;
+} rnic_cm_memory_access_record;
+
+/* Metadata PCIe service-class accounting (MttMpt and QpcIcm; BACK-67). */
+typedef struct rnic_cm_metadata_accounting_set {
+    uint32_t version;
+    uint32_t reserved0;
+    uint64_t mtt_mpt_transactions;
+    uint64_t mtt_mpt_useful_bytes;
+    uint64_t mtt_mpt_transferred_bytes;
+    uint64_t mtt_mpt_device_to_host_tlps;
+    uint64_t qpc_icm_transactions;
+    uint64_t qpc_icm_useful_bytes;
+    uint64_t qpc_icm_transferred_bytes;
+} rnic_cm_metadata_accounting_set;
+
 /* Fills `out` with a named preset ("cx5_100g" or "cx7_400g"). */
 int rnic_cm_profile_preset(const char* name, rnic_cm_profile* out);
 
@@ -498,6 +575,22 @@ rnic_cm_device* rnic_cm_create_with_rx_service(
     const rnic_cm_config* config,
     const rnic_cm_rx_service_config* service);
 
+/* Constructs an endpoint backed by tracked virtual host memory and PCIe DMA
+ * so data-region MKey/MPT/MTT lookups and metadata transactions can be
+ * observed through the C facade (BACK-67). */
+rnic_cm_device* rnic_cm_create_with_host_memory(
+    const rnic_cm_profile* profile,
+    const rnic_cm_config* config,
+    const rnic_cm_host_memory_config* host_memory);
+
+/* Reconfigures per-QP outstanding-work window limits on an idle packetized
+ * endpoint between scenarios (BACK-63). */
+int rnic_cm_set_inflight_limits(
+    rnic_cm_device* device,
+    uint64_t max_inflight_wqes,
+    uint64_t max_inflight_bytes,
+    uint64_t max_inflight_packets);
+
 /* Shared per-NIC transmit pacer across the queue pairs of one endpoint. Each
  * attached QP must enable packetization, leave `queue_pairs_per_port` at 0 or
  * 1, and match the pacer's NIC wire and message-rate ceilings. */
@@ -514,6 +607,15 @@ rnic_cm_device* rnic_cm_create_on_nic(
 int rnic_cm_post(
     rnic_cm_device* device,
     const rnic_cm_wqe* wqe,
+    uint64_t now_ps,
+    uint64_t* out_wqe_id);
+
+int rnic_cm_post_data_region(
+    rnic_cm_device* device,
+    const rnic_cm_wqe* wqe,
+    uint64_t allocation_id,
+    uint32_t mkey,
+    uint64_t allocation_offset_bytes,
     uint64_t now_ps,
     uint64_t* out_wqe_id);
 
@@ -574,6 +676,26 @@ int rnic_cm_counters(rnic_cm_device* device, rnic_cm_counter_set* out);
 int rnic_cm_nic_counters(
     rnic_cm_device* device,
     rnic_cm_nic_counter_set* out);
+
+/* Named counter inspection across all device, TX, NIC, RX, and CC counters. */
+uint32_t rnic_cm_counter_count(void);
+const char* rnic_cm_counter_name(uint32_t index);
+int rnic_cm_counter(
+    rnic_cm_device* device,
+    const char* name,
+    uint64_t* out_value);
+
+/* Read-only iterator over HostMemoryAccessRecord and metadata accounting. */
+int rnic_cm_memory_access_count(
+    rnic_cm_device* device,
+    uint64_t* out_count);
+int rnic_cm_memory_access_at(
+    rnic_cm_device* device,
+    uint64_t index,
+    rnic_cm_memory_access_record* out_record);
+int rnic_cm_metadata_accounting(
+    rnic_cm_device* device,
+    rnic_cm_metadata_accounting_set* out_accounting);
 
 /* Writes the transaction trace: one line per stimulus and per observed
  * transition, each stamped in picoseconds. */

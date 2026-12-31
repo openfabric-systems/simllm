@@ -297,6 +297,12 @@ std::string renderRnicHwProfileJson(const RnicHwProfile& profile) {
         out, "firmware_counter_variant",
         toString(profile.firmware_counter_variant), e.firmware_counter_variant);
 
+    if (profile.exact_wire_headers) {
+        appendBool(
+            out, "exact_wire_headers", profile.exact_wire_headers,
+            e.exact_wire_headers);
+    }
+
     if (!out.empty() && out.back() == ',') {
         out.pop_back();
     }
@@ -331,6 +337,45 @@ bool findRnicHwProfile(const std::string& name, RnicHwProfile* out) {
         return true;
     }
     return false;
+}
+
+std::uint64_t computeRocev2PacketHeaderBytes(
+    std::uint8_t roce_opcode,
+    std::uint64_t packet_index,
+    std::uint64_t packet_count) {
+    if (packet_count == 0 || packet_index >= packet_count
+        || roce_opcode > kRocev2OpcodeUdSendWithImm) {
+        throw std::invalid_argument(
+            "invalid RoCEv2 opcode or packet position for header accounting");
+    }
+    std::uint64_t bytes = kRocev2BaseWireHeaderBytes;
+    const bool is_write = roce_opcode == kRocev2OpcodeRdmaWrite
+        || roce_opcode == kRocev2OpcodeRdmaWriteWithImm;
+    const bool is_ud = roce_opcode == kRocev2OpcodeUdSend
+        || roce_opcode == kRocev2OpcodeUdSendWithImm;
+    const bool has_imm = roce_opcode == kRocev2OpcodeSendWithImm
+        || roce_opcode == kRocev2OpcodeRdmaWriteWithImm
+        || roce_opcode == kRocev2OpcodeUdSendWithImm;
+    if (is_write && packet_index == 0) {
+        bytes += kRocev2RethBytes;
+    } else if (is_ud) {
+        bytes += kRocev2DethBytes;
+    }
+    if (has_imm && (packet_index + 1 == packet_count)) {
+        bytes += kRocev2ImmDtBytes;
+    }
+    return bytes;
+}
+
+bool triggersAnom02TwoSgeSendSplit(
+    std::uint8_t roce_opcode,
+    std::uint32_t sge_count,
+    std::uint64_t payload_bytes,
+    std::uint64_t mtu_bytes) noexcept {
+    const bool is_rc_send = roce_opcode == kRocev2OpcodeSend
+        || roce_opcode == kRocev2OpcodeSendWithImm;
+    return is_rc_send && sge_count == 2 && payload_bytes == 1024
+        && mtu_bytes > 512;
 }
 
 }  // namespace simllm::rnic

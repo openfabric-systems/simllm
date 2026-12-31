@@ -209,16 +209,27 @@ backend submodules.
   failing closed ([control & NIC-pacer study](../../examples/rnic_cmodel_nic_pacer_control_v1/RESULTS.md),
   closing BACK-55). `rnic_cmodel_dpi.h` and `rnic_cmodel_dpi.svh`
   (`package rnic_cmodel_dpi_pkg`) add the IEEE 1800-2017 SystemVerilog DPI-C
-  import declarations (`28` `extern "C"` functions over `chandle`, `string`,
-  fixed-width scalars, and `14` flat `8`-byte-aligned zero-padding structs with
+  import declarations (`35` `extern "C"` functions over `chandle`, `string`,
+  fixed-width scalars, and `17` flat `8`-byte-aligned zero-padding structs with
   zero unpacked arrays) plus the append-only stimulus trace reader and
-  transaction-by-transaction timestamp and `68`-counter comparator
+  transaction-by-transaction timestamp and `69`-counter comparator
   (`rnic_dpi_replay_open`, `rnic_dpi_replay_step`, `rnic_dpi_replay_compare_dut`,
-  `rnic_dpi_replay_trace_file`, `rnic_dpi_counter_by_name`), localizing any
-  divergence to the exact `1`-based first differing line and running from a
-  strict ISO C11 driver in native `ctest` without a SystemVerilog simulator
-  ([DPI-C trace replay study](../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md),
-  closing BACK-59).
+  `rnic_dpi_replay_trace_file`, `rnic_dpi_counter_by_name` paired with C-facade
+  `rnic_cm_counter_count`, `rnic_cm_counter_name`, and `rnic_cm_counter`),
+  localizing any divergence to the exact `1`-based first differing line and
+  running from a strict ISO C11 driver in native `ctest` without a SystemVerilog
+  simulator ([DPI-C trace replay study](../../examples/rnic_cmodel_dpic_replay_v1/RESULTS.md),
+  closing BACK-59). Both boundaries expose `tx_inflight_packets` and per-scenario
+  `(max_inflight_wqes, max_inflight_bytes, max_inflight_packets)` window limits
+  (`rnic_cm_set_inflight_limits` and `rnic_dpi_set_inflight_limits`), opt-in
+  `exact_wire_headers` per-opcode and packet-position RoCEv2 wire framing plus
+  the `ANOM-02` two-SGE `512 B` RC `SEND` packetizer split (closing the `REF-5`
+  and `REF-10` wire-byte gaps to `0 B` while leaving default flat `64 B` preset
+  hashes and slice-B/C/D rows untouched), and read-only `HostMemoryAccessRecord`
+  stage iteration (`[Mkey, Mpt, Mtt]` vs `QueuePageList`) plus `MttMpt` and
+  `QpcIcm` metadata transaction accounting
+  ([facade extensions study](../../examples/rnic_cmodel_facade_extensions_v1/RESULTS.md),
+  closing BACK-63, BACK-65, and BACK-67).
 - `RnicHwTxRxSession` (`simllm/rnic/rnic_hw_pipeline.h`,
   `simllm-rnic-hw-tx-rx-pipeline-results-v1`): the structural TX and RX hardware
   pipeline and three-boundary fault-injection session. Models WQE decode,
@@ -1746,20 +1757,6 @@ created" statement stands and refers to different, never-registered work.
   over a sweep of offered rates yields a queue-depth estimate that agrees with
   the 5.2 MB fill estimate within 25 percent, and the disagreement between the
   three estimators is reported rather than averaged away.
-- BACK-65 (Precision; P2; S): exact per-packet header bytes as a profile
-  option. The flat `wire_header_bytes` charge of 64 stands in for a RoCEv2
-  header set whose size depends on opcode and packet position (Ethernet,
-  IPv4, UDP, BTH, then RETH for the first WRITE packet or DETH for UD,
-  immediate data when present, ICRC and FCS), and the packetizer contract fixes
-  those sizes so the RTL charges them exactly; a byte-level comparison
-  therefore diverges by up to a few tens of bytes per packet. Acceptance: a
-  profile switch selects exact accounting per opcode and position, the default
-  stays the flat charge so no calibrated row moves, the packetizer stage
-  applies the ANOM-02 segmentation rule of the Ollanox packetizer contract
-  (an observed behaviour recorded in the ConnectX-5 anomaly ledger) with a
-  test that pins its trigger condition, and the wire-byte gap the Ollanox
-  packetizer harness records against REF-5 and REF-10 closes to zero under
-  the exact profile.
 - BACK-66 (Precision; P2; M): expose the reaction point's internal state and
   refine its recovery. The Ollanox reaction-point plan compares its DCQCN
   state against the model, but the facade reports only the current rate,
@@ -2011,17 +2008,6 @@ created" statement stands and refers to different, never-registered work.
   three of the measured 73 in the cell that matches the campaign's
   configuration, without changing the requester's recovery behaviour, which the
   slice-C rows pin byte for byte.
-- BACK-63 (Completeness; P2; S): expose in-flight packet occupancy and the
-  in-flight scenario limits through the facade. The Ollanox scheduler plan
-  compares its per-QP window against the model, and the facade reports
-  `tx_inflight_wqes` and `tx_inflight_bytes` but not packet slots, so the RTL
-  harness reconstructs packet occupancy from its own issue and release
-  ledgers, which is a comparison of the harness against itself. Acceptance:
-  `rnic_cm_counter_set` carries `tx_inflight_packets`, the limits
-  `max_inflight_wqes`, `max_inflight_bytes` and `max_inflight_packets` are
-  settable per scenario through the C facade and its DPI-C shim, the new
-  counter is read by name through `rnic_cm_counter` and counted by
-  `rnic_cm_counter_count`, and the slice-C rows do not move.
 - BACK-64 (Completeness; P2; M): receive-side refinements the RTL contracts
   ask for. Four items, each behind the receive configuration so the calibrated
   rows are untouched: `rx_write_requests` counts WRITE opcodes only rather
@@ -2036,15 +2022,6 @@ created" statement stands and refers to different, never-registered work.
   external events with their token rules (extent events on the flow-extent
   port, packet events on the packetized port, exactly one answer per reported
   token), which the RTL bridge relies on and had to rediscover.
-- BACK-67 (Completeness; P2; S): read the host-memory access ledger through
-  the facade. The model records every host-memory access with its logical
-  translation stages (`Mkey`, `Mpt`, `Mtt`), the allocation key, page index,
-  client id and client token in `HostMemoryAccessRecord`, but the declared
-  DPI calls do not expose them, so the Ollanox translation block can compare
-  its lookups only against a checker of its own. Acceptance: a read-only
-  iterator over the ledger and the class-4 metadata transaction accounting
-  are exported through the C facade and the DPI shim, with a test that walks
-  one registered region's accesses and reproduces the stage sequence.
 
 ## Backend-repo follow-ups (tracked here, executed in their repos)
 

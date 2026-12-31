@@ -1,0 +1,336 @@
+{
+  "behavioral_instances": {
+    "observed": {
+      "B1_inflight_window_axis_sweep_wqes_bytes_packets": {
+        "bounds_held": true,
+        "byte_caps": [
+          4096,
+          8192,
+          16384
+        ],
+        "byte_goodput_gbps": [
+          12.4254,
+          24.4089,
+          46.6112
+        ],
+        "byte_peak_inflight_packets": [
+          1,
+          2,
+          4
+        ],
+        "packet_caps": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "packet_goodput_gbps": [
+          12.4254,
+          24.4089,
+          46.6112,
+          79.9208
+        ],
+        "packet_peak_inflight_packets": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "strictly_increasing_goodput": true,
+        "wqe_caps": [
+          1,
+          2,
+          4
+        ],
+        "wqe_goodput_gbps": [
+          21.7594,
+          41.8975,
+          75.1545
+        ],
+        "wqe_peak_inflight_packets": [
+          2,
+          4,
+          8
+        ]
+      },
+      "B2_dynamic_per_scenario_set_inflight_limits_parity": {
+        "cm_peak_inflight_packets": [
+          1,
+          2,
+          6
+        ],
+        "dpi_peak_inflight_packets": [
+          1,
+          2,
+          6
+        ],
+        "fresh_endpoint_span_residual_ps": 0
+      },
+      "B3_mtu_and_opcode_exact_vs_flat_wire_overhead_sweep": {
+        "mtus": [
+          512,
+          1024,
+          2048,
+          4096
+        ],
+        "rdma_write_delta_vs_flat_bytes": [
+          -48,
+          -16,
+          0,
+          8
+        ],
+        "rdma_write_exact_wire_bytes": [
+          18384,
+          17392,
+          16896,
+          16648
+        ],
+        "rdma_write_imm_delta_vs_flat_bytes": [
+          -44,
+          -12,
+          4,
+          12
+        ],
+        "rdma_write_imm_exact_wire_bytes": [
+          18388,
+          17396,
+          16900,
+          16652
+        ],
+        "send_delta_vs_flat_bytes": [
+          -64,
+          -32,
+          -16,
+          -8
+        ],
+        "send_exact_wire_bytes": [
+          18368,
+          17376,
+          16880,
+          16632
+        ],
+        "wire_bytes_rise_as_mtu_decreases": true
+      },
+      "B4_anom02_two_sge_512b_goodput_and_packet_rate_shift": {
+        "control_1sge_send_packets": 256,
+        "control_1sge_send_span_ps": 65891472,
+        "control_1sge_send_wire_bytes": 278016,
+        "control_2sge_write_packets": 256,
+        "control_2sge_write_wire_bytes": 282112,
+        "two_sge_send_packets": 512,
+        "two_sge_send_span_ps": 65938036,
+        "two_sge_send_wire_bytes": 293888
+      },
+      "B5_host_memory_batch_and_page_size_scaling_via_facade_and_dpi": {
+        "all_cells_exact": true,
+        "batch_sizes": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "mtt_mpt_transactions_per_wqe": 4,
+        "mtt_mpt_useful_bytes_per_wqe": 88,
+        "page_sizes": [
+          4096,
+          2097152
+        ],
+        "qpc_icm_transactions_per_wqe": 1,
+        "qpc_translation_stages": 0
+      },
+      "B6_cx5_vs_cx7_exact_header_and_packet_window_4x_scaling": {
+        "cx5_packets": 128,
+        "cx5_span_ps": 42898972,
+        "cx5_wire_bytes": 532980,
+        "cx7_packets": 128,
+        "cx7_span_ps": 10724743,
+        "cx7_wire_bytes": 532980,
+        "scale_ratio": 4.0,
+        "wire_byte_difference": 0
+      }
+    },
+    "passed": {
+      "B1_inflight_window_axis_sweep_wqes_bytes_packets": true,
+      "B2_dynamic_per_scenario_set_inflight_limits_parity": true,
+      "B3_mtu_and_opcode_exact_vs_flat_wire_overhead_sweep": true,
+      "B4_anom02_two_sge_512b_goodput_and_packet_rate_shift": true,
+      "B5_host_memory_batch_and_page_size_scaling_via_facade_and_dpi": true,
+      "B6_cx5_vs_cx7_exact_header_and_packet_window_4x_scaling": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "observed": {
+      "E1_inflight_packet_window_and_named_counter_parity": {
+        "all_caps_exact": true,
+        "packet_caps": [
+          1,
+          2,
+          3,
+          5
+        ],
+        "terminal_inflight_packets": 0,
+        "total_named_counters": 69,
+        "total_packets": 16
+      },
+      "E2_exact_rocev2_per_opcode_and_position_header_table": {
+        "rc_send_2pkt_headers": [
+          62,
+          62
+        ],
+        "rc_send_2pkt_wire_bytes": 8316,
+        "rc_send_imm_2pkt_headers": [
+          62,
+          66
+        ],
+        "rc_send_imm_2pkt_wire_bytes": 8320,
+        "rc_write_3pkt_headers": [
+          78,
+          62,
+          62
+        ],
+        "rc_write_3pkt_wire_bytes": 12490,
+        "rc_write_imm_1pkt_headers": [
+          82
+        ],
+        "rc_write_imm_1pkt_wire_bytes": 4178,
+        "rc_write_imm_3pkt_headers": [
+          78,
+          62,
+          66
+        ],
+        "rc_write_imm_3pkt_wire_bytes": 12494,
+        "ud_send_1pkt_headers": [
+          70
+        ],
+        "ud_send_1pkt_wire_bytes": 1094,
+        "ud_send_imm_1pkt_headers": [
+          74
+        ],
+        "ud_send_imm_1pkt_wire_bytes": 1098
+      },
+      "E3_anom02_two_sge_512b_send_segmentation_and_ref5_ref10_zero_gap": {
+        "control_1sge_1024b_send_packets": 1,
+        "control_1sge_1024b_send_wire_bytes": 1086,
+        "control_2sge_1024b_write_packets": 1,
+        "control_2sge_1024b_write_wire_bytes": 1102,
+        "control_2sge_2048b_send_packets": 1,
+        "control_2sge_2048b_send_wire_bytes": 2110,
+        "ref10_exact_gap_bytes": 0,
+        "ref10_exact_offsets": [
+          0,
+          512
+        ],
+        "ref10_exact_packets": 2,
+        "ref10_exact_wire_bytes": 1148,
+        "ref10_flat_unsegmented_wire_bytes": 1088,
+        "ref5_exact_gap_bytes": 0,
+        "ref5_exact_wire_bytes": 16648,
+        "ref5_flat_wire_bytes": 16640
+      },
+      "E4_host_memory_access_ledger_stage_sequence_and_mtt_mpt_accounting": {
+        "access_record_count": 4,
+        "data_region_allocation_id": 16,
+        "data_region_mkey": 77,
+        "data_region_page_index": 1,
+        "data_region_stages": [
+          "mkey",
+          "mpt",
+          "mtt"
+        ],
+        "data_region_translation_tx_count": 2,
+        "mtt_mpt_transactions": 4,
+        "mtt_mpt_useful_bytes": 88,
+        "order_and_dpi_parity_exact": true,
+        "qpc_icm_transactions": 1,
+        "qpc_icm_useful_bytes": 256
+      },
+      "E5_dpi_trace_replay_roundtrip_with_69_counters_and_exact_headers": {
+        "first_diff_line": 0,
+        "lines_replayed": 128,
+        "per_transaction_counter_mismatches": 0,
+        "replay_status": 0,
+        "total_counters_verified": 69
+      }
+    },
+    "passed": {
+      "E1_inflight_packet_window_and_named_counter_parity": true,
+      "E2_exact_rocev2_per_opcode_and_position_header_table": true,
+      "E3_anom02_two_sge_512b_send_segmentation_and_ref5_ref10_zero_gap": true,
+      "E4_host_memory_access_ledger_stage_sequence_and_mtt_mpt_accounting": true,
+      "E5_dpi_trace_replay_roundtrip_with_69_counters_and_exact_headers": true
+    }
+  },
+  "expectations_sha256": "b9947edca48ff495f56a2c351ddb23ac75e09594e86cdb4e7eca38fbc29e17c6",
+  "fatal_guards": {
+    "G1_provenance": {
+      "expectations_sha256": "b9947edca48ff495f56a2c351ddb23ac75e09594e86cdb4e7eca38fbc29e17c6",
+      "freeze_ancestry_ok": true,
+      "freeze_commit": "f9645632b6133aa56323ffbf90245f804a7ceec0",
+      "git_dirty": false,
+      "git_head": "a56a89ed0c9b59abfd90cebbe77ee21b4ef224e2"
+    },
+    "G2_ctest": {
+      "ctest_passed": true,
+      "ctest_summary_tail": [
+        "100% tests passed, 0 tests failed out of 17",
+        "",
+        "Total Test time (real) =   0.12 sec"
+      ]
+    },
+    "G3_to_G6_probe": {
+      "G3_svh_and_c_header_dpi_signature_and_struct_layout_bijection": true,
+      "G4_default_flat_profile_sha256_and_slice_c_d_rows_preserved": true,
+      "G5_zero_late_releases_and_byte_conservation_across_all_cells": true,
+      "G6_host_memory_ledger_and_metadata_accounting_read_only_determinism": true,
+      "cells_checked": 90,
+      "cx5_100g_sha256": "6c0e87b190d283b40b7a55d52f0eb2fd0dc7a41980431824ea49810fccc315fe",
+      "cx7_400g_sha256": "343f4f9aecbf6181e90fee3a76ef490ec4fdd5286e2a9fec1b9e76df0986e896",
+      "total_late_releases": 0
+    },
+    "passed": {
+      "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree": true,
+      "G2_native_rnic_ctest_including_pure_c11_dpi_driver_clean": true,
+      "G3_svh_and_c_header_dpi_signature_and_struct_layout_bijection": true,
+      "G4_default_flat_profile_sha256_and_slice_c_d_rows_preserved": true,
+      "G5_zero_late_releases_and_byte_conservation_across_all_cells": true,
+      "G6_host_memory_ledger_and_metadata_accounting_read_only_determinism": true
+    }
+  },
+  "provenance": {
+    "binary_digests": {
+      "simllm_rnic_cmodel_facade_extensions_probe_sha256": "625208e6c73b6aff37aa9329825321cda0cb380aaadec2e6f42ef98167feba52",
+      "simllm_rnic_cmodel_test_sha256": "c1cac3a651f3d9d99af752d66c87c2f7865d7ab250ff10119d0f3da3fa60bb30",
+      "simllm_rnic_dpi_c_test_sha256": "05cfd36dd846750000e34a6acc70cb10844c7198de2bcad8d4fa58d4deea006b"
+    },
+    "expectations_sha256": "b9947edca48ff495f56a2c351ddb23ac75e09594e86cdb4e7eca38fbc29e17c6",
+    "freeze_commit": "f9645632b6133aa56323ffbf90245f804a7ceec0",
+    "git_dirty": false,
+    "git_head": "a56a89ed0c9b59abfd90cebbe77ee21b4ef224e2"
+  },
+  "refusal_controls": {
+    "R1_unknown_or_null_named_counter_rejected_on_c_and_dpi": true,
+    "R2_set_inflight_limits_refused_without_packetization_or_while_active": true,
+    "R3_invalid_wqe_opcode_rejected_without_mutating_counters": true,
+    "R4_ud_send_above_operating_mtu_rejected_fail_closed": true,
+    "R5_invalid_exact_wire_headers_flag_rejected": true,
+    "R6_host_memory_out_of_range_or_null_ledger_query_rejected": true,
+    "R7_host_memory_invalid_mkey_or_out_of_bounds_offset_rejected": true,
+    "R8_host_memory_bad_geometry_rejected_at_create": true
+  },
+  "schema": "simllm-rnic-cmodel-facade-extensions-results-v1",
+  "study_id": "rnic_cmodel_facade_extensions_v1",
+  "summary": {
+    "exact_oracles_passed": "5/5",
+    "fatal_guards_held": "6/6",
+    "prospective_behavioral_passed": "6/6",
+    "refusal_controls_passed": "8/8"
+  },
+  "task_ids": [
+    "BACK-63",
+    "BACK-65",
+    "BACK-67"
+  ],
+  "verdict": "PASS",
+  "void": false
+}

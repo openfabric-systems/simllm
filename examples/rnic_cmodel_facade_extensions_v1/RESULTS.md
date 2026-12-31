@@ -1,0 +1,67 @@
+# `rnic_cmodel_facade_extensions_v1` Results (`BACK-63`, `BACK-65`, and `BACK-67`)
+
+## Provenance and Pre-Registration
+
+- **Tasks closed:** `BACK-63` (`Completeness; P2; S`), `BACK-65` (`Precision; P2; S`), and `BACK-67` (`Completeness; P2; S`)
+- **Calibration claim:** `false` (C-facade and IEEE 1800-2017 SystemVerilog DPI-C boundary extensions for in-flight packet occupancy and per-scenario window limits, opt-in exact per-packet RoCEv2 wire-header accounting plus `ANOM-02` two-SGE `512 B` `SEND` segmentation, and read-only `HostMemoryAccessRecord` ledger iteration plus `MttMpt` and `QpcIcm` metadata transaction accounting; no new silicon campaign is claimed)
+- **Pure expectations-only freeze commit:** `f9645632b6133aa56323ffbf90245f804a7ceec0` (ancestor of run commits `e96d27b5` and `a56a89ed`; touched only `examples/rnic_cmodel_facade_extensions_v1/{.gitattributes,expectations.json,expectations.md}`)
+- **Frozen `expectations.json` LF-normalized SHA-256:** `b9947edca48ff495f56a2c351ddb23ac75e09594e86cdb4e7eca38fbc29e17c6`
+- **External run history (all runs preserved untouched outside the checkout):**
+  - `run1` (commit `e96d27b5c1bdb6ab0fa37e47dd9e18d35d0de8aa`, `results.json` SHA-256 `dd5189d6af3eaa1411207f9ac8cfe852644d50e421a328c099343fad709b1401`): **`VOID`** (`fatal_guards=5/6`, `exact_oracles=5/5`, `prospective_behavioral=5/6`, `refusal_controls=8/8`). All five exact oracles (`E1..E5`) and all eight refusal controls (`R1..R8`) passed on first execution, while `G5` reported `total_late_releases = 303` and `B2` reported `fresh_endpoint_span_residual_ps = 1`. Root causes: (1) `RnicTxPipeline::onDownstreamEvent` previously updated `window_open_ps_ = event.event_time_ps` only when the final packet of an extent completed, omitting mid-extent packet deliveries that reopened a blocked `max_inflight_packets` or sub-message `max_inflight_bytes` window (`96 + 6 + 153 + 48 = 303` mid-extent window reopens across `E1`, `E5`, `B1`, and `B2`); and (2) `setRnicTxPipelineInflightLimits` did not clear the idle `RateGate` integer-division fractional remainders (`qp_bits_.remainder`, `nic_bits_.remainder`) between scenarios, carrying a sub-picosecond accumulator into scenario 2 (`1 ps` span offset out of `21.4 ms`).
+  - `run2` (commit `a56a89ed0c9b59abfd90cebbe77ee21b4ef224e2`, `results.json` SHA-256 `fc9b1f07119fa93f5f3d834204f90bb3b6ffbe37c50800b84e907f0991cdf0a8`, tracked copy at [`results.json`](results.json)): **`VERDICT: PASS`** after updating `window_open_ps_` whenever a retiring packet unblocks a window-stalled queue head and zeroing idle pacer fractional remainders on `setRnicTxPipelineInflightLimits` (`fatal_guards=6/6`, `exact_oracles=5/5`, `prospective_behavioral=6/6`, `refusal_controls=8/8`, held in separate evidence classes and never summed).
+
+## Reproduction
+
+```bash
+python3 examples/rnic_cmodel_facade_extensions_v1/run_study.py --output-dir ../simllm_back63_65_67_repro
+```
+
+## Unscored Fatal Guards (`6/6` held)
+
+| Guard ID | Contract | Observed | Held |
+|---|---|---|---|
+| `G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree` | `expectations.json` LF SHA-256 equals `b9947edc...`, freeze commit `f9645632...` is an ancestor of `HEAD` and the last commit touching `expectations.json`, `--output-dir` lies outside the repository, and the worktree is clean | `freeze_ancestry_ok=true`, `git_dirty=false`, `expectations_sha256=b9947edc...` | `true` |
+| `G2_native_rnic_ctest_including_pure_c11_dpi_driver_clean` | Standalone Release CMake build with `-DSIMLLM_RNIC_WARNINGS_AS_ERRORS=ON` and full `ctest` suite (`17/17` targets including strict ISO C11 `simllm_rnic_dpi_c_test`) pass cleanly | `ctest_passed=true` (`17/17` in `0.12 s`) | `true` |
+| `G3_svh_and_c_header_dpi_signature_and_struct_layout_bijection` | Exact 1-to-1 bijection across `rnic_cmodel_dpi.svh` and `rnic_cmodel_dpi.h` (`35` `extern "C"` functions, `17` zero-padding `8`-byte-aligned structs, `69` named counters matching `rnic_cm_counter_name` index by index) | `dpi_contract_ok=true`, `counter_names_match=true` (`69/69`) | `true` |
+| `G4_default_flat_profile_sha256_and_slice_c_d_rows_preserved` | `kConnectX5_100G` and `kConnectX7_400G` keep `exact_wire_headers == false` (`6c0e87b1...` and `343f4f9a...` unchanged, zero floats in JSON), and default flat `64 B` wire headers keep `16,640 B` on `16,384 B` `RDMA_WRITE` and `1,088 B` unsegmented on `1,024 B` 2-SGE `SEND` at `0 ps` completion delta | `cx5_100g_sha256=6c0e87b1...`, `cx7_400g_sha256=343f4f9a...`, flat `16,640 B` and `1,088 B` preserved | `true` |
+| `G5_zero_late_releases_and_byte_conservation_across_all_cells` | `tx_late_releases == 0` and exact `tx_payload_bytes` and `tx_wire_bytes` conservation across all `90` C-facade and DPI-C study cells | `cells_checked=90`, `total_late_releases=0`, `all_byte_conserved=true` | `true` |
+| `G6_host_memory_ledger_and_metadata_accounting_read_only_determinism` | Repeated C-facade and DPI-C queries to `memory_access_count`, `memory_access_at`, and `metadata_accounting` return bit-identical records without mutating any of the `69` counters or `next_event_ps` | `read_only_determinism_ok=true` | `true` |
+
+## Exact Deterministic Oracles (`5/5` passed)
+
+| Oracle ID | Frozen Expectation | Observed | Passed |
+|---|---|---|---|
+| `E1_inflight_packet_window_and_named_counter_parity` | Across `K in {1, 2, 3, 5}` (`4` WQEs of `16,384 B` = `16` packets at MTU `4096`), withholding completions on C and DPI-C caps `tx_inflight_packets == K`, `tx_inflight_bytes == 4096 * K`, `tx_inflight_wqes == ceil(K / 4)`, named counter queries `== K` (`69` total counters), and sliding completions drains all `16` packets to `0` | `all_caps_exact=true`, `packet_caps=[1, 2, 3, 5]`, `total_named_counters=69`, `total_packets=16`, `terminal_inflight_packets=0` | `true` |
+| `E2_exact_rocev2_per_opcode_and_position_header_table` | Under `exact_wire_headers=1` on `cx5_100g` (`MTU=4096`), per-packet RoCEv2 headers equal `[62, 62]` (`SEND`), `[62, 66]` (`SEND_WITH_IMM`), `[78, 62, 62]` (`RDMA_WRITE`), `[82]` and `[78, 62, 66]` (`RDMA_WRITE_WITH_IMM` `1`-pkt and `3`-pkt), `[70]` (`UD_SEND`), and `[74]` (`UD_SEND_WITH_IMM`) | `[62, 62]` (`8,316 B`), `[62, 66]` (`8,320 B`), `[78, 62, 62]` (`12,490 B`), `[82]` (`4,178 B`), `[78, 62, 66]` (`12,494 B`), `[70]` (`1,094 B`), `[74]` (`1,098 B`) | `true` |
+| `E3_anom02_two_sge_512b_send_segmentation_and_ref5_ref10_zero_gap` | `REF-5` (`16,384 B` `4`-pkt `RDMA_WRITE` = `16,648 B` exact vs `16,640 B` flat) and `REF-10` (`ANOM-02` `1,024 B` `2`-SGE `SEND` segmented into `2` packets `[574, 574] = 1,148 B` at offsets `[0, 512]` vs `1,088 B` flat) close to `0 B` gap, while `1`-SGE `1,024 B` `SEND` (`1,086 B`), `2`-SGE `1,024 B` `RDMA_WRITE` (`1,102 B`), and `2`-SGE `2,048 B` `SEND` (`2,110 B`) stay `1` packet | `ref5_exact_wire_bytes=16,648` (`gap=0 B`), `ref10_exact_packets=2` at offsets `[0, 512]`, `ref10_exact_wire_bytes=1,148` (`gap=0 B`), controls `1,086`, `1,102`, `2,110 B` (`1` pkt each) | `true` |
+| `E4_host_memory_access_ledger_stage_sequence_and_mtt_mpt_accounting` | `1` signaled `64 B` WQE targeting page `1` (`offset=4096`) of a `2`-page registered `DataRegion` (`allocation_id=16`, `mkey=77`) yields `4` device DMA records `[SqRing(QueuePageList), QpcIcm(), DataRegion(mkey, mpt, mtt; page_index=1, tx_count=2), CqRing(QueuePageList)]` with `mtt_mpt_transactions=4` (`88 B`) and `qpc_icm_transactions=1` (`256 B`) across C and DPI-C | `access_record_count=4`, `data_region_stages=["mkey", "mpt", "mtt"]`, `page_index=1`, `mkey=77`, `translation_tx_count=2`, `mtt_mpt=(4, 88 B)`, `qpc_icm=(1, 256 B)` | `true` |
+| `E5_dpi_trace_replay_roundtrip_with_69_counters_and_exact_headers` | Multi-opcode trace (`SEND`, `SEND_WITH_IMM`, `RDMA_WRITE`, `RDMA_WRITE_WITH_IMM`, `UD_SEND`, and `2`-SGE `1,024 B` `ANOM-02` `SEND`) recorded with `max_inflight_packets=2` and `exact_wire_headers=1` replays via `rnic_dpi_replay_trace_file` and interactive `rnic_dpi_replay_compare_dut` with `0` diff lines across all `69` counters | `lines_replayed=128`, `first_diff_line=0`, `per_transaction_counter_mismatches=0`, `total_counters_verified=69` | `true` |
+
+## Prospective Behavioral Instances (`6/6` passed)
+
+| Instance ID | Frozen Band / Relation | Observed | Passed |
+|---|---|---|---|
+| `B1_inflight_window_axis_sweep_wqes_bytes_packets` | Across `max_inflight_wqes in {1, 2, 4}`, `max_inflight_bytes in {4096, 8192, 16384}`, and `max_inflight_packets in {1, 2, 4, 8}` (`32` WQEs of `8,192 B` on `cx5_100g`), goodput rises strictly monotonically and peak `tx_inflight_packets` respects every cap | WQE caps `[21.7594, 41.8975, 75.1545] Gb/s` (peaks `[2, 4, 8]`), byte caps `[12.4254, 24.4089, 46.6112] Gb/s` (peaks `[1, 2, 4]`), packet caps `[12.4254, 24.4089, 46.6112, 79.9208] Gb/s` (peaks `[1, 2, 4, 8]`) | `true` |
+| `B2_dynamic_per_scenario_set_inflight_limits_parity` | Sequential reconfiguration `(1, 0, 1) -> (2, 8192, 2) -> (4, 0, 6)` on one endpoint via `rnic_cm_set_inflight_limits` and `rnic_dpi_set_inflight_limits` matches fresh endpoints at `0 ps` span residual with peaks `[1, 2, 6]` | `cm_peak_inflight_packets=[1, 2, 6]`, `dpi_peak_inflight_packets=[1, 2, 6]`, `fresh_endpoint_span_residual_ps=0` | `true` |
+| `B3_mtu_and_opcode_exact_vs_flat_wire_overhead_sweep` | Across `MTU in {512, 1024, 2048, 4096}` (`16,384 B` message), exact wire bytes rise as MTU decreases and shift vs flat `64 B` by `[-64, -32, -16, -8]` (`SEND`), `[-48, -16, 0, +8]` (`RDMA_WRITE`), and `[-44, -12, +4, +12]` (`RDMA_WRITE_WITH_IMM`) | `SEND` `[18368, 17376, 16880, 16632] B` (`[-64, -32, -16, -8]`), `WRITE` `[18384, 17392, 16896, 16648] B` (`[-48, -16, 0, 8]`), `WRITE_IMM` `[18388, 17396, 16900, 16652] B` (`[-44, -12, 4, 12]`) | `true` |
+| `B4_anom02_two_sge_512b_goodput_and_packet_rate_shift` | Streaming `256` messages of `1,024 B` (`exact_wire_headers=1`, `MTU=4096`): `2`-SGE `SEND` doubles `tx_packets` from `256` to `512` (`293,888` vs `278,016 B` wire) and increases issue span while `2`-SGE `RDMA_WRITE` emits `256` packets (`282,112 B`) | `1`-SGE `SEND`: `256` pkts (`278,016 B`, `65,891,472 ps`); `2`-SGE `SEND`: `512` pkts (`293,888 B`, `65,938,036 ps`); `2`-SGE `WRITE`: `256` pkts (`282,112 B`) | `true` |
+| `B5_host_memory_batch_and_page_size_scaling_via_facade_and_dpi` | Across `page_size_bytes in {4096, 2097152}` and signaled WQE batch `B in {1, 2, 4, 8}` (`4`-page `DataRegion`) on C and DPI-C: `4 * B` device DMA records, `4 * B` `MttMpt` transactions (`88 * B` useful bytes), `B` `QpcIcm` transactions (`0` QPC translation stages), and `[mkey, mpt, mtt]` on every `DataRegion` record | `all_cells_exact=true` across all `8` `(page_size, B)` pairs on both C facade and DPI-C | `true` |
+| `B6_cx5_vs_cx7_exact_header_and_packet_window_4x_scaling` | `64` multi-opcode `8,192 B` messages (`128` packets, `exact_wire_headers=1`, `max_inflight_packets=8`) on `cx7_400g` vs `cx5_100g` preserve `0 B` wire difference (`532,980 B`) and scale wire issue rate `4.00x` within `[3.98, 4.02]` | `cx5_span_ps=42,898,972`, `cx7_span_ps=10,724,743`, `scale_ratio=4.0000`, `wire_byte_difference=0` | `true` |
+
+## Fail-Closed Refusal Controls (`8/8` passed)
+
+| Refusal ID | Negative Stimulus | Observed | Passed |
+|---|---|---|---|
+| `R1_unknown_or_null_named_counter_rejected_on_c_and_dpi` | Null device, null name, null output pointer, or unknown counter name on `rnic_cm_counter` and `rnic_dpi_counter_by_name` | Returns `RNIC_CM_ERROR_ARGUMENT` | `true` |
+| `R2_set_inflight_limits_refused_without_packetization_or_while_active` | `set_inflight_limits` on `packetization=0` endpoint or while posted WQEs are active on C and DPI-C | Returns `RNIC_CM_ERROR_UNSUPPORTED` and `RNIC_CM_ERROR_STATE` | `true` |
+| `R3_invalid_wqe_opcode_rejected_without_mutating_counters` | WQE `opcode = 6` (`> RNIC_CM_OPCODE_UD_SEND_WITH_IMM`) on `rnic_cm_post` and `rnic_dpi_post` | Returns `RNIC_CM_ERROR_ARGUMENT` with `posted_wqes == 0` | `true` |
+| `R4_ud_send_above_operating_mtu_rejected_fail_closed` | `UD_SEND` and `UD_SEND_WITH_IMM` with `payload_bytes = 4097 > MTU` or `packetization = 0` | Returns `RNIC_CM_ERROR_ARGUMENT` with `posted_wqes == 0` | `true` |
+| `R5_invalid_exact_wire_headers_flag_rejected` | `exact_wire_headers = 2` on `rnic_cm_create`, `rnic_cm_profile_sha256`, and `rnic_dpi_create` | Returns `nullptr` and `RNIC_CM_ERROR_ARGUMENT` | `true` |
+| `R6_host_memory_out_of_range_or_null_ledger_query_rejected` | Null output pointers or out-of-range index on `rnic_cm_memory_access_count`, `rnic_cm_memory_access_at`, and `rnic_cm_metadata_accounting` | Returns `RNIC_CM_ERROR_ARGUMENT` | `true` |
+| `R7_host_memory_invalid_mkey_or_out_of_bounds_offset_rejected` | Wrong `mkey`, wrong `allocation_id`, out-of-bounds offset, or plain `rnic_cm_post` with positive payload on a host-memory endpoint | Returns `RNIC_CM_ERROR_ARGUMENT` | `true` |
+| `R8_host_memory_bad_geometry_rejected_at_create` | Null config, non-power-of-two page size (`3000`), `mkey = 0`, or `page_count = 0` on `rnic_cm_create_with_host_memory` | Returns `nullptr` | `true` |
+
+## Residual Accounting
+
+- `BACK-63`, `BACK-65`, and `BACK-67` close completely with zero newly deferred task IDs.
+- Remaining golden-model refinements stay scoped to their registered tasks: `BACK-62` (loss-burst `packet_seq_err` counting), `BACK-64` (receive-side `rx_write_requests`, MSN-bearing ACK coalescing, and `SEND` RQ / RNR NAK), `BACK-66` (reaction-point internal state counters and five-stage dual-gated DCQCN recovery), `BACK-57`, and `BACK-58`.
