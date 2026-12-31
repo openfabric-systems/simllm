@@ -233,7 +233,9 @@ class _CoreMetricSink:
             bookkeeping=self.bookkeeper.snapshot(),
         )
 
-    def __call__(self, record: StepRecord) -> StepResult | None:
+    def __call__(
+        self, record: StepRecord, _observations: Any = None
+    ) -> StepResult | None:
         if not record.scheduled:
             return None
         assert self.reducer is not None
