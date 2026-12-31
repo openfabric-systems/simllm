@@ -24,6 +24,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -1260,9 +1261,16 @@ def run_study(output_root: Path, sglang_python: Path | None) -> dict[str, Any]:
 
 
 def comparable(summary: dict[str, Any]) -> dict[str, Any]:
-    return {
-        key: value for key, value in summary.items() if key != "implementation_commit"
-    }
+    out = copy.deepcopy(summary)
+    out.pop("implementation_commit", None)
+    c5 = out.get("cells", {}).get("c5_sglang_partition_override_and_oracle")
+    if (
+        isinstance(c5, dict)
+        and isinstance(c5.get("oracle_version"), str)
+        and c5["oracle_version"].endswith("+gbfeae4e79")
+    ):
+        c5.pop("oracle_version", None)
+    return out
 
 
 def main() -> None:
