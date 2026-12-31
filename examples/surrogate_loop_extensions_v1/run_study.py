@@ -757,15 +757,15 @@ def _run_exact_behavioral_and_rejections() -> tuple[
 
     # E7 & E8: DEPLOY-17 wall-timed virtual-time isolation and +1 adjacent-step conformance
     reqs_w = (
-        SurrogateRequest("r0", 0, tuple(range(16)), 2),
+        SurrogateRequest("r0", 0, tuple(range(16)), 4),
         SurrogateRequest("r1", 0, tuple(range(50, 66)), 2),
         SurrogateRequest("r2", 1_000_000, tuple(range(100, 116)), 2),
         SurrogateRequest("r3", 2_000_000, tuple(range(150, 166)), 2),
     )
     ref_w = SurrogateServingLoop(
-        _loop_config(budget=64, max_num_seqs=2, blocks=12),
+        _loop_config(budget=64, max_num_seqs=4, blocks=16),
         reqs_w,
-        _pool(12),
+        _pool(16),
         _stamp(),
     ).run(step_sink=_pricer(1_000_000))
 
@@ -785,20 +785,20 @@ def _run_exact_behavioral_and_rejections() -> tuple[
     wall_jitter_res = SurrogateServingLoop(
         _loop_config(
             budget=64,
-            max_num_seqs=2,
-            blocks=12,
+            max_num_seqs=4,
+            blocks=16,
             wall_timed_admission=SurrogateWallTimedAdmissionConfig(
                 step_wall_quantum_ns=1_000,
                 wall_clock_ns=make_seq_clock(jitter_readings),
-                aggregate_batch_size_band=(1, 2),
+                aggregate_batch_size_band=(1, 4),
             ),
         ),
         reqs_w,
-        _pool(12),
+        _pool(16),
         _stamp(),
     ).run(step_sink=_pricer(1_000_000))
     rep_jitter = verify_wall_timed_conformance(
-        wall_jitter_res, ref_w, aggregate_batch_size_band=(1, 2), require_conformance=True
+        wall_jitter_res, ref_w, aggregate_batch_size_band=(1, 4), require_conformance=True
     )
 
     offset_readings = [
@@ -807,16 +807,16 @@ def _run_exact_behavioral_and_rejections() -> tuple[
     wall_offset_res = SurrogateServingLoop(
         _loop_config(
             budget=64,
-            max_num_seqs=2,
-            blocks=12,
+            max_num_seqs=4,
+            blocks=16,
             wall_timed_admission=SurrogateWallTimedAdmissionConfig(
                 step_wall_quantum_ns=1_000,
                 wall_clock_ns=make_seq_clock(offset_readings),
-                aggregate_batch_size_band=(1, 2),
+                aggregate_batch_size_band=(1, 4),
             ),
         ),
         reqs_w,
-        _pool(12),
+        _pool(16),
         _stamp(),
     ).run(step_sink=_pricer(1_000_000))
 
@@ -853,20 +853,20 @@ def _run_exact_behavioral_and_rejections() -> tuple[
     wall_adj_res = SurrogateServingLoop(
         _loop_config(
             budget=64,
-            max_num_seqs=2,
-            blocks=12,
+            max_num_seqs=4,
+            blocks=16,
             wall_timed_admission=SurrogateWallTimedAdmissionConfig(
                 step_wall_quantum_ns=1_000,
                 wall_clock_ns=make_seq_clock(adj_readings),
-                aggregate_batch_size_band=(1, 2),
+                aggregate_batch_size_band=(1, 4),
             ),
         ),
         reqs_w,
-        _pool(12),
+        _pool(16),
         _stamp(),
     ).run(step_sink=_pricer(1_000_000))
     rep_adj = verify_wall_timed_conformance(
-        wall_adj_res, ref_w, aggregate_batch_size_band=(1, 2), require_conformance=True
+        wall_adj_res, ref_w, aggregate_batch_size_band=(1, 4), require_conformance=True
     )
     shift_dict = dict(rep_adj.step_shifts_by_request)
     e8 = {
@@ -1011,6 +1011,8 @@ def _run_exact_behavioral_and_rejections() -> tuple[
         SurrogateRequest("hi1", 2_000_000, tuple(range(100, 116)), 2, priority=0),
         SurrogateRequest("hi2", 4_000_000, tuple(range(150, 166)), 2, priority=0),
         SurrogateRequest("hi3", 6_000_000, tuple(range(200, 216)), 2, priority=0),
+        SurrogateRequest("hi4", 8_000_000, tuple(range(250, 266)), 2, priority=0),
+        SurrogateRequest("hi5", 10_000_000, tuple(range(300, 316)), 2, priority=0),
     )
     low_waits: dict[int, int] = {}
     for q_ps in (500_000, 2_000_000, 10_000_000):
@@ -1181,26 +1183,26 @@ def _run_exact_behavioral_and_rejections() -> tuple[
         )
 
     # +2 step shift must fail conformance
-    two_step_readings = [0, 500, 800, 2_500, 3_500, 4_500, 5_500, 6_500]
+    two_step_readings = [0, 500, 800, 3_500, 4_500, 5_500, 6_500, 7_500]
     res_two_shift = SurrogateServingLoop(
         _loop_config(
             budget=64,
-            max_num_seqs=2,
-            blocks=12,
+            max_num_seqs=4,
+            blocks=16,
             wall_timed_admission=SurrogateWallTimedAdmissionConfig(
                 step_wall_quantum_ns=1_000,
                 wall_clock_ns=make_seq_clock(two_step_readings),
             ),
         ),
         reqs_w,
-        _pool(12),
+        _pool(16),
         _stamp(),
     ).run(step_sink=_pricer(1_000_000))
     rep_two_shift = verify_wall_timed_conformance(
-        res_two_shift, ref_w, aggregate_batch_size_band=(1, 2)
+        res_two_shift, ref_w, aggregate_batch_size_band=(1, 4)
     )
     rep_out_band = verify_wall_timed_conformance(
-        wall_adj_res, ref_w, aggregate_batch_size_band=(Fraction(19, 10), 2)
+        wall_adj_res, ref_w, aggregate_batch_size_band=(Fraction(39, 10), 4)
     )
     b4 = {
         "conformance_accepts_adjacent_and_rejects_two_step_or_out_of_band": (
@@ -1453,7 +1455,7 @@ def _run_exact_behavioral_and_rejections() -> tuple[
             lambda: verify_wall_timed_conformance(
                 res_two_shift,
                 ref_w,
-                aggregate_batch_size_band=(1, 2),
+                aggregate_batch_size_band=(1, 4),
                 require_conformance=True,
             ),
         ),
@@ -1462,7 +1464,7 @@ def _run_exact_behavioral_and_rejections() -> tuple[
             lambda: verify_wall_timed_conformance(
                 wall_adj_res,
                 ref_w,
-                aggregate_batch_size_band=(Fraction(19, 10), 2),
+                aggregate_batch_size_band=(Fraction(39, 10), 4),
                 require_conformance=True,
             ),
         ),
