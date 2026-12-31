@@ -1,0 +1,203 @@
+{
+  "schema": "simllm-deploy-planning-completeness-expectations-v1",
+  "study_id": "deploy_planning_completeness_v1",
+  "tasks": [
+    "DEPLOY-3",
+    "DEPLOY-6",
+    "DEPLOY-7",
+    "DEPLOY-9",
+    "DEPLOY-10"
+  ],
+  "calibration_claim": false,
+  "locked_files_sha256": {
+    "simllm/deploy/estimator.py": "e0cc9540b72090d490b3babcd71dbd4c5f946e16407aa1e52c233a93ac3678b2",
+    "simllm/deploy/frontier.py": "31e827288d8adcd4a48978b2f8d1295824e8497bc560c2e0a6a50680b853ef5e",
+    "examples/deployment_scan_v1/results.json": "05a6f627a770054687d3e01d5edbd867577b0345fb1bf5a559f43e5a1cfe2ffd",
+    "examples/frontier_comparison_v1/results.json": "c33154071d5e0275bd15d25813102b629a25eca702f98b527949b53b37728017",
+    "examples/frontier_comparison_v1/figures/frontier-comparison.pdf": "1f9f81fe5b077d37964d29285d722223f01c76f301445a29e2da3399468279e5",
+    "examples/frontier_comparison_v1/figures/frontier-comparison.png": "4c4058c6cc231f2d8e8768182a5ff828db8d760726afb855f0c8c7b2ebfe36bf",
+    "offline/calibration/model-inventories/d25471742a987e31d872dc6fbf8c60ee8746ba17eb25e95a245689064ed3a8d7.json": "d25471742a987e31d872dc6fbf8c60ee8746ba17eb25e95a245689064ed3a8d7",
+    "offline/calibration/model-inventories/c8832ba8ba21e49517b6b74e89554c2abdb0d9e76530f647a7849f3f8448ec56.json": "c8832ba8ba21e49517b6b74e89554c2abdb0d9e76530f647a7849f3f8448ec56"
+  },
+  "fatal_guards": [
+    "G1_pre_implementation_freeze_chronology_and_clean_tree",
+    "G2_locked_deploy_and_predecessor_study_digests",
+    "G3_zero_subprocess_on_single_process_and_isolated_comparison_lanes",
+    "G4_no_sglang_import_or_scheduler_authority_in_simllm_deploy"
+  ],
+  "exact_oracles": {
+    "E1_deploy3_sglang_disaggregated_candidate_key": {
+      "candidate_id": "sglang-qwen3-32b-p5x4-d3x4",
+      "framework": "sglang",
+      "model_id": "Qwen/Qwen3-32B-FP8",
+      "inventory_sha256": "d25471742a987e31d872dc6fbf8c60ee8746ba17eb25e95a245689064ed3a8d7",
+      "candidate_key": "99d573c748646c0e1ae7b78121085e91f86112c3b28b24d08946256bcb2e6d2b",
+      "disabled_returns_manual_identity": true
+    },
+    "E2_deploy3_sglang_combined_candidate_key_and_packing": {
+      "candidate_id": "sglang-qwen3-32b-comb-2x8",
+      "candidate_key": "11a3ad25c6d4c579038647d6a71dd55fed09b948feebaccd096da6a15cfb15fa",
+      "accepted": true,
+      "total_gpus": 16,
+      "total_nodes": 2
+    },
+    "E3_deploy6_disabled_core62_reproduction": {
+      "point_count": 18,
+      "max_abs_error_ps": 0,
+      "spot_analytical_step_ps": {
+        "b100-one-node-intra:1": 3448398380,
+        "b100-one-node-intra:32": 4257218560,
+        "h100-two-node-serialized:1": 8234981205,
+        "h100-two-node-serialized:32": 9535537623
+      }
+    },
+    "E4_deploy6_b200_local_profile_decode_crossover": {
+      "collectives_per_step": 128,
+      "payload_bytes_per_collective": 65536,
+      "batch_per_gpu": 8,
+      "tp2": {
+        "endpoint_bytes": 65536,
+        "kernel_floor_ps": 4260044800,
+        "intra_floor_ps": 1492221312,
+        "step_ps": 4260044800
+      },
+      "tp4": {
+        "endpoint_bytes": 98304,
+        "kernel_floor_ps": 2130022400,
+        "intra_floor_ps": 2195067776,
+        "step_ps": 2195067776
+      },
+      "tp8": {
+        "endpoint_bytes": 114688,
+        "kernel_floor_ps": 1065011200,
+        "intra_floor_ps": 4066021888,
+        "step_ps": 4066021888
+      }
+    },
+    "E5_deploy6_a100_cross_node_dedup_profile_pricing": {
+      "collectives_per_step": 128,
+      "payload_bytes_per_collective": 65536,
+      "participant_count": 2,
+      "realized_fixed_cost_per_collective_ps": 40140799,
+      "serialization_per_collective_ps": 170139348,
+      "fabric_floor_ps": 26915858816
+    },
+    "E6_deploy7_multiprocess_scan_byte_identity": {
+      "candidate_count": 240,
+      "batch_count": 6,
+      "workers": 4,
+      "chunk_size": 17,
+      "single_process_spawns": 0,
+      "canonical_json_identical": true
+    },
+    "E7_deploy9_disabled_frozen_comparison_reproduction": {
+      "candidate_count": 5070,
+      "candidate_keys_sha256": "cae60877627493e51f6dc8c0bdd757537c1b5e3cced628096379a4ada946e940",
+      "frontier_counts": {
+        "0.6": 13,
+        "0.8": 13,
+        "1.0": 14
+      },
+      "frontier_sha256": {
+        "0.6": "50b583aea49dbb59a097648740b00138d6a3fad138cce976d770d9bdee08aa83",
+        "0.8": "e1daf4aef2503b996d1f5a7c64ab08519377f214a30be703671006a2ec2463ed",
+        "1.0": "e458d5b1e7cd05b39975fe4359db11de90603754d1228b16b73b9b24f50d2c4f"
+      }
+    },
+    "E8_deploy9_generalized_widths_1_to_16_frontier": {
+      "widths": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "batches": [
+        1,
+        8,
+        32,
+        64,
+        128
+      ],
+      "candidate_count": 8475,
+      "sla_eligible_count": 4843,
+      "frontier_ids": [
+        "p-tp1-w13-d-tp16-w1-b128",
+        "p-tp1-w11-d-tp16-w1-b64",
+        "p-tp8-w1-d-tp16-w1-b32",
+        "p-tp2-w2-d-tp16-w1-b8",
+        "p-tp1-w1-d-tp16-w1-b1"
+      ],
+      "frontier_decode_step_ps": [
+        2273305600,
+        1344878933,
+        880665600,
+        532505600,
+        430958933
+      ]
+    },
+    "E9_deploy10_zero_adapter_preservation": {
+      "comparison_plot_data_sha256": "ea77362966cdbeda070c114be06a822f510321c5d6818086870cc904acefb90d",
+      "frontier_record_bytes_identical": true,
+      "tracked_figures_bytes_identical": true
+    },
+    "E10_deploy10_multi_adapter_isolation_proof": {
+      "adapters": [
+        "vllm-benchmark-serving-json-v1",
+        "sglang-bench-serving-jsonl-v1",
+        "external-planner-csv-v1"
+      ],
+      "all_rows_measured_external": true,
+      "intercepted_process_attempts": 0,
+      "external_terms_in_estimator_inputs": 0,
+      "external_terms_in_priced_stamps": 0,
+      "priced_record_invariant_under_adapter_mutation": true
+    }
+  },
+  "behavioral_families": {
+    "B1_sglang_vs_vllm_framework_neutral_pricing_parity": {
+      "expected_step_delta_ps": 0,
+      "distinct_candidate_keys": true
+    },
+    "B2_collective_profile_flips_small_batch_tp_optimum": {
+      "baseline_best_tp_at_b8": 8,
+      "profiled_best_tp_at_b8": 4,
+      "profiled_best_tp_at_b128": 8
+    },
+    "B3_multiprocess_chunk_and_worker_order_invariance": {
+      "worker_counts": [
+        1,
+        2,
+        4
+      ],
+      "chunk_sizes": [
+        1,
+        17,
+        64
+      ],
+      "all_canonical_records_identical": true
+    },
+    "B4_generalized_width_ordering_and_combined_pool_enumeration": {
+      "caller_order_preserved": true,
+      "combined_pool_candidates_priced": true
+    },
+    "B5_external_adapter_overlay_monotonic_and_y_only_preservation": {
+      "y_only_anchor_retains_none_x": true,
+      "paired_and_y_only_projected_without_pricing_drift": true
+    }
+  },
+  "refusal_controls": [
+    "R1_deploy3_non_sglang_inventory_rejected",
+    "R2_deploy3_scheduler_authority_fields_rejected",
+    "R3_deploy3_tampered_inventory_sha256_rejected",
+    "R4_deploy6_unattributed_collective_profile_rejected",
+    "R5_deploy6_unsupported_participant_width_or_payload_envelope_rejected",
+    "R6_deploy7_invalid_worker_or_chunk_config_rejected",
+    "R7_deploy9_unioned_or_unsourced_width_family_rejected",
+    "R8_deploy9_unavailable_model_work_width_rejected",
+    "R9_deploy9_unavailable_network_byte_partition_width_rejected",
+    "R10_deploy10_tampered_external_source_bytes_sha256_rejected",
+    "R11_deploy10_missing_tool_version_database_or_workload_pin_rejected",
+    "R12_deploy10_external_row_injected_into_isolated_pricing_rejected"
+  ]
+}

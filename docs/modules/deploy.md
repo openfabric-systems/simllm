@@ -103,6 +103,33 @@ backend, allocating a GPU or importing a serving framework.
   y-only anchors, then adds point-class marker metadata and Pareto-front
   emphasis. The installed scan and plot preparation are in-process closed
   forms with zero subprocesses.
+- Planning completeness extensions (`simllm.deploy.planning_extensions`,
+  leaving `estimator.py` and `frontier.py` byte-locked) add five opt-in
+  surfaces with byte-identical disabled paths: `candidate_from_sglang_inventory`
+  (`SglangRoleServerConfig`, `SglangCandidateBuildConfig`) builds strict
+  `DeploymentCandidate` specs from SGLang server-role configurations and
+  content-addressed `sglang` `ModelKernelInventory` records while rejecting
+  scheduler-authority knobs and keeping `sglang` unimported (`DEPLOY-3`);
+  `estimate_decode_step_with_collective_profile` and
+  `scan_with_collective_profile` (`CollectiveProfilePricingConfig`) connect
+  calibrated `CollectiveLatencyProfile` authorities (`simllm.traffic`) and
+  `RooflineProvider` (`simllm.compute`) to decode-step and frontier pricing
+  (`DEPLOY-6`); `scan_parallel` (`MultiprocessScanConfig`) executes large
+  deterministic scans across `"spawn"` worker pools while keeping `enabled=False`
+  single-process with zero subprocesses (`DEPLOY-7`);
+  `enumerate_deployment_candidates` and `price_generalized_comparison`
+  (`DeclaredBytePartition`, `DeclaredWidthFamily`, `DeclaredBatchFamily`,
+  `GeneralizedEnumerationConfig`) enumerate caller-ordered width and batch
+  families across disaggregated and combined pools while rejecting any width
+  lacking `ModelWork` or network partition coverage (`DEPLOY-9`); and
+  `load_external_comparison_bundle`, `attach_display_only_comparisons`,
+  `prepare_comparison_plot_data`, and `run_isolated_comparison_pricing`
+  (`ExternalComparisonSourcePin`, `ExternalComparisonBundle`,
+  `ExternalComparisonIsolationReport`) parse SHA-256-pinned external planner and
+  benchmark outputs (`vllm-benchmark-serving-json-v1`,
+  `sglang-bench-serving-jsonl-v1`, `external-planner-csv-v1`, and
+  `aiconfigurator-csv-v1`) as `MEASURED-EXTERNAL` display overlays proven
+  isolated from pricing (`DEPLOY-10`).
 - Promotion (`simllm.deploy.promotion`,
   `simllm-deployment-promotion-record-v1`) renders an accepted candidate
   through the repository placement, execution and simulation contracts
@@ -176,8 +203,19 @@ legacy plot-series forms without starting a process. The frozen
 across both 18-cell compatibility reproductions; its process guards fire zero
 times, its 72-point primary pricing takes 0.030626657 seconds and its
 6,000-point throughput grid takes 2.084882394 seconds on the disclosed study
-machine. SGLang-side candidate construction and parallel scanning remain
-explicit optional integrations under DEPLOY-3 and DEPLOY-7.
+machine. The
+[planning completeness study](../../examples/deploy_planning_completeness_v1/RESULTS.md)
+closes DEPLOY-3, DEPLOY-6, DEPLOY-7, DEPLOY-9 and DEPLOY-10 on `run1` (`PASS`,
+`4/4` fatal guards, `10/10` exact oracles at `0 ps` residual, `5/5` prospective
+behavioral families, `12/12` refusal controls, `calibration_claim: false`):
+SGLang inventory-backed candidate construction without scheduler authority,
+Wave P-2 `CollectiveLatencyProfile` decode-step pricing (capturing the `B = 8`
+`TP8 -> TP4` small-batch collective crossover on `128`-all-reduce Qwen3-32B),
+byte-identical `"spawn"` multiprocess scanning across `1,440` operating points,
+generalized `TP1..TP16` source-stamped candidate enumeration (`8,475`
+candidates, `5,070` frozen keys and `0.6`/`0.8`/`1.0` frontiers reproduced byte
+for byte when disabled), and multi-tool `MEASURED-EXTERNAL` display overlays
+proven isolated from `EstimatorInputs` and priced stamps.
 
 The single-engine `ESTIMATE-LOOP` path implements the pinned vLLM v0.27.1
 synchronous continuous-batching rules over virtual arrivals:
@@ -289,8 +327,8 @@ closes DEPLOY-13 with complete exact interval selection: all 40 parameter
 checks, 15 boundary oracles and ten historical exact answers pass. Historical
 rows one through eight are conditionally within the unchanged band; rows nine
 and ten are indeterminate, with row ten retaining an infeasible segment.
-DEPLOY-26 owns the exact source and historical-agreement evidence. DEPLOY-9
-through DEPLOY-11 retain their breadth and silicon-precision scopes.
+DEPLOY-26 owns the exact source and historical-agreement evidence. DEPLOY-11
+retains its H200 silicon-precision scope.
 
 The additive
 [aggregate arm](../../examples/matched_seam_frontier_v1/AGG_RESULTS.md) is
@@ -379,34 +417,6 @@ campaign.
   report-only e-star value is forbidden.
 
 ### Completeness
-
-- DEPLOY-3 (Completeness; P2; M): Construct strict deployment candidates from
-  SGLang configuration and inventory evidence without moving scheduling
-  authority into `simllm.deploy`; preserve manual candidate construction and
-  the adapter-disabled path exactly.
-- DEPLOY-6 (Completeness; P2; M): In wave P-2, connect the analytical
-  collective profile to deployment pricing through the existing compute and
-  traffic contracts. Preserve the three frozen byte partitions, link floors
-  and every baseline estimate exactly when the profile connection is disabled.
-- DEPLOY-7 (Completeness; P2; M): In wave P-2, add an optional multiprocess
-  runner for large deployment scans. Preserve the single-process runner as the
-  identity off path, including candidate and batch order, exact fractions,
-  stamps, rejection records and the zero-subprocess guarantee when parallel
-  execution is disabled.
-- DEPLOY-9 (Completeness; P2; M): Generalize deployment candidate enumeration
-  beyond the frontier comparison's frozen TP2, TP4 and TP8 widths, positive
-  role-worker splits and bounded decode batch ladder. Accept caller-declared,
-  source-stamped width and batch families in deterministic order, reject any
-  width whose work or network partition is unavailable, and reproduce the
-  frozen comparison candidate keys, points and frontiers byte exactly when the
-  generalized enumerator is disabled.
-- DEPLOY-10 (Completeness; P2; M): Add display-only comparison adapters for
-  external deployment planners and serving systems beyond the frozen
-  aiconfigurator 0.11.0 rows. Each adapter pins tool, version, database,
-  workload and source bytes, stamps every row `MEASURED-EXTERNAL`, and proves
-  by process interception and estimator-input inspection that no external row
-  enters pricing. With no adapter selected, preserve the accepted frontier
-  record and figure bytes exactly.
 
 - DEPLOY-25 (Completeness; P1; L): close the loop between an estimated frontier
   point, its structural simulation and its measurement. DEPLOY-8 joins an
