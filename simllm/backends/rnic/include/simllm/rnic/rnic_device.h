@@ -223,6 +223,7 @@ public:
     const RnicDeviceStageReport& stageReport() const noexcept;
     // Null unless the transmit pipeline is selected.
     const RnicTxPipeline* txPipeline() const noexcept;
+    RnicTxPipeline* mutableTxPipeline() noexcept { return tx_pipeline_.get(); }
     // Null unless the receive pipeline is selected.
     const RnicRxPipeline* rxPipeline() const noexcept;
     // The observable-state facade, with the requester's and the responder's

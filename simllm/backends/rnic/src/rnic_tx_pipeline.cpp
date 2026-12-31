@@ -1,14 +1,33 @@
 #include "simllm/rnic/rnic_tx_pipeline.h"
+#include "simllm/rnic/rnic_tx_extensions.h"
 
 #include <algorithm>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
+
+#include "simllm/rnic/rnic_hw_profile.h"
 
 namespace simllm::rnic {
 namespace {
 
 constexpr std::uint64_t kPicosecondsPerSecond = 1000000000000ULL;
+
+struct TxPipelineExtensionState {
+    bool exact_wire_headers{false};
+    std::map<WqeId, std::pair<std::uint8_t, std::uint32_t>> wqe_meta;
+};
+
+std::mutex& txExtMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+std::map<const RnicTxPipeline*, TxPipelineExtensionState>& txExtMap() {
+    static std::map<const RnicTxPipeline*, TxPipelineExtensionState> state;
+    return state;
+}
 
 Picoseconds checkedAdd(Picoseconds lhs, Picoseconds rhs) {
     if (lhs > std::numeric_limits<Picoseconds>::max() - rhs) {
@@ -252,6 +271,52 @@ RnicTxPipeline::~RnicTxPipeline() {
     if (shared_nic_pacer_ != nullptr) {
         shared_nic_pacer_->detach(this);
     }
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    txExtMap().erase(this);
+}
+
+void setRnicTxPipelineExactWireHeaders(
+    RnicTxPipeline& pipeline,
+    bool enabled) {
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    txExtMap()[&pipeline].exact_wire_headers = enabled;
+}
+
+bool rnicTxPipelineExactWireHeaders(
+    const RnicTxPipeline& pipeline) noexcept {
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    const auto& map = txExtMap();
+    const auto it = map.find(&pipeline);
+    return it != map.end() ? it->second.exact_wire_headers : false;
+}
+
+void registerRnicTxPipelineWqeMetadata(
+    RnicTxPipeline& pipeline,
+    WqeId wqe_id,
+    std::uint8_t roce_opcode,
+    std::uint32_t sge_count) {
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    txExtMap()[&pipeline].wqe_meta[wqe_id] =
+        std::make_pair(roce_opcode, sge_count);
+}
+
+void setRnicTxPipelineInflightLimits(
+    RnicTxPipeline& pipeline,
+    std::uint64_t max_inflight_wqes,
+    std::uint64_t max_inflight_bytes,
+    std::uint64_t max_inflight_packets) {
+    if (pipeline.hasPendingWork()
+        || pipeline.counters().inflight_wqes != 0
+        || pipeline.counters().inflight_bytes != 0
+        || pipeline.counters().inflight_packets != 0) {
+        throw std::logic_error(
+            "cannot reconfigure RNIC in-flight limits while work is active");
+    }
+    RnicTxPipelineConfig& mutable_cfg =
+        const_cast<RnicTxPipelineConfig&>(pipeline.config());
+    mutable_cfg.max_inflight_wqes = max_inflight_wqes;
+    mutable_cfg.max_inflight_bytes = max_inflight_bytes;
+    mutable_cfg.max_inflight_packets = max_inflight_packets;
 }
 
 void RnicTxPipeline::refreshReactionCounters() {
@@ -429,17 +494,53 @@ NetworkSubmitResult RnicTxPipeline::trySubmit(
 
     const std::uint64_t mtu = config_.mtu_bytes;
     const std::uint64_t payload = descriptor.payload_bytes;
+    std::uint8_t roce_opcode = descriptor.roce_opcode;
+    std::uint32_t sge_count = descriptor.sge_count;
+    bool exact_headers = false;
+    {
+        std::lock_guard<std::mutex> lock(txExtMutex());
+        auto& map = txExtMap();
+        const auto ext_it = map.find(this);
+        if (ext_it != map.end()) {
+            exact_headers = ext_it->second.exact_wire_headers;
+            const auto meta_it = ext_it->second.wqe_meta.find(descriptor.wqe_id);
+            if (meta_it != ext_it->second.wqe_meta.end()) {
+                roce_opcode = meta_it->second.first;
+                sge_count = meta_it->second.second;
+                ext_it->second.wqe_meta.erase(meta_it);
+            }
+        }
+    }
+    if (roce_opcode > kRocev2OpcodeUdSendWithImm) {
+        return NetworkSubmitResult::rejected(
+            DropLocation::TxPort, DropReason::PolicyRejected);
+    }
+    if ((roce_opcode == kRocev2OpcodeUdSend
+         || roce_opcode == kRocev2OpcodeUdSendWithImm)
+        && payload > mtu) {
+        return NetworkSubmitResult::rejected(
+            DropLocation::TxPort, DropReason::PolicyRejected);
+    }
+    const std::uint64_t seg_bytes =
+        (exact_headers
+         && triggersAnom02TwoSgeSendSplit(roce_opcode, sge_count, payload, mtu))
+        ? 512ULL
+        : mtu;
     const std::uint64_t packet_count =
-        payload == 0 ? 1 : (payload + mtu - 1) / mtu;
+        payload == 0 ? 1 : (payload + seg_bytes - 1) / seg_bytes;
     if (packet_count > std::numeric_limits<std::uint32_t>::max()) {
         return NetworkSubmitResult::rejected(
             DropLocation::TxPort, DropReason::PolicyRejected);
     }
 
+    NetworkTxDescriptor annotated_desc = descriptor;
+    annotated_desc.roce_opcode = roce_opcode;
+    annotated_desc.sge_count = sge_count;
+
     Extent extent;
     extent.extent_token = next_token_++;
     extent.wqe_id = descriptor.wqe_id;
-    extent.descriptor = descriptor;
+    extent.descriptor = annotated_desc;
     extent.packets.reserve(static_cast<std::size_t>(packet_count));
     std::uint64_t offset = 0;
     for (std::uint64_t index = 0; index < packet_count; ++index) {
@@ -447,8 +548,12 @@ NetworkSubmitResult RnicTxPipeline::trySubmit(
         packet.attempt_token = next_token_++;
         packet.packet_index = index;
         packet.payload_offset_bytes = offset;
-        packet.payload_bytes = std::min(mtu, payload - offset);
-        packet.wire_bytes = packet.payload_bytes + config_.wire_header_bytes;
+        packet.payload_bytes = std::min(seg_bytes, payload - offset);
+        const std::uint64_t hdr_bytes = exact_headers
+            ? computeRocev2PacketHeaderBytes(
+                  roce_opcode, index, packet_count)
+            : config_.wire_header_bytes;
+        packet.wire_bytes = packet.payload_bytes + hdr_bytes;
         packet.psn = next_psn_++;
         offset += packet.payload_bytes;
         extent.packets.push_back(packet);
@@ -695,6 +800,8 @@ std::vector<NetworkEvent> RnicTxPipeline::releaseDue(Picoseconds now_ps) {
         NetworkTxDescriptor descriptor = extent.descriptor;
         descriptor.abi_version = kNetworkPortAbiVersionV2;
         descriptor.payload_bytes = packet.payload_bytes;
+        descriptor.payload_offset_bytes = packet.payload_offset_bytes;
+        descriptor.wire_bytes = packet.wire_bytes;
         descriptor.extent_index =
             static_cast<std::uint32_t>(packet.packet_index);
         descriptor.extent_count =

@@ -669,4 +669,27 @@ if(SIMLLM_RNIC_BUILD_TOOLS)
                 simllm_rnic_hw_pipeline_probe PRIVATE /WX)
         endif()
     endif()
+
+    add_executable(simllm_rnic_cmodel_facade_extensions_probe
+        tools/cmodel_facade_extensions_probe.cpp
+    )
+    target_link_libraries(simllm_rnic_cmodel_facade_extensions_probe
+                          PRIVATE simllm::rnic)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(simllm_rnic_cmodel_facade_extensions_probe PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_cmodel_facade_extensions_probe PRIVATE -Werror)
+        endif()
+    elseif(MSVC)
+        target_compile_options(simllm_rnic_cmodel_facade_extensions_probe PRIVATE /W4)
+        if(SIMLLM_RNIC_WARNINGS_AS_ERRORS)
+            target_compile_options(
+                simllm_rnic_cmodel_facade_extensions_probe PRIVATE /WX)
+        endif()
+    endif()
 endif()

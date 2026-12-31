@@ -1611,6 +1611,270 @@ void testControlFacadeAndNicPacer(TestRunner& test) {
     }
 }
 
+void testFacadeExtensions(TestRunner& test) {
+    rnic_cm_profile cx5{};
+    test.check(
+        rnic_cm_profile_preset("cx5_100g", &cx5) == RNIC_CM_OK
+            && cx5.exact_wire_headers == 0,
+        "cx5_100g preset defaults exact_wire_headers to 0");
+    test.check(
+        rnic_cm_counter_count() == 69u
+            && std::string(rnic_cm_counter_name(25u)) == "tx_inflight_packets"
+            && std::string(rnic_cm_counter_name(69u)).empty(),
+        "C facade exports 69 named counters including tx_inflight_packets");
+
+    // BACK-63: per-scenario packet window limit and dynamic reconfiguration.
+    rnic_cm_config pkt_cfg{};
+    pkt_cfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    pkt_cfg.qpn = 31;
+    pkt_cfg.policy_context_token = 31;
+    pkt_cfg.sq_depth = 8;
+    pkt_cfg.cq_depth = 16;
+    pkt_cfg.packetization = 1;
+    pkt_cfg.max_inflight_wqes = 4;
+    pkt_cfg.max_inflight_bytes = 65536;
+    pkt_cfg.max_inflight_packets = 3;
+    rnic_cm_device* win_dev = rnic_cm_create(&cx5, &pkt_cfg);
+    test.check(win_dev != nullptr, "packet-window endpoint constructs");
+    if (win_dev != nullptr) {
+        for (std::uint64_t i = 1; i <= 2; ++i) {
+            rnic_cm_wqe wqe{};
+            wqe.wr_id = i;
+            wqe.destination = 2;
+            wqe.payload_bytes = 16384;
+            wqe.sge_count = 1;
+            wqe.signaled = 1;
+            std::uint64_t id = 0;
+            test.check(
+                rnic_cm_post(win_dev, &wqe, 0, &id) == RNIC_CM_OK,
+                "post 16 KiB WQE into packet-window endpoint");
+        }
+        rnic_cm_doorbell_batch db{};
+        rnic_cm_doorbell(win_dev, 0, &db);
+        std::vector<rnic_cm_packet> issued;
+        for (int guard = 0; guard < 32; ++guard) {
+            std::uint64_t next_ps = 0;
+            if (rnic_cm_next_event_ps(win_dev, &next_ps) != RNIC_CM_OK) {
+                break;
+            }
+            std::uint64_t ch = 0;
+            rnic_cm_progress(win_dev, next_ps, &ch);
+            rnic_cm_packet batch[8]{};
+            std::size_t cnt = 0;
+            rnic_cm_tx_next(win_dev, batch, 8, &cnt);
+            for (std::size_t k = 0; k < cnt; ++k) {
+                issued.push_back(batch[k]);
+            }
+        }
+        rnic_cm_counter_set cset{};
+        std::uint64_t named_inflight = 0;
+        test.check(
+            issued.size() == 3
+                && rnic_cm_counters(win_dev, &cset) == RNIC_CM_OK
+                && cset.tx_inflight_packets == 3
+                && cset.tx_inflight_bytes == 12288
+                && cset.tx_inflight_wqes == 1
+                && rnic_cm_counter(
+                       win_dev, "tx_inflight_packets", &named_inflight)
+                    == RNIC_CM_OK
+                && named_inflight == 3,
+            "max_inflight_packets=3 caps outstanding packets at 3");
+        test.check(
+            rnic_cm_set_inflight_limits(win_dev, 4, 65536, 4)
+                == RNIC_CM_ERROR_STATE,
+            "set_inflight_limits refuses reconfiguration while work is active");
+        rnic_cm_destroy(win_dev);
+    }
+
+    // BACK-65: exact RoCEv2 headers and ANOM-02 2 x 512 B RC SEND split.
+    rnic_cm_profile exact_cx5 = cx5;
+    exact_cx5.exact_wire_headers = 1;
+    rnic_cm_config ex_cfg{};
+    ex_cfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    ex_cfg.qpn = 32;
+    ex_cfg.policy_context_token = 32;
+    ex_cfg.sq_depth = 16;
+    ex_cfg.cq_depth = 32;
+    ex_cfg.packetization = 1;
+    rnic_cm_device* ex_dev = rnic_cm_create(&exact_cx5, &ex_cfg);
+    test.check(ex_dev != nullptr, "exact_wire_headers endpoint constructs");
+    if (ex_dev != nullptr) {
+        rnic_cm_wqe bad_ud{};
+        bad_ud.wr_id = 99;
+        bad_ud.destination = 2;
+        bad_ud.payload_bytes = 4097;
+        bad_ud.sge_count = 1;
+        bad_ud.opcode = RNIC_CM_OPCODE_UD_SEND;
+        std::uint64_t bad_id = 0;
+        test.check(
+            rnic_cm_post(ex_dev, &bad_ud, 0, &bad_id) == RNIC_CM_ERROR_ARGUMENT,
+            "UD SEND above operating MTU fails closed");
+
+        rnic_cm_wqe write_wqe{};
+        write_wqe.wr_id = 1;
+        write_wqe.destination = 2;
+        write_wqe.payload_bytes = 16384;
+        write_wqe.sge_count = 1;
+        write_wqe.opcode = RNIC_CM_OPCODE_RDMA_WRITE;
+        write_wqe.signaled = 1;
+
+        rnic_cm_wqe anom_wqe{};
+        anom_wqe.wr_id = 2;
+        anom_wqe.destination = 2;
+        anom_wqe.payload_bytes = 1024;
+        anom_wqe.sge_count = 2;
+        anom_wqe.opcode = RNIC_CM_OPCODE_SEND;
+        anom_wqe.signaled = 1;
+
+        std::uint64_t id1 = 0;
+        std::uint64_t id2 = 0;
+        rnic_cm_post(ex_dev, &write_wqe, 0, &id1);
+        rnic_cm_post(ex_dev, &anom_wqe, 0, &id2);
+        rnic_cm_doorbell_batch db{};
+        rnic_cm_doorbell(ex_dev, 0, &db);
+
+        std::vector<rnic_cm_packet> pkts;
+        for (int guard = 0; guard < 32; ++guard) {
+            std::uint64_t next_ps = 0;
+            if (rnic_cm_next_event_ps(ex_dev, &next_ps) != RNIC_CM_OK) {
+                break;
+            }
+            std::uint64_t ch = 0;
+            rnic_cm_progress(ex_dev, next_ps, &ch);
+            rnic_cm_packet batch[8]{};
+            std::size_t cnt = 0;
+            rnic_cm_tx_next(ex_dev, batch, 8, &cnt);
+            for (std::size_t k = 0; k < cnt; ++k) {
+                pkts.push_back(batch[k]);
+            }
+        }
+        test.check(
+            pkts.size() == 6
+                && pkts[0].wire_bytes == 4174
+                && pkts[1].wire_bytes == 4158
+                && pkts[2].wire_bytes == 4158
+                && pkts[3].wire_bytes == 4158
+                && pkts[4].payload_bytes == 512
+                && pkts[4].payload_offset_bytes == 0
+                && pkts[4].wire_bytes == 574
+                && pkts[5].payload_bytes == 512
+                && pkts[5].payload_offset_bytes == 512
+                && pkts[5].wire_bytes == 574,
+            "REF-5 16 KiB WRITE (16648 B) and REF-10 ANOM-02 2-SGE SEND (2x574=1148 B) match exact framing");
+        rnic_cm_destroy(ex_dev);
+    }
+
+    // BACK-67: read-only host-memory access ledger and MttMpt/QpcIcm accounting.
+    rnic_cm_config hm_cfg_ep{};
+    hm_cfg_ep.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    hm_cfg_ep.qpn = 33;
+    hm_cfg_ep.policy_context_token = 33;
+    hm_cfg_ep.sq_depth = 8;
+    hm_cfg_ep.cq_depth = 16;
+    hm_cfg_ep.packetization = 1;
+    rnic_cm_host_memory_config hm_cfg{};
+    hm_cfg.version = SIMLLM_RNIC_CM_HOST_MEMORY_VERSION;
+    hm_cfg.mkey = 77;
+    hm_cfg.data_allocation_id = 16;
+    hm_cfg.page_size_bytes = 4096;
+    hm_cfg.page_count = 2;
+    rnic_cm_device* hm_dev =
+        rnic_cm_create_with_host_memory(&cx5, &hm_cfg_ep, &hm_cfg);
+    test.check(hm_dev != nullptr, "host-memory endpoint constructs");
+    if (hm_dev != nullptr) {
+        rnic_cm_wqe wqe{};
+        wqe.wr_id = 1;
+        wqe.destination = 2;
+        wqe.payload_bytes = 64;
+        wqe.sge_count = 1;
+        wqe.signaled = 1;
+        std::uint64_t wid = 0;
+        test.check(
+            rnic_cm_post_data_region(hm_dev, &wqe, 16, 77, 4096, 0, &wid)
+                == RNIC_CM_OK,
+            "post_data_region accepts valid page-1 offset");
+        rnic_cm_doorbell_batch db{};
+        rnic_cm_doorbell(hm_dev, 0, &db);
+
+        std::map<std::uint64_t, std::vector<std::uint64_t>> wire_due;
+        std::uint64_t now_ps = 0;
+        std::size_t ccnt = 0;
+        rnic_cm_cqe cqe{};
+        for (int guard = 0; guard < 128 && ccnt == 0; ++guard) {
+            while (!wire_due.empty() && wire_due.begin()->first <= now_ps) {
+                const std::uint64_t due = wire_due.begin()->first;
+                for (std::uint64_t tok : wire_due.begin()->second) {
+                    rnic_cm_event_info ev{};
+                    ev.token = tok;
+                    ev.kind = RNIC_CM_EVENT_PACKET_TX_FINISHED;
+                    rnic_cm_event(hm_dev, &ev, due);
+                    ev.kind = RNIC_CM_EVENT_PACKET_RX_ARRIVED;
+                    rnic_cm_event(hm_dev, &ev, due);
+                    ev.kind = RNIC_CM_EVENT_PACKET_DELIVERED;
+                    rnic_cm_event(hm_dev, &ev, due);
+                }
+                wire_due.erase(wire_due.begin());
+            }
+            std::uint64_t ch = 0;
+            rnic_cm_progress(hm_dev, now_ps, &ch);
+            rnic_cm_packet pkt{};
+            std::size_t pcnt = 0;
+            while (rnic_cm_tx_next(hm_dev, &pkt, 1, &pcnt) == RNIC_CM_OK
+                   && pcnt == 1) {
+                wire_due[pkt.issued_at_ps + 10000ULL].push_back(pkt.token);
+            }
+            rnic_cm_poll(hm_dev, &cqe, 1, now_ps, &ccnt);
+            if (ccnt > 0) {
+                break;
+            }
+            std::uint64_t best = std::numeric_limits<std::uint64_t>::max();
+            std::uint64_t next_ps = 0;
+            if (rnic_cm_next_event_ps(hm_dev, &next_ps) == RNIC_CM_OK) {
+                best = next_ps;
+            }
+            if (!wire_due.empty()) {
+                best = std::min(best, wire_due.begin()->first);
+            }
+            if (best == std::numeric_limits<std::uint64_t>::max()) {
+                break;
+            }
+            now_ps = std::max(now_ps, best);
+        }
+
+        std::uint64_t rec_count = 0;
+        rnic_cm_memory_access_record r0{}, r1{}, r2{}, r3{};
+        rnic_cm_metadata_accounting_set meta{};
+        test.check(
+            ccnt == 1
+                && rnic_cm_memory_access_count(hm_dev, &rec_count) == RNIC_CM_OK
+                && rec_count == 4
+                && rnic_cm_memory_access_at(hm_dev, 0, &r0) == RNIC_CM_OK
+                && rnic_cm_memory_access_at(hm_dev, 1, &r1) == RNIC_CM_OK
+                && rnic_cm_memory_access_at(hm_dev, 2, &r2) == RNIC_CM_OK
+                && rnic_cm_memory_access_at(hm_dev, 3, &r3) == RNIC_CM_OK
+                && r0.object_kind == RNIC_CM_MEM_OBJ_SQ_RING
+                && r1.object_kind == RNIC_CM_MEM_OBJ_QPC_ICM
+                && r1.stage_count == 0
+                && r2.object_kind == RNIC_CM_MEM_OBJ_DATA_REGION
+                && r2.allocation_id == 16
+                && r2.mkey == 77
+                && r2.page_index == 1
+                && r2.stage_count == 3
+                && r2.stage_0 == RNIC_CM_MEM_STAGE_MKEY
+                && r2.stage_1 == RNIC_CM_MEM_STAGE_MPT
+                && r2.stage_2 == RNIC_CM_MEM_STAGE_MTT
+                && r2.translation_tx_count == 2
+                && r3.object_kind == RNIC_CM_MEM_OBJ_CQ_RING
+                && rnic_cm_metadata_accounting(hm_dev, &meta) == RNIC_CM_OK
+                && meta.mtt_mpt_transactions == 4
+                && meta.mtt_mpt_useful_bytes == 88
+                && meta.qpc_icm_transactions == 1
+                && meta.qpc_icm_useful_bytes == 256,
+            "host-memory ledger and MttMpt/QpcIcm accounting match exact stage sequence");
+        rnic_cm_destroy(hm_dev);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1648,6 +1912,7 @@ int main(int argc, char** argv) {
         testRequesterTransport(test);
         testReceiveFacade(test);
         testControlFacadeAndNicPacer(test);
+        testFacadeExtensions(test);
         if (test.failures() != 0) {
             std::cerr << test.failures() << " golden-model checks failed\n";
             return 1;

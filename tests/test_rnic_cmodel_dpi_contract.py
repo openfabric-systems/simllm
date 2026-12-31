@@ -16,7 +16,8 @@ DPI_SVH = (
 
 EXPECTED_STRUCT_BYTES: dict[str, int] = {
     "rnic_dpi_profile_params": 304,
-    "rnic_dpi_config": 72,
+    "rnic_dpi_config": 80,
+    "rnic_dpi_host_memory_config": 32,
     "rnic_dpi_rx_service_config": 48,
     "rnic_dpi_wqe": 48,
     "rnic_dpi_doorbell_batch": 32,
@@ -24,11 +25,13 @@ EXPECTED_STRUCT_BYTES: dict[str, int] = {
     "rnic_dpi_rx_result": 48,
     "rnic_dpi_event_info": 24,
     "rnic_dpi_cqe": 72,
-    "rnic_dpi_counter_set": 208,
+    "rnic_dpi_counter_set": 216,
     "rnic_dpi_nic_counter_set": 352,
-    "rnic_dpi_replay_options": 64,
+    "rnic_dpi_memory_access_record": 96,
+    "rnic_dpi_metadata_accounting_set": 64,
+    "rnic_dpi_replay_options": 72,
     "rnic_dpi_replay_report": 56,
-    "rnic_dpi_step_record": 584,
+    "rnic_dpi_step_record": 592,
 }
 
 C_SCALAR_WIDTH: dict[str, tuple[int, int]] = {
@@ -49,6 +52,7 @@ ORIGINAL_C_FACADE_STRUCTS: tuple[str, ...] = (
     "rnic_cm_nic_pacer_counters",
     "rnic_cm_profile",
     "rnic_cm_config",
+    "rnic_cm_host_memory_config",
     "rnic_cm_rx_service_config",
     "rnic_cm_wqe",
     "rnic_cm_doorbell_batch",
@@ -58,6 +62,8 @@ ORIGINAL_C_FACADE_STRUCTS: tuple[str, ...] = (
     "rnic_cm_cqe",
     "rnic_cm_counter_set",
     "rnic_cm_nic_counter_set",
+    "rnic_cm_memory_access_record",
+    "rnic_cm_metadata_accounting_set",
 )
 
 
@@ -234,7 +240,7 @@ def test_dpi_svh_and_c_header_struct_layout_bijection() -> None:
 def test_dpi_svh_and_c_header_function_signature_bijection() -> None:
     c_funcs = _parse_c_dpi_functions(DPI_C_H.read_text(encoding="utf-8"))
     sv_imports = _parse_sv_dpi_imports(DPI_SVH.read_text(encoding="utf-8"))
-    assert len(c_funcs) == 28
+    assert len(c_funcs) == 35
     assert set(c_funcs) == set(sv_imports)
     sv_ret_to_c = {
         "void": "void",

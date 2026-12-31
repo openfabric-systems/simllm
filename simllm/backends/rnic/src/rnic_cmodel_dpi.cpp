@@ -21,11 +21,17 @@ static_assert(
     sizeof(rnic_dpi_profile_params) == 304,
     "rnic_dpi_profile_params must stay 304 bytes with zero implicit padding");
 static_assert(
-    sizeof(rnic_dpi_config) == 72,
-    "rnic_dpi_config must match 72-byte ABI v1 config layout");
+    sizeof(rnic_dpi_config) == 80,
+    "rnic_dpi_config must match 80-byte config layout");
 static_assert(
     sizeof(rnic_dpi_config) == sizeof(rnic_cm_config),
     "rnic_dpi_config and rnic_cm_config sizes must match");
+static_assert(
+    sizeof(rnic_dpi_host_memory_config) == 32,
+    "rnic_dpi_host_memory_config must stay 32 bytes");
+static_assert(
+    sizeof(rnic_dpi_host_memory_config) == sizeof(rnic_cm_host_memory_config),
+    "rnic_dpi_host_memory_config and rnic_cm_host_memory_config sizes must match");
 static_assert(
     sizeof(rnic_dpi_rx_service_config) == 48,
     "rnic_dpi_rx_service_config must stay 48 bytes");
@@ -63,8 +69,8 @@ static_assert(
     sizeof(rnic_dpi_cqe) == sizeof(rnic_cm_cqe),
     "rnic_dpi_cqe and rnic_cm_cqe sizes must match");
 static_assert(
-    sizeof(rnic_dpi_counter_set) == 208,
-    "rnic_dpi_counter_set must stay 208 bytes");
+    sizeof(rnic_dpi_counter_set) == 216,
+    "rnic_dpi_counter_set must stay 216 bytes");
 static_assert(
     sizeof(rnic_dpi_counter_set) == sizeof(rnic_cm_counter_set),
     "rnic_dpi_counter_set and rnic_cm_counter_set sizes must match");
@@ -75,14 +81,27 @@ static_assert(
     sizeof(rnic_dpi_nic_counter_set) == sizeof(rnic_cm_nic_counter_set),
     "rnic_dpi_nic_counter_set and rnic_cm_nic_counter_set sizes must match");
 static_assert(
-    sizeof(rnic_dpi_replay_options) == 64,
-    "rnic_dpi_replay_options must stay 64 bytes");
+    sizeof(rnic_dpi_memory_access_record) == 96,
+    "rnic_dpi_memory_access_record must stay 96 bytes");
+static_assert(
+    sizeof(rnic_dpi_memory_access_record) == sizeof(rnic_cm_memory_access_record),
+    "rnic_dpi_memory_access_record and rnic_cm_memory_access_record sizes must match");
+static_assert(
+    sizeof(rnic_dpi_metadata_accounting_set) == 64,
+    "rnic_dpi_metadata_accounting_set must stay 64 bytes");
+static_assert(
+    sizeof(rnic_dpi_metadata_accounting_set)
+        == sizeof(rnic_cm_metadata_accounting_set),
+    "rnic_dpi_metadata_accounting_set and rnic_cm_metadata_accounting_set sizes must match");
+static_assert(
+    sizeof(rnic_dpi_replay_options) == 72,
+    "rnic_dpi_replay_options must stay 72 bytes");
 static_assert(
     sizeof(rnic_dpi_replay_report) == 56,
     "rnic_dpi_replay_report must stay 56 bytes");
 static_assert(
-    sizeof(rnic_dpi_step_record) == 584,
-    "rnic_dpi_step_record must stay 584 bytes");
+    sizeof(rnic_dpi_step_record) == 592,
+    "rnic_dpi_step_record must stay 592 bytes");
 
 struct CounterDescriptor {
     const char* name;
@@ -122,6 +141,7 @@ constexpr CounterDescriptor kCounterTable[SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT] =
     SIMLLM_DEV_COUNTER(tx_inflight_bytes, false),
     SIMLLM_DEV_COUNTER(tx_packets_dropped, true),
     SIMLLM_DEV_COUNTER(tx_late_releases, true),
+    SIMLLM_DEV_COUNTER(tx_inflight_packets, false),
 
     SIMLLM_NIC_COUNTER(packet_seq_err, true),
     SIMLLM_NIC_COUNTER(roce_adp_retrans, true),
@@ -237,6 +257,7 @@ void toDpiProfileParams(
     dst->global_pause_tx = src.global_pause_tx;
     dst->pause_propagates = src.pause_propagates;
     dst->firmware_counter_variant = src.firmware_counter_variant;
+    dst->exact_wire_headers = src.exact_wire_headers;
     dst->np_cnp_threshold_bytes = src.np_cnp_threshold_bytes;
     dst->dcqcn_alpha_init_ppm = src.dcqcn_alpha_init_ppm;
     dst->dcqcn_alpha_gain_ppm = src.dcqcn_alpha_gain_ppm;
@@ -294,6 +315,7 @@ void toCmProfile(
     dst->global_pause_tx = src.global_pause_tx;
     dst->pause_propagates = src.pause_propagates;
     dst->firmware_counter_variant = src.firmware_counter_variant;
+    dst->exact_wire_headers = src.exact_wire_headers;
     dst->np_cnp_threshold_bytes = src.np_cnp_threshold_bytes;
     dst->dcqcn_alpha_init_ppm = src.dcqcn_alpha_init_ppm;
     dst->dcqcn_alpha_gain_ppm = src.dcqcn_alpha_gain_ppm;
@@ -322,6 +344,7 @@ void toCmConfig(const rnic_dpi_config& src, rnic_cm_config* dst) noexcept {
     dst->max_inflight_wqes = src.max_inflight_wqes;
     dst->max_inflight_bytes = src.max_inflight_bytes;
     dst->mtu_bytes = src.mtu_bytes;
+    dst->max_inflight_packets = src.max_inflight_packets;
 }
 
 void toCmRxService(
@@ -992,6 +1015,8 @@ private:
             pending_config_.max_inflight_wqes = options_.max_inflight_wqes;
             pending_config_.max_inflight_bytes = options_.max_inflight_bytes;
             pending_config_.mtu_bytes = options_.mtu_bytes;
+            pending_config_.max_inflight_packets =
+                options_.max_inflight_packets;
         }
 
         ++report_.transactions_compared;
@@ -1138,16 +1163,20 @@ private:
         std::string exp_status;
         std::uint64_t exp_wqe = 0;
         std::uint64_t exp_seq = 0;
-        if (rec.kv.size() != 8
+        std::uint64_t opcode = 0;
+        const bool has_opcode = rec.kv.find("opcode") != rec.kv.end();
+        const std::size_t expected_kv_count = has_opcode ? 9u : 8u;
+        if (rec.kv.size() != expected_kv_count
             || !getRequiredU64(rec, "wr_id", &wr_id)
             || !getRequiredU64(rec, "bytes", &bytes)
             || !getRequiredU64(rec, "sge", &sge)
             || !getRequiredU64(rec, "signaled", &signaled)
             || !getRequiredU64(rec, "dest", &dest)
+            || (has_opcode && !getRequiredU64(rec, "opcode", &opcode))
             || !getRequiredStr(rec, "status", &exp_status)
             || !getRequiredU64(rec, "wqe", &exp_wqe)
             || !getRequiredU64(rec, "seq", &exp_seq)
-            || signaled > 1) {
+            || signaled > 1 || opcode > RNIC_CM_OPCODE_UD_SEND_WITH_IMM) {
             fail(
                 RNIC_CM_ERROR_ARGUMENT,
                 RNIC_DPI_DIFF_PARSE,
@@ -1168,7 +1197,7 @@ private:
         wqe.sge_count = static_cast<std::uint32_t>(sge);
         wqe.destination = static_cast<std::uint32_t>(dest);
         wqe.signaled = static_cast<std::uint8_t>(signaled);
-        wqe.opcode = 0;
+        wqe.opcode = static_cast<std::uint8_t>(opcode);
 
         std::uint64_t act_wqe = 0;
         const int32_t rc =
@@ -2621,8 +2650,61 @@ void* rnic_dpi_create_with_rx_service(
         rnic_cm_create_with_rx_service(&cm_prof, &cm_cfg, &cm_svc));
 }
 
+void* rnic_dpi_create_preset_with_host_memory(
+    const char* preset_name,
+    const rnic_dpi_config* config,
+    const rnic_dpi_host_memory_config* host_memory) {
+    if (preset_name == nullptr || config == nullptr || host_memory == nullptr) {
+        return nullptr;
+    }
+    rnic_cm_profile cm_prof{};
+    if (rnic_cm_profile_preset(preset_name, &cm_prof) != RNIC_CM_OK) {
+        return nullptr;
+    }
+    rnic_cm_config cm_cfg{};
+    toCmConfig(*config, &cm_cfg);
+    rnic_cm_host_memory_config cm_hm{};
+    std::memcpy(&cm_hm, host_memory, sizeof(cm_hm));
+    return static_cast<void*>(
+        rnic_cm_create_with_host_memory(&cm_prof, &cm_cfg, &cm_hm));
+}
+
+void* rnic_dpi_create_with_host_memory(
+    const char* profile_name,
+    const char* derived_from,
+    const rnic_dpi_profile_params* profile,
+    const rnic_dpi_config* config,
+    const rnic_dpi_host_memory_config* host_memory) {
+    if (profile == nullptr || config == nullptr || host_memory == nullptr) {
+        return nullptr;
+    }
+    rnic_cm_profile cm_prof{};
+    toCmProfile(profile_name, derived_from, *profile, &cm_prof);
+    rnic_cm_config cm_cfg{};
+    toCmConfig(*config, &cm_cfg);
+    rnic_cm_host_memory_config cm_hm{};
+    std::memcpy(&cm_hm, host_memory, sizeof(cm_hm));
+    return static_cast<void*>(
+        rnic_cm_create_with_host_memory(&cm_prof, &cm_cfg, &cm_hm));
+}
+
 void rnic_dpi_destroy(void* handle) {
     rnic_cm_destroy(static_cast<rnic_cm_device*>(handle));
+}
+
+int32_t rnic_dpi_set_inflight_limits(
+    void* handle,
+    uint64_t max_inflight_wqes,
+    uint64_t max_inflight_bytes,
+    uint64_t max_inflight_packets) {
+    if (handle == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    return static_cast<int32_t>(rnic_cm_set_inflight_limits(
+        static_cast<rnic_cm_device*>(handle),
+        max_inflight_wqes,
+        max_inflight_bytes,
+        max_inflight_packets));
 }
 
 int32_t rnic_dpi_post(
@@ -2645,6 +2727,37 @@ int32_t rnic_dpi_post(
     cm_wqe.signaled = wqe->signaled;
     return static_cast<int32_t>(rnic_cm_post(
         static_cast<rnic_cm_device*>(handle), &cm_wqe, now_ps, out_wqe_id));
+}
+
+int32_t rnic_dpi_post_data_region(
+    void* handle,
+    const rnic_dpi_wqe* wqe,
+    uint64_t allocation_id,
+    uint32_t mkey,
+    uint64_t allocation_offset_bytes,
+    uint64_t now_ps,
+    uint64_t* out_wqe_id) {
+    if (handle == nullptr || wqe == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    rnic_cm_wqe cm_wqe{};
+    cm_wqe.wr_id = wqe->wr_id;
+    cm_wqe.flow_id = wqe->flow_id;
+    cm_wqe.payload_bytes = wqe->payload_bytes;
+    cm_wqe.flow_tag = wqe->flow_tag;
+    cm_wqe.destination = wqe->destination;
+    cm_wqe.sge_count = wqe->sge_count;
+    cm_wqe.traffic_class = wqe->traffic_class;
+    cm_wqe.opcode = wqe->opcode;
+    cm_wqe.signaled = wqe->signaled;
+    return static_cast<int32_t>(rnic_cm_post_data_region(
+        static_cast<rnic_cm_device*>(handle),
+        &cm_wqe,
+        allocation_id,
+        mkey,
+        allocation_offset_bytes,
+        now_ps,
+        out_wqe_id));
 }
 
 int32_t rnic_dpi_doorbell(
@@ -2837,6 +2950,47 @@ int32_t rnic_dpi_counter_by_name(
         }
     }
     return RNIC_CM_ERROR_ARGUMENT;
+}
+
+int32_t rnic_dpi_memory_access_count(
+    void* handle,
+    uint64_t* out_count) {
+    if (handle == nullptr || out_count == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    return static_cast<int32_t>(rnic_cm_memory_access_count(
+        static_cast<rnic_cm_device*>(handle), out_count));
+}
+
+int32_t rnic_dpi_memory_access_at(
+    void* handle,
+    uint64_t index,
+    rnic_dpi_memory_access_record* out_record) {
+    if (handle == nullptr || out_record == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    rnic_cm_memory_access_record cm_rec{};
+    const int rc = rnic_cm_memory_access_at(
+        static_cast<rnic_cm_device*>(handle), index, &cm_rec);
+    if (rc == RNIC_CM_OK) {
+        std::memcpy(out_record, &cm_rec, sizeof(*out_record));
+    }
+    return static_cast<int32_t>(rc);
+}
+
+int32_t rnic_dpi_metadata_accounting(
+    void* handle,
+    rnic_dpi_metadata_accounting_set* out_accounting) {
+    if (handle == nullptr || out_accounting == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    rnic_cm_metadata_accounting_set cm_acc{};
+    const int rc = rnic_cm_metadata_accounting(
+        static_cast<rnic_cm_device*>(handle), &cm_acc);
+    if (rc == RNIC_CM_OK) {
+        std::memcpy(out_accounting, &cm_acc, sizeof(*out_accounting));
+    }
+    return static_cast<int32_t>(rc);
 }
 
 int32_t rnic_dpi_write_trace(

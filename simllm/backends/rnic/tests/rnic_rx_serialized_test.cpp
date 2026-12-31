@@ -309,9 +309,10 @@ rnic_cm_config facadeConfiguration() {
 }
 void facade(const std::string& output) {
     static_assert(SIMLLM_RNIC_CM_ABI_VERSION == 1);
-    static_assert(sizeof(rnic_cm_config) == 72);
+    static_assert(sizeof(rnic_cm_config) == 80);
     static_assert(offsetof(rnic_cm_config, receive) == 42);
     static_assert(offsetof(rnic_cm_config, mtu_bytes) == 64);
+    static_assert(offsetof(rnic_cm_config, max_inflight_packets) == 72);
     static_assert(sizeof(rnic_cm_rx_result) == 48);
     static_assert(offsetof(rnic_cm_rx_result, ingress_occupancy_bytes) == 24);
     static_assert(sizeof(rnic_cm_rx_service_config) == 48);

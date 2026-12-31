@@ -108,6 +108,7 @@ struct RnicHwProfileEvidence {
     EvidenceClass pause_propagates{EvidenceClass::Declared};
 
     EvidenceClass firmware_counter_variant{EvidenceClass::Declared};
+    EvidenceClass exact_wire_headers{EvidenceClass::Declared};
 };
 
 // Every rate is an integer of bits per second and every packet rate an
@@ -195,6 +196,10 @@ struct RnicHwProfile {
     // Observable state.
     RnicFirmwareCounterVariant firmware_counter_variant{
         RnicFirmwareCounterVariant::Fw1632};
+
+    // Exact per-packet RoCEv2 header accounting per opcode and packet position.
+    // False preserves the flat `wire_header_bytes` charge (64 B on presets).
+    bool exact_wire_headers{false};
 
     RnicHwProfileEvidence evidence;
 };
@@ -441,6 +446,37 @@ RnicHwProfileRecord makeRnicHwProfileRecord(const RnicHwProfile& profile);
 // Looks a preset up by its stable name, so a C caller or a study can name a
 // profile without duplicating its constants.
 bool findRnicHwProfile(const std::string& name, RnicHwProfile* out);
+
+inline constexpr std::uint8_t kRocev2OpcodeSend = 0;
+inline constexpr std::uint8_t kRocev2OpcodeSendWithImm = 1;
+inline constexpr std::uint8_t kRocev2OpcodeRdmaWrite = 2;
+inline constexpr std::uint8_t kRocev2OpcodeRdmaWriteWithImm = 3;
+inline constexpr std::uint8_t kRocev2OpcodeUdSend = 4;
+inline constexpr std::uint8_t kRocev2OpcodeUdSendWithImm = 5;
+
+inline constexpr std::uint64_t kRocev2EthernetHeaderBytes = 14;
+inline constexpr std::uint64_t kRocev2Ipv4HeaderBytes = 20;
+inline constexpr std::uint64_t kRocev2UdpHeaderBytes = 8;
+inline constexpr std::uint64_t kRocev2BthBytes = 12;
+inline constexpr std::uint64_t kRocev2RethBytes = 16;
+inline constexpr std::uint64_t kRocev2DethBytes = 8;
+inline constexpr std::uint64_t kRocev2ImmDtBytes = 4;
+inline constexpr std::uint64_t kRocev2IcrcBytes = 4;
+inline constexpr std::uint64_t kRocev2FcsBytes = 4;
+inline constexpr std::uint64_t kRocev2BaseWireHeaderBytes =
+    kRocev2EthernetHeaderBytes + kRocev2Ipv4HeaderBytes + kRocev2UdpHeaderBytes
+    + kRocev2BthBytes + kRocev2IcrcBytes + kRocev2FcsBytes;
+
+std::uint64_t computeRocev2PacketHeaderBytes(
+    std::uint8_t roce_opcode,
+    std::uint64_t packet_index,
+    std::uint64_t packet_count);
+
+bool triggersAnom02TwoSgeSendSplit(
+    std::uint8_t roce_opcode,
+    std::uint32_t sge_count,
+    std::uint64_t payload_bytes,
+    std::uint64_t mtu_bytes) noexcept;
 
 }  // namespace simllm::rnic
 

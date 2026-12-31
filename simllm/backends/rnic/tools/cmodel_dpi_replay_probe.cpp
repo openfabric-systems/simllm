@@ -784,13 +784,13 @@ int main(int argc, char** argv) {
 
         /* G4: ABI v1 C-facade struct sizes and trace writer parity. */
         const bool abi1_sizes_ok =
-            sizeof(rnic_cm_config) == 72
+            sizeof(rnic_cm_config) == 80
             && sizeof(rnic_cm_event_info) == 24
             && sizeof(rnic_cm_rx_result) == 48
             && sizeof(rnic_cm_rx_service_config) == 48
             && sizeof(rnic_cm_cqe) == 72
             && sizeof(rnic_cm_packet) == 80
-            && sizeof(rnic_cm_counter_set) == 208
+            && sizeof(rnic_cm_counter_set) == 216
             && sizeof(rnic_cm_nic_counter_set) == 352
             && sizeof(rnic_cm_profile) == 368;
 
