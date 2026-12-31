@@ -1,0 +1,335 @@
+{
+  "calibration_claim": false,
+  "evidence": {
+    "exact_oracle_rows": {
+      "passed": 8,
+      "total": 8
+    },
+    "fatal_guards": {
+      "passed": 4,
+      "total": 4
+    },
+    "prospective_behavioral_families": {
+      "passed": 4,
+      "total": 4
+    },
+    "prospective_behavioral_instances": {
+      "passed": 10,
+      "total": 10
+    },
+    "rejection_controls": {
+      "passed": 12,
+      "total": 12
+    }
+  },
+  "expectations": {
+    "final_freeze_commit": "0903429b29b5db8099fd9ac63b702b075c12e880",
+    "initial_freeze_commit": "695f5af112d285422b2328912dabff1ccb9cdaf4",
+    "json_sha256": "1eba49bbbc481e93be7cb225b533d494183fce7f7f6abd190e7c820e503a8edd",
+    "md_sha256": "ba64b9a6253bec5ed9d4d4aba6346c06a8f466829a831995946dcd7ba57aacfd"
+  },
+  "findings": [],
+  "head_commit": "fac08799626f3a98a74d48aac7bfccc2fa8788a4",
+  "observation": {
+    "behavioral_relations": {
+      "b1_multi_pool_scaling_and_handoff": {
+        "decode_pool_ladder_makespan_strictly_decreasing": [
+          "1P1D",
+          "1P2D",
+          "1P4D"
+        ],
+        "decode_pool_makespans_ps": {
+          "1P1D": 49500000,
+          "1P2D": 25500000,
+          "1P4D": 14500000
+        },
+        "handoff_ladder_tpot_invariant_and_ttft_increasing": [
+          0,
+          500000,
+          2000000
+        ],
+        "mean_ttft_1p2d_ps": 14500000.0,
+        "mean_ttft_2p2d_ps": 8500000.0,
+        "prefill_pool_2p2d_beats_1p2d_mean_ttft": true
+      },
+      "b2_priority_extensions_and_deadlines": {
+        "aging_low_wait_by_quantum_ps": {
+          "10000000": 12000000,
+          "2000000": 8000000,
+          "500000": 2000000
+        },
+        "aging_quantum_ladder_starved_wait_strictly_increasing": [
+          500000,
+          2000000,
+          10000000
+        ],
+        "edf_attained": 4,
+        "edf_exceeds_fcfs_deadline_attainment": true,
+        "fcfs_attained": 2,
+        "srp_strictly_below_fcfs_mean_completion": true
+      },
+      "b3_cache_salt_cardinality_and_eviction": {
+        "cached_tokens_by_tenant_count": {
+          "1": 176,
+          "2": 160,
+          "4": 0
+        },
+        "cached_tokens_strictly_decreasing_with_tenant_count": [
+          1,
+          2,
+          4
+        ],
+        "evictions_by_tenant_count": {
+          "1": 10,
+          "2": 11,
+          "4": 21
+        },
+        "four_tenants_exceed_one_tenant_evictions": true
+      },
+      "b4_wall_timed_spacing_and_conformance": {
+        "conformance_accepts_adjacent_and_rejects_two_step_or_out_of_band": true,
+        "mean_batch_by_spacing_ns": {
+          "1000": 1.7777777777777777,
+          "2000": 1.0,
+          "500": 2.6666666666666665
+        },
+        "mean_batch_strictly_decreasing_with_wall_spacing_ns": [
+          500,
+          1000,
+          2000
+        ]
+      }
+    },
+    "exact_oracles": {
+      "e1_pd_session_three_handoff_arms": {
+        "declared_constant_500us": {
+          "decode_token_completed_at_ps": [
+            3500000,
+            4500000,
+            5500000
+          ],
+          "decomposition_residual_ps": 0,
+          "kv_bytes": 786432,
+          "tpot_ps": 1000000,
+          "ttft_ps": 3500000
+        },
+        "off": {
+          "decode_token_completed_at_ps": [
+            3000000,
+            4000000,
+            5000000
+          ],
+          "decomposition_residual_ps": 0,
+          "kv_bytes": 786432,
+          "tpot_ps": 1000000,
+          "ttft_ps": 3000000
+        },
+        "packet_1250us": {
+          "decode_token_completed_at_ps": [
+            4250000,
+            5250000,
+            6250000
+          ],
+          "decomposition_residual_ps": 0,
+          "handoff_service_ps": 1000000,
+          "handoff_submission_ps": 250000,
+          "kv_bytes": 786432,
+          "tpot_ps": 1000000,
+          "ttft_ps": 4250000
+        }
+      },
+      "e2_pd_session_pool_topology_makespans": {
+        "decode_wait_sum_ps": {
+          "1P1D": 6000000,
+          "1P2D": 0,
+          "2P2D": 2000000
+        },
+        "makespan_ps": {
+          "1P1D": 14500000,
+          "1P2D": 11500000,
+          "2P2D": 8500000
+        }
+      },
+      "e3_srp_and_mandatory_capacity_gate": {
+        "capacity_gated_completion_ps": {
+          "r_anchor": 2000000,
+          "r_fit": 2000000,
+          "r_over": 3000000
+        },
+        "fcfs_order": [
+          "r_long",
+          "r_mid",
+          "r_short"
+        ],
+        "fcfs_r_short_completed_at_ps": 3000000,
+        "srp_order": [
+          "r_short",
+          "r_mid",
+          "r_long"
+        ],
+        "srp_r_short_completed_at_ps": 1000000
+      },
+      "e4_aging_priority_crossover": {
+        "aging_r_fresh_completed_at_ps": 5000000,
+        "aging_r_starved_completed_at_ps": 4000000,
+        "native_priority_r_fresh_completed_at_ps": 4000000,
+        "native_priority_r_starved_completed_at_ps": 5000000
+      },
+      "e5_tenant_cache_salt_isolation": {
+        "distinct_salts_bind_prefix_count": 0,
+        "distinct_salts_cached_tokens": [
+          0,
+          0,
+          0
+        ],
+        "distinct_salts_new_tokens": [
+          32,
+          32,
+          32
+        ],
+        "mixed_salts_bind_prefix_count": 1,
+        "mixed_salts_cached_tokens": [
+          0,
+          0,
+          16
+        ],
+        "same_salt_bind_prefix_count": 2,
+        "same_salt_cached_tokens": [
+          0,
+          16,
+          16
+        ],
+        "same_salt_new_tokens": [
+          32,
+          16,
+          16
+        ]
+      },
+      "e6_interpreter_pinning_and_block_bijection": {
+        "bijection_proto4_vs_canonical_holds": true,
+        "bijection_proto4_vs_proto5_holds": true,
+        "causal_tuple_length_with_cache_identity": 15,
+        "distinct_causal_tuples": 3,
+        "mapped_usable_block_count": 4,
+        "record_stream_diff_count": 0
+      },
+      "e7_wall_timed_virtual_isolation": {
+        "intra_step_jitter_max_step_shift": 0,
+        "intra_step_jitter_tpot_residual_ps": 0,
+        "intra_step_jitter_ttft_residual_ps": 0,
+        "intra_step_jitter_virtual_time_residual_ps": 0,
+        "wall_origin_offset_virtual_time_residual_ps": 0
+      },
+      "e8_wall_timed_adjacent_boundary_conformance": {
+        "band_holds": true,
+        "conforms": true,
+        "max_abs_step_shift": 1,
+        "shifted_request_id": "r2",
+        "shifted_step_delta": 1,
+        "step_conservation_residual_ps": 0
+      }
+    },
+    "guards": {
+      "g1_freeze": {
+        "all_freeze_commits_pure": true,
+        "ancestors_ok": true,
+        "expectations_commits": [
+          "695f5af112d285422b2328912dabff1ccb9cdaf4",
+          "0903429b29b5db8099fd9ac63b702b075c12e880"
+        ],
+        "expectations_json_sha256": "1eba49bbbc481e93be7cb225b533d494183fce7f7f6abd190e7c820e503a8edd",
+        "expectations_md_sha256": "ba64b9a6253bec5ed9d4d4aba6346c06a8f466829a831995946dcd7ba57aacfd",
+        "final_freeze_commit": "0903429b29b5db8099fd9ac63b702b075c12e880",
+        "initial_freeze_commit": "695f5af112d285422b2328912dabff1ccb9cdaf4",
+        "schema_matches": true,
+        "unchanged_since_freeze": true,
+        "worktree_clean": true
+      },
+      "g2_conformance_and_baseline": {
+        "baseline_files_match": true,
+        "c_vs_python_parity": true,
+        "conformance_published_digests_matched": 60,
+        "default_causal_tuple_length": 11
+      },
+      "g3_native_policies": {
+        "fcfs_preemption_victim": "b",
+        "native_policies_preserved": true,
+        "priority_preemption_victim": "a"
+      },
+      "g4_off_paths_and_subprocesses": {
+        "off_paths_default_none": true,
+        "subprocess_spawns_during_scored_runs": 0
+      }
+    },
+    "rejection_controls": [
+      {
+        "diagnostic": "ValueError: decode_engines must be at least 1",
+        "name": "pd_session_refuses_zero_prefill_or_decode_engines",
+        "refused": true
+      },
+      {
+        "diagnostic": "TypeError: handoff_policy must implement KvHandoffPolicy",
+        "name": "pd_session_refuses_non_estimate_loop_stamp_or_invalid_handoff",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: handoff event violated prefill submission timestamp",
+        "name": "pd_session_refuses_decode_eligibility_before_handoff_completion",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: aging_quantum_ps must be at least 1",
+        "name": "priority_extension_refuses_unknown_kind_or_nonpositive_quantum",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: request.deadline_ps requires priority_extension='earliest-deadline-first'",
+        "name": "loop_refuses_request_deadline_without_edf_extension",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: cache_identity.hash_implementation must be one of ('cpython-pickle-sha256', 'canonical-le64-sha256'), got 'md5'",
+        "name": "cache_identity_refuses_blank_salt_bad_protocol_version_or_impl",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: request.cache_salt requires config.cache_identity to be configured",
+        "name": "loop_refuses_request_cache_salt_when_cache_identity_disabled",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: block bijection violated at operation index 0: '2' <-> '9'",
+        "name": "block_bijection_refuses_many_to_one_or_action_mismatch",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: aggregate_batch_size_band requires low <= high",
+        "name": "wall_timed_config_refuses_bad_quantum_shift_above_one_or_bad_band",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: non-monotonic wall clock reading 4999 < 5000",
+        "name": "wall_timed_loop_refuses_non_monotonic_backward_wall_clock",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: adjacent-step boundary rule violated: max |step_shift| = 2 > 1",
+        "name": "wall_timed_conformance_refuses_two_step_boundary_shift",
+        "refused": true
+      },
+      {
+        "diagnostic": "ValueError: aggregate mean batch size 5/2 fell outside declared band (Fraction(39, 10), 4)",
+        "name": "wall_timed_conformance_refuses_out_of_band_aggregate_batch_size",
+        "refused": true
+      }
+    ]
+  },
+  "schema": "simllm-surrogate-loop-extensions-result-v1",
+  "status": "PASS",
+  "tasks": [
+    "DEPLOY-14",
+    "DEPLOY-15",
+    "DEPLOY-16",
+    "DEPLOY-17"
+  ]
+}
