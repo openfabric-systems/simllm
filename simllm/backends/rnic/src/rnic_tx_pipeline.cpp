@@ -16,6 +16,7 @@ constexpr std::uint64_t kPicosecondsPerSecond = 1000000000000ULL;
 
 struct TxPipelineExtensionState {
     bool exact_wire_headers{false};
+    bool pending_idle_gate_reset{false};
     std::map<WqeId, std::pair<std::uint8_t, std::uint32_t>> wqe_meta;
 };
 
@@ -317,6 +318,8 @@ void setRnicTxPipelineInflightLimits(
     mutable_cfg.max_inflight_wqes = max_inflight_wqes;
     mutable_cfg.max_inflight_bytes = max_inflight_bytes;
     mutable_cfg.max_inflight_packets = max_inflight_packets;
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    txExtMap()[&pipeline].pending_idle_gate_reset = true;
 }
 
 void RnicTxPipeline::refreshReactionCounters() {
@@ -497,12 +500,17 @@ NetworkSubmitResult RnicTxPipeline::trySubmit(
     std::uint8_t roce_opcode = descriptor.roce_opcode;
     std::uint32_t sge_count = descriptor.sge_count;
     bool exact_headers = false;
+    bool reset_gate_remainders = false;
     {
         std::lock_guard<std::mutex> lock(txExtMutex());
         auto& map = txExtMap();
         const auto ext_it = map.find(this);
         if (ext_it != map.end()) {
             exact_headers = ext_it->second.exact_wire_headers;
+            if (ext_it->second.pending_idle_gate_reset) {
+                reset_gate_remainders = true;
+                ext_it->second.pending_idle_gate_reset = false;
+            }
             const auto meta_it = ext_it->second.wqe_meta.find(descriptor.wqe_id);
             if (meta_it != ext_it->second.wqe_meta.end()) {
                 roce_opcode = meta_it->second.first;
@@ -510,6 +518,14 @@ NetworkSubmitResult RnicTxPipeline::trySubmit(
                 ext_it->second.wqe_meta.erase(meta_it);
             }
         }
+    }
+    if (reset_gate_remainders && queue_.empty()
+        && counters_.inflight_packets == 0) {
+        qp_bits_.remainder = 0;
+        nic_bits_.remainder = 0;
+        qp_messages_.remainder = 0;
+        nic_messages_.remainder = 0;
+        cc_bits_.remainder = 0;
     }
     if (roce_opcode > kRocev2OpcodeUdSendWithImm) {
         return NetworkSubmitResult::rejected(
@@ -1062,10 +1078,15 @@ std::vector<NetworkEvent> RnicTxPipeline::onDownstreamEvent(
         return events;
     }
 
+    const bool was_window_blocked =
+        !queue_.empty() && !windowAllows(queue_.begin()->second);
     downstream_tokens_.erase(mapping);
     retirePacket(extent, packet);
     counters_.inflight_packets -= 1;
     counters_.inflight_bytes -= packet.payload_bytes;
+    if (was_window_blocked) {
+        window_open_ps_ = event.event_time_ps;
+    }
     if (extent.terminal_count != extent.packets.size()) {
         return events;
     }
