@@ -900,7 +900,7 @@ adds no packet timing behavior. The core ledger invariants and backend CSV
 rows are separately validated surfaces. `CoarseDeviceRuntime` now supplies
 their concrete graph-operation/tag/WQE correlation.
 
-Actual framework observation producers remain VLLM-11/12 and SGL-9/10.
+Actual framework observation producers remain VLLM-12 and SGL-9/10.
 BACK-9 and BACK-12 own the remaining structural RNIC objects and arbitration
 depth.
 
@@ -926,6 +926,17 @@ profile's `hbm_rate_bps` and attributed to `kv_ps`, so KV bytes reach
 a byte-carrying read or write is still refused before authority mutation, and
 with a pool declared a zero-byte observation preserves every timestamp and
 completion event.
+
+A pool that declares `num_layers` takes its reads and writes layer by layer
+(`simllm/core/kv_layers.py`). A `WRITE` without a layer then says only that the
+scheduler gave a request new tokens, and it carries no bytes. Every layer writes these
+tokens and reads the context in operations of its own. Each must name the blocks that
+the pool gave to the request, the right tokens and the bytes of one layer, and a step
+ends only when every layer has written the new tokens. The vLLM adapter produces such
+steps from the live engine ([adapter](adapters-vllm.md),
+[results](../../examples/vllm_layer_kv_service_v1/RESULTS.md)). They have thousands of
+operations, so the runtime and the reducer now need a time that grows with their number
+and not with its square: a step of 1,820 takes 0.2 seconds in place of 10.
 
 The [KV lifecycle study](../../examples/kv_cache_strategies/RESULTS.md)
 demonstrates the live relation. Shrinking the pool from 64 to 32 blocks raises
@@ -1690,14 +1701,17 @@ capture exists.
   mixed contexts and bursts; sweeps over block size, arrival rate, length,
   sharing and concurrency; and reporting for fragmentation, eviction age, a
   preemption counter, capacity wait and TTFT/TPOT tails. The observation
-  streams must come from the adapter capture halves VLLM-11 and SGL-9 rather
-  than from the study's own vLLM-policy fixture. Acceptance keeps the frozen
+  streams must come from the live engines rather than from the study's own
+  vLLM-policy fixture: `SIMLLM_VLLM_KV_SERVICE=per-layer` gives them for vLLM, and
+  SGL-9 owns the SGLang half. Acceptance keeps the frozen
   cells of the landed study bit-identical. One further lowering divergence
   remains under this ID: `SWAP` and `TRANSFER` are byte-carrying and currently
   served only from the rank's HBM queue by `_schedule_kv_traffic`, while
   `RECOMPUTE` is accounted as tokens and is not lowered at all. Complete the
   architecture contract by lowering swap and remote movement to DMA plus
-  network work, and recompute to compute plus a KV write. Acceptance must
+  network work, and recompute to compute plus a KV write. `CompletionReducer` also
+  refuses a step in which a KV operation without bytes waits for another operation
+  that takes time, although the runtime executes it. Acceptance must
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.

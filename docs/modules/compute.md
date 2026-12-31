@@ -2700,6 +2700,16 @@ semantic comparison remains DEPLOY-12's scope.
   whose step lies between the longer kernel and the sum of both and moves with
   their shared demand, no change where computations do not overlap, and today's
   durations as the explicit off path, byte for byte.
+- COMP-96 (Precision; P2; M): measure what a write to the KV cache costs. The KV service
+  by layers charges its bytes once at the memory rate of the roofline
+  ([results](../../examples/vllm_layer_kv_service_v1/RESULTS.md)). vLLM copies the keys and
+  values in a kernel of its own before each attention. At the full memory bandwidth that
+  takes 0.7 of the charge, and if the copy also reads its source from memory it takes up to
+  twice the charge. The charge is between 0.06 and 0.15 percent of the time in the seven cells
+  with published configurations, so an error of a factor of two is still small.
+  Acceptance needs the time of the copy kernels in a trace of an untouched vLLM on a device,
+  for two prompt lengths and one batch of decodes, a rate for writes of its own that comes
+  from it, and today's rate as the default, byte for byte.
 - COMP-95 (Precision; P2; M): price each kind of layer on its own roof.
   `RooflineProvider` prices a step as one kernel and takes the longer of its two
   roofs, so a layer that the arithmetic binds hides behind one that the weight read

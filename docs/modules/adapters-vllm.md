@@ -155,7 +155,8 @@ metrics stay meaningful) and `virtual` (return immediately, report sim-native
 metrics). Configuration that no vLLM flag carries comes from `SIMLLM_VLLM_*`
 environment variables (`MODE`, `KV_MEMORY_BYTES`, `GPU`, `PEAK_FLOPS`,
 `MEM_BANDWIDTH`, `EFFICIENCY`, `HOST_INIT_PS`, `TOKEN_ID`, `STEP_RECORDS`,
-`STEP_RESULTS`, `VIRTUAL_STATS`, `GPUS_PER_NODE`, `DP_PEERS`, `REPLAY_RUN`),
+`STEP_RESULTS`, `VIRTUAL_STATS`, `GPUS_PER_NODE`, `DP_PEERS`, `KV_SERVICE`,
+`REPLAY_RUN`),
 documented in the executor module docstring. Objects (a
 provider, a host model, a sink) go through `configure()`, which reaches the
 executor only when the engine core runs in the same process (`LLM(...)`, or
@@ -199,6 +200,42 @@ The time to first token starts when a request is first scheduled
 step sink that knows the arrivals reports request metrics (`"step-sink"`);
 VLLM-54 tracks that. Several data-parallel replicas or API server processes
 would share the files and are refused (VLLM-55).
+
+The KV cache by layers (`simllm/adapters/vllm/layer_kv.py`): by default the kernels
+of a step contain the reads of the KV cache, and nothing contains its writes.
+`SIMLLM_VLLM_KV_SERVICE=per-layer` makes `SimWorker` report both. Every layer has one
+write of the new tokens and one read of the whole context for each request of a step,
+with the blocks, the token interval and the bytes. What the scheduler did to its block
+pool comes before them, so the KV ledger of the runtime can check every access against
+the blocks that the pool gave to the request. The step sink serves the bytes at the
+memory rate. The computation of a layer gets shorter by its reads, and the step gets
+longer by its writes:
+
+```python
+rate_bps = round(0.7 * gpu.mem_bandwidth * 8)  # the memory rate of the roofline
+pool = KvPoolSpec(
+    pool_id="kv",
+    block_bytes=block_tokens * layer_token_kv_bytes(dims) * dims.num_layers,
+    block_tokens=block_tokens,
+    capacity_blocks=num_gpu_blocks - 1,  # vLLM keeps one block for itself
+    num_layers=dims.num_layers,
+)
+configure(step_sink=DeviceRuntimeStepSink(
+    SerialStepLowererConfig(
+        dims=dims, gpu=gpu, tp_ranks=(0,), kv_service_rate_bps=rate_bps
+    ),
+    runtime=CoarseDeviceRuntime(
+        CoarseDeviceProfile(hbm_rate_bps=rate_bps), kv_pools=(pool,)
+    ),
+))
+```
+
+The engine needs `--no-async-scheduling` and the KV observer in its process:
+`SIMLLM_VLLM_ORACLE_CAPTURE=1`, `SIMLLM_VLLM_ORACLE_SCOPE=kv`,
+`SIMLLM_VLLM_ORACLE_KV_DETAIL=v3` and a file in `SIMLLM_VLLM_ORACLE_LOG`. After each
+step the pool in the runtime must hold as many live and as many reclaimable blocks as
+the engine's own ([results](../../examples/vllm_layer_kv_service_v1/RESULTS.md)). One
+worker on one GPU is covered, and VLLM-58 lists what is refused.
 
 Declared placement (`declared_placement.py`): `SimExecutor.placement` is the
 declared manifest that vLLM's parallel flags imply, together with this engine's
@@ -953,9 +990,8 @@ and preemption observers for deterministic simulated-worker capture; the
 unset scope retains the accepted full CPU-oracle plugin bytes. The supported
 vLLM v0.27.1 pin has no `max_num_partial_prefills` or
 `max_long_partial_prefills` scheduler fields, so neither appears in adapter
-configuration or causal provenance. VLLM-44 through VLLM-47 own the facts that
-the sidecar does not yet identify, and VLLM-11 stays open on their precision
-join rather than treating this projection as complete lifecycle evidence.
+configuration or causal provenance. This first projection is no complete evidence of
+a lifecycle; the levels `v2` and `v3` below and the KV service by layers add the rest.
 
 The nonvoid
 [surrogate conformance study](../../examples/surrogate_conformance_v1/RESULTS.md)
@@ -966,8 +1002,8 @@ end-to-end mutation guards. The bridge therefore supplies a valid oracle for
 this frozen comparison, but the framework-free surrogate is not certified:
 14 family rows miss, including block-lifetime identity and prefix-cache token
 intervals. The bridge's pre-decision `RESERVE` limitation remains explicitly
-unscored under the governing amendment and remains VLLM-44 work; VLLM-11 and
-VLLM-44 through VLLM-47 neither close nor widen from this result. Certification
+unscored under the governing amendment; the result neither closed nor widened
+VLLM-11 and VLLM-44 through VLLM-47, which other studies closed. Certification
 is scoped to this scheduler pin and must be re-earned after every pin bump.
 
 Setting `SIMLLM_VLLM_ORACLE_KV_DETAIL=v2` upgrades the oracle sidecar to
@@ -996,6 +1032,18 @@ of `RESERVE` on mixed prefix/allocation admissions, and groups `RELEASE` by
 homogeneous post-release reference count followed by unhashed-only `FREE`,
 closing DEPLOY-20 across all six F6 and F7 cells in
 [the surrogate F6 KV-accounting study](../../examples/surrogate_f6_kv_accounting_v1/RESULTS.md).
+
+`SIMLLM_VLLM_KV_SERVICE=per-layer` closes VLLM-46 and VLLM-11. `follow_oracle_rows`
+hands the rows of the observer to a reader in the same process, `VllmKvStream` projects
+them while the engine runs, and `LayerKvObserver` adds the reads and writes of every
+layer. On 17 cells with the live vLLM 0.27.1 engine all 104,820 accesses are the frozen
+ones, in step, layer, request, tokens and blocks, and on 16 of them the calls of vLLM's own
+CPU worker name the same. Every step takes exactly its writes longer, TTFT and TPOT grow
+by the frozen fractions, and the ledger follows the engine's pool block by block. Without
+the setting all records, results, runtime reports, observer files and projections keep
+their bytes; see [the study](../../examples/vllm_layer_kv_service_v1/RESULTS.md).
+VLLM-46 was VLLM-42 on the branch of the surrogate loop. It got its number at the
+integration, because the queue-onset publication uses VLLM-42 for another residual.
 
 ## Open tasks
 
@@ -1041,39 +1089,6 @@ so its frozen bytes keep the name and no new task may take it.
   WQE/NIC, flow-completion and control-delay components. Calibrate only the
   early stages; hold out later stages, and choose the next accuracy task from
   their attributed residuals rather than aggregate error alone.
-- VLLM-11 (Precision; P1; L) (remaining after the ordered normalization
-  slice and the VLLM-44 / VLLM-47 native correlation and ownership slice): join
-  the enriched lifecycle stream into the CORE-3 ledger and the live metric chain
-  once VLLM-46 provides per-layer service bytes atop the landed VLLM-44 reserve
-  correlations and VLLM-47 native `BlockPool` ownership projection. The
-  landed `v1` and `v2` slices qualify one uniform manager and project aggregate pool
-  geometry, token intervals, exact block and request IDs, pre-decision reserve
-  correlations, exact reference counts, `TOUCH` versus `RETAIN`, unhashed-only
-  `FREE`, eviction and recompute in
-  source order. They carry zero memory-service bytes and do not yet drive
-  KV latency into `StepResult`. Closure requires exact
-  event cardinality and identity against the owning manager and pool objects,
-  successful transactional `KvLifecycleLedger` consumption, and a signed
-  time to first token (TTFT) or time per output token (TPOT) effect through
-  the supported `StepResult` chain. The first-slice projection and the
-  oracle-disabled path remain byte-identical. Optional swap and transfer stay
-  outside this precision closure under VLLM-45.
-- VLLM-46 (Precision; P1; L): replace the aggregate metadata-only KV byte
-  shape with native per-layer reads and writes on the metric-live path. The
-  current bridge identifies the whole-pool block size as
-  `2 * layers * kv_heads * head_size * dtype_bytes * block_tokens` and emits
-  zero service bytes. Observe each model-runner layer's exact request, block
-  and token interval, then emit `READ` and `WRITE` with the layer index and
-  exact bytes. Acceptance requires the per-layer sum to equal the pinned
-  aggregate shape exactly, exact cardinality against untouched runner calls,
-  a signed KV-service effect through `StepResult`, time to first token (TTFT)
-  or time per output token (TPOT), and byte-identical metadata-only and
-  oracle-disabled baselines.
- This task was numbered VLLM-42 on the surrogate-loop branch before
-  integration; it is renumbered here because the queue-onset publication's
-  frozen bytes on main already reserve VLLM-42 for the batching-service
-  residual. The surrogate-loop publication cites the new number in a
-  disclosed registration correction.
 - VLLM-48 (Precision; P1; M): observe the wall service of every stock vLLM
   communicator invocation executed inside a live model-runner step. Bracket
   GPU calls with CUDA events and CPU calls with a monotonic host clock, then
@@ -1283,3 +1298,13 @@ so its frozen bytes keep the name and no new task may take it.
   `EXPERT_FIELDS_BY_ARCHITECTURE` only after its code was read. Each needs the layers
   that vLLM's own constructors build and the collectives that its forward code calls as
   the check, and the refusal is the path to preserve until then.
+- VLLM-58 (Completeness; P2; L): the KV service by layers beyond one worker on one GPU.
+  `SIMLLM_VLLM_KV_SERVICE=per-layer` refuses several tensor-parallel, pipeline or
+  data-parallel ranks, whose caches are parts of the same blocks; asynchronous scheduling,
+  which changes the block pool for the next step before this one has run; speculative
+  decoding, which writes tokens that it later takes back; KV connectors, which load and
+  store blocks on their own; and `SimExecutor`, which has no model runner. On the other
+  side `DeviceRuntimeStepSink` serves the operations of one rank only, with one
+  computation for each layer and without launch costs. Each case needs the accesses of an
+  untouched worker as its check, as the study of VLLM-46 has them, and the refusal is the
+  path to preserve until then.

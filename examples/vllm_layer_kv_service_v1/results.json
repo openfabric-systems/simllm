@@ -1,0 +1,656 @@
+{
+  "calibration_claim": false,
+  "cells": {
+    "7b-batch-64": {
+      "accesses": 43176,
+      "bytes_read": 22869876736,
+      "bytes_written": 1919418368,
+      "largest_share_of_kv_in_a_step": 0.1194,
+      "largest_ttft_added_ps": 400651468,
+      "largest_ttft_before_ps": 311305736000,
+      "pool_operations": 1161,
+      "steps": 16,
+      "time_before_ps": 702620184000,
+      "time_now_ps": 703438712340,
+      "time_of_kv_ps": 10571151332
+    },
+    "7b-batch-64-long": {
+      "accesses": 43400,
+      "bytes_read": 91221286912,
+      "bytes_written": 7556562944,
+      "largest_share_of_kv_in_a_step": 0.348,
+      "largest_ttft_added_ps": 801301900,
+      "largest_ttft_before_ps": 637040152000,
+      "pool_operations": 1171,
+      "steps": 20,
+      "time_before_ps": 2644671904000,
+      "time_now_ps": 2647894332272,
+      "time_of_kv_ps": 42122774204
+    },
+    "7b-batch-8-a100": {
+      "accesses": 2688,
+      "bytes_read": 2825453568,
+      "bytes_written": 472055808,
+      "largest_share_of_kv_in_a_step": 0.0323,
+      "largest_ttft_added_ps": 329126560,
+      "largest_ttft_before_ps": 497264964000,
+      "pool_operations": 96,
+      "steps": 6,
+      "time_before_ps": 548451456000,
+      "time_now_ps": 548782189760,
+      "time_of_kv_ps": 2310313600
+    },
+    "7b-batch-8-b100": {
+      "accesses": 2688,
+      "bytes_read": 2825453568,
+      "bytes_written": 472055808,
+      "largest_share_of_kv_in_a_step": 0.0323,
+      "largest_ttft_added_ps": 83886208,
+      "largest_ttft_before_ps": 86192596000,
+      "pool_operations": 96,
+      "steps": 6,
+      "time_before_ps": 99238692000,
+      "time_now_ps": 99322988128,
+      "time_of_kv_ps": 588842016
+    },
+    "7b-batch-8-h100": {
+      "accesses": 2688,
+      "bytes_read": 2825453568,
+      "bytes_written": 472055808,
+      "largest_share_of_kv_in_a_step": 0.0323,
+      "largest_ttft_added_ps": 200324992,
+      "largest_ttft_before_ps": 156793000000,
+      "pool_operations": 96,
+      "steps": 6,
+      "time_before_ps": 187947900000,
+      "time_now_ps": 188149203872,
+      "time_of_kv_ps": 1406188672
+    },
+    "7b-one-long-prompt": {
+      "accesses": 280,
+      "bytes_read": 1174978560,
+      "bytes_written": 235110400,
+      "largest_share_of_kv_in_a_step": 0.0164,
+      "largest_ttft_added_ps": 100162496,
+      "largest_ttft_before_ps": 82037816000,
+      "pool_operations": 11,
+      "steps": 5,
+      "time_before_ps": 106559040000,
+      "time_now_ps": 106659300384,
+      "time_of_kv_ps": 601317388
+    },
+    "8b-shared-prefix": {
+      "accesses": 7200,
+      "bytes_read": 11204001792,
+      "bytes_written": 1257504768,
+      "largest_share_of_kv_in_a_step": 0.1074,
+      "largest_ttft_added_ps": 423162900,
+      "largest_ttft_before_ps": 266354784000,
+      "pool_operations": 249,
+      "steps": 10,
+      "time_before_ps": 607952052000,
+      "time_now_ps": 608833090728,
+      "time_of_kv_ps": 8730828036
+    },
+    "block-edges": {
+      "accesses": 246,
+      "bytes_read": 986880,
+      "bytes_written": 113664,
+      "largest_share_of_kv_in_a_step": 0.0182,
+      "largest_ttft_added_ps": 36687,
+      "largest_ttft_before_ps": 4005000,
+      "pool_operations": 62,
+      "steps": 18,
+      "time_before_ps": 71829000,
+      "time_now_ps": 71877567,
+      "time_of_kv_ps": 469473
+    },
+    "blocks-of-64": {
+      "accesses": 474,
+      "bytes_read": 12794112,
+      "bytes_written": 357120,
+      "largest_share_of_kv_in_a_step": 0.0557,
+      "largest_ttft_added_ps": 106443,
+      "largest_ttft_before_ps": 4161000,
+      "pool_operations": 108,
+      "steps": 68,
+      "time_before_ps": 275211000,
+      "time_now_ps": 275363481,
+      "time_of_kv_ps": 5608512
+    },
+    "chunk-limit": {
+      "accesses": 90,
+      "bytes_read": 851712,
+      "bytes_written": 139776,
+      "largest_share_of_kv_in_a_step": 0.0221,
+      "largest_ttft_added_ps": 53403,
+      "largest_ttft_before_ps": 16029000,
+      "pool_operations": 40,
+      "steps": 7,
+      "time_before_ps": 28131000,
+      "time_now_ps": 28190643,
+      "time_of_kv_ps": 422874
+    },
+    "chunks-in-a-small-budget": {
+      "accesses": 186,
+      "bytes_read": 1686528,
+      "bytes_written": 295680,
+      "largest_share_of_kv_in_a_step": 0.032,
+      "largest_ttft_added_ps": 91728,
+      "largest_ttft_before_ps": 28137000,
+      "pool_operations": 67,
+      "steps": 14,
+      "time_before_ps": 56259000,
+      "time_now_ps": 56385153,
+      "time_of_kv_ps": 845400
+    },
+    "evict-and-return": {
+      "accesses": 198,
+      "bytes_read": 1946112,
+      "bytes_written": 329472,
+      "largest_share_of_kv_in_a_step": 0.0194,
+      "largest_ttft_added_ps": 39303,
+      "largest_ttft_before_ps": 4014000,
+      "pool_operations": 70,
+      "steps": 33,
+      "time_before_ps": 131739000,
+      "time_now_ps": 131879577,
+      "time_of_kv_ps": 970527
+    },
+    "preempt-with-cache": {
+      "accesses": 552,
+      "bytes_read": 4304640,
+      "bytes_written": 188928,
+      "largest_share_of_kv_in_a_step": 0.017,
+      "largest_ttft_added_ps": 32424,
+      "largest_ttft_before_ps": 4029000,
+      "pool_operations": 133,
+      "steps": 37,
+      "time_before_ps": 148608000,
+      "time_now_ps": 148688790,
+      "time_of_kv_ps": 1916589
+    },
+    "preempt-without-cache": {
+      "accesses": 528,
+      "bytes_read": 4124928,
+      "bytes_written": 251136,
+      "largest_share_of_kv_in_a_step": 0.0257,
+      "largest_ttft_added_ps": 52404,
+      "largest_ttft_before_ps": 4020000,
+      "pool_operations": 115,
+      "steps": 42,
+      "time_before_ps": 168378000,
+      "time_now_ps": 168485307,
+      "time_of_kv_ps": 1866465
+    },
+    "same-step-prefix": {
+      "accesses": 126,
+      "bytes_read": 1081344,
+      "bytes_written": 131328,
+      "largest_share_of_kv_in_a_step": 0.0312,
+      "largest_ttft_added_ps": 42909,
+      "largest_ttft_before_ps": 4077000,
+      "pool_operations": 70,
+      "steps": 7,
+      "time_before_ps": 28233000,
+      "time_now_ps": 28289049,
+      "time_of_kv_ps": 517206
+    },
+    "three-turns": {
+      "accesses": 222,
+      "bytes_read": 4049664,
+      "bytes_written": 295680,
+      "largest_share_of_kv_in_a_step": 0.0351,
+      "largest_ttft_added_ps": 72054,
+      "largest_ttft_before_ps": 4077000,
+      "pool_operations": 71,
+      "steps": 22,
+      "time_before_ps": 88995000,
+      "time_now_ps": 89121177,
+      "time_of_kv_ps": 1853172
+    },
+    "whole-prompts-only": {
+      "accesses": 78,
+      "bytes_read": 1430784,
+      "bytes_written": 375552,
+      "largest_share_of_kv_in_a_step": 0.0642,
+      "largest_ttft_added_ps": 82539,
+      "largest_ttft_before_ps": 4155000,
+      "pool_operations": 31,
+      "steps": 4,
+      "time_before_ps": 16476000,
+      "time_now_ps": 16636179,
+      "time_of_kv_ps": 770337
+    }
+  },
+  "controls": {
+    "C1": {
+      "checks": {
+        "other times": true,
+        "the same accesses": true
+      },
+      "passed": true
+    },
+    "C2": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true,
+      "runs": 109
+    }
+  },
+  "families": {
+    "B1": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "B2": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "B3": {
+      "checks": {
+        "preempt-with-cache v1": true,
+        "preempt-with-cache v2": true,
+        "same-step-prefix v1": true,
+        "same-step-prefix v2": true
+      },
+      "passed": true
+    },
+    "I1": {
+      "calls": 4416,
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "I2": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "I3": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "I4": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "operations": 3647,
+      "passed": true
+    },
+    "I5": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "P1": {
+      "checks": {
+        "at least so many times faster": true,
+        "the same result": true,
+        "the same step": true
+      },
+      "passed": true
+    },
+    "P2": {
+      "checks": {
+        "a larger step": true,
+        "at most so many times longer": true
+      },
+      "passed": true
+    },
+    "R1": {
+      "checks": {
+        "a KV rate that is not the memory rate of the runtime": true,
+        "a layer whose reads take longer than its computation": true,
+        "a lowerer with a KV rate gets a step without them": true,
+        "a lowerer without a KV rate gets KV observations": true,
+        "a pool that is not as large as the engine's": true,
+        "a runtime that also charges launches": true,
+        "a runtime whose pool is not declared by layers": true,
+        "an unknown value of the setting": true,
+        "asynchronous scheduling": true,
+        "no v3 observer in the process": true,
+        "the executor seam, which has no model runner": true,
+        "two tensor-parallel ranks": true
+      },
+      "messages": {
+        "a KV rate that is not the memory rate of the runtime": [
+          "kv_service_rate_bps is 18760000000000, but the runtime serves KV bytes at hbm_rate_bps=18760000000001"
+        ],
+        "a layer whose reads take longer than its computation": [
+          "the KV reads of layer 0 take 28274629 ps at 18760000000 bit/s, longer than the 1351000 ps of the computation that contains them"
+        ],
+        "a lowerer with a KV rate gets a step without them": [
+          "kv_service_rate_bps takes the KV reads out of the kernels, so every step needs its observed KV operations"
+        ],
+        "a lowerer without a KV rate gets KV observations": [
+          "observed KV operations need kv_service_rate_bps; without it the kernels contain the KV reads"
+        ],
+        "a pool that is not as large as the engine's": [
+          "the engine's pool has 127 usable blocks, but pool 'vllm-kv' of the step sink has 128"
+        ],
+        "a runtime that also charges launches": [
+          "a KV service by layers needs a runtime without launch_service_ps and completion_delivery_ps, since each of its many operations would pay them"
+        ],
+        "a runtime whose pool is not declared by layers": [
+          "KV pool 'pool' must declare num_layers=3, not None"
+        ],
+        "an unknown value of the setting": [
+          "SIMLLM_VLLM_KV_SERVICE must be in-kernel or per-layer, got 'every-layer'"
+        ],
+        "asynchronous scheduling": [
+          "a KV service by layers needs --no-async-scheduling: an asynchronous scheduler changes the block pool for the next step before this one has run (VLLM-58)"
+        ],
+        "no v3 observer in the process": [
+          "no KV observer is active in this process: set SIMLLM_VLLM_ORACLE_CAPTURE=1, SIMLLM_VLLM_ORACLE_KV_DETAIL=v3, SIMLLM_VLLM_ORACLE_SCOPE=kv and SIMLLM_VLLM_ORACLE_LOG, and let vLLM load its plugins or call register_oracle_hooks()",
+          "the KV observer records level v2; only SIMLLM_VLLM_ORACLE_KV_DETAIL=v3 has the tokens that each step writes"
+        ],
+        "the executor seam, which has no model runner": [
+          "kv_service='per-layer' requires SimWorker, which has the model runner whose layers use the KV cache (VLLM-58)"
+        ],
+        "two tensor-parallel ranks": [
+          "a KV service by layers observes the KV cache of one worker; this engine has world_size=2 (VLLM-58)"
+        ]
+      },
+      "passed": true
+    },
+    "R2": {
+      "checks": {
+        "a layer does not write": true,
+        "a layer reads before it writes": true,
+        "a layer that does not exist": true,
+        "a layer writes twice": true,
+        "a read ends one token early": true,
+        "a read goes past the last written token": true,
+        "a read has one byte more": true,
+        "a read names a block of another request": true,
+        "a read names two blocks in the wrong order": true,
+        "a write starts one token late": true,
+        "an allocation is missing": true
+      },
+      "messages": {
+        "a layer does not write": "layer 1 of request 'a' reads tokens of block '1' that this layer has not written yet",
+        "a layer reads before it writes": "layer 1 of request 'a' reads tokens of block '1' that this layer has not written yet",
+        "a layer that does not exist": "the pool has 3 layers, so none is 3",
+        "a layer writes twice": "layer 1 of request 'a' writes from token 0, but its next one is 69",
+        "a read ends one token early": "read of 68 tokens must move 17408 bytes, not 17664",
+        "a read goes past the last written token": "layer 1 of request 'a' goes up to token 70, but the request has only 69",
+        "a read has one byte more": "read of 69 tokens must move 17664 bytes, not 17665",
+        "a read names a block of another request": "layer 1 of request 'a' names other blocks for tokens [0, 69) than the pool gave to it",
+        "a read names two blocks in the wrong order": "layer 1 of request 'a' names other blocks for tokens [0, 69) than the pool gave to it",
+        "a write starts one token late": "layer 1 of request 'a' writes from token 1, but its next one is 0",
+        "an allocation is missing": "write names block '1', which request 'a' does not hold"
+      },
+      "passed": true
+    },
+    "T1": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "T2": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    },
+    "T3": {
+      "checks": {
+        "7b-batch-64": true,
+        "7b-batch-64-long": true,
+        "7b-batch-8-a100": true,
+        "7b-batch-8-b100": true,
+        "7b-batch-8-h100": true,
+        "7b-one-long-prompt": true,
+        "8b-shared-prefix": true,
+        "block-edges": true,
+        "blocks-of-64": true,
+        "chunk-limit": true,
+        "chunks-in-a-small-budget": true,
+        "evict-and-return": true,
+        "preempt-with-cache": true,
+        "preempt-without-cache": true,
+        "same-step-prefix": true,
+        "three-turns": true,
+        "whole-prompts-only": true
+      },
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "clean_tree": true,
+        "expectations_only": true,
+        "strict_ancestor": true,
+        "unchanged_since": true
+      },
+      "freeze_commit": "3dbb9db4d43761591b430a99fc012a991cbebe28",
+      "freeze_lf_sha256": {
+        "expectations.json": "3203a8ef899eee7feb1f6e0f80e77fff13a098ac3477f1d9346e4ca8cd124aba",
+        "expectations.md": "b28013e961caec824d1a9653361ab8b1ac8d6d3f5469fc6af67b5e11ca3fce57",
+        "predict.py": "3ba3285213892ea277faff6c537653f406813750c8a24ce4d925d02a0d682f49"
+      },
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "simllm/compute/exact_work.py": true,
+        "simllm/compute/host.py": true,
+        "simllm/compute/mixed.py": true,
+        "simllm/compute/provider.py": true,
+        "simllm/compute/transformer.py": true,
+        "simllm/core/clock.py": true,
+        "simllm/core/execution.py": true,
+        "simllm/core/step.py": true
+      },
+      "passed": true
+    },
+    "G3": {
+      "checks": {
+        "the CPU build": true,
+        "the build of the simulated runs": true
+      },
+      "passed": true,
+      "version": "0.27.1"
+    },
+    "G4": {
+      "baseline_commit": "e275b872cade2ffefd65ae74daf33789fe7c61ea",
+      "checks": {
+        "before_the_freeze": true,
+        "without_the_feature": true
+      },
+      "passed": true
+    }
+  },
+  "provenance": {
+    "python": "3.12.12",
+    "seconds_of_the_runtime": {
+      "before": 9.832,
+      "larger": 0.925,
+      "now": 0.196
+    }
+  },
+  "schema": "simllm-vllm-layer-kv-service-results-v1",
+  "status": "PASS",
+  "study_id": "vllm_layer_kv_service_v1",
+  "summary": {
+    "controls": "2/2",
+    "families": "15/15",
+    "fatal_guards": "4/4"
+  },
+  "tasks": [
+    "VLLM-46",
+    "VLLM-11"
+  ]
+}

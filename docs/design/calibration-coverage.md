@@ -141,7 +141,7 @@ direction, 2026-08-24):
   measured hybrid signature. The decode shape vector carries the
   KV-length axis through the existing typed shape schema; no new
   interface is required. The simulator-side paged KV management remains
-  owned by the registered CORE-3, VLLM-11 and SGL-9 lifecycle tasks,
+  owned by the registered CORE-3 and SGL-9 lifecycle tasks,
   which this protocol's evidence feeds.
 - **The memory split.** The component decomposition separates KV traffic
   from weight traffic inside the memory term: weight reads are constant
