@@ -429,7 +429,10 @@ class ExecutionGoalProjection:
     ``serialized_edges`` inventories graph edges whose endpoints land in
     different causal-level artifacts. Their original scope remains explicit,
     but the process boundary can strengthen participant-local timing;
-    TRAF-16 owns that precision gap.
+    TRAF-16 owns that precision gap. When ``completion_artifact_count`` is set,
+    ``artifacts[:completion_artifact_count]`` realize logical framework
+    completion while ``artifacts[completion_artifact_count:]`` drain trailing
+    background physical work.
     """
 
     execution_id: str
@@ -438,6 +441,43 @@ class ExecutionGoalProjection:
     artifacts: tuple[ExecutionGoalArtifact, ...]
     boundaries: tuple[ExecutionGoalArtifactBoundary, ...]
     serialized_edges: tuple[GoalGraphEdge, ...] = ()
+    completion_artifact_count: int | None = None
+
+    @property
+    def resolved_completion_artifact_count(self) -> int:
+        return (
+            len(self.artifacts)
+            if self.completion_artifact_count is None
+            else self.completion_artifact_count
+        )
+
+    @property
+    def has_early_completion(self) -> bool:
+        return self.resolved_completion_artifact_count < len(self.artifacts)
+
+    @property
+    def foreground_artifacts(self) -> tuple[ExecutionGoalArtifact, ...]:
+        return self.artifacts[: self.resolved_completion_artifact_count]
+
+    @property
+    def background_artifacts(self) -> tuple[ExecutionGoalArtifact, ...]:
+        return self.artifacts[self.resolved_completion_artifact_count :]
+
+    @property
+    def foreground_operation_ids(self) -> tuple[str, ...]:
+        return tuple(
+            operation_id
+            for artifact in self.foreground_artifacts
+            for operation_id in artifact.operation_ids
+        )
+
+    @property
+    def background_operation_ids(self) -> tuple[str, ...]:
+        return tuple(
+            operation_id
+            for artifact in self.background_artifacts
+            for operation_id in artifact.operation_ids
+        )
 
 
 def _artifact_subgraph(
@@ -476,14 +516,15 @@ def _artifact_subgraph(
     )
 
 
-def _validate_completion_boundary(
+def _resolve_completion_artifact_count(
     graph: ExecutionGraph,
     edges: tuple[EffectiveDependencyEdge, ...],
-) -> None:
-    """Reject logical completion boundaries that GOAL quiescence would widen."""
+    operation_groups: tuple[tuple[ExecutionOperation, ...], ...],
+) -> int | None:
+    """Resolve an exact foreground artifact prefix or reject widening cuts."""
 
     if not graph.completion_operation_ids:
-        return
+        return None
     operation_by_id = {
         operation.operation_id: operation for operation in graph.operations
     }
@@ -531,11 +572,37 @@ def _validate_completion_boundary(
     covered = set(completed_fragments)
     for fragment in completed_fragments:
         covered.update(ancestors[fragment])
-    if covered != set(ancestors):
+    if covered == set(ancestors):
+        return None
+
+    foreground_op_ids = {operation_id for operation_id, _ in covered}
+    for operation_id in foreground_op_ids:
+        for rank in operation_participant_ranks(operation_by_id[operation_id]):
+            if (operation_id, rank) not in covered:
+                raise ValueError(
+                    "graph completion boundary is not full terminal quiescence; "
+                    "the GOAL projection cannot represent an early completion subset "
+                    "with partial participant completion"
+                )
+
+    group_by_operation = {
+        operation.operation_id: group_index
+        for group_index, group in enumerate(operation_groups)
+        for operation in group
+    }
+    cut_count = max(group_by_operation[op_id] for op_id in foreground_op_ids) + 1
+    prefix_op_ids = {
+        operation.operation_id
+        for group in operation_groups[:cut_count]
+        for operation in group
+    }
+    if prefix_op_ids != foreground_op_ids:
         raise ValueError(
             "graph completion boundary is not full terminal quiescence; "
-            "the GOAL projection cannot represent an early completion subset"
+            "the GOAL projection cannot represent an early completion subset "
+            "that shares an artifact stage with background work"
         )
+    return None if cut_count == len(operation_groups) else cut_count
 
 
 def _logical_completion_ancestors(
@@ -775,11 +842,13 @@ def project_execution_graph_goal(
 
     validate_execution_graph(graph)
     edges = effective_dependency_edges(graph)
-    _validate_completion_boundary(graph, edges)
     operation_by_id = {
         operation.operation_id: operation for operation in graph.operations
     }
     operation_groups = _causal_level_operation_groups(graph, edges)
+    completion_artifact_count = _resolve_completion_artifact_count(
+        graph, edges, operation_groups
+    )
 
     global_collective_tags = collective_goal_tags(
         graph,
@@ -850,6 +919,7 @@ def project_execution_graph_goal(
         artifacts,
         boundaries,
         serialized_edges,
+        completion_artifact_count=completion_artifact_count,
     )
     verify_execution_goal_projection(
         graph,
@@ -889,8 +959,16 @@ def verify_execution_goal_projection(
     if type(projection.base_tag) is not int or projection.base_tag < 0:
         raise ValueError("projection base_tag must be a nonnegative integer")
 
+    if projection.completion_artifact_count is not None and (
+        type(projection.completion_artifact_count) is not int
+        or projection.completion_artifact_count < 1
+        or projection.completion_artifact_count > len(projection.artifacts)
+    ):
+        raise ValueError(
+            "projection completion_artifact_count must be None or within 1..len(artifacts)"
+        )
+
     edges = effective_dependency_edges(graph)
-    _validate_completion_boundary(graph, edges)
     operation_by_id = {
         operation.operation_id: operation for operation in graph.operations
     }
@@ -910,6 +988,18 @@ def verify_execution_goal_projection(
     if groups != expected_groups:
         raise ValueError(
             "projection artifacts are not the canonical causal-level partition"
+        )
+    expected_completion_count = _resolve_completion_artifact_count(
+        graph, edges, expected_groups
+    )
+    expected_resolved_count = (
+        len(expected_groups)
+        if expected_completion_count is None
+        else expected_completion_count
+    )
+    if projection.resolved_completion_artifact_count != expected_resolved_count:
+        raise ValueError(
+            "projection completion_artifact_count disagrees with graph completion boundary"
         )
 
     expected_edges: Counter[tuple[str, str, str, str, int | None]] = Counter()
