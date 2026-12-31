@@ -83,11 +83,18 @@ All eight exact-oracle rows require `0 ps` and `0 B` residual:
   - `E4` (`200 Gbit/s`, `40 ps/B`): exact step makespans `[56,542,240, 66,700,320, 87,344,160] ps`
     with exact `2.0000x` serialization doubling after subtracting compute and
     propagation.
-- **`E5` (`unique-nic` + `FlowSession`):** Running the same `400 Gbit/s` sweep
-  through `FlowSessionConfig(profile="rnic-nn-fluid", node_count=16 // g, link_rate_bps=400_000_000_000)`
-  with `unique_nic_seams=("flow_session",)` reproduces `[49,497,120, 54,576,160, 64,898,080] ps`
-  at `backend_runs == 1` and joins all `508` native session completion rows
-  1-to-1 to the isolated semantic segment timestamps.
+- **`E5` (`unique-nic` + `FlowSession` on `rnic-nn`):** Native `--flow-session`
+  accepts packetized `rnic-nn` and `rnic-cn` (refusing `rnic-nn-fluid` by
+  contract). Running the `1`-layer dense `tp_ranks=(0, 8, 1, 9)` `16`-token
+  prefill (`compute_service_ps = 9,552,000 ps`, `12` rounds, `48` `4,096 B`
+  cross-node flows, `83,200 ps` `4,160 B` wire slot at `400 Gbit/s`) through
+  `FlowSessionConfig(profile="rnic-nn", node_count=16 // g, link_rate_bps=400_000_000_000)`
+  with `unique_nic_seams=("flow_session",)` yields exact slot-quantized
+  makespans `35,548,800 ps` at `g=1` (`9,552,000 + 12 * 2,166,400`) and
+  `36,547,200 ps` at `g=2` (`9,552,000 + 12 * 2,249,600`); running the
+  `508`-flow full-population MoE step across `g in {1, 2, 4}` at `400 Gbit/s`
+  reproduces the isolated `rnic-nn` step makespans and all `508` joined flow
+  intervals to `0 ps` at `backend_runs == 1`.
 - **`E6` (`unique-nic` + `dependency_cross_check="atlahs-goal"`):** On a
   two-node, 16-GPU `gpus_per_nic=2` (`8` NICs) deployment with cross-node
   `tp_ranks=(0, 8, 1, 9)`, `1`-layer dense `hidden_size=512, dtype_bytes=2` and

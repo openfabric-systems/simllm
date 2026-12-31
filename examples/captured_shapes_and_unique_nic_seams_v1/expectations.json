@@ -137,11 +137,19 @@
     },
     "e5_unique_nic_flow_session_400g": {
       "backend_runs": 1,
-      "joined_flows": 508,
-      "makespans_ps_by_gpus_per_nic": {
-        "1": 49497120,
-        "2": 54576160,
-        "4": 64898080
+      "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+      "moe_joined_flows": 508,
+      "moe_makespan_residuals_vs_isolated_ps": [
+        0,
+        0,
+        0
+      ],
+      "policy_context_token": 9001,
+      "profile": "rnic-nn",
+      "ring_joined_flows": 48,
+      "ring_makespans_ps_by_gpus_per_nic": {
+        "1": 35548800,
+        "2": 36547200
       },
       "session_evidence_count": 1
     },
