@@ -1,0 +1,1259 @@
+{
+ "schema": "simllm-kv-movement-expectations-v1",
+ "study_id": "kv_movement_v1",
+ "tasks": [
+  "CORE-3"
+ ],
+ "calibration_claim": false,
+ "baseline_commit": "400c107d49e7296a5986ffcdb410fe2db699451b",
+ "locked_files_lf_sha256": {
+  "simllm/compute/transformer.py": "9bf8f98e3a34e5c60ecaa287c5f08daf60d8a4da951abeb57a7037faee389091",
+  "simllm/compute/provider.py": "37d4cbf8f0139686788cbef6745b48ac2e4a6a628123023358e6a45c77d46d3f",
+  "simllm/compute/mixed.py": "7b094ea3c38b8e2a83e1b0e08d161de3a054ccfe3809781590c9c6fc40d7ce35",
+  "simllm/compute/exact_work.py": "196f35546ea5eb2eb8c78530a1aa2eef68781a13ee7006bef13e0eae6e27306b",
+  "simllm/compute/host.py": "017d879046b5b0d852427fb13c5201bfee2812b231f507c4452b0b23757a4c7f",
+  "simllm/compute/gpu_model.py": "abc1efdc209ec104342b01a4e747bdff371e4e8109d4f331468b60ad7f9208d0"
+ },
+ "fatal_guards": [
+  "G1",
+  "G2",
+  "G3"
+ ],
+ "families": [
+  "M1",
+  "M2",
+  "M3",
+  "M4",
+  "M5",
+  "M6",
+  "M7",
+  "M8",
+  "M9",
+  "M10"
+ ],
+ "controls": [
+  "K1",
+  "K2"
+ ],
+ "refusals": [
+  "a swap without a KV pool",
+  "a transfer without a KV pool",
+  "a transfer that does not say where to",
+  "a swap without a copy engine for its direction",
+  "a swap to a place that no copy engine reaches",
+  "a swap to another GPU",
+  "a transfer from host memory to host memory",
+  "a transfer from host memory to another GPU of the node",
+  "a read of blocks that are in host memory",
+  "a layer writes into blocks that are in host memory",
+  "one transfer of blocks that are in two places",
+  "a swap that moves less than its blocks hold"
+ ],
+ "forgeries": [
+  "a waiting operation ends one picosecond early",
+  "a waiting operation ends one picosecond late",
+  "a waiting operation and its record end one picosecond late",
+  "a waiting operation ends on a resource that it never used",
+  "a write with bytes ends at its launch"
+ ],
+ "unchanged": [
+  "reads and writes",
+  "swaps and transfers without bytes",
+  "a pool without swaps and transfers"
+ ],
+ "landed_study": {
+  "program": "examples/kv_cache_strategies/run_study.py",
+  "commit": "ce75f3b08715ad3cb6eb082f4cfcd09674331e24",
+  "results_lf_sha256": "41a13eb0c1c10f597d777611ca71d0e3c1f0a59feb6a5d7cc1bc5ffd94ae99e3"
+ },
+ "inputs": {
+  "kv": {
+   "model": "Llama-3.1-8B",
+   "layers": 32,
+   "kv_heads": 8,
+   "head_size": 128,
+   "element_bytes": 2,
+   "bytes_per_token": 131072,
+   "block_tokens": 16
+  },
+  "machines": {
+   "a100": {
+    "memory": 2039000000000,
+    "host": 32000000000,
+    "nvlink": 300000000000,
+    "network": 25000000000
+   },
+   "h100": {
+    "memory": 3350000000000,
+    "host": 64000000000,
+    "nvlink": 450000000000,
+    "network": 50000000000
+   },
+   "gh200": {
+    "memory": 4000000000000,
+    "host": 450000000000,
+    "nvlink": 450000000000,
+    "network": 50000000000
+   }
+  },
+  "movement_tokens": [
+   16,
+   1024,
+   8192,
+   65536
+  ],
+  "overheads": {
+   "tokens": 1024,
+   "copy_setup_ps": 1500000,
+   "launch_service_ps": 2000000,
+   "completion_delivery_ps": 1000000
+  },
+  "sharing": {
+   "tokens": 1024,
+   "kernel_ps": 1000000000
+  },
+  "handoff": {
+   "tokens": 8192,
+   "prefill_ps": 180000000000,
+   "decode_ps": 6000000000
+  },
+  "offload": {
+   "device_blocks": 8,
+   "host_blocks": 16
+  },
+  "restore": {
+   "a100-1024": {
+    "machine": "a100",
+    "held_tokens": 1024,
+    "new_tokens": 128,
+    "today": {
+     "kept_ttft_ps": 10633418528,
+     "computed_again_ttft_ps": 75331518624,
+     "tpot_ps": 10621851840
+    }
+   },
+   "a100-8192": {
+    "machine": "a100",
+    "held_tokens": 8192,
+    "new_tokens": 128,
+    "today": {
+     "kept_ttft_ps": 11291658528,
+     "computed_again_ttft_ps": 615613867328,
+     "tpot_ps": 11280091840
+    }
+   },
+   "a100-65536": {
+    "machine": "a100",
+    "held_tokens": 65536,
+    "new_tokens": 128,
+    "today": {
+     "kept_ttft_ps": 28354666528,
+     "computed_again_ttft_ps": 9378208081024,
+     "tpot_ps": 16546107840
+    }
+   },
+   "h100-1024": {
+    "machine": "h100",
+    "held_tokens": 1024,
+    "new_tokens": 128,
+    "today": {
+     "kept_ttft_ps": 6472082464,
+     "computed_again_ttft_ps": 23783846176,
+     "tpot_ps": 6465047904
+    }
+   },
+   "h100-8192": {
+    "machine": "h100",
+    "held_tokens": 8192,
+    "new_tokens": 128,
+    "today": {
+     "kept_ttft_ps": 6872754464,
+     "computed_again_ttft_ps": 194333808128,
+     "tpot_ps": 6865687904
+    }
+   },
+   "h100-65536": {
+    "machine": "h100",
+    "held_tokens": 65536,
+    "new_tokens": 128,
+    "today": {
+     "kept_ttft_ps": 10077938464,
+     "computed_again_ttft_ps": 2958818815584,
+     "tpot_ps": 10070903904
+    }
+   }
+  }
+ },
+ "predicted": {
+  "movements": {
+   "a100-16": {
+    "machine": "a100",
+    "tokens": 16,
+    "overheads": false,
+    "bytes": 2097152,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      1028520,
+      1028520
+     ],
+     "to-host": [
+      1028520,
+      66564520,
+      66564520
+     ],
+     "from-host": [
+      66564520,
+      132100520,
+      132100520
+     ],
+     "to-gpu-in-node": [
+      132100520,
+      139091027,
+      139091027
+     ],
+     "to-gpu-in-other-node": [
+      139091027,
+      222977107,
+      222977107
+     ],
+     "release": [
+      222977107,
+      222977107,
+      222977107
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 63.719,
+     "from-host": 63.719,
+     "to-gpu-in-node": 6.797,
+     "to-gpu-in-other-node": 81.56
+    }
+   },
+   "a100-1024": {
+    "machine": "a100",
+    "tokens": 1024,
+    "overheads": false,
+    "bytes": 134217728,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      65825272,
+      65825272
+     ],
+     "to-host": [
+      65825272,
+      4260129272,
+      4260129272
+     ],
+     "from-host": [
+      4260129272,
+      8454433272,
+      8454433272
+     ],
+     "to-gpu-in-node": [
+      8454433272,
+      8901825699,
+      8901825699
+     ],
+     "to-gpu-in-other-node": [
+      8901825699,
+      14270534819,
+      14270534819
+     ],
+     "release": [
+      14270534819,
+      14270534819,
+      14270534819
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 63.719,
+     "from-host": 63.719,
+     "to-gpu-in-node": 6.797,
+     "to-gpu-in-other-node": 81.56
+    }
+   },
+   "a100-1024-overheads": {
+    "machine": "a100",
+    "tokens": 1024,
+    "overheads": true,
+    "bytes": 134217728,
+    "started_finished_completed_ps": {
+     "allocate": [
+      2000000,
+      2000000,
+      2000000
+     ],
+     "write": [
+      4000000,
+      69825272,
+      70825272
+     ],
+     "to-host": [
+      70825272,
+      4266629272,
+      4267629272
+     ],
+     "from-host": [
+      4267629272,
+      8463433272,
+      8464433272
+     ],
+     "to-gpu-in-node": [
+      8464433272,
+      8911825699,
+      8912825699
+     ],
+     "to-gpu-in-other-node": [
+      8912825699,
+      14281534819,
+      14282534819
+     ],
+     "release": [
+      14282534819,
+      14282534819,
+      14282534819
+     ]
+    },
+    "times_the_memory_time": {}
+   },
+   "a100-8192": {
+    "machine": "a100",
+    "tokens": 8192,
+    "overheads": false,
+    "bytes": 1073741824,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      526602170,
+      526602170
+     ],
+     "to-host": [
+      526602170,
+      34081034170,
+      34081034170
+     ],
+     "from-host": [
+      34081034170,
+      67635466170,
+      67635466170
+     ],
+     "to-gpu-in-node": [
+      67635466170,
+      71214605584,
+      71214605584
+     ],
+     "to-gpu-in-other-node": [
+      71214605584,
+      114164278544,
+      114164278544
+     ],
+     "release": [
+      114164278544,
+      114164278544,
+      114164278544
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 63.719,
+     "from-host": 63.719,
+     "to-gpu-in-node": 6.797,
+     "to-gpu-in-other-node": 81.56
+    }
+   },
+   "a100-65536": {
+    "machine": "a100",
+    "tokens": 65536,
+    "overheads": false,
+    "bytes": 8589934592,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      4212817358,
+      4212817358
+     ],
+     "to-host": [
+      4212817358,
+      272648273358,
+      272648273358
+     ],
+     "from-host": [
+      272648273358,
+      541083729358,
+      541083729358
+     ],
+     "to-gpu-in-node": [
+      541083729358,
+      569716844665,
+      569716844665
+     ],
+     "to-gpu-in-other-node": [
+      569716844665,
+      913314228345,
+      913314228345
+     ],
+     "release": [
+      913314228345,
+      913314228345,
+      913314228345
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 63.719,
+     "from-host": 63.719,
+     "to-gpu-in-node": 6.797,
+     "to-gpu-in-other-node": 81.56
+    }
+   },
+   "h100-16": {
+    "machine": "h100",
+    "tokens": 16,
+    "overheads": false,
+    "bytes": 2097152,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      626016,
+      626016
+     ],
+     "to-host": [
+      626016,
+      33394016,
+      33394016
+     ],
+     "from-host": [
+      33394016,
+      66162016,
+      66162016
+     ],
+     "to-gpu-in-node": [
+      66162016,
+      70822354,
+      70822354
+     ],
+     "to-gpu-in-other-node": [
+      70822354,
+      112765394,
+      112765394
+     ],
+     "release": [
+      112765394,
+      112765394,
+      112765394
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 52.344,
+     "from-host": 52.344,
+     "to-gpu-in-node": 7.444,
+     "to-gpu-in-other-node": 67.0
+    }
+   },
+   "h100-1024": {
+    "machine": "h100",
+    "tokens": 1024,
+    "overheads": false,
+    "bytes": 134217728,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      40064994,
+      40064994
+     ],
+     "to-host": [
+      40064994,
+      2137216994,
+      2137216994
+     ],
+     "from-host": [
+      2137216994,
+      4234368994,
+      4234368994
+     ],
+     "to-gpu-in-node": [
+      4234368994,
+      4532630612,
+      4532630612
+     ],
+     "to-gpu-in-other-node": [
+      4532630612,
+      7216985172,
+      7216985172
+     ],
+     "release": [
+      7216985172,
+      7216985172,
+      7216985172
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 52.344,
+     "from-host": 52.344,
+     "to-gpu-in-node": 7.444,
+     "to-gpu-in-other-node": 67.0
+    }
+   },
+   "h100-1024-overheads": {
+    "machine": "h100",
+    "tokens": 1024,
+    "overheads": true,
+    "bytes": 134217728,
+    "started_finished_completed_ps": {
+     "allocate": [
+      2000000,
+      2000000,
+      2000000
+     ],
+     "write": [
+      4000000,
+      44064994,
+      45064994
+     ],
+     "to-host": [
+      45064994,
+      2143716994,
+      2144716994
+     ],
+     "from-host": [
+      2144716994,
+      4243368994,
+      4244368994
+     ],
+     "to-gpu-in-node": [
+      4244368994,
+      4542630612,
+      4543630612
+     ],
+     "to-gpu-in-other-node": [
+      4543630612,
+      7227985172,
+      7228985172
+     ],
+     "release": [
+      7228985172,
+      7228985172,
+      7228985172
+     ]
+    },
+    "times_the_memory_time": {}
+   },
+   "h100-8192": {
+    "machine": "h100",
+    "tokens": 8192,
+    "overheads": false,
+    "bytes": 1073741824,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      320519948,
+      320519948
+     ],
+     "to-host": [
+      320519948,
+      17097735948,
+      17097735948
+     ],
+     "from-host": [
+      17097735948,
+      33874951948,
+      33874951948
+     ],
+     "to-gpu-in-node": [
+      33874951948,
+      36261044891,
+      36261044891
+     ],
+     "to-gpu-in-other-node": [
+      36261044891,
+      57735881371,
+      57735881371
+     ],
+     "release": [
+      57735881371,
+      57735881371,
+      57735881371
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 52.344,
+     "from-host": 52.344,
+     "to-gpu-in-node": 7.444,
+     "to-gpu-in-other-node": 67.0
+    }
+   },
+   "h100-65536": {
+    "machine": "h100",
+    "tokens": 65536,
+    "overheads": false,
+    "bytes": 8589934592,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      2564159580,
+      2564159580
+     ],
+     "to-host": [
+      2564159580,
+      136781887580,
+      136781887580
+     ],
+     "from-host": [
+      136781887580,
+      270999615580,
+      270999615580
+     ],
+     "to-gpu-in-node": [
+      270999615580,
+      290088359118,
+      290088359118
+     ],
+     "to-gpu-in-other-node": [
+      290088359118,
+      461887050958,
+      461887050958
+     ],
+     "release": [
+      461887050958,
+      461887050958,
+      461887050958
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 52.344,
+     "from-host": 52.344,
+     "to-gpu-in-node": 7.444,
+     "to-gpu-in-other-node": 67.0
+    }
+   },
+   "gh200-16": {
+    "machine": "gh200",
+    "tokens": 16,
+    "overheads": false,
+    "bytes": 2097152,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      524288,
+      524288
+     ],
+     "to-host": [
+      524288,
+      5184626,
+      5184626
+     ],
+     "from-host": [
+      5184626,
+      9844964,
+      9844964
+     ],
+     "to-gpu-in-node": [
+      9844964,
+      14505302,
+      14505302
+     ],
+     "to-gpu-in-other-node": [
+      14505302,
+      56448342,
+      56448342
+     ],
+     "release": [
+      56448342,
+      56448342,
+      56448342
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 8.889,
+     "from-host": 8.889,
+     "to-gpu-in-node": 8.889,
+     "to-gpu-in-other-node": 80.0
+    }
+   },
+   "gh200-1024": {
+    "machine": "gh200",
+    "tokens": 1024,
+    "overheads": false,
+    "bytes": 134217728,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      33554432,
+      33554432
+     ],
+     "to-host": [
+      33554432,
+      331816050,
+      331816050
+     ],
+     "from-host": [
+      331816050,
+      630077668,
+      630077668
+     ],
+     "to-gpu-in-node": [
+      630077668,
+      928339286,
+      928339286
+     ],
+     "to-gpu-in-other-node": [
+      928339286,
+      3612693846,
+      3612693846
+     ],
+     "release": [
+      3612693846,
+      3612693846,
+      3612693846
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 8.889,
+     "from-host": 8.889,
+     "to-gpu-in-node": 8.889,
+     "to-gpu-in-other-node": 80.0
+    }
+   },
+   "gh200-1024-overheads": {
+    "machine": "gh200",
+    "tokens": 1024,
+    "overheads": true,
+    "bytes": 134217728,
+    "started_finished_completed_ps": {
+     "allocate": [
+      2000000,
+      2000000,
+      2000000
+     ],
+     "write": [
+      4000000,
+      37554432,
+      38554432
+     ],
+     "to-host": [
+      38554432,
+      338316050,
+      339316050
+     ],
+     "from-host": [
+      339316050,
+      639077668,
+      640077668
+     ],
+     "to-gpu-in-node": [
+      640077668,
+      938339286,
+      939339286
+     ],
+     "to-gpu-in-other-node": [
+      939339286,
+      3623693846,
+      3624693846
+     ],
+     "release": [
+      3624693846,
+      3624693846,
+      3624693846
+     ]
+    },
+    "times_the_memory_time": {}
+   },
+   "gh200-8192": {
+    "machine": "gh200",
+    "tokens": 8192,
+    "overheads": false,
+    "bytes": 1073741824,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      268435456,
+      268435456
+     ],
+     "to-host": [
+      268435456,
+      2654528399,
+      2654528399
+     ],
+     "from-host": [
+      2654528399,
+      5040621342,
+      5040621342
+     ],
+     "to-gpu-in-node": [
+      5040621342,
+      7426714285,
+      7426714285
+     ],
+     "to-gpu-in-other-node": [
+      7426714285,
+      28901550765,
+      28901550765
+     ],
+     "release": [
+      28901550765,
+      28901550765,
+      28901550765
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 8.889,
+     "from-host": 8.889,
+     "to-gpu-in-node": 8.889,
+     "to-gpu-in-other-node": 80.0
+    }
+   },
+   "gh200-65536": {
+    "machine": "gh200",
+    "tokens": 65536,
+    "overheads": false,
+    "bytes": 8589934592,
+    "started_finished_completed_ps": {
+     "allocate": [
+      0,
+      0,
+      0
+     ],
+     "write": [
+      0,
+      2147483648,
+      2147483648
+     ],
+     "to-host": [
+      2147483648,
+      21236227186,
+      21236227186
+     ],
+     "from-host": [
+      21236227186,
+      40324970724,
+      40324970724
+     ],
+     "to-gpu-in-node": [
+      40324970724,
+      59413714262,
+      59413714262
+     ],
+     "to-gpu-in-other-node": [
+      59413714262,
+      231212406102,
+      231212406102
+     ],
+     "release": [
+      231212406102,
+      231212406102,
+      231212406102
+     ]
+    },
+    "times_the_memory_time": {
+     "to-host": 8.889,
+     "from-host": 8.889,
+     "to-gpu-in-node": 8.889,
+     "to-gpu-in-other-node": 80.0
+    }
+   }
+  },
+  "sharing": {
+   "one-engine": {
+    "a-out": [
+     0,
+     2097152000
+    ],
+    "b-out": [
+     2097152000,
+     4194304000
+    ]
+   },
+   "two-engines": {
+    "a-out": [
+     0,
+     2097152000
+    ],
+    "b-out": [
+     2097152000,
+     4194304000
+    ]
+   },
+   "out-and-in": {
+    "a-out": [
+     0,
+     2097152000
+    ],
+    "c-in": [
+     2097152000,
+     4194304000
+    ]
+   },
+   "kernel-and-copy": {
+    "kernel": [
+     0,
+     1000000000
+    ],
+    "a-out": [
+     1000000000,
+     3097152000
+    ]
+   },
+   "kernel-without-memory": {
+    "kernel": [
+     0,
+     1000000000
+    ],
+    "a-out": [
+     0,
+     2097152000
+    ]
+   },
+   "copy-within": {
+    "a-copy": [
+     0,
+     80129987
+    ]
+   },
+   "send-beside-kernels": {
+    "a-send": [
+     0,
+     298261618
+    ],
+    "kernel": [
+     0,
+     1000000000
+    ],
+    "kernel-1": [
+     0,
+     1000000000
+    ]
+   },
+   "two-sends": {
+    "a-send": [
+     0,
+     298261618
+    ],
+    "b-send": [
+     298261618,
+     596523236
+    ]
+   },
+   "two-senders": {
+    "a-send": [
+     0,
+     298261618
+    ],
+    "d-send": [
+     0,
+     298261618
+    ]
+   },
+   "two-far-sends": {
+    "a-send": [
+     0,
+     2684354560
+    ],
+    "b-send": [
+     2684354560,
+     5368709120
+    ]
+   },
+   "two-far-senders": {
+    "a-send": [
+     0,
+     2684354560
+    ],
+    "d-send": [
+     0,
+     2684354560
+    ]
+   },
+   "two-far-senders-one-receiver": {
+    "a-send": [
+     0,
+     2684354560
+    ],
+    "d-send": [
+     2684354560,
+     5368709120
+    ]
+   },
+   "from-host-memory": {
+    "c-send": [
+     0,
+     2684354560
+    ]
+   },
+   "both-ends-ready": {
+    "kernel": [
+     0,
+     500000000
+    ],
+    "kernel-1": [
+     0,
+     1000000000
+    ],
+    "a-send": [
+     1000000000,
+     1298261618
+    ]
+   }
+  },
+  "handoff": {
+   "near": {
+    "ttft_ps": 180000000000,
+    "tpot_ps": 8706612891,
+    "attribution_of_the_second_step_ps": {
+     "collective_ps": 2386092943,
+     "kv_ps": 320519948,
+     "kernel_ps": 6000000000
+    }
+   },
+   "far": {
+    "ttft_ps": 180000000000,
+    "tpot_ps": 27795356428,
+    "attribution_of_the_second_step_ps": {
+     "nic_ps": 21474836480,
+     "kv_ps": 320519948,
+     "kernel_ps": 6000000000
+    }
+   }
+  },
+  "restore": {
+   "a100-1024": {
+    "bytes": 134217728,
+    "swap_out_step_ps": 4194304000,
+    "swapped_in_ttft_ps": 14827722528,
+    "times_faster_than_computing_again": 15.43,
+    "break_even_bytes_per_second": 2074523483,
+    "slower_link": {
+     "bytes_per_second": 2053778248,
+     "ttft_ps": 75985034815,
+     "winner": "compute again"
+    },
+    "faster_link": {
+     "bytes_per_second": 2095268719,
+     "ttft_ps": 74690943362,
+     "winner": "swap in"
+    }
+   },
+   "a100-8192": {
+    "bytes": 1073741824,
+    "swap_out_step_ps": 33554432000,
+    "swapped_in_ttft_ps": 44846090528,
+    "times_faster_than_computing_again": 18.01,
+    "break_even_bytes_per_second": 1776770418,
+    "slower_link": {
+     "bytes_per_second": 1759002714,
+     "ttft_ps": 621718132265,
+     "winner": "compute again"
+    },
+    "faster_link": {
+     "bytes_per_second": 1794538123,
+     "ttft_ps": 609630479108,
+     "winner": "swap in"
+    }
+   },
+   "a100-65536": {
+    "bytes": 8589934592,
+    "swap_out_step_ps": 268435456000,
+    "swapped_in_ttft_ps": 296790122528,
+    "times_faster_than_computing_again": 34.83,
+    "break_even_bytes_per_second": 918723985,
+    "slower_link": {
+     "bytes_per_second": 909536745,
+     "ttft_ps": 9472651050618,
+     "winner": "compute again"
+    },
+    "faster_link": {
+     "bytes_per_second": 927911226,
+     "ttft_ps": 9285635267636,
+     "winner": "swap in"
+    }
+   },
+   "h100-1024": {
+    "bytes": 134217728,
+    "swap_out_step_ps": 2097152000,
+    "swapped_in_ttft_ps": 8569234464,
+    "times_faster_than_computing_again": 8.25,
+    "break_even_bytes_per_second": 7752978277,
+    "slower_link": {
+     "bytes_per_second": 7675448494,
+     "ttft_ps": 23958712478,
+     "winner": "compute again"
+    },
+    "faster_link": {
+     "bytes_per_second": 7830508061,
+     "ttft_ps": 23612442573,
+     "winner": "swap in"
+    }
+   },
+   "h100-8192": {
+    "bytes": 1073741824,
+    "swap_out_step_ps": 16777216000,
+    "swapped_in_ttft_ps": 23649970464,
+    "times_faster_than_computing_again": 11.17,
+    "break_even_bytes_per_second": 5727812807,
+    "slower_link": {
+     "bytes_per_second": 5670534678,
+     "ttft_ps": 196227354158,
+     "winner": "compute again"
+    },
+    "faster_link": {
+     "bytes_per_second": 5785090936,
+     "ttft_ps": 192477758064,
+     "winner": "swap in"
+    }
+   },
+   "h100-65536": {
+    "bytes": 8589934592,
+    "swap_out_step_ps": 134217728000,
+    "swapped_in_ttft_ps": 144295666464,
+    "times_faster_than_computing_again": 21.97,
+    "break_even_bytes_per_second": 2913085601,
+    "slower_link": {
+     "bytes_per_second": 2883954745,
+     "ttft_ps": 2988604077577,
+     "winner": "compute again"
+    },
+    "faster_link": {
+     "bytes_per_second": 2942216458,
+     "ttft_ps": 2929623360979,
+     "winner": "swap in"
+    }
+   }
+  },
+  "offload": [
+   {
+    "after": "a and b fill four blocks each",
+    "device": [
+     8,
+     0,
+     0
+    ],
+    "host": [
+     0,
+     0,
+     16
+    ],
+    "takes_ps": 5008126,
+    "device_transfer_bytes": 0,
+    "host_transfer_bytes": 0
+   },
+   {
+    "after": "b is stored and gives its blocks back",
+    "device": [
+     4,
+     4,
+     0
+    ],
+    "host": [
+     4,
+     0,
+     12
+    ],
+    "takes_ps": 131072000,
+    "device_transfer_bytes": 8388608,
+    "host_transfer_bytes": 0
+   },
+   {
+    "after": "a takes two of them and fills them",
+    "device": [
+     6,
+     2,
+     0
+    ],
+    "host": [
+     4,
+     0,
+     12
+    ],
+    "takes_ps": 1252032,
+    "device_transfer_bytes": 8388608,
+    "host_transfer_bytes": 0
+   },
+   {
+    "after": "a ends",
+    "device": [
+     0,
+     8,
+     0
+    ],
+    "host": [
+     4,
+     0,
+     12
+    ],
+    "takes_ps": 0,
+    "device_transfer_bytes": 8388608,
+    "host_transfer_bytes": 0
+   },
+   {
+    "after": "b finds two blocks, loads the other two and reads all",
+    "device": [
+     4,
+     4,
+     0
+    ],
+    "host": [
+     0,
+     4,
+     12
+    ],
+    "takes_ps": 68040063,
+    "device_transfer_bytes": 8388608,
+    "host_transfer_bytes": 4194304
+   }
+  ]
+ }
+}
