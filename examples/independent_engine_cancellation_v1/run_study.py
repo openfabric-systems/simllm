@@ -2138,16 +2138,19 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
     # R10: pending mutation outside cancellation authority still poisons under allow_pending_cancellation=True.
     def _check_r10(_clk: Any, rt: Any, eng: Any, bridge: Any) -> bool:
         rcpt = bridge.submit(lambda _o, _r: None)
-        # Directly tamper with in-flight request output_token_ids outside EngineCancellationAuthority.
+        # Directly tamper with in-flight request state outside EngineCancellationAuthority.
         req_obj = next(
             iter(
                 eng.llm.llm_engine.engine_core.engine_core.scheduler.requests.values()
             )
         )
-        req_obj.output_token_ids.append(999)
+        req_obj.num_computed_tokens += 1
         assert rcpt.completed_at_ps is not None
-        rt.advance_to(rcpt.completed_at_ps)
-        poisoned = _expect_raise(RuntimeError, "changed", rt.complete_due)
+        poisoned = _expect_raise(
+            RuntimeError,
+            "changed",
+            lambda: (rt.advance_to(rcpt.completed_at_ps), rt.complete_due()),
+        )
         return (
             poisoned
             and rt.failure is not None
