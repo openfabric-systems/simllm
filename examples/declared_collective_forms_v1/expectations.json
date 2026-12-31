@@ -1,0 +1,666 @@
+{
+  "schema": "simllm-declared-collective-forms-expectations-v1",
+  "study_id": "declared_collective_forms_v1",
+  "tasks": ["TRAF-5", "TRAF-6", "TRAF-40"],
+  "calibration_claim": false,
+  "locked_files_lf_sha256": {
+    "simllm/goal/compose.py": "35cdf6b05594436628534c165e1d450a1f5719dc024fe4accafe709ab2a1a1a1",
+    "simllm/goal/emitter.py": "51eeb3d85bfab10f48981a9ab4c952b9a99428791daf0c5d7dcf8f14bd56f30a",
+    "simllm/traffic/locality.py": "879c803fe1b664267429778acfb47144f53c7736ab55fc9c4354e592f4c6ec38",
+    "simllm/placement/declared.py": "f67be5ec151dc29d71bed198e053c73fd31ee79d012288c9ea412d7532e71589",
+    "simllm/placement/mapper.py": "55f51c5e86a8491c95c256dfa17f48d87a239630ead0b36394a397b8a738b2ad",
+    "simllm/backends/htsim_rnic.py": "ff4ed6567194201b118afd73ce22e141d4bea366c89c549667d998ef22b0c9b7",
+    "simllm/core/__init__.py": "6d8a59f7b8bbf5bc1841fab2e1a00ae9cac6765b85432d3285ee6538b32e36da",
+    "simllm/adapters/vllm/schedule.py": "a024ef50086f8e257d192550b5e8356383c9be18cac5e6dddfc2116056b50e1e",
+    "simllm/adapters/vllm/communicator.py": "4c4651a2fdc0933910c4dfde03be0f9b5f98462ec843aa38874d1d7cdefb60b9",
+    "simllm/adapters/vllm/worker.py": "6feb9318b6f68cd5dfc1f9154c151a27fcf6f0ddfa1169bb7173cbda0b6abbe9",
+    "simllm/adapters/vllm/virtual_stats.py": "988d212aaacf2e6f708ccb95bf016a24a25c28065bca04de61249a5bd721e10b",
+    "simllm/deploy/estimator.py": "e0cc9540b72090d490b3babcd71dbd4c5f946e16407aa1e52c233a93ac3678b2",
+    "simllm/deploy/frontier.py": "31e827288d8adcd4a48978b2f8d1295824e8497bc560c2e0a6a50680b853ef5e",
+    "simllm/backends/rnic/include/simllm/rnic/host_memory.h": "895f1b1a0f5d6f05ff15e428ed48f63a5e5c5f2c7ba72f331aaa75cae782566c",
+    "simllm/backends/rnic/src/host_memory.cpp": "c0d417647a2367501812cc55f152acbc4fae4f5f4bd0ae4538c76fb51f7e3754",
+    "simllm/backends/rnic/include/simllm/rnic/session_record.h": "fda26b195fd5098956237dc643851574c35ba4af241bc6fe7e0572fd72799af8"
+  },
+  "fatal_guards": [
+    "G1_expectations_only_freeze_is_an_unchanged_strict_ancestor_on_a_clean_tree",
+    "G2_locked_file_digests",
+    "G3_no_vllm_or_torch_import_outside_the_real_engine_lane",
+    "G4_native_backend_provenance"
+  ],
+  "workload": {
+    "num_layers": 3,
+    "hidden_size": 4096,
+    "dtype_bytes": 2,
+    "num_experts": 64,
+    "top_k": 8,
+    "tokens_per_engine": 512,
+    "layer_calc_ns": 10000,
+    "routing_bytes_per_token": 64,
+    "propagation_ps": 2000000,
+    "payload_mtu_bytes": 4096,
+    "wire_packet_bytes": 4160,
+    "nvlink_bytes_per_ns": 450,
+    "rates_gbps": [100, 400],
+    "profiles": ["rnic-nn-fluid", "rnic-nn"]
+  },
+  "all_gather_forms": [
+    {
+      "tp": 1,
+      "dp": 2,
+      "sequence_parallelism": "none",
+      "messages": 12,
+      "payload_bytes": 50528256,
+      "completed_ps": {"100": {"rnic-nn-fluid": 2063130240, "rnic-nn": 2096707200}, "400": {"rnic-nn-fluid": 547282560, "rnic-nn": 555676800}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1]], "rounds": 1, "bytes_per_round_and_rank": 4227072},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1]], "rounds": 1, "bytes_per_round_and_rank": 4194304}
+      ],
+      "after_the_last_layer": []
+    },
+    {
+      "tp": 1,
+      "dp": 4,
+      "sequence_parallelism": "none",
+      "messages": 72,
+      "payload_bytes": 303169536,
+      "completed_ps": {"100": {"rnic-nn-fluid": 6129390720, "rnic-nn": 6230121600}, "400": {"rnic-nn-fluid": 1581847680, "rnic-nn": 1607030400}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3]], "rounds": 3, "bytes_per_round_and_rank": 4227072},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3]], "rounds": 3, "bytes_per_round_and_rank": 4194304}
+      ],
+      "after_the_last_layer": []
+    },
+    {
+      "tp": 1,
+      "dp": 8,
+      "sequence_parallelism": "none",
+      "messages": 336,
+      "payload_bytes": 1414791168,
+      "completed_ps": {"100": {"rnic-nn-fluid": 14261911680, "rnic-nn": 14496950400}, "400": {"rnic-nn-fluid": 3650977920, "rnic-nn": 3709737600}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 4227072},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 4194304}
+      ],
+      "after_the_last_layer": []
+    },
+    {
+      "tp": 2,
+      "dp": 2,
+      "sequence_parallelism": "none",
+      "messages": 72,
+      "payload_bytes": 201719808,
+      "completed_ps": {"100": {"rnic-nn-fluid": 4100396160, "rnic-nn": 4169424000}, "400": {"rnic-nn-fluid": 1074599040, "rnic-nn": 1091856000}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "tp-attention", "collective": "all-reduce", "groups": [[0, 1], [2, 3]], "rounds": 2, "bytes_per_round_and_rank": 2097152},
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 2], [1, 3]], "rounds": 1, "bytes_per_round_and_rank": 4227072},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 2], [1, 3]], "rounds": 1, "bytes_per_round_and_rank": 4194304},
+        {"name": "tp-mlp", "collective": "all-reduce", "groups": [[0, 1], [2, 3]], "rounds": 2, "bytes_per_round_and_rank": 2097152}
+      ],
+      "after_the_last_layer": [],
+      "blocks_on_nodes": {"gpus_per_node": 2, "fabric_bytes": 101056512, "local_bytes": 100663296, "completed_ps": {"100": 2119062240, "400": 603214560}}
+    },
+    {
+      "tp": 2,
+      "dp": 2,
+      "sequence_parallelism": "expert-block",
+      "messages": 108,
+      "payload_bytes": 227082240,
+      "completed_ps": {"100": {"rnic-nn-fluid": 4625644800, "rnic-nn": 4705593600}, "400": {"rnic-nn-fluid": 1219411200, "rnic-nn": 1239398400}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "tp-attention", "collective": "all-reduce", "groups": [[0, 1], [2, 3]], "rounds": 2, "bytes_per_round_and_rank": 2097152},
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3]], "rounds": 3, "bytes_per_round_and_rank": 2113536},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3]], "rounds": 3, "bytes_per_round_and_rank": 2097152},
+        {"name": "tp-mlp-all-gather", "collective": "all-gather", "groups": [[0, 1], [2, 3]], "rounds": 1, "bytes_per_round_and_rank": 2097152}
+      ],
+      "after_the_last_layer": [],
+      "blocks_on_nodes": {"gpus_per_node": 2, "fabric_bytes": 75792384, "local_bytes": 151289856, "completed_ps": {"100": 3139644360, "400": 865872840}}
+    },
+    {
+      "tp": 2,
+      "dp": 2,
+      "sequence_parallelism": "decoder-layer",
+      "messages": 96,
+      "payload_bytes": 210305024,
+      "completed_ps": {"100": {"rnic-nn-fluid": 4284100480, "rnic-nn": 4357808000}, "400": {"rnic-nn-fluid": 1129525120, "rnic-nn": 1147952000}},
+      "before_each_layer_but_the_first": [{"name": "tp-input-all-gather", "collective": "all-gather", "groups": [[0, 1], [2, 3]], "rounds": 1, "bytes_per_round_and_rank": 2097152}],
+      "after_each_layer": [
+        {
+          "name": "tp-attention-reduce-scatter",
+          "collective": "reduce-scatter",
+          "groups": [[0, 1], [2, 3]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 2097152
+        },
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3]], "rounds": 3, "bytes_per_round_and_rank": 2113536},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3]], "rounds": 3, "bytes_per_round_and_rank": 2097152}
+      ],
+      "after_the_last_layer": [{"name": "tp-final-all-gather", "collective": "all-gather", "groups": [[0, 1], [2, 3]], "rounds": 1, "bytes_per_round_and_rank": 4194304}],
+      "blocks_on_nodes": {"gpus_per_node": 2, "fabric_bytes": 75792384, "local_bytes": 134512640, "completed_ps": {"100": 3130321360, "400": 856549840}}
+    },
+    {
+      "tp": 2,
+      "dp": 4,
+      "sequence_parallelism": "none",
+      "messages": 240,
+      "payload_bytes": 807665664,
+      "completed_ps": {"100": {"rnic-nn-fluid": 8166656640, "rnic-nn": 8302838400}, "400": {"rnic-nn-fluid": 2109164160, "rnic-nn": 2143209600}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {
+          "name": "tp-attention",
+          "collective": "all-reduce",
+          "groups": [[0, 1], [2, 3], [4, 5], [6, 7]],
+          "rounds": 2,
+          "bytes_per_round_and_rank": 2097152
+        },
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 2, 4, 6], [1, 3, 5, 7]], "rounds": 3, "bytes_per_round_and_rank": 4227072},
+        {
+          "name": "ep-combine",
+          "collective": "reduce-scatter",
+          "groups": [[0, 2, 4, 6], [1, 3, 5, 7]],
+          "rounds": 3,
+          "bytes_per_round_and_rank": 4194304
+        },
+        {"name": "tp-mlp", "collective": "all-reduce", "groups": [[0, 1], [2, 3], [4, 5], [6, 7]], "rounds": 2, "bytes_per_round_and_rank": 2097152}
+      ],
+      "after_the_last_layer": [],
+      "blocks_on_nodes": {"gpus_per_node": 2, "fabric_bytes": 606339072, "local_bytes": 201326592, "completed_ps": {"100": 6185322720, "400": 1637779680}}
+    },
+    {
+      "tp": 2,
+      "dp": 4,
+      "sequence_parallelism": "expert-block",
+      "messages": 408,
+      "payload_bytes": 858390528,
+      "completed_ps": {"100": {"rnic-nn-fluid": 8715905280, "rnic-nn": 8867001600}, "400": {"rnic-nn-fluid": 2277976320, "rnic-nn": 2315750400}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {
+          "name": "tp-attention",
+          "collective": "all-reduce",
+          "groups": [[0, 1], [2, 3], [4, 5], [6, 7]],
+          "rounds": 2,
+          "bytes_per_round_and_rank": 2097152
+        },
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 2113536},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 2097152},
+        {
+          "name": "tp-mlp-all-gather",
+          "collective": "all-gather",
+          "groups": [[0, 1], [2, 3], [4, 5], [6, 7]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 2097152
+        }
+      ],
+      "after_the_last_layer": [],
+      "blocks_on_nodes": {"gpus_per_node": 2, "fabric_bytes": 353697792, "local_bytes": 504692736, "completed_ps": {"100": 7229904840, "400": 1924437960}}
+    },
+    {
+      "tp": 2,
+      "dp": 4,
+      "sequence_parallelism": "decoder-layer",
+      "messages": 384,
+      "payload_bytes": 824836096,
+      "completed_ps": {"100": {"rnic-nn-fluid": 8374360960, "rnic-nn": 8519216000}, "400": {"rnic-nn-fluid": 2188090240, "rnic-nn": 2224304000}},
+      "before_each_layer_but_the_first": [
+        {
+          "name": "tp-input-all-gather",
+          "collective": "all-gather",
+          "groups": [[0, 1], [2, 3], [4, 5], [6, 7]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 2097152
+        }
+      ],
+      "after_each_layer": [
+        {
+          "name": "tp-attention-reduce-scatter",
+          "collective": "reduce-scatter",
+          "groups": [[0, 1], [2, 3], [4, 5], [6, 7]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 2097152
+        },
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 2113536},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 2097152}
+      ],
+      "after_the_last_layer": [
+        {
+          "name": "tp-final-all-gather",
+          "collective": "all-gather",
+          "groups": [[0, 1], [2, 3], [4, 5], [6, 7]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 4194304
+        }
+      ],
+      "blocks_on_nodes": {"gpus_per_node": 2, "fabric_bytes": 353697792, "local_bytes": 471138304, "completed_ps": {"100": 7220581840, "400": 1915114960}}
+    },
+    {
+      "tp": 4,
+      "dp": 2,
+      "sequence_parallelism": "none",
+      "messages": 336,
+      "payload_bytes": 504102912,
+      "completed_ps": {"100": {"rnic-nn-fluid": 5155029120, "rnic-nn": 5247772800}, "400": {"rnic-nn-fluid": 1374257280, "rnic-nn": 1397443200}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "tp-attention", "collective": "all-reduce", "groups": [[0, 1, 2, 3], [4, 5, 6, 7]], "rounds": 6, "bytes_per_round_and_rank": 1048576},
+        {
+          "name": "ep-dispatch",
+          "collective": "all-gather",
+          "groups": [[0, 4], [1, 5], [2, 6], [3, 7]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 4227072
+        },
+        {
+          "name": "ep-combine",
+          "collective": "reduce-scatter",
+          "groups": [[0, 4], [1, 5], [2, 6], [3, 7]],
+          "rounds": 1,
+          "bytes_per_round_and_rank": 4194304
+        },
+        {"name": "tp-mlp", "collective": "all-reduce", "groups": [[0, 1, 2, 3], [4, 5, 6, 7]], "rounds": 6, "bytes_per_round_and_rank": 1048576}
+      ],
+      "after_the_last_layer": [],
+      "blocks_on_nodes": {"gpus_per_node": 4, "fabric_bytes": 202113024, "local_bytes": 301989888, "completed_ps": {"100": 2147046240, "400": 631198560}}
+    },
+    {
+      "tp": 4,
+      "dp": 2,
+      "sequence_parallelism": "expert-block",
+      "messages": 552,
+      "payload_bytes": 580190208,
+      "completed_ps": {"100": {"rnic-nn-fluid": 5969902080, "rnic-nn": 6083520000}, "400": {"rnic-nn-fluid": 1618475520, "rnic-nn": 1646880000}},
+      "before_each_layer_but_the_first": [],
+      "after_each_layer": [
+        {"name": "tp-attention", "collective": "all-reduce", "groups": [[0, 1, 2, 3], [4, 5, 6, 7]], "rounds": 6, "bytes_per_round_and_rank": 1048576},
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 1056768},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 1048576},
+        {
+          "name": "tp-mlp-all-gather",
+          "collective": "all-gather",
+          "groups": [[0, 1, 2, 3], [4, 5, 6, 7]],
+          "rounds": 3,
+          "bytes_per_round_and_rank": 1048576
+        }
+      ],
+      "after_the_last_layer": [],
+      "blocks_on_nodes": {"gpus_per_node": 4, "fabric_bytes": 88424448, "local_bytes": 491765760, "completed_ps": {"100": 3713914920, "400": 1061181480}}
+    },
+    {
+      "tp": 4,
+      "dp": 2,
+      "sequence_parallelism": "decoder-layer",
+      "messages": 480,
+      "payload_bytes": 529858560,
+      "completed_ps": {"100": {"rnic-nn-fluid": 5448585600, "rnic-nn": 5551344000}, "400": {"rnic-nn-fluid": 1474646400, "rnic-nn": 1500336000}},
+      "before_each_layer_but_the_first": [
+        {
+          "name": "tp-input-all-gather",
+          "collective": "all-gather",
+          "groups": [[0, 1, 2, 3], [4, 5, 6, 7]],
+          "rounds": 3,
+          "bytes_per_round_and_rank": 1048576
+        }
+      ],
+      "after_each_layer": [
+        {
+          "name": "tp-attention-reduce-scatter",
+          "collective": "reduce-scatter",
+          "groups": [[0, 1, 2, 3], [4, 5, 6, 7]],
+          "rounds": 3,
+          "bytes_per_round_and_rank": 1048576
+        },
+        {"name": "ep-dispatch", "collective": "all-gather", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 1056768},
+        {"name": "ep-combine", "collective": "reduce-scatter", "groups": [[0, 1, 2, 3, 4, 5, 6, 7]], "rounds": 7, "bytes_per_round_and_rank": 1048576}
+      ],
+      "after_the_last_layer": [
+        {
+          "name": "tp-final-all-gather",
+          "collective": "all-gather",
+          "groups": [[0, 1, 2, 3], [4, 5, 6, 7]],
+          "rounds": 3,
+          "bytes_per_round_and_rank": 2097152
+        }
+      ],
+      "blocks_on_nodes": {"gpus_per_node": 4, "fabric_bytes": 88424448, "local_bytes": 441434112, "completed_ps": {"100": 3699925920, "400": 1047192480}}
+    }
+  ],
+  "norm_region": [
+    {
+      "tp": 2,
+      "tokens": 1,
+      "padded_tokens": 2,
+      "bytes_per_round_and_rank": 8192,
+      "messages": 24,
+      "completed_ps": {"100": {"rnic-nn-fluid": 61864320, "rnic-nn": 65980800}, "400": {"rnic-nn-fluid": 55966080, "rnic-nn": 56995200}}
+    },
+    {
+      "tp": 2,
+      "tokens": 5,
+      "padded_tokens": 6,
+      "bytes_per_round_and_rank": 24576,
+      "messages": 24,
+      "completed_ps": {"100": {"rnic-nn-fluid": 77592960, "rnic-nn": 81955200}, "400": {"rnic-nn-fluid": 59898240, "rnic-nn": 60988800}}
+    },
+    {
+      "tp": 2,
+      "tokens": 515,
+      "padded_tokens": 516,
+      "bytes_per_round_and_rank": 2113536,
+      "messages": 24,
+      "completed_ps": {"100": {"rnic-nn-fluid": 2082994560, "rnic-nn": 2118691200}, "400": {"rnic-nn-fluid": 561248640, "rnic-nn": 570172800}}
+    },
+    {
+      "tp": 2,
+      "tokens": 512,
+      "padded_tokens": 512,
+      "bytes_per_round_and_rank": 2097152,
+      "messages": 24,
+      "completed_ps": {"100": {"rnic-nn-fluid": 2067265920, "rnic-nn": 2102716800}, "400": {"rnic-nn-fluid": 557316480, "rnic-nn": 566179200}}
+    },
+    {
+      "tp": 4,
+      "tokens": 1,
+      "padded_tokens": 4,
+      "bytes_per_round_and_rank": 8192,
+      "messages": 144,
+      "completed_ps": {"100": {"rnic-nn-fluid": 125592960, "rnic-nn": 137942400}, "400": {"rnic-nn-fluid": 107898240, "rnic-nn": 110985600}}
+    },
+    {
+      "tp": 4,
+      "tokens": 5,
+      "padded_tokens": 8,
+      "bytes_per_round_and_rank": 16384,
+      "messages": 144,
+      "completed_ps": {"100": {"rnic-nn-fluid": 149185920, "rnic-nn": 161904000}, "400": {"rnic-nn-fluid": 113796480, "rnic-nn": 116976000}}
+    },
+    {
+      "tp": 4,
+      "tokens": 515,
+      "padded_tokens": 516,
+      "bytes_per_round_and_rank": 1056768,
+      "messages": 144,
+      "completed_ps": {"100": {"rnic-nn-fluid": 3145491840, "rnic-nn": 3205027200}, "400": {"rnic-nn-fluid": 862872960, "rnic-nn": 877756800}}
+    },
+    {
+      "tp": 4,
+      "tokens": 512,
+      "padded_tokens": 512,
+      "bytes_per_round_and_rank": 1048576,
+      "messages": 144,
+      "completed_ps": {"100": {"rnic-nn-fluid": 3121898880, "rnic-nn": 3181065600}, "400": {"rnic-nn-fluid": 856974720, "rnic-nn": 871766400}}
+    },
+    {
+      "tp": 8,
+      "tokens": 1,
+      "padded_tokens": 8,
+      "bytes_per_round_and_rank": 8192,
+      "messages": 672,
+      "completed_ps": {"100": {"rnic-nn-fluid": 253050240, "rnic-nn": 281865600}, "400": {"rnic-nn-fluid": 211762560, "rnic-nn": 218966400}}
+    },
+    {
+      "tp": 8,
+      "tokens": 5,
+      "padded_tokens": 8,
+      "bytes_per_round_and_rank": 8192,
+      "messages": 672,
+      "completed_ps": {"100": {"rnic-nn-fluid": 253050240, "rnic-nn": 281865600}, "400": {"rnic-nn-fluid": 211762560, "rnic-nn": 218966400}}
+    },
+    {
+      "tp": 8,
+      "tokens": 515,
+      "padded_tokens": 520,
+      "bytes_per_round_and_rank": 532480,
+      "messages": 672,
+      "completed_ps": {"100": {"rnic-nn-fluid": 3776265600, "rnic-nn": 3860131200}, "400": {"rnic-nn-fluid": 1092566400, "rnic-nn": 1113532800}}
+    },
+    {
+      "tp": 8,
+      "tokens": 512,
+      "padded_tokens": 512,
+      "bytes_per_round_and_rank": 524288,
+      "messages": 672,
+      "completed_ps": {"100": {"rnic-nn-fluid": 3721215360, "rnic-nn": 3804220800}, "400": {"rnic-nn-fluid": 1078803840, "rnic-nn": 1099555200}}
+    }
+  ],
+  "against_the_pairwise_exchange": {
+    "profile": "rnic-nn-fluid",
+    "cells": [
+      {"dp": 2, "tokens": 1, "all_gather_reduce_scatter_ps": {"100": 45947520, "400": 42986880}, "all_to_all_ps": {"100": 45932160, "400": 42983040}},
+      {
+        "dp": 2,
+        "tokens": 512,
+        "all_gather_reduce_scatter_ps": {"100": 2063130240, "400": 547282560},
+        "all_to_all_ps": {"100": 2055265920, "400": 545316480}
+      },
+      {"dp": 4, "tokens": 1, "all_gather_reduce_scatter_ps": {"100": 77842560, "400": 68960640}, "all_to_all_ps": {"100": 53796486, "400": 44949126}},
+      {
+        "dp": 4,
+        "tokens": 512,
+        "all_gather_reduce_scatter_ps": {"100": 6129390720, "400": 1581847680},
+        "all_to_all_ps": {"100": 6081797766, "400": 1551949446}
+      },
+      {
+        "dp": 8,
+        "tokens": 1,
+        "all_gather_reduce_scatter_ps": {"100": 141632640, "400": 120908160},
+        "all_to_all_ps": {"100": 69525126, "400": 48881286}
+      },
+      {
+        "dp": 8,
+        "tokens": 512,
+        "all_gather_reduce_scatter_ps": {"100": 14261911680, "400": 3650977920},
+        "all_to_all_ps": {"100": 14134861446, "400": 3565215366}
+      }
+    ]
+  },
+  "collective_trace": {
+    "num_ranks": 8,
+    "profile": "rnic-nn-fluid",
+    "records": [
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 0,
+        "layer": 0,
+        "op": "ALL_REDUCE",
+        "group_type": "tp",
+        "group_global_ranks": [0, 1],
+        "send_counts": [512],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 10000
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 0,
+        "layer": 0,
+        "op": "ALL_REDUCE",
+        "group_type": "tp",
+        "group_global_ranks": [2, 3],
+        "send_counts": [512],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 10000
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 0,
+        "layer": 0,
+        "op": "ALL_GATHER",
+        "group_type": "ep",
+        "group_global_ranks": [0, 1, 2, 3],
+        "send_counts": [128, 128, 128, 128],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 10000,
+        "routing_bytes": 64
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 0,
+        "layer": 0,
+        "op": "REDUCE_SCATTER",
+        "group_type": "ep",
+        "group_global_ranks": [0, 1, 2, 3],
+        "send_counts": [128, 128, 128, 128],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 10000
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 0,
+        "layer": 0,
+        "op": "ALL_TO_ALLV",
+        "group_type": "ep",
+        "group_global_ranks": [4, 5, 6, 7],
+        "send_counts": [[0, 96, 16, 160], [160, 0, 96, 16], [16, 160, 0, 96], [96, 16, 160, 0]],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 20000
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 0,
+        "layer": null,
+        "op": "SEND_RECV",
+        "group_type": "pp",
+        "group_global_ranks": [1, 5],
+        "send_counts": [512],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 5000000
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 1,
+        "layer": null,
+        "op": "KV_TRANSFER",
+        "group_type": "kv",
+        "group_global_ranks": [0, 4],
+        "send_counts": [64],
+        "element_bytes": 2,
+        "hidden_size": 8192,
+        "placement_epoch": 0,
+        "release_time_ns": 5000000
+      },
+      {
+        "schema": "simllm-collective-trace-v1",
+        "step": 1,
+        "layer": 0,
+        "op": "ALL_REDUCE",
+        "group_type": "tp",
+        "group_global_ranks": [4, 5, 6, 7],
+        "send_counts": [512],
+        "element_bytes": 2,
+        "hidden_size": 4096,
+        "placement_epoch": 0,
+        "release_time_ns": 10000000
+      }
+    ],
+    "completed_ps": {
+      "100": [349544320, 349544320, 609168640, 866826880, 200257920, 5337544320, 5085886080, 10515316480],
+      "400": [97886080, 97886080, 167292160, 236206720, 66564480, 5085886080, 5022971520, 10137829120]
+    },
+    "all_to_all_rounding_ps": 3,
+    "round_trip_delay_ps": [0, 999]
+  },
+  "vllm_adapter": {
+    "requests": [{"prompt_tokens": 64, "output_tokens": 3}],
+    "num_layers": 4,
+    "num_experts": 8,
+    "top_k": 2,
+    "tokens_per_step": [64, 1, 1],
+    "rate_gbps": 400,
+    "profile": "rnic-nn-fluid",
+    "cells": [
+      {
+        "architecture": "MixtralForCausalLM",
+        "tp": 1,
+        "dp": 2,
+        "data_parallel_rank": 0,
+        "sequence_parallelism": "none",
+        "tensor_parallel_ranks": [0],
+        "expert_ranks": [0, 1],
+        "network_ps_per_step": [99968000, 17312000, 17312000]
+      },
+      {
+        "architecture": "MixtralForCausalLM",
+        "tp": 1,
+        "dp": 4,
+        "data_parallel_rank": 3,
+        "sequence_parallelism": "none",
+        "tensor_parallel_ranks": [3],
+        "expert_ranks": [0, 1, 2, 3],
+        "network_ps_per_step": [299904000, 51936000, 51936000]
+      },
+      {
+        "architecture": "MixtralForCausalLM",
+        "tp": 2,
+        "dp": 2,
+        "data_parallel_rank": 1,
+        "sequence_parallelism": "none",
+        "tensor_parallel_ranks": [2, 3],
+        "expert_ranks": [0, 1, 2, 3],
+        "network_ps_per_step": [215854080, 50622720, 50622720]
+      },
+      {
+        "architecture": "GraniteMoeForCausalLM",
+        "tp": 2,
+        "dp": 2,
+        "data_parallel_rank": 0,
+        "sequence_parallelism": "expert-block",
+        "tensor_parallel_ranks": [0, 1],
+        "expert_ranks": [0, 1, 2, 3],
+        "network_ps_per_step": [260866560, 77246720, 77246720]
+      },
+      {
+        "architecture": "DeepseekV2ForCausalLM",
+        "tp": 2,
+        "dp": 2,
+        "data_parallel_rank": 1,
+        "sequence_parallelism": "decoder-layer",
+        "tensor_parallel_ranks": [2, 3],
+        "expert_ranks": [0, 1, 2, 3],
+        "network_ps_per_step": [237137920, 69410560, 69410560]
+      }
+    ],
+    "sequence_parallelism_by_architecture": {
+      "none": ["MixtralForCausalLM", "OlmoeForCausalLM", "PhiMoEForCausalLM", "MiniMaxM2ForCausalLM"],
+      "expert-block": ["GraniteMoeForCausalLM", "GptOssForCausalLM", "Qwen3MoeForCausalLM"],
+      "decoder-layer": ["DeepseekV2ForCausalLM", "DeepseekV3ForCausalLM"]
+    },
+    "real_engine": {"tp": 2, "dp": 2, "tokens_per_engine": [8, 5]}
+  },
+  "behavioral_relations": [
+    "B1_higher_rate_completes_earlier",
+    "B2_packet_profile_completes_after_fluid",
+    "B3_flat_network_none_then_decoder_layer_then_expert_block",
+    "B4_blocks_on_nodes_none_sends_most_between_nodes_and_completes_first",
+    "B5_exchange_bytes_against_the_pairwise_exchange",
+    "B6_padding_is_the_only_cost_of_the_norm_region",
+    "B7_ring_latency_dominates_a_one_token_step"
+  ],
+  "refusal_controls": [
+    "R1_form_without_an_exchange_on_a_routed_model",
+    "R2_exchange_on_a_dense_model",
+    "R3_group_contradicts_the_exchange",
+    "R4_group_is_not_made_of_whole_blocks",
+    "R5_sequence_parallelism_without_its_exchange_or_width",
+    "R6_inputs_the_new_shapes_do_not_model",
+    "R7_malformed_trace_records",
+    "R8_unequal_counts_in_a_gather",
+    "R9_adapter_without_the_declaration",
+    "R10_adapter_cannot_place_the_architecture"
+  ]
+}
