@@ -1425,6 +1425,18 @@ and virtual-delta `paced` mode while keeping `composition=None` default
 rejections and serialized/independent compatibility baselines byte-identical;
 see [the independent shared composition results](../../examples/independent_shared_composition_v1/RESULTS.md).
 
+CORE-69 is complete. `EngineCancellationAuthority`
+(`simllm-independent-engine-cancellation-v1`, opted into via
+`IndependentCompositionPolicy(allow_pending_cancellation=True)`) resolves
+pending-step `abort_request`, `reset_prefix_cache`, `reset_mm_cache`,
+`reset_encoder_cache`, same-time due-boundary completion races, duplicate or
+late cancellations and step-level failure aborts at most once without early
+`BlockPool` release, leaked native child processes, duplicate completion events
+or retry on partially mutated scheduler state, while keeping default
+`composition=None` and `allow_pending_cancellation=False` rejections and
+serialized/independent baselines byte-identical; see
+[the independent cancellation results](../../examples/independent_engine_cancellation_v1/RESULTS.md).
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): CORE-64 into CORE-66. Both were slices
@@ -1637,18 +1649,6 @@ capture exists.
   preserve the CORE-26 baseline exactly.
 
 ### Completeness
-
-- CORE-69 (Completeness; P2; L): support cancellation, reset and recovery
-  while an independent native engine step is pending. CORE-68's initial
-  envelope rejects these operations before they mutate native request or
-  cache ownership; keep that explicit rejection and its serialized off path
-  exact. Define one cancellation authority that resolves the pending receipt,
-  native in-flight reservation, cache references and event exactly once,
-  including same-time completion races and runtime failures. Freeze late
-  cancellation, duplicate cancellation, reset and failure-recovery sweeps;
-  require no early cache release, leaked pending work or duplicate completion
-  through the native request metric path. Do not retry partially mutated
-  scheduler state as recovery. Depends on CORE-68.
 
 - CORE-3 (Completeness; P1; L): widen the KV lifecycle case matrix, sweep and
   reporting surface. The accounting itself has landed: `KvLifecycleLedger`
