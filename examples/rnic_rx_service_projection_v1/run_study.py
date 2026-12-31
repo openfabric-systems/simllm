@@ -545,9 +545,23 @@ def main() -> int:
             text=True,
         ).stdout
     )
-    session_records_preserved = (
-        live_session_study["configs"] == session_records_study["configs"]
-    )
+    expected_session_hashes = {
+        (
+            int(row["doorbell_service_ps"]),
+            int(row["sq_depth"]),
+            str(row["hardware_config_sha256"]),
+        )
+        for row in session_records_study["hardware_hashes"]
+    }
+    live_session_hashes = {
+        (
+            int(row["doorbell_service_ps"]),
+            int(row["sq_depth"]),
+            str(row["config"]["hardware_config_sha256"]),
+        )
+        for row in live_session_study["hash_rows"]
+    }
+    session_records_preserved = live_session_hashes == expected_session_hashes
 
     bypass_hashes = _bypass_binary_hashes()
     tier_b_verdicts = check_observations(
@@ -613,7 +627,7 @@ def main() -> int:
         ).stdout
     )
     v3_base_eff = None
-    for item in live_session_study["configs"].values():
+    for item in second_device_study.get("valid_fixtures", {}).values():
         eff_cand = item.get("effective_hardware")
         if (
             isinstance(eff_cand, dict)
@@ -621,16 +635,7 @@ def main() -> int:
         ):
             v3_base_eff = copy.deepcopy(eff_cand)
             break
-    if v3_base_eff is None:
-        for item in second_device_study.get("configs", {}).values():
-            eff_cand = item.get("effective_hardware")
-            if (
-                isinstance(eff_cand, dict)
-                and eff_cand.get("schema") == "simllm-rnic-effective-hardware-v3"
-            ):
-                v3_base_eff = copy.deepcopy(eff_cand)
-                break
-    v3_parity_ok = True
+    v3_parity_ok = False
     if v3_base_eff is not None:
         v3_with_rx = copy.deepcopy(v3_base_eff)
         v3_with_rx["network"] = {
