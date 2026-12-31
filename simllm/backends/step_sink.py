@@ -65,6 +65,14 @@ same selection expressed as one arm of a named bracket, so a study can run the
 silently chosen constant. The two spellings are mutually exclusive, and the
 ``off`` arm resolves to no profile at all, which is exactly the default path.
 
+An active arm also serves the bytes inside a node at the rate that was fitted with
+its fixed cost. ``collective_endpoint_rate="declared"`` keeps
+``nvlink_bandwidth_bytes_per_second`` on every arm, so that the arms differ by their
+fixed cost alone, and admits the packet-level null network as well. The networks
+charge their propagation in every round, a ring all-reduce thus ``2 (W-1)`` times.
+``collective_propagation_per_round=True`` books it that way in the ledger and in the
+deduction; the default counts it once per collective, as the accepted studies do.
+
 An explicit ``collective_floor_calibration`` replaces the analytic local
 serializer of a fully intra-node ring all-reduce with two aggregate measured
 halves, reduce-scatter then all-gather. Each half distributes its fitted byte
@@ -105,7 +113,7 @@ from __future__ import annotations
 import copy
 import csv
 import hashlib
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import InitVar, asdict, dataclass, field, fields, replace
@@ -206,6 +214,11 @@ if TYPE_CHECKING:
 
 _STATEFUL_MULTI_ARTIFACT_PROFILES = frozenset({"rnic-cn"})
 DEPENDENCY_CROSS_CHECK_MODES = ("atlahs-goal",)
+#: who sets the rate inside a node while a fixed cost is charged: the profile that was
+#: fitted with it, or ``nvlink_bandwidth_bytes_per_second``
+COLLECTIVE_ENDPOINT_RATES = ("profile", "declared")
+#: the networks whose latency is one propagation reference in every round
+_NULL_NETWORK_PROFILES = ("rnic-nn", "rnic-nn-fluid")
 _UNIQUE_NIC_PROFILES = ("rnic-nn", "rnic-nn-fluid")
 UNIQUE_NIC_SEAMS = (
     "peer_packet",
@@ -335,6 +348,12 @@ class HtsimStepSinkConfig:
     collective_fixed_cost_arm: str = "off"
     #: subtract backend-priced propagation from complete source intercepts (TRAF-37)
     deduplicate_backend_propagation: bool = False
+    #: one of ``COLLECTIVE_ENDPOINT_RATES``; ``declared`` keeps the declared rate on
+    #: every arm, so that the arms differ by their fixed cost alone
+    collective_endpoint_rate: str = field(default="profile", kw_only=True)
+    #: book and deduct the propagation in every round that crosses the fabric, as the
+    #: network charges it, instead of once per collective
+    collective_propagation_per_round: bool = field(default=False, kw_only=True)
     #: one-time channel-and-buffer registration model; None is the exact off path
     collective_registration: str | CollectiveRegistrationModel | None = None
     #: optional aggregate H200 completion authority; None is the exact off path
@@ -736,6 +755,7 @@ class HtsimStepSinkConfig:
                 if self.resolved_collective_latency_profile is None
                 else self.resolved_collective_latency_profile.evidence_class
             )
+        self._validate_fixed_cost_accounting()
         if (
             self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_latency_profile is not None
@@ -772,6 +792,7 @@ class HtsimStepSinkConfig:
             )
         if (
             self.resolved_collective_latency_profile is not None
+            and self.collective_endpoint_rate == "profile"
             and self.nvlink_bandwidth_bytes_per_second
             != DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND
         ):
@@ -781,6 +802,7 @@ class HtsimStepSinkConfig:
             )
         if (
             self.resolved_collective_latency_profile is not None
+            and self.collective_endpoint_rate == "profile"
             and self.profile != "rnic-nn-fluid"
         ):
             raise ValueError(
@@ -826,6 +848,50 @@ class HtsimStepSinkConfig:
             network=network_level_for_profile(self.profile),
             selection_source="HtsimStepSinkConfig",
         )
+
+    def _validate_fixed_cost_accounting(self) -> None:
+        """Check who sets the endpoint rate, and how the propagation is counted."""
+
+        if self.collective_endpoint_rate not in COLLECTIVE_ENDPOINT_RATES:
+            raise ValueError(
+                f"collective_endpoint_rate must be one of {COLLECTIVE_ENDPOINT_RATES}"
+            )
+        if type(self.collective_propagation_per_round) is not bool:
+            raise TypeError("collective_propagation_per_round must be a bool")
+        envelope = self.resolved_collective_fixed_cost_envelope
+        profile = self.resolved_collective_latency_profile
+        declared = self.collective_endpoint_rate == "declared"
+        if envelope is None and profile is None:
+            if declared or self.collective_propagation_per_round:
+                raise ValueError(
+                    "collective_endpoint_rate and collective_propagation_per_round "
+                    "qualify a fixed cost; set collective_fixed_cost_envelope or "
+                    "collective_latency_profile, or keep their defaults"
+                )
+            return
+        if profile is None:
+            return
+        if not declared:
+            if envelope is not None and not envelope.shares_endpoint_rate:
+                raise ValueError(
+                    f"the arms of envelope {envelope.envelope_id!r} were fitted with "
+                    "different endpoint rates; select "
+                    "collective_endpoint_rate='declared' so that they differ by their "
+                    "fixed cost alone"
+                )
+            return
+        if profile.protocol_models:
+            raise ValueError(
+                f"profile {profile.profile_id!r} brings a protocol model that owns the "
+                "service of its bytes; collective_endpoint_rate='declared' cannot "
+                "replace it"
+            )
+        if self.profile not in _NULL_NETWORK_PROFILES:
+            raise ValueError(
+                "a fixed cost is charged on top of a null network, whose latency is "
+                f"one propagation reference a round; profile must be one of "
+                f"{_NULL_NETWORK_PROFILES}, not {self.profile!r}"
+            )
 
 
 @dataclass(frozen=True)
@@ -1132,12 +1198,21 @@ class StepCollectiveTimingOutcome:
     deduplicated_transport_ps: InitVar[
         tuple[tuple[int, int], ...] | None
     ] = None
+    #: rounds of each collective on the fabric when propagation is booked per round
+    rounds_by_collective: InitVar[Mapping[str, int] | None] = None
+    #: who set ``bandwidth_bytes_per_second``, one of ``COLLECTIVE_ENDPOINT_RATES``
+    rate_authority: InitVar[str] = "profile"
 
     def __post_init__(
         self,
         executed_collective_ledger: tuple[ExecutedCollectiveFixedCost, ...] | None,
         deduplicated_transport_ps: tuple[tuple[int, int], ...] | None,
+        rounds_by_collective: Mapping[str, int] | None,
+        rate_authority: str,
     ) -> None:
+        if rate_authority not in COLLECTIVE_ENDPOINT_RATES:
+            raise ValueError(f"rate_authority must be one of {COLLECTIVE_ENDPOINT_RATES}")
+        object.__setattr__(self, "_endpoint_rate", rate_authority)
         object.__setattr__(
             self,
             "participant_latency_ps",
@@ -1216,6 +1291,26 @@ class StepCollectiveTimingOutcome:
                 grouped.setdefault(artifact.collective_operation_id, []).append(
                     artifact
                 )
+        if rounds_by_collective is not None:
+            rounds_by_collective = dict(rounds_by_collective)
+            if set(rounds_by_collective) != set(grouped):
+                raise ValueError(
+                    "rounds_by_collective must name every executed collective"
+                )
+            for operation_id, rounds in rounds_by_collective.items():
+                if type(rounds) is not int or (rounds > 0) != any(
+                    artifact.fabric_transport_ps > 0 for artifact in grouped[operation_id]
+                ):
+                    raise ValueError(
+                        f"collective {operation_id!r} has {rounds!r} rounds on the "
+                        "fabric, which disagrees with its executed artifacts"
+                    )
+        object.__setattr__(self, "_fabric_rounds", rounds_by_collective)
+
+        def propagation_ps(operation_id: str) -> int:
+            rounds = 1 if rounds_by_collective is None else rounds_by_collective[operation_id]
+            return rounds * self.propagation_reference_ps
+
         for operation_id, artifacts in grouped.items():
             widths = {artifact.participant_count for artifact in artifacts}
             endpoint_values = {
@@ -1237,7 +1332,7 @@ class StepCollectiveTimingOutcome:
             ):
                 expected_base -= min(
                     transport_by_width[width],
-                    self.propagation_reference_ps,
+                    propagation_ps(operation_id),
                 )
             observed_bases = [
                 artifact.collective_base_latency_ps for artifact in artifacts
@@ -1284,7 +1379,7 @@ class StepCollectiveTimingOutcome:
                     item.collective_base_latency_ps for item in op_artifacts
                 )
                 expected_prop_ps = (
-                    self.propagation_reference_ps
+                    propagation_ps(entry.collective_operation_id)
                     if (expected_crosses_fabric and entry.critical_endpoint_bytes > 0)
                     else 0
                 )
@@ -1312,6 +1407,18 @@ class StepCollectiveTimingOutcome:
         """Return one realized fixed-cost and evidence record per collective."""
 
         return self._executed_collectives
+
+    @property
+    def endpoint_rate(self) -> str:
+        """Return who set the endpoint rate, ``profile`` or ``declared``."""
+
+        return self._endpoint_rate
+
+    @property
+    def fabric_rounds(self) -> dict[str, int] | None:
+        """Return each collective's rounds on the fabric, if propagation counts them."""
+
+        return None if self._fabric_rounds is None else dict(self._fabric_rounds)
 
     @property
     def count_by_evidence_class(self) -> dict[str, int]:
@@ -1346,10 +1453,19 @@ class StepCollectiveTimingOutcome:
         return totals
 
     def to_locality_record(self) -> dict[str, Any]:
-        """Serialize the step outcome with its per-collective evidence ledger."""
+        """Serialize the step outcome with its per-collective evidence ledger.
 
+        A selection that departs from the accepted accounting adds its own key.
+        """
+
+        selections: dict[str, Any] = {}
+        if self._endpoint_rate != "profile":
+            selections["endpoint_rate"] = self._endpoint_rate
+        if self._fabric_rounds is not None:
+            selections["fabric_rounds"] = dict(self._fabric_rounds)
         return {
             **asdict(self),
+            **selections,
             "executed_collectives": [
                 asdict(entry) for entry in self._executed_collectives
             ],
@@ -1720,6 +1836,9 @@ class _PlannedStep:
     collective_operations: tuple[tuple[str, str, str], ...] = ()
     source_graph: ExecutionGraph | None = None
     completion_artifact_count: int | None = None
+    collective_endpoint_rate: str = "profile"
+    #: rounds of each collective on the fabric; None books the propagation once
+    collective_fabric_rounds: dict[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -2314,7 +2433,10 @@ class HtsimStepSink:
         collective_floor = cfg.resolved_collective_floor_calibration
         effective_nvlink_bandwidth = (
             collective_profile.bandwidth_bytes_per_second
-            if collective_profile is not None
+            if (
+                collective_profile is not None
+                and cfg.collective_endpoint_rate == "profile"
+            )
             else cfg.nvlink_bandwidth_bytes_per_second
         )
         collective_timing_parameters: dict[str, tuple[int, int, int]] = {}
@@ -2323,6 +2445,10 @@ class HtsimStepSink:
                 collective_profile.validate_protocol_work(operation.work, dtype_bytes=cfg.dims.dtype_bytes)
                 endpoint_bytes = critical_collective_endpoint_bytes(operation.work)
                 participant_count = len(operation.work.ranks)
+                if cfg.resolved_collective_fixed_cost_envelope is not None:
+                    cfg.resolved_collective_fixed_cost_envelope.require_anchored(
+                        participant_count, endpoint_bytes or None
+                    )
                 calibrated_base_latency_ps = collective_profile.base_latency_ps(
                     participant_count
                 )
@@ -2503,6 +2629,23 @@ class HtsimStepSink:
                 )
             else:
                 cross_check_trace = semantic_cross_check_trace
+        collective_fabric_rounds = None
+        if collective_profile is not None and cfg.collective_propagation_per_round:
+            crossing = Counter(
+                phase.phase.operation_id for phase in locality.phases if phase.fabric_segments
+            )
+            collective_fabric_rounds = {
+                operation.operation_id: crossing[operation.operation_id]
+                for operation in collectives
+            }
+            envelope = cfg.resolved_collective_fixed_cost_envelope
+            for operation in collectives if envelope is not None else ():
+                if collective_fabric_rounds[operation.operation_id]:
+                    # raises unless the arms keep their order over these rounds
+                    envelope.realized_bracket_ps(
+                        len(operation.work.ranks),
+                        fabric_rounds=collective_fabric_rounds[operation.operation_id],
+                    )
         #: Charge the one registration ledger in graph order, once per semantic
         #: collective, after every projection has validated and before any
         #: artifact is built. The amount is spent on that collective's first
@@ -2652,6 +2795,11 @@ class HtsimStepSink:
                 collective_profile.effective_surcharge_ps(
                     timing_parameters[0],
                     crosses_fabric=op_crosses_fabric,
+                    fabric_rounds=(
+                        1
+                        if collective_fabric_rounds is None
+                        else collective_fabric_rounds[operation_id]
+                    ),
                 )
                 if (
                     collective_profile is not None
@@ -2998,6 +3146,8 @@ class HtsimStepSink:
             ),
             source_graph=graph,
             completion_artifact_count=projection.completion_artifact_count,
+            collective_endpoint_rate=cfg.collective_endpoint_rate,
+            collective_fabric_rounds=collective_fabric_rounds,
         )
 
     def _run_goal(
@@ -3361,6 +3511,11 @@ class HtsimStepSink:
                 crosses_fabric = any(
                     item.fabric_transport_ps > 0 for item in op_artifacts
                 )
+                fabric_rounds = (
+                    1
+                    if plan.collective_fabric_rounds is None
+                    else plan.collective_fabric_rounds[op_id]
+                )
                 if endpoint_bytes == 0:
                     base_ps = 0
                     realized_prop_ps = 0
@@ -3371,11 +3526,14 @@ class HtsimStepSink:
                         item.collective_base_latency_ps for item in op_artifacts
                     )
                     realized_prop_ps = (
-                        profile.propagation_reference_ps if crosses_fabric else 0
+                        fabric_rounds * profile.propagation_reference_ps
+                        if crosses_fabric
+                        else 0
                     )
                     realized_fixed_ps = profile.realized_fixed_cost_ps(
                         width,
                         crosses_fabric=crosses_fabric,
+                        fabric_rounds=fabric_rounds,
                     )
                     bracket_ps = (
                         None
@@ -3383,6 +3541,7 @@ class HtsimStepSink:
                         else envelope.realized_bracket_ps(
                             width,
                             crosses_fabric=crosses_fabric,
+                            fabric_rounds=fabric_rounds,
                         )
                     )
                 if envelope is not None and arm is not None:
@@ -3431,7 +3590,9 @@ class HtsimStepSink:
             collective_timing_outcome = StepCollectiveTimingOutcome(
                 step_index=plan.step_index,
                 profile_id=profile.profile_id,
-                bandwidth_bytes_per_second=profile.bandwidth_bytes_per_second,
+                bandwidth_bytes_per_second=(
+                    locality.nvlink_bandwidth_bytes_per_second
+                ),
                 participant_latency_ps=profile.participant_latency_ps,
                 propagation_reference_ps=profile.propagation_reference_ps,
                 envelope_id=plan.collective_fixed_cost_envelope_id,
@@ -3446,6 +3607,8 @@ class HtsimStepSink:
                     if profile.deduplicate_backend_propagation
                     else None
                 ),
+                rounds_by_collective=plan.collective_fabric_rounds,
+                rate_authority=plan.collective_endpoint_rate,
             )
         collective_floor_timing_outcome = None
         if plan.collective_floor_calibration is not None:

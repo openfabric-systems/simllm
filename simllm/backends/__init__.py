@@ -260,6 +260,7 @@ from simllm.backends.step_lowerer import (
     SerialStepTiming,
 )
 from simllm.backends.step_sink import (
+    COLLECTIVE_ENDPOINT_RATES,
     DEPENDENCY_CROSS_CHECK_MODES,
     GPU_COMPUTE_MEDIUM,
     LOCAL_SERVICE_MEDIA,
@@ -283,6 +284,7 @@ from simllm.backends.step_sink import (
 
 __all__ = [
     "A100_NVLINK3_PACKET_FORMAT_CANDIDATE",
+    "COLLECTIVE_ENDPOINT_RATES",
     "COMPOSED_CELL_FAMILIES",
     "CO_CRITICAL_OWNER",
     "CX5_100G",
