@@ -672,5 +672,5 @@ the contributor or release authority. Bulk raw traces stay outside Git under
 semantics in COMP-10 own the retained numerical and capture work. The
 inter-operation `DeviceRuntime` in CORE-4 is complete for the
 coordinated first coarse bypass profile and the frozen Tier B structural
-fixture, with its residual approximations registered as CORE-11 through
-CORE-14, CORE-16 and CORE-21; CORE-21 has since closed.
+fixture, with its remaining coarse precision approximations registered as
+CORE-11 and CORE-13 (CORE-12, CORE-14, CORE-16 and CORE-21 have since closed).

@@ -531,12 +531,21 @@ assignments, carried it through the step graph and GOAL, and changed live
 fluid JCT by every frozen exact relation. It also retained the old v1 scalar
 wire and GOAL hashes, closing CORE-6; see
 [the routed supply results](../../examples/routed_supply_v1/RESULTS.md).
-The coarse ring path currently requires a positive payload evenly divisible
-by its rank count, so every round sends an exact integer chunk and never
-fabricates a byte. CORE-16 owns remainder chunking. Control sends reserve
-1,024 tags per operation beginning 1,000,000 above the collective base; more
-than 1,024 destinations or a collective allocation reaching that boundary
-fails preflight before authority mutation.
+The default coarse ring off-path (`allow_ring_remainder_chunking=False`)
+requires a positive payload evenly divisible by its rank count, while opting in
+(`allow_ring_remainder_chunking=True`) partitions any nonnegative payload `B`
+across `W` shards (`q, r = divmod(B, W)`, advancing shard `(i - t) % W` in round
+`t` and omitting zero-byte links when `B < W`) so total wire bytes equal
+`2 * (W - 1) * B` without fabricating or losing a byte. Default control sends
+(`allow_wide_goal_tags=False`) reserve 1,024 tags per operation beginning
+1,000,000 above the collective base and fail preflight above 1,024 destinations
+or on collective overlap; opting in (`allow_wide_goal_tags=True`) starts the
+control tag region at `max(base_tag + 1,000,000, max_collective_tag + 1)` with
+prefix-summed `max(1024, len(destination_ranks))` strides and a fail-closed
+32-bit unsigned tag bound, keeping divisible and bounded-fanout baselines
+byte-identical
+([coarse_profile_and_expansion_v1](../../examples/coarse_profile_and_expansion_v1/RESULTS.md),
+closing CORE-16).
 
 `ComputeWork` distinguishes executable kernel regions, unbound logical
 operators and explicitly synthetic operators. The default `kernel-region`
@@ -564,7 +573,14 @@ dead-state failure without callbacks or live-state mutation.
 
 `ExecutionLowerer` and `DeviceRuntime` remain narrow protocols.
 `CoarseDeviceRuntime` is the first additive implementation. Its
-`CoarseDeviceProfile` fixes the initial eight-GPU/eight-RNIC mapping, while
+`CoarseDeviceProfile` keeps the fixed eight-GPU/eight-RNIC arithmetic mapping as
+its default off-path and supports validated `PlacementManifest` plus
+`FabricTopologyManifest` discovery (`CoarseDeviceProfile.from_manifests`) across
+shared-NIC, non-eight-GPU, heterogeneous, and non-arithmetic rank layouts while
+preserving every accepted CORE-4 event, WQE, byte count, and timestamp on the
+equivalent eight-by-eight inventory
+([coarse_profile_and_expansion_v1](../../examples/coarse_profile_and_expansion_v1/RESULTS.md),
+closing CORE-14), while
 `RuntimeReport`, `RuntimeOperationRecord` and `QueueVisit` expose diagnostics
 without widening `ExecutionResult` or changing the serial baselines.
 `SerialStepLowerer` implements the diagnostic compatibility schedule and
@@ -964,9 +980,9 @@ one-port makespan while aggregate throughput reached `8R`, additive visit wait
 was exactly four times wall JCT without entering the critical path, dependency
 chain launch intervals were clipped at the realized predecessor boundary, and
 omitted/explicit identity remained canonical-byte identical under class-label
-permutation. Remaining coarse approximations and completeness gaps are
-registered as CORE-11 through CORE-14 and CORE-16 rather than being claimed as
-calibrated behavior.
+permutation. Remaining coarse precision approximations are registered as
+CORE-11 and CORE-13 rather than being claimed as calibrated behavior
+(CORE-12, CORE-14 and CORE-16 have since closed).
 
 The [TRAF-7 overlap study](../../examples/compute_comm_overlap_v1/RESULTS.md)
 now drives adapter-authored logical queues and dependencies through that
@@ -1660,21 +1676,6 @@ capture exists.
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.
-- CORE-14 (Completeness; P2; L): generalize `CoarseDeviceProfile` beyond the
-  fixed eight GPUs, eight affine RNICs and arithmetic rank mapping. Consume the
-  repository placement and fabric manifests through the existing schemas,
-  reject incomplete mappings before runtime state mutates, and keep the fixed
-  profile as an explicit off path. Enabling manifest discovery with the
-  equivalent eight-by-eight mapping must preserve every accepted CORE-4 event,
-  WQE, byte count and timestamp exactly.
-- CORE-16 (Completeness; P2; M): replace CORE-4's fail-closed collective and
-  control expansion limits with exact ring remainder chunking and a collision-
-  free tag allocator wider than 1,024 control destinations. The present off
-  path rejects zero, sub-rank and non-divisible ring payloads, control fanout
-  above 1,024, and collective tags reaching the control range before any
-  authority mutates. Acceptance must cover remainder byte conservation and
-  tag uniqueness across adjacent collective and control operations while the
-  current divisible-payload and bounded-fanout baselines remain byte-identical.
 - CORE-29 (Completeness; P2; M): support explicit early and background
   graph completion boundaries separately from full backend quiescence. The
   checked GOAL projector currently rejects any completion set other than the

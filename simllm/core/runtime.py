@@ -33,6 +33,10 @@ if TYPE_CHECKING:
         ServiceReleaseMode,
         SmSchedulerModel,
     )
+    from simllm.placement.manifest import (
+        FabricTopologyManifest,
+        PlacementManifest,
+    )
 from simllm.core.authority import (
     check_bookkeeping_projection,
     check_completion_event_projection,
@@ -99,6 +103,7 @@ DEFAULT_NVLINK_RATE_BPS = 900_000_000_000
 DEFAULT_GOAL_BASE_TAG = 1000
 CONTROL_GOAL_TAG_OFFSET = 1_000_000
 CONTROL_GOAL_TAG_STRIDE = 1024
+MAX_GOAL_TAG = 0xFFFF_FFFF
 
 
 def _require_int(name: str, value: object, *, positive: bool = False) -> int:
@@ -159,10 +164,10 @@ class _PendingKvAccounting:
 
 @dataclass(frozen=True)
 class CoarseDeviceProfile:
-    """Fixed first device profile plus ideal study-adjustable rates."""
+    """Fixed first device profile or manifest-resolved topology plus rates."""
 
-    gpus_per_node: int = DEFAULT_GPUS_PER_NODE
-    rnics_per_node: int = DEFAULT_RNICS_PER_NODE
+    gpus_per_node: int | None = DEFAULT_GPUS_PER_NODE
+    rnics_per_node: int | None = DEFAULT_RNICS_PER_NODE
     rnic_rate_bps: int = DEFAULT_RNIC_RATE_BPS
     nvlink_rate_bps: int = DEFAULT_NVLINK_RATE_BPS
     #: per-GPU HBM rate that serves byte-carrying KV work; zero keeps that
@@ -174,14 +179,123 @@ class CoarseDeviceProfile:
     completion_delivery_ps: int = 0
     goal_base_tag: int = DEFAULT_GOAL_BASE_TAG
     copy_engines: tuple[CopyEngineServiceModel, ...] = ()
+    placement_manifest: PlacementManifest | None = None
+    fabric_manifest: FabricTopologyManifest | None = None
+    allow_ring_remainder_chunking: bool = False
+    allow_wide_goal_tags: bool = False
+    _manifest_node_gpu_map: Mapping[int, tuple[int, int]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _manifest_rnic_id_map: Mapping[int, str] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _manifest_hostname_map: Mapping[int, str] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _manifest_nic_id_map: Mapping[int, str] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         from simllm.compute import CopyEngineServiceModel
 
-        if self.gpus_per_node != DEFAULT_GPUS_PER_NODE:
-            raise ValueError("the first coarse profile requires exactly eight GPUs per node")
-        if self.rnics_per_node != DEFAULT_RNICS_PER_NODE:
-            raise ValueError("the first coarse profile requires exactly eight RNICs per node")
+        for flag_name in (
+            "allow_ring_remainder_chunking",
+            "allow_wide_goal_tags",
+        ):
+            if type(getattr(self, flag_name)) is not bool:
+                raise TypeError(f"{flag_name} must be a bool")
+
+        if self.placement_manifest is None and self.fabric_manifest is None:
+            if self.gpus_per_node != DEFAULT_GPUS_PER_NODE:
+                raise ValueError(
+                    "the first coarse profile requires exactly eight GPUs per node"
+                )
+            if self.rnics_per_node != DEFAULT_RNICS_PER_NODE:
+                raise ValueError(
+                    "the first coarse profile requires exactly eight RNICs per node"
+                )
+        elif (self.placement_manifest is None) != (self.fabric_manifest is None):
+            raise ValueError(
+                "manifest-backed CoarseDeviceProfile requires both "
+                "placement_manifest and fabric_manifest"
+            )
+        else:
+            from simllm.placement.manifest import (
+                FabricTopologyManifest,
+                PlacementManifest,
+            )
+            from simllm.placement.mapper import RankMapper
+
+            if not isinstance(self.placement_manifest, PlacementManifest):
+                raise TypeError("placement_manifest must be a PlacementManifest")
+            if not isinstance(self.fabric_manifest, FabricTopologyManifest):
+                raise TypeError(
+                    "fabric_manifest must be a FabricTopologyManifest"
+                )
+            placement = copy.deepcopy(self.placement_manifest)
+            fabric = copy.deepcopy(self.fabric_manifest)
+            if not fabric.nodes:
+                raise ValueError("fabric_manifest must contain at least one node")
+            seen_nodes: set[str] = set()
+            seen_nics: set[str] = set()
+            for node in fabric.nodes:
+                if node.node_id in seen_nodes:
+                    raise ValueError(
+                        f"fabric_manifest contains duplicate node_id {node.node_id!r}"
+                    )
+                seen_nodes.add(node.node_id)
+                for nic in node.nics:
+                    if nic.nic_id in seen_nics:
+                        raise ValueError(
+                            f"fabric_manifest contains duplicate nic_id {nic.nic_id!r}"
+                        )
+                    seen_nics.add(nic.nic_id)
+            fabric.validate()
+            RankMapper(
+                placement,
+                mode=fabric.goal_rank_mapping,
+                fabric=fabric,
+            )
+            if self.gpus_per_node is not None:
+                _require_int("gpus_per_node", self.gpus_per_node, positive=True)
+                if any(len(node.gpus) != self.gpus_per_node for node in fabric.nodes):
+                    raise ValueError(
+                        "gpus_per_node disagrees with manifest node GPU width"
+                    )
+            if self.rnics_per_node is not None:
+                _require_int("rnics_per_node", self.rnics_per_node, positive=True)
+                if any(len(node.nics) != self.rnics_per_node for node in fabric.nodes):
+                    raise ValueError(
+                        "rnics_per_node disagrees with manifest node NIC width"
+                    )
+            placement_by_rank = {
+                item.global_rank: item for item in placement.ranks
+            }
+            node_gpu_map: dict[int, tuple[int, int]] = {}
+            rnic_id_map: dict[int, str] = {}
+            hostname_map: dict[int, str] = {}
+            nic_id_map: dict[int, str] = {}
+            for node_index, node in enumerate(fabric.nodes):
+                local_nic_index = {
+                    nic.nic_id: idx for idx, nic in enumerate(node.nics)
+                }
+                for gpu in node.gpus:
+                    rank = gpu.global_rank
+                    rp = placement_by_rank[rank]
+                    node_gpu_map[rank] = (node_index, rp.local_rank)
+                    rnic_id_map[rank] = (
+                        f"node-{node_index}:rnic-{local_nic_index[gpu.nic_id]}"
+                    )
+                    hostname_map[rank] = rp.hostname
+                    nic_id_map[rank] = gpu.nic_id
+            object.__setattr__(self, "placement_manifest", placement)
+            object.__setattr__(self, "fabric_manifest", fabric)
+            object.__setattr__(self, "_manifest_node_gpu_map", node_gpu_map)
+            object.__setattr__(self, "_manifest_rnic_id_map", rnic_id_map)
+            object.__setattr__(self, "_manifest_hostname_map", hostname_map)
+            object.__setattr__(self, "_manifest_nic_id_map", nic_id_map)
+
         for name in ("rnic_rate_bps", "nvlink_rate_bps"):
             _require_int(name, getattr(self, name), positive=True)
         for name in (
@@ -193,6 +307,10 @@ class CoarseDeviceProfile:
             "goal_base_tag",
         ):
             _require_int(name, getattr(self, name))
+        if self.goal_base_tag > MAX_GOAL_TAG:
+            raise ValueError(
+                f"goal_base_tag exceeds 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+            )
         engines = tuple(self.copy_engines)
         object.__setattr__(self, "copy_engines", engines)
         if any(not isinstance(engine, CopyEngineServiceModel) for engine in engines):
@@ -201,15 +319,127 @@ class CoarseDeviceProfile:
         if len(engine_ids) != len(set(engine_ids)):
             raise ValueError("copy engine IDs must be unique")
 
+    @classmethod
+    def from_manifests(
+        cls,
+        placement_manifest: PlacementManifest,
+        fabric_manifest: FabricTopologyManifest,
+        *,
+        gpus_per_node: int | None = None,
+        rnics_per_node: int | None = None,
+        rnic_rate_bps: int = DEFAULT_RNIC_RATE_BPS,
+        nvlink_rate_bps: int = DEFAULT_NVLINK_RATE_BPS,
+        hbm_rate_bps: int = 0,
+        launch_service_ps: int = 0,
+        control_service_ps: int = 0,
+        nccl_channel_service_ps: int = 0,
+        completion_delivery_ps: int = 0,
+        goal_base_tag: int = DEFAULT_GOAL_BASE_TAG,
+        copy_engines: Sequence[CopyEngineServiceModel] = (),
+        allow_ring_remainder_chunking: bool = False,
+        allow_wide_goal_tags: bool = False,
+    ) -> CoarseDeviceProfile:
+        """Construct a manifest-resolved profile inferring node widths when uniform."""
+        from simllm.placement.manifest import (
+            FabricTopologyManifest,
+            PlacementManifest,
+        )
+
+        if not isinstance(placement_manifest, PlacementManifest):
+            raise TypeError("placement_manifest must be a PlacementManifest")
+        if not isinstance(fabric_manifest, FabricTopologyManifest):
+            raise TypeError("fabric_manifest must be a FabricTopologyManifest")
+        resolved_gpus = gpus_per_node
+        if resolved_gpus is None and fabric_manifest.nodes:
+            gpu_widths = {len(node.gpus) for node in fabric_manifest.nodes}
+            if len(gpu_widths) == 1:
+                resolved_gpus = next(iter(gpu_widths))
+        resolved_rnics = rnics_per_node
+        if resolved_rnics is None and fabric_manifest.nodes:
+            nic_widths = {len(node.nics) for node in fabric_manifest.nodes}
+            if len(nic_widths) == 1:
+                resolved_rnics = next(iter(nic_widths))
+        return cls(
+            gpus_per_node=resolved_gpus,
+            rnics_per_node=resolved_rnics,
+            rnic_rate_bps=rnic_rate_bps,
+            nvlink_rate_bps=nvlink_rate_bps,
+            hbm_rate_bps=hbm_rate_bps,
+            launch_service_ps=launch_service_ps,
+            control_service_ps=control_service_ps,
+            nccl_channel_service_ps=nccl_channel_service_ps,
+            completion_delivery_ps=completion_delivery_ps,
+            goal_base_tag=goal_base_tag,
+            copy_engines=tuple(copy_engines),
+            placement_manifest=placement_manifest,
+            fabric_manifest=fabric_manifest,
+            allow_ring_remainder_chunking=allow_ring_remainder_chunking,
+            allow_wide_goal_tags=allow_wide_goal_tags,
+        )
+
+    @property
+    def has_manifests(self) -> bool:
+        return self._manifest_node_gpu_map is not None
+
+    @property
+    def mapped_ranks(self) -> tuple[int, ...] | None:
+        if self._manifest_node_gpu_map is None:
+            return None
+        return tuple(sorted(self._manifest_node_gpu_map))
+
     def node_gpu(self, rank: int) -> tuple[int, int]:
-        """Return the fixed node and local-GPU affinity for a global rank."""
+        """Return the resolved node and local-GPU affinity for a global rank."""
 
         _require_int("rank", rank)
+        if self._manifest_node_gpu_map is not None:
+            resolved = self._manifest_node_gpu_map.get(rank)
+            if resolved is None:
+                raise ValueError(
+                    f"rank {rank} is absent from the configured placement and "
+                    "fabric manifests"
+                )
+            return resolved
+        assert self.gpus_per_node is not None
         return divmod(rank, self.gpus_per_node)
 
     def rnic_id(self, rank: int) -> str:
+        _require_int("rank", rank)
+        if self._manifest_rnic_id_map is not None:
+            resolved = self._manifest_rnic_id_map.get(rank)
+            if resolved is None:
+                raise ValueError(
+                    f"rank {rank} is absent from the configured placement and "
+                    "fabric manifests"
+                )
+            return resolved
         node, gpu = self.node_gpu(rank)
         return f"node-{node}:rnic-{gpu}"
+
+    def manifest_hostname(self, rank: int) -> str:
+        """Return the manifest hostname for ``rank`` when manifests are bound."""
+        _require_int("rank", rank)
+        if self._manifest_hostname_map is None:
+            raise ValueError("manifest_hostname requires manifest-backed profile")
+        resolved = self._manifest_hostname_map.get(rank)
+        if resolved is None:
+            raise ValueError(
+                f"rank {rank} is absent from the configured placement and "
+                "fabric manifests"
+            )
+        return resolved
+
+    def manifest_nic_id(self, rank: int) -> str:
+        """Return the fabric NIC identifier for ``rank`` when manifests are bound."""
+        _require_int("rank", rank)
+        if self._manifest_nic_id_map is None:
+            raise ValueError("manifest_nic_id requires manifest-backed profile")
+        resolved = self._manifest_nic_id_map.get(rank)
+        if resolved is None:
+            raise ValueError(
+                f"rank {rank} is absent from the configured placement and "
+                "fabric manifests"
+            )
+        return resolved
 
 
 @dataclass(frozen=True)
@@ -1181,23 +1411,57 @@ def _dma_direction(work: DmaWork, local_rank: int) -> CopyDirection:
     raise ValueError("DMA host-to-host descriptors are outside the device runtime")
 
 
+def ring_shard_bytes(
+    payload_bytes: int,
+    world_size: int,
+    source_index: int,
+    round_index: int,
+) -> int:
+    """Return exact byte count sent by ``source_index`` in ring round ``round_index``."""
+
+    _require_int("payload_bytes", payload_bytes)
+    _require_int("world_size", world_size, positive=True)
+    _require_int("source_index", source_index)
+    _require_int("round_index", round_index)
+    if world_size < 2 or payload_bytes == 0:
+        return 0
+    quotient, remainder = divmod(payload_bytes, world_size)
+    shard = (source_index - round_index) % world_size
+    return quotient + (1 if shard < remainder else 0)
+
+
 def collective_goal_tags(
     graph: ExecutionGraph,
     *,
     base_tag: int = DEFAULT_GOAL_BASE_TAG,
+    allow_wide_goal_tags: bool = False,
 ) -> dict[str, tuple[int, ...]]:
     """Return collective tags matching the frozen serial GOAL allocation."""
 
     validate_execution_graph(graph)
     _require_int("base_tag", base_tag)
+    if type(allow_wide_goal_tags) is not bool:
+        raise TypeError("allow_wide_goal_tags must be a bool")
+    if base_tag > MAX_GOAL_TAG:
+        raise ValueError(
+            f"base_tag exceeds 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+        )
     if graph.collective_plans:
         result = {
             plan.operation_id: tuple(round_.tag for round_ in plan.rounds)
             for plan in graph.collective_plans
         }
         allocated_tags = tuple(tag for tags in result.values() for tag in tags)
+        if allocated_tags and max(allocated_tags) > MAX_GOAL_TAG:
+            raise ValueError(
+                f"collective plan tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+            )
         collective_tag_limit = base_tag + CONTROL_GOAL_TAG_OFFSET
-        if allocated_tags and max(allocated_tags) >= collective_tag_limit:
+        if (
+            not allow_wide_goal_tags
+            and allocated_tags
+            and max(allocated_tags) >= collective_tag_limit
+        ):
             raise ValueError(
                 "collective plan tags overlap the control-tag range reserved "
                 f"at base + {CONTROL_GOAL_TAG_OFFSET}"
@@ -1249,14 +1513,84 @@ def collective_goal_tags(
             )
     for offset, operation in enumerate(pairwise):
         result[operation.operation_id] = (next_ring_tag + offset,)
-    collective_tag_limit = base_tag + CONTROL_GOAL_TAG_OFFSET
     allocated_tags = tuple(tag for tags in result.values() for tag in tags)
-    if allocated_tags and max(allocated_tags) >= collective_tag_limit:
+    if allocated_tags and max(allocated_tags) > MAX_GOAL_TAG:
+        raise ValueError(
+            f"collective GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+        )
+    collective_tag_limit = base_tag + CONTROL_GOAL_TAG_OFFSET
+    if (
+        not allow_wide_goal_tags
+        and allocated_tags
+        and max(allocated_tags) >= collective_tag_limit
+    ):
         raise ValueError(
             "collective GOAL tags overlap the control-tag range reserved at "
             f"base + {CONTROL_GOAL_TAG_OFFSET}"
         )
     return result
+
+
+def control_goal_tag_bases(
+    graph: ExecutionGraph,
+    *,
+    base_tag: int = DEFAULT_GOAL_BASE_TAG,
+    collective_tags: Mapping[str, tuple[int, ...]] | None = None,
+    allow_wide_goal_tags: bool = False,
+) -> tuple[int, ...]:
+    """Return per-operation control GOAL tag base offsets without tag collision."""
+
+    validate_execution_graph(graph)
+    _require_int("base_tag", base_tag)
+    if type(allow_wide_goal_tags) is not bool:
+        raise TypeError("allow_wide_goal_tags must be a bool")
+    resolved_collective = (
+        collective_goal_tags(
+            graph,
+            base_tag=base_tag,
+            allow_wide_goal_tags=allow_wide_goal_tags,
+        )
+        if collective_tags is None
+        else collective_tags
+    )
+    allocated_collective = tuple(
+        tag for tags in resolved_collective.values() for tag in tags
+    )
+    if not allow_wide_goal_tags:
+        region_start = base_tag + CONTROL_GOAL_TAG_OFFSET
+        bases: list[int] = []
+        for index, operation in enumerate(graph.operations):
+            op_base = region_start + index * CONTROL_GOAL_TAG_STRIDE
+            if isinstance(operation.work, ControlWork):
+                dest_count = len(operation.work.destination_ranks)
+                if dest_count > CONTROL_GOAL_TAG_STRIDE:
+                    raise ValueError(
+                        "control work supports at most 1024 destinations per "
+                        "reserved GOAL-tag block; CORE-16 owns wider allocation"
+                    )
+                if dest_count > 0 and op_base + dest_count - 1 > MAX_GOAL_TAG:
+                    raise ValueError(
+                        f"control GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+                    )
+            bases.append(op_base)
+        return tuple(bases)
+
+    max_collective = max(allocated_collective, default=-1)
+    cursor = max(base_tag + CONTROL_GOAL_TAG_OFFSET, max_collective + 1)
+    bases = []
+    for operation in graph.operations:
+        bases.append(cursor)
+        if isinstance(operation.work, ControlWork):
+            dest_count = len(operation.work.destination_ranks)
+            if dest_count > 0 and cursor + dest_count - 1 > MAX_GOAL_TAG:
+                raise ValueError(
+                    f"control GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+                )
+            stride = max(CONTROL_GOAL_TAG_STRIDE, dest_count)
+        else:
+            stride = CONTROL_GOAL_TAG_STRIDE
+        cursor += stride
+    return tuple(bases)
 
 
 def critical_path_attribution_for_visits(
@@ -1647,7 +1981,17 @@ class CoarseDeviceRuntime:
                 eff_observer(step_name)
 
         try:
-            tags = collective_goal_tags(graph, base_tag=self.profile.goal_base_tag)
+            tags = collective_goal_tags(
+                graph,
+                base_tag=self.profile.goal_base_tag,
+                allow_wide_goal_tags=self.profile.allow_wide_goal_tags,
+            )
+            control_bases = control_goal_tag_bases(
+                graph,
+                base_tag=self.profile.goal_base_tag,
+                collective_tags=tags,
+                allow_wide_goal_tags=self.profile.allow_wide_goal_tags,
+            )
             collective_plans = {
                 plan.operation_id: plan for plan in graph.collective_plans
             }
@@ -1676,6 +2020,7 @@ class CoarseDeviceRuntime:
                     wqe_authority=wqe_authority,
                     staged_policy=staged_policy,
                     tags=tags,
+                    control_bases=control_bases,
                     collective_plans=collective_plans,
                     operation_by_id=operation_by_id,
                     operation_index=operation_index,
@@ -1772,7 +2117,7 @@ class CoarseDeviceRuntime:
                         collective_plans,
                         state,
                         wqe_authority,
-                        operation_index[selected_id],
+                        control_bases[operation_index[selected_id]],
                         pending_kv=pending_kv,
                     )
                     scheduled[selected_id] = outcome
@@ -1925,6 +2270,7 @@ class CoarseDeviceRuntime:
         wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
         staged_policy: ArbitrationPolicy | None,
         tags: Mapping[str, tuple[int, ...]],
+        control_bases: Sequence[int],
         collective_plans: Mapping[str, CollectivePlan],
         operation_by_id: Mapping[str, ExecutionOperation],
         operation_index: Mapping[str, int],
@@ -2253,7 +2599,7 @@ class CoarseDeviceRuntime:
                     collective_plans,
                     state,
                     wqe_authority,
-                    operation_index[selected_id],
+                    control_bases[operation_index[selected_id]],
                     pending_kv=pending_kv,
                 )
                 scheduled[selected_id] = outcome
@@ -2386,7 +2732,17 @@ class CoarseDeviceRuntime:
             graph,
             resolved_operation_bindings,
         )
-        collective_goal_tags(graph, base_tag=self.profile.goal_base_tag)
+        tags = collective_goal_tags(
+            graph,
+            base_tag=self.profile.goal_base_tag,
+            allow_wide_goal_tags=self.profile.allow_wide_goal_tags,
+        )
+        control_goal_tag_bases(
+            graph,
+            base_tag=self.profile.goal_base_tag,
+            collective_tags=tags,
+            allow_wide_goal_tags=self.profile.allow_wide_goal_tags,
+        )
         collective_plans = {
             plan.operation_id: plan for plan in graph.collective_plans
         }
@@ -2475,7 +2831,11 @@ class CoarseDeviceRuntime:
                     for extent in plan.extents:
                         self.profile.node_gpu(extent.source_rank)
                         self.profile.node_gpu(extent.destination_rank)
-                elif work.collective == "all-reduce" and work.algorithm_hint == "ring":
+                elif (
+                    work.collective == "all-reduce"
+                    and work.algorithm_hint == "ring"
+                    and not self.profile.allow_ring_remainder_chunking
+                ):
                     rank_count = len(work.ranks)
                     if work.payload_bytes < rank_count:
                         raise ValueError(
@@ -2496,7 +2856,10 @@ class CoarseDeviceRuntime:
                 ):
                     raise ValueError("pairwise all-to-allv requires a nonzero payload")
             elif isinstance(work, ControlWork):
-                if len(work.destination_ranks) > CONTROL_GOAL_TAG_STRIDE:
+                if (
+                    not self.profile.allow_wide_goal_tags
+                    and len(work.destination_ranks) > CONTROL_GOAL_TAG_STRIDE
+                ):
                     raise ValueError(
                         "control work supports at most 1024 destinations per "
                         "reserved GOAL-tag block; CORE-16 owns wider allocation"
@@ -2961,7 +3324,7 @@ class CoarseDeviceRuntime:
         collective_plans: Mapping[str, CollectivePlan],
         state: _RuntimeState,
         wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
-        operation_index: int,
+        control_base_tag: int,
         *,
         pending_kv: _PendingKvAccounting | None = None,
     ) -> _ScheduledOperation:
@@ -3023,7 +3386,7 @@ class CoarseDeviceRuntime:
                 launch,
                 state,
                 wqe_authority,
-                operation_index,
+                control_base_tag,
             )
         if isinstance(operation.work, CollectiveWork):
             return self._schedule_collective(
@@ -3208,7 +3571,7 @@ class CoarseDeviceRuntime:
         launch: QueueVisit,
         state: _RuntimeState,
         wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
-        operation_index: int,
+        control_base_tag: int,
     ) -> _ScheduledOperation:
         work = operation.work
         assert isinstance(work, ControlWork)
@@ -3243,12 +3606,7 @@ class CoarseDeviceRuntime:
         for extent_index, destination in enumerate(work.destination_ranks):
             if destination == rank:
                 continue
-            tag = (
-                self.profile.goal_base_tag
-                + CONTROL_GOAL_TAG_OFFSET
-                + operation_index * CONTROL_GOAL_TAG_STRIDE
-                + extent_index
-            )
+            tag = control_base_tag + extent_index
             transfer = self._schedule_semantic_send(
                 graph=graph,
                 operation=operation,
@@ -3356,102 +3714,116 @@ class CoarseDeviceRuntime:
         extent_index = 0
 
         if work.collective == "all-reduce" and work.algorithm_hint == "ring":
-            chunk_bytes = work.payload_bytes // len(work.ranks)
-            frontier = dict(readiness)
+            world = len(work.ranks)
+            frontier = {
+                rank: max(launch.completed_at_ps, readiness[rank])
+                for rank in work.ranks
+            }
             frontier_witnesses = dict(causal_witnesses)
             frontier_paths = {rank: [launch] for rank in work.ranks}
-            for round_index, goal_tag in enumerate(goal_tags):
-                round_records: list[
-                    tuple[
-                        int,
-                        int,
-                        _SemanticSendSchedule,
-                        list[QueueVisit],
-                        _CausalWitness | None,
-                    ]
-                ] = []
-                for index, source_rank in enumerate(work.ranks):
-                    destination_rank = work.ranks[(index + 1) % len(work.ranks)]
-                    channel_visit = self._schedule_nccl_channel(
-                        graph,
-                        operation,
-                        source_rank,
-                        channel,
-                        launch.completed_at_ps,
-                        frontier[source_rank],
-                        state,
-                    )
-                    transfer = self._schedule_semantic_send(
-                        graph=graph,
-                        operation=operation,
-                        source_rank=source_rank,
-                        destination_rank=destination_rank,
-                        payload_bytes=chunk_bytes,
-                        goal_tag=goal_tag,
-                        extent_index=extent_index,
-                        channel_id=f"{channel}:round-{round_index}",
-                        submitted_at_ps=channel_visit.completed_at_ps,
-                        eligible_at_ps=max(
-                            channel_visit.completed_at_ps,
-                            frontier[destination_rank],
-                        ),
-                        nccl_command_id=command_id,
-                        state=state,
-                        wqe_authority=wqe_authority,
-                    )
-                    transfer_witness = _select_causal_witness(
-                        (
-                            channel_visit.completed_at_ps,
-                            frontier_witnesses[source_rank],
-                        ),
-                        (
-                            frontier[destination_rank],
-                            frontier_witnesses[destination_rank],
-                        ),
-                    )
-                    extent_index += 1
-                    visits.append(channel_visit)
-                    visits.extend(transfer.visits)
-                    source_path = [
-                        *frontier_paths[source_rank],
-                        channel_visit,
-                        *transfer.visits,
-                    ]
-                    if transfer.projection is not None:
-                        wqes.append(transfer.projection)
-                    round_records.append(
-                        (
+            if world >= 2 and work.payload_bytes > 0:
+                frontier = dict(readiness)
+                for round_index, goal_tag in enumerate(goal_tags):
+                    round_records: list[
+                        tuple[
+                            int,
+                            int,
+                            _SemanticSendSchedule,
+                            list[QueueVisit],
+                            _CausalWitness | None,
+                        ]
+                    ] = []
+                    for index, source_rank in enumerate(work.ranks):
+                        shard_bytes = (
+                            ring_shard_bytes(
+                                work.payload_bytes, world, index, round_index
+                            )
+                            if self.profile.allow_ring_remainder_chunking
+                            else work.payload_bytes // world
+                        )
+                        if shard_bytes == 0:
+                            continue
+                        destination_rank = work.ranks[(index + 1) % world]
+                        channel_visit = self._schedule_nccl_channel(
+                            graph,
+                            operation,
                             source_rank,
-                            destination_rank,
-                            transfer,
-                            source_path,
-                            transfer_witness,
+                            channel,
+                            launch.completed_at_ps,
+                            frontier[source_rank],
+                            state,
                         )
-                    )
-                next_frontier = dict(frontier)
-                next_frontier_witnesses = dict(frontier_witnesses)
-                next_frontier_paths = dict(frontier_paths)
-                for (
-                    source_rank,
-                    destination_rank,
-                    transfer,
-                    source_path,
-                    transfer_witness,
-                ) in round_records:
-                    for rank in (source_rank, destination_rank):
-                        next_frontier_witnesses[rank] = _select_causal_witness(
-                            (
-                                next_frontier[rank],
-                                next_frontier_witnesses[rank],
+                        transfer = self._schedule_semantic_send(
+                            graph=graph,
+                            operation=operation,
+                            source_rank=source_rank,
+                            destination_rank=destination_rank,
+                            payload_bytes=shard_bytes,
+                            goal_tag=goal_tag,
+                            extent_index=extent_index,
+                            channel_id=f"{channel}:round-{round_index}",
+                            submitted_at_ps=channel_visit.completed_at_ps,
+                            eligible_at_ps=max(
+                                channel_visit.completed_at_ps,
+                                frontier[destination_rank],
                             ),
-                            (transfer.completed_at_ps, transfer_witness),
+                            nccl_command_id=command_id,
+                            state=state,
+                            wqe_authority=wqe_authority,
                         )
-                        if transfer.completed_at_ps >= next_frontier[rank]:
-                            next_frontier[rank] = transfer.completed_at_ps
-                            next_frontier_paths[rank] = source_path
-                frontier = next_frontier
-                frontier_witnesses = next_frontier_witnesses
-                frontier_paths = next_frontier_paths
+                        transfer_witness = _select_causal_witness(
+                            (
+                                channel_visit.completed_at_ps,
+                                frontier_witnesses[source_rank],
+                            ),
+                            (
+                                frontier[destination_rank],
+                                frontier_witnesses[destination_rank],
+                            ),
+                        )
+                        extent_index += 1
+                        visits.append(channel_visit)
+                        visits.extend(transfer.visits)
+                        source_path = [
+                            *frontier_paths[source_rank],
+                            channel_visit,
+                            *transfer.visits,
+                        ]
+                        if transfer.projection is not None:
+                            wqes.append(transfer.projection)
+                        round_records.append(
+                            (
+                                source_rank,
+                                destination_rank,
+                                transfer,
+                                source_path,
+                                transfer_witness,
+                            )
+                        )
+                    next_frontier = dict(frontier)
+                    next_frontier_witnesses = dict(frontier_witnesses)
+                    next_frontier_paths = dict(frontier_paths)
+                    for (
+                        source_rank,
+                        destination_rank,
+                        transfer,
+                        source_path,
+                        transfer_witness,
+                    ) in round_records:
+                        for rank in (source_rank, destination_rank):
+                            next_frontier_witnesses[rank] = _select_causal_witness(
+                                (
+                                    next_frontier[rank],
+                                    next_frontier_witnesses[rank],
+                                ),
+                                (transfer.completed_at_ps, transfer_witness),
+                            )
+                            if transfer.completed_at_ps >= next_frontier[rank]:
+                                next_frontier[rank] = transfer.completed_at_ps
+                                next_frontier_paths[rank] = source_path
+                    frontier = next_frontier
+                    frontier_witnesses = next_frontier_witnesses
+                    frontier_paths = next_frontier_paths
             participant_completed = frontier
             participant_witnesses = frontier_witnesses
             participant_paths = frontier_paths
@@ -4672,11 +5044,14 @@ class CoarseDeviceRuntime:
 
 
 __all__ = [
+    "CONTROL_GOAL_TAG_OFFSET",
+    "CONTROL_GOAL_TAG_STRIDE",
     "DEFAULT_GOAL_BASE_TAG",
     "DEFAULT_GPUS_PER_NODE",
     "DEFAULT_NVLINK_RATE_BPS",
     "DEFAULT_RNICS_PER_NODE",
     "DEFAULT_RNIC_RATE_BPS",
+    "MAX_GOAL_TAG",
     "ArbitrationCandidate",
     "ArbitrationPolicy",
     "AtlahsWqeLedger",
@@ -4696,4 +5071,6 @@ __all__ = [
     "WqeLifecycleProjection",
     "WqePortReservation",
     "collective_goal_tags",
+    "control_goal_tag_bases",
+    "ring_shard_bytes",
 ]

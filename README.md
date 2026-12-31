@@ -420,7 +420,9 @@ fidelity plan).
       `incremental_device_service_v1`, `device_model_provenance_v1`),
       automatic strict-subset sampled-request identity projection across live
       vLLM and SGLang chunked-prefill batches (CORE-17,
-      `strict_subset_sampled_ids_v1`), the
+      `strict_subset_sampled_ids_v1`), manifest-backed `CoarseDeviceProfile`
+      affinity plus exact ring remainder chunking and wide collision-free GOAL
+      tag allocation (CORE-14, CORE-16, `coarse_profile_and_expansion_v1`), the
       online stateful co-simulator session over a retained native HTSIM
       flow session (BRIDGE-2, `cosim_session_v1`), and
       steady-state plus load-bearing Slingshot calibration have landed;
