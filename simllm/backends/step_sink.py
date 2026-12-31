@@ -3782,6 +3782,21 @@ class DynamicDeferredStep:
             self.on_time_reached(at_ps)
             return
         self._begin_artifact(at_ps)
+        if (
+            self.shared_fabric is None
+            and self.shared_peer is None
+            and self.shared_registration is None
+            and not self._finished
+        ):
+            cursor_ps = at_ps
+            while not self._finished and self._local_timer_ps is not None:
+                cursor_ps = self._local_timer_ps
+                self.on_time_reached(cursor_ps)
+            if self._finished and cursor_ps > at_ps:
+                self._finished = False
+                self._completed_at_ps = None
+                self._phase_state = "local_fast_forwarded"
+                self._local_timer_ps = cursor_ps
 
     def next_local_event_ps(self) -> int | None:
         if self._finished:
@@ -3971,6 +3986,12 @@ class DynamicDeferredStep:
 
     def on_time_reached(self, at_ps: int) -> None:
         if self._finished:
+            return
+        if self._phase_state == "local_fast_forwarded":
+            if self._local_timer_ps is not None and at_ps >= self._local_timer_ps:
+                self._local_timer_ps = None
+                self._finished = True
+                self._completed_at_ps = at_ps
             return
         if self._phase_state == "noncollective":
             if self._local_timer_ps is not None and at_ps >= self._local_timer_ps:
