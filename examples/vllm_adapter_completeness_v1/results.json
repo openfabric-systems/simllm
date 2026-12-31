@@ -1,0 +1,1577 @@
+{
+  "behavioral_relations": {
+    "B1": {
+      "checks": {
+        "tp2-rnic-nn": true,
+        "tp2-rnic-nn-fluid": true,
+        "tp4-rnic-nn": true,
+        "tp4-rnic-nn-fluid": true,
+        "tp8-rnic-nn": true,
+        "tp8-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "B2": {
+      "checks": {
+        "tp2-100g": true,
+        "tp2-400g": true,
+        "tp4-100g": true,
+        "tp4-400g": true,
+        "tp8-100g": true,
+        "tp8-400g": true
+      },
+      "passed": true
+    },
+    "B3": {
+      "checks": {
+        "100g-rnic-nn": true,
+        "100g-rnic-nn-fluid": true,
+        "400g-rnic-nn": true,
+        "400g-rnic-nn-fluid": true
+      },
+      "network_share_percent": {
+        "100g-rnic-nn": [
+          55.8,
+          77.99,
+          88.33
+        ],
+        "100g-rnic-nn-fluid": [
+          54.99,
+          77.18,
+          87.63
+        ],
+        "400g-rnic-nn": [
+          29.79,
+          58.75,
+          78.96
+        ],
+        "400g-rnic-nn-fluid": [
+          29.28,
+          58.05,
+          78.41
+        ]
+      },
+      "passed": true
+    },
+    "B4": {
+      "checks": {
+        "budget128-req-0-tpot_ps": true,
+        "budget128-req-0-ttft_ps": true,
+        "budget128-req-1-tpot_ps": true,
+        "budget128-req-1-ttft_ps": true,
+        "budget128-req-2-tpot_ps": true,
+        "budget128-req-2-ttft_ps": true,
+        "budget128-req-3-tpot_ps": true,
+        "budget128-req-3-ttft_ps": true,
+        "budget32-req-0-tpot_ps": true,
+        "budget32-req-0-ttft_ps": true,
+        "budget32-req-1-tpot_ps": true,
+        "budget32-req-1-ttft_ps": true,
+        "budget32-req-2-tpot_ps": true,
+        "budget32-req-2-ttft_ps": true,
+        "budget32-req-3-tpot_ps": true,
+        "budget32-req-3-ttft_ps": true
+      },
+      "passed": true
+    },
+    "B5": {
+      "checks": {
+        "tp2": true,
+        "tp4": true,
+        "tp8": true
+      },
+      "factor": {
+        "tp2": 1.99894,
+        "tp4": 1.99913,
+        "tp8": 1.99935
+      },
+      "passed": true
+    },
+    "B6": {
+      "checks": {
+        "one_stage_does_not": true,
+        "two_stages_overlap": true
+      },
+      "passed": true
+    },
+    "B7": {
+      "checks": {
+        "tp2": true,
+        "tp4": true,
+        "tp8": true
+      },
+      "passed": true
+    }
+  },
+  "bounds": {
+    "checks": {
+      "chunked-rnic-nn": true,
+      "chunked-rnic-nn-fluid": true,
+      "compute-only": true,
+      "long": true,
+      "network_dominates": true,
+      "no_gap": true,
+      "rounds_up_to_whole_nanoseconds": true,
+      "timer_dominates": true,
+      "timer_dominates_packet": true,
+      "tp2-100g-rnic-nn": true,
+      "tp2-100g-rnic-nn-fluid": true,
+      "tp2-400g-rnic-nn": true,
+      "tp2-400g-rnic-nn-fluid": true,
+      "tp4-100g-rnic-nn": true,
+      "tp4-100g-rnic-nn-fluid": true,
+      "tp4-400g-rnic-nn": true,
+      "tp4-400g-rnic-nn-fluid": true,
+      "tp8-100g-rnic-nn": true,
+      "tp8-100g-rnic-nn-fluid": true,
+      "tp8-400g-rnic-nn": true,
+      "tp8-400g-rnic-nn-fluid": true,
+      "two_timers_chain": true,
+      "two_timers_chain_packet": true
+    },
+    "passed": true,
+    "traces": [
+      {
+        "ceiling_ps": 1471331680,
+        "completed_ps": 1471331680,
+        "floor_ps": 758300000,
+        "inside": true,
+        "trace": "tp2-100g-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 1498447200,
+        "completed_ps": 1498447200,
+        "floor_ps": 758300000,
+        "inside": true,
+        "trace": "tp2-100g-rnic-nn"
+      },
+      {
+        "ceiling_ps": 936557920,
+        "completed_ps": 936557920,
+        "floor_ps": 758300000,
+        "inside": true,
+        "trace": "tp2-400g-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 943336800,
+        "completed_ps": 943336800,
+        "floor_ps": 758300000,
+        "inside": true,
+        "trace": "tp2-400g-rnic-nn"
+      },
+      {
+        "ceiling_ps": 1758911520,
+        "completed_ps": 1758911520,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "tp4-100g-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 1823546400,
+        "completed_ps": 1823546400,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "tp4-100g-rnic-nn"
+      },
+      {
+        "ceiling_ps": 956750880,
+        "completed_ps": 956750880,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "tp4-400g-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 972909600,
+        "completed_ps": 972909600,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "tp4-400g-rnic-nn"
+      },
+      {
+        "ceiling_ps": 2190701440,
+        "completed_ps": 2190701440,
+        "floor_ps": 942896000,
+        "inside": true,
+        "trace": "tp8-100g-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 2322019200,
+        "completed_ps": 2322019200,
+        "floor_ps": 942896000,
+        "inside": true,
+        "trace": "tp8-100g-rnic-nn"
+      },
+      {
+        "ceiling_ps": 1254847360,
+        "completed_ps": 1254847360,
+        "floor_ps": 942896000,
+        "inside": true,
+        "trace": "tp8-400g-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 1287676800,
+        "completed_ps": 1287676800,
+        "floor_ps": 942896000,
+        "inside": true,
+        "trace": "tp8-400g-rnic-nn"
+      },
+      {
+        "ceiling_ps": 1875570880,
+        "completed_ps": 1875570880,
+        "floor_ps": 1608184000,
+        "inside": true,
+        "trace": "chunked-rnic-nn-fluid"
+      },
+      {
+        "ceiling_ps": 1907765440,
+        "completed_ps": 1907765440,
+        "floor_ps": 1608184000,
+        "inside": true,
+        "trace": "chunked-rnic-nn"
+      },
+      {
+        "ceiling_ps": 1184172000,
+        "completed_ps": 1184172000,
+        "floor_ps": 1184172000,
+        "inside": true,
+        "trace": "compute-only"
+      },
+      {
+        "ceiling_ps": 956750880,
+        "completed_ps": 956750880,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "no_gap"
+      },
+      {
+        "ceiling_ps": 1956750880,
+        "completed_ps": 1237656320,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "timer_dominates"
+      },
+      {
+        "ceiling_ps": 1456750880,
+        "completed_ps": 956750880,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "network_dominates"
+      },
+      {
+        "ceiling_ps": 1956751880,
+        "completed_ps": 1237657320,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "rounds_up_to_whole_nanoseconds"
+      },
+      {
+        "ceiling_ps": 2456750880,
+        "completed_ps": 1737656320,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "two_timers_chain"
+      },
+      {
+        "ceiling_ps": 1972909600,
+        "completed_ps": 1241772800,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "timer_dominates_packet"
+      },
+      {
+        "ceiling_ps": 2472909600,
+        "completed_ps": 1741772800,
+        "floor_ps": 689364000,
+        "inside": true,
+        "trace": "two_timers_chain_packet"
+      },
+      {
+        "ceiling_ps": 60838993920,
+        "completed_ps": 60838993920,
+        "floor_ps": 58825728000,
+        "inside": true,
+        "trace": "long"
+      }
+    ]
+  },
+  "calibration_claim": false,
+  "families": {
+    "H1": {
+      "checks": {
+        "init_rpc_order": true,
+        "num_gpu_blocks": true,
+        "supported_tasks_rpc": true
+      },
+      "init_rpc_order": [
+        "get_kv_cache_spec",
+        "determine_available_memory",
+        "initialize_from_config",
+        "compile_or_warm_up_model",
+        "reset_mm_cache"
+      ],
+      "num_gpu_blocks": 128,
+      "passed": true,
+      "supported_tasks": [
+        "generate"
+      ]
+    },
+    "H2": {
+      "checks": {
+        "budget128-run": true,
+        "budget128-run_busy_loop": true,
+        "budget32-run": true,
+        "budget32-run_busy_loop": true
+      },
+      "early_releases": 0,
+      "passed": true,
+      "recorded_steps": {
+        "budget128-run": 3,
+        "budget128-run_busy_loop": 4,
+        "budget32-run": 7,
+        "budget32-run_busy_loop": 8
+      }
+    },
+    "H3": {
+      "checks": {
+        "budget128-events": true,
+        "budget128-returns": true,
+        "budget128-steps": true,
+        "budget32-events": true,
+        "budget32-returns": true,
+        "budget32-steps": true
+      },
+      "observed": {
+        "budget128": {
+          "completed_ps": 1228736480,
+          "early_releases": 0,
+          "events": 17,
+          "steps": 4
+        },
+        "budget32": {
+          "completed_ps": 2170113760,
+          "early_releases": 9,
+          "events": 31,
+          "steps": 11
+        }
+      },
+      "passed": true
+    },
+    "H4": {
+      "checks": {
+        "outside_it_the_executor_asks_for_vllm": true,
+        "replaced_inside": true,
+        "restored": true,
+        "restored_after_an_exception": true,
+        "restored_after_the_second_use": true,
+        "second_use_runs": true
+      },
+      "passed": true
+    },
+    "H5": {
+      "checks": {
+        "no_difference": true,
+        "nothing_unread": true
+      },
+      "compared": [
+        "CachedRequestData",
+        "CompilationTimes",
+        "Executor",
+        "FinishedRequestStats",
+        "FullAttentionSpec",
+        "IterationStats",
+        "KVQuantMode",
+        "ModelRunnerOutput",
+        "NewRequestData",
+        "PrefixCacheStats",
+        "PromptTokenStats",
+        "SchedulerOutput",
+        "SchedulerStats",
+        "StatLoggerBase",
+        "get_pp_indices"
+      ],
+      "configuration": [
+        "VllmConfig",
+        "ModelConfig",
+        "CacheConfig",
+        "ParallelConfig",
+        "SchedulerConfig",
+        "CompilationConfig"
+      ],
+      "differences": [],
+      "passed": true,
+      "unread": []
+    },
+    "M1": {
+      "checks": {
+        "tp1-pp1-dp1": true,
+        "tp1-pp1-dp2": true,
+        "tp1-pp2-dp1": true,
+        "tp1-pp2-dp2": true,
+        "tp2-pp1-dp1": true,
+        "tp2-pp1-dp2": true,
+        "tp2-pp2-dp1": true,
+        "tp2-pp2-dp2": true,
+        "tp4-pp1-dp1": true,
+        "tp4-pp1-dp2": true,
+        "tp4-pp2-dp1": true,
+        "tp4-pp2-dp2": true,
+        "tp8-pp1-dp1": true,
+        "tp8-pp1-dp2": true,
+        "tp8-pp2-dp1": true,
+        "tp8-pp2-dp2": true
+      },
+      "passed": true
+    },
+    "M2": {
+      "checks": {
+        "tp1-pp1-dp1": true,
+        "tp1-pp1-dp2": true,
+        "tp1-pp2-dp1": true,
+        "tp1-pp2-dp2": true,
+        "tp2-pp1-dp1": true,
+        "tp2-pp1-dp2": true,
+        "tp2-pp2-dp1": true,
+        "tp2-pp2-dp2": true,
+        "tp4-pp1-dp1": true,
+        "tp4-pp1-dp2": true,
+        "tp4-pp2-dp1": true,
+        "tp4-pp2-dp2": true,
+        "tp8-pp1-dp1": true,
+        "tp8-pp1-dp2": true,
+        "tp8-pp2-dp1": true,
+        "tp8-pp2-dp2": true
+      },
+      "passed": true
+    },
+    "M3": {
+      "checks": {
+        "tp2-1gpus": true,
+        "tp2-2gpus": true,
+        "tp2-4gpus": true,
+        "tp2-8gpus": true,
+        "tp4-1gpus": true,
+        "tp4-2gpus": true,
+        "tp4-4gpus": true,
+        "tp4-8gpus": true,
+        "tp8-1gpus": true,
+        "tp8-2gpus": true,
+        "tp8-4gpus": true,
+        "tp8-8gpus": true
+      },
+      "decode_step": [
+        {
+          "fabric_bytes": 0,
+          "gpus_per_node": 8,
+          "nvlink_bytes": 524288,
+          "tp": 2
+        },
+        {
+          "fabric_bytes": 0,
+          "gpus_per_node": 4,
+          "nvlink_bytes": 524288,
+          "tp": 2
+        },
+        {
+          "fabric_bytes": 0,
+          "gpus_per_node": 2,
+          "nvlink_bytes": 524288,
+          "tp": 2
+        },
+        {
+          "fabric_bytes": 524288,
+          "gpus_per_node": 1,
+          "nvlink_bytes": 0,
+          "tp": 2
+        },
+        {
+          "fabric_bytes": 0,
+          "gpus_per_node": 8,
+          "nvlink_bytes": 1572864,
+          "tp": 4
+        },
+        {
+          "fabric_bytes": 0,
+          "gpus_per_node": 4,
+          "nvlink_bytes": 1572864,
+          "tp": 4
+        },
+        {
+          "fabric_bytes": 786432,
+          "gpus_per_node": 2,
+          "nvlink_bytes": 786432,
+          "tp": 4
+        },
+        {
+          "fabric_bytes": 1572864,
+          "gpus_per_node": 1,
+          "nvlink_bytes": 0,
+          "tp": 4
+        },
+        {
+          "fabric_bytes": 0,
+          "gpus_per_node": 8,
+          "nvlink_bytes": 3670016,
+          "tp": 8
+        },
+        {
+          "fabric_bytes": 917504,
+          "gpus_per_node": 4,
+          "nvlink_bytes": 2752512,
+          "tp": 8
+        },
+        {
+          "fabric_bytes": 1835008,
+          "gpus_per_node": 2,
+          "nvlink_bytes": 1835008,
+          "tp": 8
+        },
+        {
+          "fabric_bytes": 3670016,
+          "gpus_per_node": 1,
+          "nvlink_bytes": 0,
+          "tp": 8
+        }
+      ],
+      "passed": true
+    },
+    "M4": {
+      "checks": {
+        "tp2": true,
+        "tp4": true,
+        "tp8": true
+      },
+      "passed": true,
+      "received": {
+        "tp2": {
+          "heads_per_rank": 16,
+          "intermediate_size_per_rank": 8192,
+          "kv_heads_per_rank": 4,
+          "tp_ranks": [
+            0,
+            1
+          ],
+          "world_size": 2
+        },
+        "tp4": {
+          "heads_per_rank": 8,
+          "intermediate_size_per_rank": 4096,
+          "kv_heads_per_rank": 2,
+          "tp_ranks": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "world_size": 4
+        },
+        "tp8": {
+          "heads_per_rank": 4,
+          "intermediate_size_per_rank": 2048,
+          "kv_heads_per_rank": 1,
+          "tp_ranks": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "world_size": 8
+        }
+      }
+    },
+    "M5": {
+      "checks": {
+        "tp1-pp1-dp8": true,
+        "tp2-pp1-dp4": true,
+        "tp2-pp2-dp2": true,
+        "tp4-pp1-dp2": true
+      },
+      "passed": true
+    },
+    "S1": {
+      "checks": {
+        "tp2-budget128-run": true,
+        "tp2-budget128-run_busy_loop": true,
+        "tp2-budget32-run": true,
+        "tp2-budget32-run_busy_loop": true,
+        "tp4-budget128-run": true,
+        "tp4-budget128-run_busy_loop": true,
+        "tp4-budget32-run": true,
+        "tp4-budget32-run_busy_loop": true,
+        "tp8-budget128-run": true,
+        "tp8-budget128-run_busy_loop": true,
+        "tp8-budget32-run": true,
+        "tp8-budget32-run_busy_loop": true
+      },
+      "passed": true,
+      "requests": {
+        "tp2-budget128": {
+          "req-0": {
+            "end_to_end_ps": 662305645,
+            "generation_tokens": 3,
+            "tpot_ps": "220771474",
+            "ttft_ps": 220762697
+          },
+          "req-1": {
+            "end_to_end_ps": 662305645,
+            "generation_tokens": 3,
+            "tpot_ps": "220771474",
+            "ttft_ps": 220762697
+          },
+          "req-2": {
+            "end_to_end_ps": 662305645,
+            "generation_tokens": 3,
+            "tpot_ps": "220771474",
+            "ttft_ps": 220762697
+          },
+          "req-3": {
+            "end_to_end_ps": 662305645,
+            "generation_tokens": 3,
+            "tpot_ps": "220771474",
+            "ttft_ps": 220762697
+          }
+        },
+        "tp2-budget32": {
+          "req-0": {
+            "end_to_end_ps": 882769918,
+            "generation_tokens": 3,
+            "tpot_ps": "220739291",
+            "ttft_ps": 441291336
+          },
+          "req-1": {
+            "end_to_end_ps": 882826970,
+            "generation_tokens": 3,
+            "tpot_ps": "220674194",
+            "ttft_ps": 441478582
+          },
+          "req-2": {
+            "end_to_end_ps": 662111085,
+            "generation_tokens": 3,
+            "tpot_ps": "220674194",
+            "ttft_ps": 220762697
+          },
+          "req-3": {
+            "end_to_end_ps": 882712867,
+            "generation_tokens": 3,
+            "tpot_ps": "220639085",
+            "ttft_ps": 441434697
+          }
+        },
+        "tp4-budget128": {
+          "req-0": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          },
+          "req-1": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          },
+          "req-2": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          },
+          "req-3": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          }
+        },
+        "tp4-budget32": {
+          "req-0": {
+            "end_to_end_ps": 535007815,
+            "generation_tokens": 3,
+            "tpot_ps": "267550719/2",
+            "ttft_ps": 267457096
+          },
+          "req-1": {
+            "end_to_end_ps": 535036341,
+            "generation_tokens": 3,
+            "tpot_ps": "133742811",
+            "ttft_ps": 267550719
+          },
+          "req-2": {
+            "end_to_end_ps": 401272684,
+            "generation_tokens": 3,
+            "tpot_ps": "133742811",
+            "ttft_ps": 133787062
+          },
+          "req-3": {
+            "end_to_end_ps": 534979289,
+            "generation_tokens": 3,
+            "tpot_ps": "267450513/2",
+            "ttft_ps": 267528776
+          }
+        },
+        "tp8-budget128": {
+          "req-0": {
+            "end_to_end_ps": 270902124,
+            "generation_tokens": 3,
+            "tpot_ps": "180602879/2",
+            "ttft_ps": 90299245
+          },
+          "req-1": {
+            "end_to_end_ps": 270902124,
+            "generation_tokens": 3,
+            "tpot_ps": "180602879/2",
+            "ttft_ps": 90299245
+          },
+          "req-2": {
+            "end_to_end_ps": 270902124,
+            "generation_tokens": 3,
+            "tpot_ps": "180602879/2",
+            "ttft_ps": 90299245
+          },
+          "req-3": {
+            "end_to_end_ps": 270902124,
+            "generation_tokens": 3,
+            "tpot_ps": "180602879/2",
+            "ttft_ps": 90299245
+          }
+        },
+        "tp8-budget32": {
+          "req-0": {
+            "end_to_end_ps": 361126764,
+            "generation_tokens": 3,
+            "tpot_ps": "180586787/2",
+            "ttft_ps": 180539977
+          },
+          "req-1": {
+            "end_to_end_ps": 361141026,
+            "generation_tokens": 3,
+            "tpot_ps": "180554239/2",
+            "ttft_ps": 180586787
+          },
+          "req-2": {
+            "end_to_end_ps": 270853484,
+            "generation_tokens": 3,
+            "tpot_ps": "180554239/2",
+            "ttft_ps": 90299245
+          },
+          "req-3": {
+            "end_to_end_ps": 361112501,
+            "generation_tokens": 3,
+            "tpot_ps": "180536685/2",
+            "ttft_ps": 180575816
+          }
+        }
+      }
+    },
+    "S2": {
+      "checks": {
+        "tp2-budget128-run": true,
+        "tp2-budget128-run_busy_loop": true,
+        "tp2-budget32-run": true,
+        "tp2-budget32-run_busy_loop": true,
+        "tp4-budget128-run": true,
+        "tp4-budget128-run_busy_loop": true,
+        "tp4-budget32-run": true,
+        "tp4-budget32-run_busy_loop": true,
+        "tp8-budget128-run": true,
+        "tp8-budget128-run_busy_loop": true,
+        "tp8-budget32-run": true,
+        "tp8-budget32-run_busy_loop": true
+      },
+      "passed": true,
+      "totals": {
+        "frontend_generation_tokens": 12,
+        "frontend_prompt_tokens": 128,
+        "generation_tokens": 12,
+        "prompt_tokens": 128
+      }
+    },
+    "S3": {
+      "checks": {
+        "tp2-budget128": true,
+        "tp2-budget32": true,
+        "tp4-budget128": true,
+        "tp4-budget32": true,
+        "tp8-budget128": true,
+        "tp8-budget32": true
+      },
+      "passed": true
+    },
+    "S4": {
+      "checks": {
+        "budget128-equal": true,
+        "budget128-values": true,
+        "budget32-equal": true,
+        "budget32-values": true
+      },
+      "passed": true,
+      "rows": {
+        "budget128-every1": 4,
+        "budget128-every1000": 1,
+        "budget128-every2": 2,
+        "budget32-every1": 8,
+        "budget32-every1000": 1,
+        "budget32-every2": 4
+      }
+    },
+    "S5": {
+      "checks": {
+        "budget128": true,
+        "budget32": true
+      },
+      "passed": true
+    },
+    "S6": {
+      "checks": {
+        "a_plugin_when_asked": true,
+        "no_file_unasked": true,
+        "no_plugin_unasked": true,
+        "same_files_as_the_adapter_before": true,
+        "same_records_and_results": true
+      },
+      "passed": true
+    },
+    "S7": {
+      "checks": {
+        "asynchronous-equal_to_the_recomputation": true,
+        "asynchronous-every_client_got_three_tokens": true,
+        "asynchronous-every_step_was_seen": true,
+        "asynchronous-four_requests_of_three_tokens": true,
+        "asynchronous-the_core_is_another_process": true,
+        "asynchronous-totals": true,
+        "in-process-budget128-totals": true,
+        "in-process-budget128-values": true,
+        "in-process-budget32-totals": true,
+        "in-process-budget32-values": true
+      },
+      "passed": true,
+      "requests": {
+        "budget128": {
+          "req-0": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          },
+          "req-1": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          },
+          "req-2": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          },
+          "req-3": {
+            "end_to_end_ps": 401369964,
+            "generation_tokens": 3,
+            "tpot_ps": "133791451",
+            "ttft_ps": 133787062
+          }
+        },
+        "budget32": {
+          "req-0": {
+            "end_to_end_ps": 535007815,
+            "generation_tokens": 3,
+            "tpot_ps": "267550719/2",
+            "ttft_ps": 267457096
+          },
+          "req-1": {
+            "end_to_end_ps": 535036341,
+            "generation_tokens": 3,
+            "tpot_ps": "133742811",
+            "ttft_ps": 267550719
+          },
+          "req-2": {
+            "end_to_end_ps": 401272684,
+            "generation_tokens": 3,
+            "tpot_ps": "133742811",
+            "ttft_ps": 133787062
+          },
+          "req-3": {
+            "end_to_end_ps": 534979289,
+            "generation_tokens": 3,
+            "tpot_ps": "267450513/2",
+            "ttft_ps": 267528776
+          }
+        }
+      }
+    },
+    "T1": {
+      "cells": [
+        {
+          "completed_ps": [
+            923848640,
+            1197588160,
+            1471331680
+          ],
+          "compute_ps": 662300000,
+          "profile": "rnic-nn-fluid",
+          "rate_gbps": 100,
+          "step_ps": [
+            923848640,
+            273739520,
+            273743520
+          ],
+          "tp": 2
+        },
+        {
+          "completed_ps": [
+            939659200,
+            1219051200,
+            1498447200
+          ],
+          "compute_ps": 662300000,
+          "profile": "rnic-nn",
+          "rate_gbps": 100,
+          "step_ps": [
+            939659200,
+            279392000,
+            279396000
+          ],
+          "tp": 2
+        },
+        {
+          "completed_ps": [
+            420532160,
+            678543040,
+            936557920
+          ],
+          "compute_ps": 662300000,
+          "profile": "rnic-nn-fluid",
+          "rate_gbps": 400,
+          "step_ps": [
+            420532160,
+            258010880,
+            258014880
+          ],
+          "tp": 2
+        },
+        {
+          "completed_ps": [
+            424484800,
+            683908800,
+            943336800
+          ],
+          "compute_ps": 662300000,
+          "profile": "rnic-nn",
+          "rate_gbps": 400,
+          "step_ps": [
+            424484800,
+            259424000,
+            259428000
+          ],
+          "tp": 2
+        },
+        {
+          "completed_ps": [
+            1236416960,
+            1497662240,
+            1758911520
+          ],
+          "compute_ps": 401364000,
+          "profile": "rnic-nn-fluid",
+          "rate_gbps": 100,
+          "step_ps": [
+            1236416960,
+            261245280,
+            261249280
+          ],
+          "tp": 4
+        },
+        {
+          "completed_ps": [
+            1268120000,
+            1545831200,
+            1823546400
+          ],
+          "compute_ps": 401364000,
+          "profile": "rnic-nn",
+          "rate_gbps": 100,
+          "step_ps": [
+            1268120000,
+            277711200,
+            277715200
+          ],
+          "tp": 4
+        },
+        {
+          "completed_ps": [
+            481442240,
+            719094560,
+            956750880
+          ],
+          "compute_ps": 401364000,
+          "profile": "rnic-nn-fluid",
+          "rate_gbps": 400,
+          "step_ps": [
+            481442240,
+            237652320,
+            237656320
+          ],
+          "tp": 4
+        },
+        {
+          "completed_ps": [
+            489368000,
+            731136800,
+            972909600
+          ],
+          "compute_ps": 401364000,
+          "profile": "rnic-nn",
+          "rate_gbps": 400,
+          "step_ps": [
+            489368000,
+            241768800,
+            241772800
+          ],
+          "tp": 4
+        },
+        {
+          "completed_ps": [
+            1488701120,
+            1839701280,
+            2190701440
+          ],
+          "compute_ps": 270896000,
+          "profile": "rnic-nn-fluid",
+          "rate_gbps": 100,
+          "step_ps": [
+            1488701120,
+            351000160,
+            351000160
+          ],
+          "tp": 8
+        },
+        {
+          "completed_ps": [
+            1544324800,
+            1933172000,
+            2322019200
+          ],
+          "compute_ps": 270896000,
+          "profile": "rnic-nn",
+          "rate_gbps": 100,
+          "step_ps": [
+            1544324800,
+            388847200,
+            388847200
+          ],
+          "tp": 8
+        },
+        {
+          "completed_ps": [
+            607897280,
+            931372320,
+            1254847360
+          ],
+          "compute_ps": 270896000,
+          "profile": "rnic-nn-fluid",
+          "rate_gbps": 400,
+          "step_ps": [
+            607897280,
+            323475040,
+            323475040
+          ],
+          "tp": 8
+        },
+        {
+          "completed_ps": [
+            621803200,
+            954740000,
+            1287676800
+          ],
+          "compute_ps": 270896000,
+          "profile": "rnic-nn",
+          "rate_gbps": 400,
+          "step_ps": [
+            621803200,
+            332936800,
+            332936800
+          ],
+          "tp": 8
+        }
+      ],
+      "checks": {
+        "tp2-100g-rnic-nn": true,
+        "tp2-100g-rnic-nn-fluid": true,
+        "tp2-400g-rnic-nn": true,
+        "tp2-400g-rnic-nn-fluid": true,
+        "tp4-100g-rnic-nn": true,
+        "tp4-100g-rnic-nn-fluid": true,
+        "tp4-400g-rnic-nn": true,
+        "tp4-400g-rnic-nn-fluid": true,
+        "tp8-100g-rnic-nn": true,
+        "tp8-100g-rnic-nn-fluid": true,
+        "tp8-400g-rnic-nn": true,
+        "tp8-400g-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "T2": {
+      "checks": {
+        "chunked-rnic-nn": true,
+        "chunked-rnic-nn-fluid": true,
+        "tp2-100g-rnic-nn": true,
+        "tp2-100g-rnic-nn-fluid": true,
+        "tp2-400g-rnic-nn": true,
+        "tp2-400g-rnic-nn-fluid": true,
+        "tp4-100g-rnic-nn": true,
+        "tp4-100g-rnic-nn-fluid": true,
+        "tp4-400g-rnic-nn": true,
+        "tp4-400g-rnic-nn-fluid": true,
+        "tp8-100g-rnic-nn": true,
+        "tp8-100g-rnic-nn-fluid": true,
+        "tp8-400g-rnic-nn": true,
+        "tp8-400g-rnic-nn-fluid": true
+      },
+      "chunked": {
+        "rnic-nn": {
+          "completed_ps": [
+            297607200,
+            595238400,
+            892889600,
+            1190564800,
+            1432285600,
+            1672040320,
+            1907765440
+          ],
+          "step_ps": [
+            297607200,
+            297631200,
+            297651200,
+            297675200,
+            241720800,
+            239754720,
+            235725120
+          ]
+        },
+        "rnic-nn-fluid": {
+          "completed_ps": [
+            292630560,
+            585285120,
+            877959680,
+            1170658240,
+            1408262560,
+            1643900800,
+            1875570880
+          ],
+          "step_ps": [
+            292630560,
+            292654560,
+            292674560,
+            292698560,
+            237604320,
+            235638240,
+            231670080
+          ]
+        }
+      },
+      "passed": true
+    },
+    "T3": {
+      "checks": {
+        "tp2-100g-rnic-nn": true,
+        "tp2-100g-rnic-nn-fluid": true,
+        "tp2-400g-rnic-nn": true,
+        "tp2-400g-rnic-nn-fluid": true,
+        "tp4-100g-rnic-nn": true,
+        "tp4-100g-rnic-nn-fluid": true,
+        "tp4-400g-rnic-nn": true,
+        "tp4-400g-rnic-nn-fluid": true,
+        "tp8-100g-rnic-nn": true,
+        "tp8-100g-rnic-nn-fluid": true,
+        "tp8-400g-rnic-nn": true,
+        "tp8-400g-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "T4": {
+      "checks": {
+        "chunked_completions": true,
+        "chunked_steps": true,
+        "compute_only": true,
+        "compute_only_has_no_message": true
+      },
+      "compute_only_ps": 1184172000,
+      "passed": true
+    },
+    "T5": {
+      "cases": {
+        "network_dominates": {
+          "completed_ps": [
+            481442240,
+            719094560,
+            956750880
+          ],
+          "timer_ns": [
+            null,
+            null,
+            500000
+          ]
+        },
+        "no_gap": {
+          "completed_ps": [
+            481442240,
+            719094560,
+            956750880
+          ],
+          "timer_ns": [
+            null,
+            null,
+            null
+          ]
+        },
+        "rounds_up_to_whole_nanoseconds": {
+          "completed_ps": [
+            481442240,
+            719094560,
+            1237657320
+          ],
+          "timer_ns": [
+            null,
+            null,
+            1000001
+          ]
+        },
+        "timer_dominates": {
+          "completed_ps": [
+            481442240,
+            719094560,
+            1237656320
+          ],
+          "timer_ns": [
+            null,
+            null,
+            1000000
+          ]
+        },
+        "timer_dominates_packet": {
+          "completed_ps": [
+            489368000,
+            731136800,
+            1241772800
+          ],
+          "timer_ns": [
+            null,
+            null,
+            1000000
+          ]
+        },
+        "two_timers_chain": {
+          "completed_ps": [
+            481442240,
+            1237652320,
+            1737656320
+          ],
+          "timer_ns": [
+            null,
+            1000000,
+            1500000
+          ]
+        },
+        "two_timers_chain_packet": {
+          "completed_ps": [
+            489368000,
+            1241768800,
+            1741772800
+          ],
+          "timer_ns": [
+            null,
+            1000000,
+            1500000
+          ]
+        }
+      },
+      "checks": {
+        "network_dominates": true,
+        "no_gap": true,
+        "no_gap_is_byte_identical": true,
+        "rounds_up_to_whole_nanoseconds": true,
+        "timer_dominates": true,
+        "timer_dominates_packet": true,
+        "two_timers_chain": true,
+        "two_timers_chain_packet": true
+      },
+      "passed": true
+    },
+    "T6": {
+      "checks": {
+        "tp2-step0": true,
+        "tp2-step1": true,
+        "tp2-step2": true,
+        "tp4-step0": true,
+        "tp4-step1": true,
+        "tp4-step2": true,
+        "tp8-step0": true,
+        "tp8-step1": true,
+        "tp8-step2": true
+      },
+      "passed": true
+    },
+    "T7": {
+      "checks": {
+        "completed_ps": true,
+        "exactly_256_times_one_step": true,
+        "messages": true,
+        "operations": true,
+        "step_ps": true
+      },
+      "completed_ps": 60838993920,
+      "messages": 49152,
+      "operations": 102400,
+      "passed": true,
+      "step_ps": 237652320
+    },
+    "T8": {
+      "checks": {
+        "tp2-budget128-blocks": true,
+        "tp2-budget128-bytes": true,
+        "tp2-budget128-messages": true,
+        "tp2-budget128-operations": true,
+        "tp2-budget128-tags": true,
+        "tp2-budget32-blocks": true,
+        "tp2-budget32-bytes": true,
+        "tp2-budget32-messages": true,
+        "tp2-budget32-operations": true,
+        "tp2-budget32-tags": true,
+        "tp4-budget128-blocks": true,
+        "tp4-budget128-bytes": true,
+        "tp4-budget128-messages": true,
+        "tp4-budget128-operations": true,
+        "tp4-budget128-tags": true,
+        "tp4-budget32-blocks": true,
+        "tp4-budget32-bytes": true,
+        "tp4-budget32-messages": true,
+        "tp4-budget32-operations": true,
+        "tp4-budget32-tags": true,
+        "tp8-budget128-blocks": true,
+        "tp8-budget128-bytes": true,
+        "tp8-budget128-messages": true,
+        "tp8-budget128-operations": true,
+        "tp8-budget128-tags": true,
+        "tp8-budget32-blocks": true,
+        "tp8-budget32-bytes": true,
+        "tp8-budget32-messages": true,
+        "tp8-budget32-operations": true,
+        "tp8-budget32-tags": true
+      },
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "clean_tree": true,
+        "expectations_only": true,
+        "strict_ancestor": true,
+        "unchanged_since": true
+      },
+      "files_in_the_freeze": [
+        "examples/vllm_adapter_completeness_v1/.gitattributes",
+        "examples/vllm_adapter_completeness_v1/expectations.json",
+        "examples/vllm_adapter_completeness_v1/expectations.md"
+      ],
+      "freeze_commit": "7c09df6c85932a766cbfacd9f79fe359440b6740",
+      "freeze_lf_sha256": {
+        "expectations.json": "e90c1929f6dd4f3e8425ba19e408d9cae1bd0d9e8e3becbd991aece743a1720b",
+        "expectations.md": "07ee8e15ce3c22bb48caa70fd16beed0a9c88914068cc2a48b40389faf8612b2"
+      },
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "simllm/adapters/vllm/communicator.py": true,
+        "simllm/adapters/vllm/schedule.py": true,
+        "simllm/adapters/vllm/worker.py": true,
+        "simllm/backends/rnic/include/simllm/rnic/host_memory.h": true,
+        "simllm/backends/rnic/include/simllm/rnic/rnic_cc.h": true,
+        "simllm/backends/rnic/include/simllm/rnic/rnic_rx_pipeline.h": true,
+        "simllm/backends/rnic/include/simllm/rnic/rnic_tx_pipeline.h": true,
+        "simllm/backends/rnic/include/simllm/rnic/session_record.h": true,
+        "simllm/backends/rnic/include/simllm/rnic/work_queue.h": true,
+        "simllm/backends/rnic/src/host_memory.cpp": true,
+        "simllm/backends/rnic/src/work_queue.cpp": true,
+        "simllm/backends/rnic/tools/wq_probe.cpp": true,
+        "simllm/backends/step_lowerer.py": true,
+        "simllm/backends/step_sink.py": true,
+        "simllm/core/__init__.py": true,
+        "simllm/deploy/estimator.py": true,
+        "simllm/deploy/frontier.py": true,
+        "simllm/placement/declared.py": true,
+        "simllm/traffic/patterns.py": true,
+        "simllm/traffic/step_comm.py": true
+      },
+      "passed": true
+    },
+    "G3": {
+      "checks": {
+        "engine-torch_missing": true,
+        "engine-torch_not_loaded": true,
+        "engine-vllm_missing": true,
+        "engine-vllm_not_loaded": true,
+        "long-trace-torch_missing": true,
+        "long-trace-torch_not_loaded": true,
+        "long-trace-vllm_missing": true,
+        "long-trace-vllm_not_loaded": true,
+        "trace-torch_missing": true,
+        "trace-torch_not_loaded": true,
+        "trace-vllm_missing": true,
+        "trace-vllm_not_loaded": true
+      },
+      "passed": true
+    },
+    "G4": {
+      "checks": {
+        "no_static_entry": true
+      },
+      "passed": true
+    },
+    "G5": {
+      "checks": {
+        "htsim_rnic_built_from_the_pin": true,
+        "txt2bin_built_from_the_pin": true
+      },
+      "htsim_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+      "passed": true
+    }
+  },
+  "provenance": {
+    "native_sha256": {
+      "htsim_rnic": "e33fcf89cfe8957cf51385d692a1c833da3ef1ba8a5acef4908a5d70fa7e4b61",
+      "txt2bin": "d8d5a594cdc1a3f5acbcc66e7792c34f7ef966f39867778024ef386b589de333"
+    },
+    "python": "3.10.18",
+    "vllm": "0.27.1"
+  },
+  "refusal_controls": {
+    "R1": {
+      "checks": {
+        "two_stages": true
+      },
+      "passed": true
+    },
+    "R2": {
+      "checks": {
+        "empty_steps_only": true,
+        "no_records": true
+      },
+      "passed": true
+    },
+    "R3": {
+      "checks": {
+        "decreasing": true,
+        "repeated": true
+      },
+      "passed": true
+    },
+    "R4": {
+      "checks": {
+        "before_release": true,
+        "number": true,
+        "step_index": true
+      },
+      "passed": true
+    },
+    "R5": {
+      "checks": {
+        "neither": true,
+        "records_only": true,
+        "results_only": true
+      },
+      "passed": true
+    },
+    "R6": {
+      "checks": {
+        "two_replicas": true
+      },
+      "passed": true
+    },
+    "R7": {
+      "checks": {
+        "not_callable": true,
+        "unresolved": true
+      },
+      "passed": true
+    },
+    "R8": {
+      "checks": {
+        "function": true,
+        "setting": true
+      },
+      "passed": true
+    }
+  },
+  "schema": "simllm-vllm-adapter-completeness-results-v1",
+  "status": "PASS",
+  "study_id": "vllm_adapter_completeness_v1",
+  "summary": {
+    "behavioral_relations": "7/7",
+    "bounds": "23/23",
+    "families": "25/25",
+    "fatal_guards": "5/5",
+    "refusal_controls": "8/8"
+  },
+  "tasks": [
+    "VLLM-3",
+    "VLLM-5",
+    "VLLM-7",
+    "VLLM-9"
+  ],
+  "unregistered_observations": {
+    "schedules-1-1-2": {
+      "checks": {
+        "workload0": true,
+        "workload1": true,
+        "workload2": true,
+        "workload3": true,
+        "workload4": true,
+        "workload5": true
+      },
+      "passed": true,
+      "steps": 256
+    },
+    "schedules-1-2-1": {
+      "checks": {
+        "workload0": true,
+        "workload1": true,
+        "workload2": true,
+        "workload3": true,
+        "workload4": true,
+        "workload5": true
+      },
+      "passed": true,
+      "steps": 320
+    },
+    "schedules-2-1-4": {
+      "checks": {
+        "workload0": true,
+        "workload1": true,
+        "workload2": true,
+        "workload3": true,
+        "workload4": true,
+        "workload5": true
+      },
+      "passed": true,
+      "steps": 234
+    },
+    "schedules-2-2-3": {
+      "checks": {
+        "workload0": true,
+        "workload1": true,
+        "workload2": true,
+        "workload3": true,
+        "workload4": true,
+        "workload5": true
+      },
+      "passed": true,
+      "steps": 251
+    }
+  }
+}

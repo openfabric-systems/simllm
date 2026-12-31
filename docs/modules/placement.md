@@ -204,9 +204,12 @@ extension class whose one RPC returns this rank's entry, and
 `source="extracted"` manifest with the framework version recorded (see
 [adapters-vllm](adapters-vllm.md)). The declared builder landed with the
 M4 first slice (tested against the same DP=2 x PP=2 x TP=4 worked example,
-exact group lists) and closes the placement half of VLLM-7; the M4 studies
-and the live tp=8 closed-loop run drive `HtsimStepSink` off
-`declared_manifest(tp=8).group_ranks(0, "tp")`.
+exact group lists); the M4 studies and the live tp=8 closed-loop run drive
+`HtsimStepSink` off `declared_manifest(tp=8).group_ranks(0, "tp")`. The vLLM
+executor also derives the same manifest from the engine's own parallel flags
+(`SimExecutor.placement`, `StepSinkFromPlacement`), byte-identical over tensor
+widths 1 to 8, pipeline widths 1 and 2 and data-parallel widths 1 and 2; see
+[the adapter completeness results](../../examples/vllm_adapter_completeness_v1/RESULTS.md).
 
 TRAF-10 now consumes this existing placement authority directly: collective
 segments are classified by semantic global rank before fabric GOAL-rank

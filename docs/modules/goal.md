@@ -40,6 +40,22 @@ completion-time differences without overriding or averaging the result.
 
 Optional `cpu` / `nic` clauses pin operations to resources.
 
+`join_goal_traces(traces, release_ns=None)` places traces one after another in a
+single trace. On every rank, the operations a trace starts with wait for
+everything the rank still had to finish in the trace before it. The seam is made
+of dependencies only and adds no time, so traces whose ranks all finish together
+take exactly the sum of their parts. A part may also carry a release time: one
+`calc` per rank on a processor stream that no part uses holds it back without
+delaying other work. The parts must not share a message tag, and the returned
+`JoinedGoalTrace` says which tags belong to which part. Joining one trace
+returns its exact text.
+
+`simllm.backends.render_step_records_goal(records, config, results=None)` uses
+this to render a recorded run of engine steps as one trace, the offline mode of
+the architecture. `StepRecordsGoal.step_completions_ps(flows)` maps the finished
+messages of one simulation back to the steps. `SimExecutor.render_goal_trace()`
+is the same export for a vLLM run ([adapters-vllm](adapters-vllm.md)).
+
 Conversion: `to_binary(goal_path)` runs `txt2bin`, discovered via
 `SIMLLM_TXT2BIN`, the CMake build tree (including MSVC configuration
 directories), the legacy checked-in source-tree executable on Unix, then
@@ -66,6 +82,9 @@ syntactic-frontier mismatches. The separate raw timing subset retains the 47
 frozen boundaries and finds 46/47 unequal, early gaps. Completion-time
 differences remain separate findings; see
 [the dependency authority results](../../examples/dependency_authority_v1/RESULTS.md).
+A joined trace completes at exactly the sum of its steps on both null-network
+profiles, at widths 2, 4 and 8, at 100 and 400 Gbit/s and over up to 256 steps;
+see [the adapter completeness results](../../examples/vllm_adapter_completeness_v1/RESULTS.md).
 
 ## Open tasks
 

@@ -474,8 +474,8 @@ abstract collective op.
 
 1. **Offline (open-loop).** The frontend runs to completion under the sim
    executor (fast, no network in the loop); every step is recorded; one GOAL
-   trace is emitted and simulated once. Cheap, deterministic, but network
-   congestion cannot influence batch composition.
+   trace is emitted (`render_step_records_goal`) and simulated once. Cheap,
+   deterministic, but network congestion cannot influence batch composition.
 2. **Closed-loop.** Each scheduler step (or window of steps) is simulated
    before the next one is released; one composed native completion projects
    through `CoarseDeviceRuntime` into `ExecutionResult` and `StepResult`,
