@@ -1,0 +1,281 @@
+{
+  "baseline": {
+    "artifacts": {
+      "dgx_a100_peer_fabric_json": {
+        "bytes": 84797,
+        "sha256": "47d66b66acd5a477f757ee30400256d39569df5a5fef5aea1655a937fc9fa219"
+      },
+      "fabric_one_plus_one": {
+        "bytes": 21379,
+        "sha256": "36527abf437eb875ce8db097b301bd1c25789f98fd38271378d65f6416361367"
+      },
+      "fabric_one_plus_one_disabled": {
+        "bytes": 8204,
+        "sha256": "f3950a9593817adbba344fa1d91a752b5d44a0d066b0f29163a5add448b84841"
+      },
+      "m4_tp8": {
+        "bytes": 5698,
+        "sha256": "3812aef241d93f2af8d86da0f6bbb606dae9c43c768ceb3efb8d649dc3bacfd6"
+      },
+      "m5_tp1_dp8": {
+        "bytes": 5698,
+        "sha256": "0894fae1687217d88466b5692034a8d1863fb8c658afdfde2c317d1c412f60a5"
+      },
+      "rail_pp8": {
+        "bytes": 52310,
+        "sha256": "8d38cf4b6990bfd75fc90dcfe994180c3c1150adce297b6f71983fd8c9c877db"
+      },
+      "width_tp64": {
+        "bytes": 102050,
+        "sha256": "bed8d26c72feaf117f48b651ec18b4fb0caf39df2e47866a550f74252972aecd"
+      },
+      "worked_example_tp4_pp2_dp2": {
+        "bytes": 10832,
+        "sha256": "2e46eadcaccd83de1778ea98c368585b452b83067489b9a2df064e25a14d857e"
+      }
+    },
+    "commit": "85b3af6e8b04a8b10b0345009b61ae3c2de7a23d",
+    "default_goal_digests": {
+      "m5_decode8x2048_ep8_sink": {
+        "artifacts": 48,
+        "sha256": "db9e2c5732be9fad58d93469c45a8c61a9987c2b58f4cc236112cd71d2392053"
+      },
+      "m5_prefill2048_ep8_sink": {
+        "artifacts": 48,
+        "sha256": "7fe0a81cd445ba5bf8df4077680c5698d1a198e7f337c7d0c0674b3df92d27cf"
+      },
+      "tp16_two_node_ring_fabric_phases": {
+        "artifacts": 120,
+        "sha256": "552e72d2db3d83a11d968a1fd316249bc4239fef9b053f3daf1892ac016ad4bc"
+      },
+      "u3_all_pairs_gpu_rank": {
+        "artifacts": 1,
+        "sha256": "b3094780977a4600c6a9ab5eb8429ef58f7872a825d2a3de9c89567260d203cb"
+      }
+    },
+    "files": {
+      "docs/modules/placement.md": "57e55fe4c65519fc1feb221470e9d51516d6b4ee3a85c652fff50466d9d65b69",
+      "simllm/backends/__init__.py": "007e659a374d2e32353db104223c400d1ff9ec9ad1d7e281c5ea532827ff413f",
+      "simllm/backends/dependency_cross_check.py": "ab923005db10191e1f9f2678f7a420b05d191a951108c809759a1ecc46d44754",
+      "simllm/backends/rail_topology.py": "98c53dd45d05549a7c84ba7fc5a0ce70e8ee0137410d403ecbc95316c8a58d0b",
+      "simllm/backends/session_projection.py": "3d5e30736e09c5f1ed2b0f51c05f96844cb7c5551d4eb9c1baed683b5166922a",
+      "simllm/backends/step_lowerer.py": "e8ae3c8f858df82fc895ab18a4d338905c3f3fab9f321580e27a18df2e64ef74",
+      "simllm/backends/step_sink.py": "c131116b6456508be5141a07a467104865d7b44807ca39d1f6e03e2a289b26e9",
+      "simllm/placement/__init__.py": "3b6a6b5cbb7afb39918ea2e573a9d2c614c9d4f5b9cf087818e0b4edcf9d53d4",
+      "simllm/placement/nccl_topology.py": "9d51b2abbf7cd1be324bf53c3612e29068c77c4eda6910b2045a128d9048eeb6",
+      "simllm/placement/shared_nic.py": "9f3d9091f0d58e397b8e3f08f1dd7c8c925103ef438d49cfb2d01096fe51709d",
+      "simllm/traffic/step_comm.py": "cf79993091d61a8e3b1b97df59df04b21a1fb0470da9383256bdfd6b2d7ac590"
+    },
+    "prior_study_checks": {
+      "nccl_topology_capture_v1_reproduces": true,
+      "unique_nic_mapping_v1_reproduces": true
+    }
+  },
+  "behavioral_relations": {
+    "b1_packet_and_clos_shared_nic_ladders": {
+      "rnic_cn_200g_exceeds_400g_at_gpus_per_nic": [1, 2, 4],
+      "rnic_nn_400g_strictly_increasing_gpus_per_nic": [1, 2, 4]
+    },
+    "b2_full_population_exceeds_one_engine": {
+      "gpus_per_nic": [1, 2, 4],
+      "profile": "rnic-nn",
+      "relation": "full_population_makespan_ps > one_engine_makespan_ps"
+    },
+    "b3_captured_perlmutter_200g_clos": {
+      "cross_leaf_exceeds_same_leaf_single_flow": true,
+      "expected_cross_leaf_64k_fct_ps": 9830400,
+      "expected_same_leaf_64k_fct_ps": 6502400,
+      "shared_2gpu_per_nic_exceeds_1gpu_per_nic_on_rnic_cn": true
+    },
+    "b4_partial_mesh_capacity_and_unlinked_refusal": {
+      "nv2_ring_service_exceeds_nv4_ring_service": true,
+      "unlinked_diagonal_pair_fails_closed": true
+    }
+  },
+  "calibration_claim": false,
+  "date": "2026-12-31",
+  "evidence": {
+    "exact_oracle_rows": 8,
+    "fatal_guards": 4,
+    "prospective_behavioral_families": 4,
+    "prospective_behavioral_instances": 10,
+    "rejection_controls": 14,
+    "structural_exact_cells": 5
+  },
+  "exact_oracles": {
+    "e1_full_pop_fluid_400g_g1": {
+      "compute_service_ps": 34452000,
+      "fabric_phase_service_ps": 3761280,
+      "joined_flows": 508,
+      "makespan_ps": 49497120,
+      "phase_total_bytes": 1966080,
+      "tag_multiplier": 1
+    },
+    "e2_full_pop_fluid_400g_g2": {
+      "compute_service_ps": 34452000,
+      "fabric_phase_service_ps": 5031040,
+      "goal_ranks": 8,
+      "joined_flows": 508,
+      "makespan_ps": 54576160,
+      "tag_multiplier": 4
+    },
+    "e3_full_pop_fluid_400g_g4": {
+      "compute_service_ps": 34452000,
+      "fabric_phase_service_ps": 7611520,
+      "goal_ranks": 4,
+      "joined_flows": 508,
+      "makespan_ps": 64898080,
+      "tag_multiplier": 16
+    },
+    "e4_full_pop_fluid_200g_ladder": {
+      "makespans_ps_by_gpus_per_nic": {
+        "1": 56542240,
+        "2": 66700320,
+        "4": 87344160
+      },
+      "serialization_ratio_200g_over_400g": 2
+    },
+    "e5_unique_nic_flow_session_400g": {
+      "backend_runs": 1,
+      "joined_flows": 508,
+      "makespans_ps_by_gpus_per_nic": {
+        "1": 49497120,
+        "2": 54576160,
+        "4": 64898080
+      },
+      "session_evidence_count": 1
+    },
+    "e6_unique_nic_dependency_cross_check_400g": {
+      "authority_completion_ps": 285582240,
+      "cross_check_completion_ps": 285582240,
+      "has_disagreement": false,
+      "joined_flows": 48,
+      "ordering_disagreement_count": 0,
+      "phase_frontier_disagreement_count": 0,
+      "signed_completion_difference_ps": 0,
+      "tag_multiplier": 2
+    },
+    "e7_partial_nvlink_ring_equivalence": {
+      "makespan_residual_vs_complete_nv4_ps": 0,
+      "ring_directed_routes": 8,
+      "ring_links": 16,
+      "ring_ports": 32
+    },
+    "e8_unique_nic_peer_packet_conservation": {
+      "conservation_residual_ps": 0,
+      "goal_ranks": 4,
+      "peer_domains": 2
+    }
+  },
+  "interface": {
+    "captured_fabric_node_new_kwargs": [
+      "nic_selection",
+      "nic_by_gpu_dev",
+      "allow_partial_mesh",
+      "derive_peer_domain_from_lanes"
+    ],
+    "captured_nic_selections": [
+      "strict-numa",
+      "numa-or-nearest",
+      "explicit"
+    ],
+    "captured_physical_builder": "captured_physical_fabric",
+    "captured_switched_node_new_kwargs": [
+      "rdma_nic_selection",
+      "nic_by_gpu_dev"
+    ],
+    "clos_general_builder": "project_physical_clos",
+    "lowerer_new_kwargs": [
+      "uniform_tokens_per_rank"
+    ],
+    "rdma_nic_selections": [
+      "refuse",
+      "pci-switch-or-numa",
+      "explicit"
+    ],
+    "shared_nic_new_kwargs": [
+      "render_physical_topology",
+      "endpoints_per_leaf",
+      "spine_count",
+      "link_rate_bps",
+      "uplink_rate_bps",
+      "link_propagation_delay_ps",
+      "switch_latency_ps"
+    ],
+    "sink_new_kwargs": [
+      "unique_nic_seams",
+      "enforce_fabric_completion_join",
+      "uniform_tokens_per_rank"
+    ],
+    "unique_nic_seams": [
+      "peer_packet",
+      "flow_session",
+      "dependency_cross_check",
+      "topology"
+    ]
+  },
+  "rejection_controls": [
+    "default_captured_fabric_node_refuses_multi_nic_numa",
+    "default_captured_fabric_node_refuses_zero_nic_numa",
+    "default_captured_fabric_node_refuses_shared_nic",
+    "default_captured_fabric_node_refuses_partial_mesh",
+    "partial_mesh_refuses_completely_unlinked_dump",
+    "explicit_nic_selection_refuses_unknown_nic_or_missing_dev",
+    "default_captured_switched_node_refuses_gdr_rdma_nic",
+    "switched_node_refuses_unknown_rdma_nic_selection",
+    "default_unique_nic_sink_refuses_four_seams_and_rnic_cn",
+    "unique_nic_sink_refuses_unknown_seam_name",
+    "gpu_rank_enforced_join_refuses_unmatched_double_rows",
+    "sink_uniform_tokens_per_rank_refuses_token_mismatch_or_routed_supply",
+    "project_physical_clos_refuses_disabled_or_asymmetric_leaves",
+    "captured_physical_fabric_refuses_empty_or_mixed_rate_without_override"
+  ],
+  "schema": "simllm-captured-shapes-unique-nic-seams-expectations-v1",
+  "structural_cells": {
+    "s1_captured_nic_selections": {
+      "explicit_gpu_0_nic": "nid001056:cxi4",
+      "multi_nic_numa_gpu_0_nic": "nid001056:cxi3",
+      "multi_nic_numa_nic_count": 4,
+      "shared_nic_goal_ranks_by_dev": [2, 2, 1, 0],
+      "shared_nic_nic_count": 3,
+      "zero_nic_numa_borrowed_nic": "nid001056:cxi2",
+      "zero_nic_numa_borrowed_rank": 0,
+      "zero_nic_numa_nic_count": 3
+    },
+    "s2_partial_mesh_and_lane_domains": {
+      "heterogeneous_2_4_domain": "nid001056:nv2-4",
+      "nv6_complete_domain": "nid001056:nv6",
+      "nv6_links": 36,
+      "nv6_ports": 72,
+      "nv6_routes": 12,
+      "partial_nv2_default_domain": "nid001056:nv4",
+      "partial_nv2_derived_domain": "nid001056:nv2",
+      "partial_nv2_links": 8,
+      "partial_nv2_ports": 16,
+      "partial_nv2_routes": 8
+    },
+    "s3_switched_board_gdr_rdma_nics": {
+      "per_switch_nic_count": 8,
+      "per_switch_rank_0_nic": "h200-0:mlx5_0",
+      "per_switch_rank_7_nic": "h200-0:mlx5_7",
+      "shared_numa_goal_ranks": 2,
+      "shared_numa_nic_count": 2
+    },
+    "s4_captured_perlmutter_200g_physical_fabric": {
+      "captured_link_rate_bps": 200000000000,
+      "cross_node_path_links": 4,
+      "one_node_clos_endpoints": 4,
+      "two_node_clos_endpoints": 8,
+      "two_node_clos_links": 16
+    },
+    "s5_gpu_rank_enforced_join": {
+      "goal_rank_mapping": "gpu-rank",
+      "joined_segments": 32,
+      "tag_multiplier": 1
+    }
+  },
+  "tasks": [
+    "PLACE-9",
+    "PLACE-10"
+  ]
+}
