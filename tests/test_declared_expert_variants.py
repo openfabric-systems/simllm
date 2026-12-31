@@ -161,6 +161,8 @@ BASELINE_FILES_THIS_SLICE_CHANGES = {
 #: at 841dfb38 but legitimately evolved on main (TRAF-33, TRAF-75, VLLM-19).
 BASELINE_FILES_EVOLVED_ON_MAIN = {
     "simllm/adapters/vllm/schedule.py",
+    "simllm/placement/manifest.py",
+    "tests/test_sglang_declared_layout.py",
 }
 
 

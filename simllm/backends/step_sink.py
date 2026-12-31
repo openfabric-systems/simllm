@@ -344,6 +344,10 @@ class HtsimStepSinkConfig:
         | Callable[[StepRecord, SerialStepTiming], MoeLayerComputeSplit]
         | None
     ) = None
+    #: optional per-rank resident expert counts for uneven or all-owner MoE (PLACE-8)
+    local_experts_by_rank: Mapping[int, int] | None = field(
+        default=None, kw_only=True
+    )
     #: immutable collective-floor authority resolved during validation, never set by a caller
     resolved_collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
@@ -505,6 +509,17 @@ class HtsimStepSinkConfig:
             raise TypeError(
                 "moe_activation_precision must be MoeActivationPrecision or None"
             )
+        if self.local_experts_by_rank is not None:
+            SerialStepLowererConfig(
+                dims=self.dims,
+                tp_ranks=self.tp_ranks,
+                ep_ranks=self.ep_ranks,
+                provider=self.provider,
+                gpu=self.gpu,
+                host_model=self.host_model,
+                local_experts_by_rank=self.local_experts_by_rank,
+            )
+            self.local_experts_by_rank = dict(self.local_experts_by_rank)
         if type(self.unsafe_disable_child_lifetime_binding) is not bool:
             raise TypeError("unsafe_disable_child_lifetime_binding must be a boolean")
         if self.placement_manifest is not None and not isinstance(
@@ -1908,6 +1923,13 @@ class HtsimStepSink:
         timing = self._serial_lowerer().timing(record)
         return sum(max(calc_ns, 1) for calc_ns in timing.layer_calc_ns) * 1000
 
+    def rank_weight_bytes(self) -> dict[int, int]:
+        """Per-participant resident weight bytes represented by the sink."""
+        return {
+            rank: dims.weight_bytes
+            for rank, dims in self._serial_lowerer().rank_dims().items()
+        }
+
     def _serial_lowerer(self) -> SerialStepLowerer:
         cfg = self.config
         return SerialStepLowerer(
@@ -1921,6 +1943,7 @@ class HtsimStepSink:
                 routed_moe_supply=cfg.routed_moe_supply,
                 moe_layer_split=cfg.moe_layer_split,
                 moe_activation_precision=cfg.moe_activation_precision,
+                local_experts_by_rank=cfg.local_experts_by_rank,
             )
         )
 

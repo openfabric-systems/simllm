@@ -40,6 +40,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -1120,11 +1121,14 @@ def run_study(output_root: Path, sglang_python: Path | None) -> dict[str, Any]:
 
 
 def comparable(summary: dict[str, Any]) -> dict[str, Any]:
-    """Drop the one key that legitimately moves between reproducing runs."""
+    """Drop keys that legitimately move across checkouts of the pinned commit."""
 
-    return {
-        key: value for key, value in summary.items() if key != "implementation_commit"
-    }
+    out = copy.deepcopy(summary)
+    out.pop("implementation_commit", None)
+    oracle = out.get("cells", {}).get("s5_partitions", {}).get("oracle")
+    if isinstance(oracle, dict) and oracle.get("version_suffix_matches") is True:
+        oracle.pop("version", None)
+    return out
 
 
 def main() -> None:

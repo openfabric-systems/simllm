@@ -1,0 +1,29 @@
+{
+  "c6_gpu_numbering": {
+    "base_gpu_id": 1,
+    "gpu_id_step": 2,
+    "gpus_per_node": 8,
+    "local_ranks_node_0": [1, 3, 3, 5],
+    "nodes": 1,
+    "pp": 2,
+    "tp": 2
+  },
+  "chronology": "post-specified to an arithmetic error in the frozen C6 launcher gpu_id literal, frozen before the study harness run",
+  "date": "2026-12-31",
+  "reason": "SGLang data_parallel_controller.py evaluates gpu_id = base_gpu_id + (pp_rank % pp_per_node) * tp_per_node + (tp_rank % tp_per_node) * gpu_id_step; at tp_per_node=2, pp_rank=1 adds 1 * 2 = 2 rather than 1, yielding [1, 3, 3, 5]",
+  "refuted": [
+    "local_ranks_node_0 == [1, 3, 2, 4] at tp=2, pp=2, nodes=1, base_gpu_id=1, gpu_id_step=2"
+  ],
+  "schema": "simllm-declared-moe-sglang-completeness-amendment-v1",
+  "subject": "cell c6_sglang_eplb_shared_elastic_and_gpu_ids.gpu_numbering",
+  "tasks": [
+    "PLACE-8",
+    "PLACE-14",
+    "PLACE-15"
+  ],
+  "unchanged": {
+    "cells": "C1 through C5, C7, C8, and the elastic_joiner and fused_shared_and_eplb arms of C6",
+    "fatal_identities": "all 5 compatibility digests, 3 prior study checks, and off-path defaults stand unchanged",
+    "scored_prospective_rows": "all 7 scored rows in C7 stand unchanged"
+  }
+}

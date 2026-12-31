@@ -10,8 +10,8 @@ is realized.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any
 
@@ -349,6 +349,67 @@ def _operation_prefix(record: StepRecord, microbatch: int | None) -> str:
     return f"step-{record.step_index}:ubatch-{index}"
 
 
+def _resolve_granite_rank_experts(
+    dims: ModelDims,
+    ranks: tuple[int, ...],
+    *,
+    local_experts_by_rank: Mapping[int, int] | None,
+    allow_uneven_experts: bool,
+    all_owners: bool,
+) -> dict[int, int] | None:
+    if type(allow_uneven_experts) is not bool:
+        raise TypeError("allow_uneven_experts must be a bool")
+    if type(all_owners) is not bool:
+        raise TypeError("all_owners must be a bool")
+    if (
+        local_experts_by_rank is None
+        and not allow_uneven_experts
+        and not all_owners
+    ):
+        if dims.local_num_experts * len(ranks) != dims.num_experts:
+            raise ValueError("ep_ranks disagree with the local expert geometry")
+        return None
+    if local_experts_by_rank is not None:
+        if not isinstance(local_experts_by_rank, Mapping):
+            raise TypeError("local_experts_by_rank must be a mapping or None")
+        missing = [rank for rank in ranks if rank not in local_experts_by_rank]
+        if missing:
+            raise ValueError(
+                f"local_experts_by_rank omits active EP ranks {missing}"
+            )
+        resolved: dict[int, int] = {}
+        for rank in ranks:
+            count = local_experts_by_rank[rank]
+            if type(count) is not int or not 0 <= count <= dims.num_experts:
+                raise ValueError(
+                    f"local_experts_by_rank[{rank}] must be in "
+                    f"[0, {dims.num_experts}], got {count!r}"
+                )
+            resolved[rank] = count
+    elif all_owners:
+        resolved = {rank: dims.num_experts for rank in ranks}
+    else:
+        base, remainder = divmod(dims.num_experts, len(ranks))
+        valid_counts = {base, base + 1} if remainder else {base}
+        if dims.local_num_experts not in valid_counts:
+            raise ValueError("ep_ranks disagree with the local expert geometry")
+        resolved = {
+            rank: (base + 1 if idx < remainder else base)
+            for idx, rank in enumerate(ranks)
+        }
+    if all_owners:
+        if any(count != dims.num_experts for count in resolved.values()):
+            raise ValueError(
+                "all_owners requires every rank to hold all num_experts"
+            )
+    elif sum(resolved.values()) != dims.num_experts:
+        raise ValueError(
+            f"local_experts_by_rank sum {sum(resolved.values())} disagrees "
+            f"with num_experts {dims.num_experts}"
+        )
+    return resolved
+
+
 def build_granite_execution_observations(
     record: StepRecord,
     dims: ModelDims,
@@ -357,6 +418,10 @@ def build_granite_execution_observations(
     provider: ComputeProvider,
     gpu: GpuSpec,
     host_model: HostInitiationModel,
+    *,
+    local_experts_by_rank: Mapping[int, int] | None = None,
+    allow_uneven_experts: bool = False,
+    all_owners: bool = False,
 ) -> tuple[ExecutionObservations, GraniteScheduleTiming]:
     """Build the source-ordered Granite schedule for one translated step."""
 
@@ -395,18 +460,48 @@ def build_granite_execution_observations(
         for batch in slices
     ):
         raise ValueError("batch_slices token counts disagree with scheduled requests")
-    if dims.local_num_experts * len(ranks) != dims.num_experts:
-        raise ValueError("ep_ranks disagree with the local expert geometry")
-
-    allocations, logits_allocation, timing = _compute_allocations(
-        record,
+    rank_expert_counts = _resolve_granite_rank_experts(
         dims,
-        slices,
-        provider,
-        gpu,
-        host_model,
+        ranks,
+        local_experts_by_rank=local_experts_by_rank,
+        allow_uneven_experts=allow_uneven_experts,
+        all_owners=all_owners,
     )
+
+    if rank_expert_counts is None:
+        default_allocations, default_logits, timing = _compute_allocations(
+            record,
+            dims,
+            slices,
+            provider,
+            gpu,
+            host_model,
+        )
+        allocations_by_rank = {rank: default_allocations for rank in ranks}
+        logits_by_rank = {rank: default_logits for rank in ranks}
+    else:
+        allocations_by_rank = {}
+        logits_by_rank = {}
+        timings_by_rank = {}
+        for rank in ranks:
+            rank_dims = replace(dims, local_num_experts=rank_expert_counts[rank])
+            rank_alloc, rank_logits, rank_timing = _compute_allocations(
+                record,
+                rank_dims,
+                slices,
+                provider,
+                gpu,
+                host_model,
+            )
+            allocations_by_rank[rank] = rank_alloc
+            logits_by_rank[rank] = rank_logits
+            timings_by_rank[rank] = rank_timing
+        timing = max(
+            timings_by_rank.values(),
+            key=lambda item: (item.represented_compute_ps, item.provider_compute_ps),
+        )
     operations: list[ExecutionOperation] = []
+    previous_tail_by_rank: dict[tuple[int, int], str] = {}
     previous_combine: dict[int, str] = {}
     uncertainty = timing.uncertainty_fraction
 
@@ -419,16 +514,31 @@ def build_granite_execution_observations(
                 layer=layer,
                 microbatch=batch.microbatch,
             )
-            duration, flops, hbm_bytes = allocations[
-                (layer, slice_index, "pre-dispatch")
-            ]
             for rank in ranks:
+                duration, flops, hbm_bytes = allocations_by_rank[rank][
+                    (layer, slice_index, "pre-dispatch")
+                ]
                 operation_id = f"{prefix}:layer-{layer}:rank-{rank}:pre-dispatch"
-                dependencies = (
-                    (previous_combine[slice_index],)
-                    if slice_index in previous_combine
-                    else ()
+                if all_owners:
+                    dependencies = (
+                        (previous_tail_by_rank[(slice_index, rank)],)
+                        if (slice_index, rank) in previous_tail_by_rank
+                        else ()
+                    )
+                else:
+                    dependencies = (
+                        (previous_combine[slice_index],)
+                        if slice_index in previous_combine
+                        else ()
+                    )
+                config_entries: tuple[tuple[str, int], ...] = (
+                    ("layer", layer),
+                    ("microbatch", slice_index),
                 )
+                if rank_expert_counts is not None:
+                    config_entries = config_entries + (
+                        ("resident_experts", rank_expert_counts[rank]),
+                    )
                 operations.append(
                     ExecutionOperation(
                         operation_id=operation_id,
@@ -436,7 +546,7 @@ def build_granite_execution_observations(
                         logical_queue=f"cuda:{rank}:compute",
                         work=ComputeWork(
                             kernel="vllm:granitemoe:pre-dispatch",
-                            config=(("layer", layer), ("microbatch", slice_index)),
+                            config=config_entries,
                             flops=flops,
                             hbm_bytes=hbm_bytes,
                             nominal_duration_ps=duration,
@@ -456,79 +566,103 @@ def build_granite_execution_observations(
                 microbatch=batch.microbatch,
             )
             dispatch_id = f"{prefix}:layer-{layer}:ep-dispatch"
-            operations.append(
-                ExecutionOperation(
-                    operation_id=dispatch_id,
-                    rank=ranks[0],
-                    logical_queue=f"cuda:{ranks[0]}:comm:ep",
-                    work=CollectiveWork(
-                        collective="all-to-allv",
-                        ranks=ranks,
-                        payload_bytes=0,
-                        channel_hint="dispatch",
-                    ),
-                    correlation=correlation,
-                    participant_local_depends_on=tuple(
-                        f"{prefix}:layer-{layer}:rank-{rank}:pre-dispatch"
-                        for rank in ranks
-                    ),
-                )
-            )
-            duration, flops, hbm_bytes = allocations[(layer, slice_index, "experts")]
-            for rank in ranks:
+            if not all_owners:
                 operations.append(
                     ExecutionOperation(
-                        operation_id=f"{prefix}:layer-{layer}:rank-{rank}:experts",
+                        operation_id=dispatch_id,
+                        rank=ranks[0],
+                        logical_queue=f"cuda:{ranks[0]}:comm:ep",
+                        work=CollectiveWork(
+                            collective="all-to-allv",
+                            ranks=ranks,
+                            payload_bytes=0,
+                            channel_hint="dispatch",
+                        ),
+                        correlation=correlation,
+                        participant_local_depends_on=tuple(
+                            f"{prefix}:layer-{layer}:rank-{rank}:pre-dispatch"
+                            for rank in ranks
+                        ),
+                    )
+                )
+            for rank in ranks:
+                duration, flops, hbm_bytes = allocations_by_rank[rank][
+                    (layer, slice_index, "experts")
+                ]
+                expert_deps = (
+                    (f"{prefix}:layer-{layer}:rank-{rank}:pre-dispatch",)
+                    if all_owners
+                    else (dispatch_id,)
+                )
+                config_entries = (("layer", layer), ("microbatch", slice_index))
+                if rank_expert_counts is not None:
+                    config_entries = config_entries + (
+                        ("resident_experts", rank_expert_counts[rank]),
+                    )
+                expert_op_id = f"{prefix}:layer-{layer}:rank-{rank}:experts"
+                operations.append(
+                    ExecutionOperation(
+                        operation_id=expert_op_id,
                         rank=rank,
                         logical_queue=f"cuda:{rank}:compute",
                         work=ComputeWork(
                             kernel="vllm:granitemoe:experts",
-                            config=(("layer", layer), ("microbatch", slice_index)),
+                            config=config_entries,
                             flops=flops,
                             hbm_bytes=hbm_bytes,
                             nominal_duration_ps=duration,
                             uncertainty_fraction=uncertainty,
                         ),
                         correlation=correlation,
-                        participant_local_depends_on=(dispatch_id,),
+                        participant_local_depends_on=expert_deps,
                     )
                 )
+                if all_owners:
+                    previous_tail_by_rank[(slice_index, rank)] = expert_op_id
 
-        for slice_index, batch in enumerate(slices):
-            prefix = _operation_prefix(record, batch.microbatch)
-            correlation = OperationCorrelation(
-                request_ids=batch.request_ids,
-                batch_id=f"step-{record.step_index}",
-                layer=layer,
-                microbatch=batch.microbatch,
-            )
-            combine_id = f"{prefix}:layer-{layer}:ep-combine"
-            operations.append(
-                ExecutionOperation(
-                    operation_id=combine_id,
-                    rank=ranks[0],
-                    logical_queue=f"cuda:{ranks[0]}:comm:ep",
-                    work=CollectiveWork(
-                        collective="all-to-allv",
-                        ranks=ranks,
-                        payload_bytes=0,
-                        channel_hint="combine",
-                    ),
-                    correlation=correlation,
-                    participant_local_depends_on=tuple(
-                        f"{prefix}:layer-{layer}:rank-{rank}:experts"
-                        for rank in ranks
-                    ),
+        if not all_owners:
+            for slice_index, batch in enumerate(slices):
+                prefix = _operation_prefix(record, batch.microbatch)
+                correlation = OperationCorrelation(
+                    request_ids=batch.request_ids,
+                    batch_id=f"step-{record.step_index}",
+                    layer=layer,
+                    microbatch=batch.microbatch,
                 )
-            )
-            previous_combine[slice_index] = combine_id
+                combine_id = f"{prefix}:layer-{layer}:ep-combine"
+                operations.append(
+                    ExecutionOperation(
+                        operation_id=combine_id,
+                        rank=ranks[0],
+                        logical_queue=f"cuda:{ranks[0]}:comm:ep",
+                        work=CollectiveWork(
+                            collective="all-to-allv",
+                            ranks=ranks,
+                            payload_bytes=0,
+                            channel_hint="combine",
+                        ),
+                        correlation=correlation,
+                        participant_local_depends_on=tuple(
+                            f"{prefix}:layer-{layer}:rank-{rank}:experts"
+                            for rank in ranks
+                        ),
+                    )
+                )
+                previous_combine[slice_index] = combine_id
 
     all_request_ids = tuple(request.request_id for request in record.scheduled)
-    final_combines = tuple(previous_combine[index] for index in range(len(slices)))
-    logits_duration, logits_flops, logits_bytes = logits_allocation
     logits_ids = []
     for rank in ranks:
+        logits_duration, logits_flops, logits_bytes = logits_by_rank[rank]
         operation_id = f"step-{record.step_index}:rank-{rank}:logits"
+        final_deps = (
+            tuple(
+                previous_tail_by_rank[(index, rank)]
+                for index in range(len(slices))
+            )
+            if all_owners
+            else tuple(previous_combine[index] for index in range(len(slices)))
+        )
         operations.append(
             ExecutionOperation(
                 operation_id=operation_id,
@@ -542,7 +676,7 @@ def build_granite_execution_observations(
                     nominal_duration_ps=logits_duration,
                     uncertainty_fraction=uncertainty,
                 ),
-                participant_local_depends_on=final_combines,
+                participant_local_depends_on=final_deps,
                 correlation=OperationCorrelation(
                     request_ids=all_request_ids,
                     batch_id=f"step-{record.step_index}",
@@ -592,6 +726,9 @@ def observations_from_vllm_step(
     provider: ComputeProvider,
     gpu: GpuSpec,
     host_model: HostInitiationModel,
+    *,
+    local_experts_by_rank: Mapping[int, int] | None = None,
+    allow_uneven_experts: bool = False,
 ) -> tuple[ExecutionObservations, GraniteScheduleTiming]:
     """Validate the active source path and emit one step's observations."""
 
@@ -613,6 +750,8 @@ def observations_from_vllm_step(
         provider,
         gpu,
         host_model,
+        local_experts_by_rank=local_experts_by_rank,
+        allow_uneven_experts=allow_uneven_experts,
     )
 
 

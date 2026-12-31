@@ -1873,7 +1873,25 @@ class ExternalOperationDatabase:
         moe_ep_size: int,
         quant_mode: str,
         is_gated: bool,
+        local_num_experts: int | None = None,
+        uneven_expert_ownership: bool = False,
     ) -> float:
+        if type(uneven_expert_ownership) is not bool:
+            raise TypeError("uneven_expert_ownership must be a bool")
+        if local_num_experts is not None:
+            if (
+                type(local_num_experts) is not int
+                or not 1 <= local_num_experts <= num_experts
+            ):
+                raise ValueError(
+                    f"local_num_experts must be in 1..{num_experts}, "
+                    f"got {local_num_experts!r}"
+                )
+            resident_experts = local_num_experts
+        elif uneven_expert_ownership:
+            resident_experts = -(-num_experts // moe_ep_size)
+        else:
+            resident_experts = num_experts // moe_ep_size
         num_gemms = 3 if is_gated else 2
         total_tokens = num_tokens * topk
         operations = (
@@ -1886,6 +1904,13 @@ class ExternalOperationDatabase:
             // moe_tp_size
         )
         memory = _QUANT_MEMORY_BYTES[quant_mode]
+        active_tokens_on_rank = (
+            -(-total_tokens // moe_ep_size)
+            if uneven_expert_ownership and local_num_experts is None
+            else total_tokens // moe_ep_size
+        )
+        if local_num_experts == num_experts and moe_ep_size == 1:
+            active_tokens_on_rank = total_tokens
         mem_bytes = memory * (
             total_tokens // moe_ep_size * hidden_size * 2
             + total_tokens // moe_ep_size * inter_size * num_gemms // moe_tp_size
@@ -1893,7 +1918,7 @@ class ExternalOperationDatabase:
             * inter_size
             * num_gemms
             // moe_tp_size
-            * min(num_experts // moe_ep_size, total_tokens // moe_ep_size)
+            * min(resident_experts, max(active_tokens_on_rank, total_tokens // moe_ep_size))
         )
         gpu = self.system_spec["gpu"]
         sol_math = (
@@ -1918,6 +1943,8 @@ class ExternalOperationDatabase:
         workload_distribution: str,
         is_gated: bool = True,
         kernel_source: str | None = None,
+        local_num_experts: int | None = None,
+        uneven_expert_ownership: bool = False,
     ) -> ExternalLatency:
         if kernel_source == "moe_torch_flow_min_latency":
             raise ExternalDatabaseGapError(
@@ -1961,6 +1988,8 @@ class ExternalOperationDatabase:
                 moe_ep_size=moe_ep_size,
                 quant_mode=quant_mode,
                 is_gated=is_gated,
+                local_num_experts=local_num_experts,
+                uneven_expert_ownership=uneven_expert_ownership,
             ),
         )
         return self._result(

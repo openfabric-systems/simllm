@@ -31,6 +31,8 @@ backend.
 
 from simllm.placement.declared import (
     DECLARED_EXPERT_PLACEMENT_STRATEGIES,
+    DECLARED_VLLM_ALL2ALL_BACKENDS,
+    DECLARED_VLLM_ROUND_ROBIN_ALL2ALL_BACKENDS,
     DeclaredExpertLayout,
     DeclaredExpertMapExceptions,
     declared_local_expert_ids,
@@ -39,6 +41,7 @@ from simllm.placement.declared import (
     declared_resolved_placement_strategy,
     declared_sglang_manifest,
     declared_sglang_pipeline_partition,
+    local_experts_by_rank_from_manifest,
 )
 from simllm.placement.dgx import dgx_peer_fabric
 from simllm.placement.disaggregated import (
@@ -55,6 +58,7 @@ from simllm.placement.disaggregated import (
 from simllm.placement.manifest import (
     FABRIC_SCHEMA,
     PLACEMENT_SCHEMA,
+    ExpertTensorShard,
     FabricLink,
     FabricNodePlacement,
     FabricSwitchPlacement,
@@ -105,12 +109,15 @@ __all__ = [
     "DECLARED_CLOS_SWITCH_LATENCY_PS",
     "DECLARED_CLOS_TOPOLOGY_NAME",
     "DECLARED_EXPERT_PLACEMENT_STRATEGIES",
+    "DECLARED_VLLM_ALL2ALL_BACKENDS",
+    "DECLARED_VLLM_ROUND_ROBIN_ALL2ALL_BACKENDS",
     "FABRIC_SCHEMA",
     "PLACEMENT_SCHEMA",
     "RAIL_FABRIC_VARIANTS",
     "DeclaredExpertLayout",
     "DeclaredExpertMapExceptions",
     "DisaggregatedDeploymentManifests",
+    "ExpertTensorShard",
     "FabricLink",
     "FabricNodePlacement",
     "FabricSwitchPlacement",
@@ -143,6 +150,7 @@ __all__ = [
     "declared_shared_nic_fabric",
     "dgx_peer_fabric",
     "disaggregated_manifests",
+    "local_experts_by_rank_from_manifest",
     "read_gpu_bus_ids",
     "read_gpu_minor_uuids",
     "read_inventory_sections",

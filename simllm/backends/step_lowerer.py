@@ -10,8 +10,8 @@ from token counts.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 from simllm.compute import (
     GPU_ENVELOPES,
@@ -82,6 +82,7 @@ class SerialStepLowererConfig:
         | Callable[[StepRecord, SerialStepTiming], MoeLayerComputeSplit]
         | None
     ) = None
+    local_experts_by_rank: Mapping[int, int] | None = None
 
     def __post_init__(self) -> None:
         tp_ranks = tuple(self.tp_ranks)
@@ -99,6 +100,44 @@ class SerialStepLowererConfig:
                 raise ValueError("ep_ranks must be non-negative")
         if self.dims.num_layers <= 0:
             raise ValueError("dims.num_layers must be positive")
+        if self.local_experts_by_rank is not None:
+            if not isinstance(self.local_experts_by_rank, Mapping):
+                raise TypeError(
+                    "local_experts_by_rank must be a mapping of rank -> count or None"
+                )
+            if self.dims.num_experts <= 0:
+                raise ValueError(
+                    "local_experts_by_rank requires MoE ModelDims (num_experts > 0)"
+                )
+            if not self.local_experts_by_rank:
+                raise ValueError("local_experts_by_rank must not be empty")
+            normalized_local: dict[int, int] = {}
+            for rank_key, count_val in self.local_experts_by_rank.items():
+                if type(rank_key) is not int or rank_key < 0:
+                    raise ValueError(
+                        f"local_experts_by_rank key must be a non-negative integer, "
+                        f"got {rank_key!r}"
+                    )
+                if (
+                    type(count_val) is not int
+                    or not 0 <= count_val <= self.dims.num_experts
+                ):
+                    raise ValueError(
+                        f"local_experts_by_rank[{rank_key}] must be in "
+                        f"[0, {self.dims.num_experts}], got {count_val!r}"
+                    )
+                normalized_local[rank_key] = count_val
+            required_ranks = list(dict.fromkeys((*tp_ranks, *(ep_ranks or ()))))
+            missing = [
+                rank for rank in required_ranks if rank not in normalized_local
+            ]
+            if missing:
+                raise ValueError(
+                    f"local_experts_by_rank omits active participant ranks {missing}"
+                )
+            object.__setattr__(
+                self, "local_experts_by_rank", dict(normalized_local)
+            )
         if self.routed_moe_supply is not None and not isinstance(
             self.routed_moe_supply, RoutedMoeSupply
         ):
@@ -241,40 +280,37 @@ class SerialStepLowerer(ExecutionLowerer):
             previous_boundary_ns = boundary_ns
         return tuple(result)
 
-    def timing(self, record: StepRecord) -> SerialStepTiming:
-        """Return the provider timing used by :meth:`lower`.
-
-        This is the sole serial-fallback quantization path. Consumers that
-        report represented compute use this record instead of re-estimating
-        or dividing the fused duration independently.
-        """
-
+    def _timing_for_dims(
+        self,
+        record: StepRecord,
+        dims: ModelDims,
+    ) -> SerialStepTiming:
         cfg = self.config
         if cfg.routed_compute is not None:
             raise ValueError("routed service is per rank and operation; consume its graph")
         num_sampled = record.num_sampled
         if num_sampled is None:
             num_sampled = len(record.scheduled)
-        kernel = step_kernel(cfg.dims, record, num_sampled=num_sampled)
+        kernel = step_kernel(dims, record, num_sampled=num_sampled)
         fused = cfg.provider.estimate(kernel, cfg.gpu)
         represented = cfg.host_model.represented_estimate(fused, cfg.gpu)
         compute_estimate_ps = represented.duration_ps
         estimates = cfg.provider.estimate_layers(
             kernel,
             cfg.gpu,
-            cfg.dims.num_layers,
+            dims.num_layers,
         )
         if estimates is None:
             per_layer_calc_ns = compute_estimate_ps // (
-                cfg.dims.num_layers * 1000
+                dims.num_layers * 1000
             )
-            layer_calc_ns = (per_layer_calc_ns,) * cfg.dims.num_layers
+            layer_calc_ns = (per_layer_calc_ns,) * dims.num_layers
         else:
-            if len(estimates) != cfg.dims.num_layers:
+            if len(estimates) != dims.num_layers:
                 raise ValueError(
                     "provider layer breakdown length "
                     f"{len(estimates)} does not match "
-                    f"num_layers={cfg.dims.num_layers}"
+                    f"num_layers={dims.num_layers}"
                 )
             layer_duration_ps = tuple(
                 estimate.duration_ps for estimate in estimates
@@ -335,6 +371,47 @@ class SerialStepLowerer(ExecutionLowerer):
             host_empirical_upper_ps=represented.empirical_upper_ps,
             exposed_host_ps=represented.exposed_ps,
             represented_bound=represented.bound,
+        )
+
+    def rank_dims(self) -> dict[int, ModelDims]:
+        """Return per-participant ``ModelDims`` under ``local_experts_by_rank``."""
+
+        cfg = self.config
+        ranks = tuple(dict.fromkeys((*cfg.tp_ranks, *(cfg.ep_ranks or ()))))
+        if cfg.local_experts_by_rank is None:
+            return {rank: cfg.dims for rank in ranks}
+        return {
+            rank: replace(
+                cfg.dims, local_num_experts=cfg.local_experts_by_rank[rank]
+            )
+            for rank in ranks
+        }
+
+    def rank_timings(self, record: StepRecord) -> dict[int, SerialStepTiming]:
+        """Return per-participant ``SerialStepTiming`` records."""
+
+        return {
+            rank: self._timing_for_dims(record, dims)
+            for rank, dims in self.rank_dims().items()
+        }
+
+    def timing(self, record: StepRecord) -> SerialStepTiming:
+        """Return the provider timing used by :meth:`lower`.
+
+        This is the sole serial-fallback quantization path. Consumers that
+        report represented compute use this record instead of re-estimating
+        or dividing the fused duration independently. When
+        ``local_experts_by_rank`` is active, returns the bottleneck rank's
+        timing across the participant set.
+        """
+
+        cfg = self.config
+        if cfg.local_experts_by_rank is None:
+            return self._timing_for_dims(record, cfg.dims)
+        per_rank = self.rank_timings(record)
+        return max(
+            per_rank.values(),
+            key=lambda item: (sum(item.layer_calc_ns), item.compute_estimate_ps),
         )
 
     def lower(
@@ -640,14 +717,45 @@ class SerialStepLowerer(ExecutionLowerer):
                         )
                         tails[rank] = op_id
         else:
+            per_rank_timing: dict[int, SerialStepTiming] | None = None
+            per_rank_work: dict[int, tuple[int, int]] | None = None
+            if cfg.local_experts_by_rank is not None:
+                per_rank_timing = {}
+                per_rank_work = {}
+                for rank in participants:
+                    rank_dims = replace(
+                        cfg.dims,
+                        local_num_experts=cfg.local_experts_by_rank[rank],
+                    )
+                    rank_timing = self._timing_for_dims(record, rank_dims)
+                    rank_kernel = step_kernel(
+                        rank_dims, record, num_sampled=rank_timing.num_sampled
+                    )
+                    per_rank_timing[rank] = rank_timing
+                    per_rank_work[rank] = (
+                        int(rank_kernel.flops),
+                        int(rank_kernel.bytes_moved),
+                    )
             for layer in range(cfg.dims.num_layers):
-                per_layer_duration_ps = timing.layer_calc_ns[layer] * 1000
                 correlation = OperationCorrelation(
                     request_ids=request_ids,
                     batch_id=execution_id,
                     layer=layer,
                 )
                 for rank in participants:
+                    if per_rank_timing is None or per_rank_work is None:
+                        per_layer_duration_ps = timing.layer_calc_ns[layer] * 1000
+                        rank_flops = total_flops
+                        rank_hbm_bytes = total_hbm_bytes
+                        rank_uncertainty = timing.uncertainty_fraction
+                    else:
+                        per_layer_duration_ps = (
+                            per_rank_timing[rank].layer_calc_ns[layer] * 1000
+                        )
+                        rank_flops, rank_hbm_bytes = per_rank_work[rank]
+                        rank_uncertainty = per_rank_timing[
+                            rank
+                        ].uncertainty_fraction
                     operation_id = f"{execution_id}:layer-{layer}:rank-{rank}:compute"
                     local_depends_on = (tails[rank],) if rank in tails else ()
                     operations.append(
@@ -658,10 +766,10 @@ class SerialStepLowerer(ExecutionLowerer):
                             work=ComputeWork(
                                 kernel=kernel.name,
                                 config=kernel.config + (("layer", layer),),
-                                flops=_split_integer(total_flops, cfg.dims.num_layers, layer),
-                                hbm_bytes=_split_integer(total_hbm_bytes, cfg.dims.num_layers, layer),
+                                flops=_split_integer(rank_flops, cfg.dims.num_layers, layer),
+                                hbm_bytes=_split_integer(rank_hbm_bytes, cfg.dims.num_layers, layer),
                                 nominal_duration_ps=per_layer_duration_ps,
-                                uncertainty_fraction=timing.uncertainty_fraction,
+                                uncertainty_fraction=rank_uncertainty,
                             ),
                             correlation=correlation,
                             participant_local_depends_on=local_depends_on,
