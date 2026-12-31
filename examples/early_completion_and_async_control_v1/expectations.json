@@ -1,0 +1,145 @@
+{
+  "as_of_commit": "d41633802f5b8ad1462b546ceb2390a9176fca47",
+  "authority": {
+    "coarse_runtime": "simllm-coarse-device-runtime-v1",
+    "cosim_session": "simllm-cosim-session-v1",
+    "goal_projection": "simllm-execution-goal-projection-v2"
+  },
+  "backend": {
+    "data_header_bytes": 64,
+    "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+    "max_wire_packet_bytes": 4160,
+    "policy_context_token": 9001,
+    "profile": "rnic-nn",
+    "propagation_ps": 2000000,
+    "seed": 1,
+    "simulation_budget_ps": 2000000000,
+    "source_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2"
+  },
+  "behavioral_families": {
+    "B1_background_drain_invariance_and_rate_scaling": 3,
+    "B2_multistep_cosim_and_boundary_cut_monotonicity": 3,
+    "B3_async_control_destination_readiness_and_witness_crossover": 3,
+    "B4_multidest_fanout_structural_rnic_and_mode_separation": 3
+  },
+  "behavioral_instance_total": 12,
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_omitted_and_full_terminal_goal_projection_identity": {
+      "artifact_count": 2,
+      "background_operation_ids": [],
+      "completion_artifact_count": null,
+      "goal_traces_byte_identical": true,
+      "has_early_completion": false,
+      "resolved_completion_artifact_count": 2
+    },
+    "E2_early_completion_goal_cosim_and_stepsink_separation": {
+      "artifact_count": 4,
+      "background_operation_ids": [
+        "bg_kv_flush",
+        "bg_audit_r0"
+      ],
+      "completion_artifact_count": 2,
+      "cosim_ttft_ps": 16332800,
+      "excluded_background_drain_ps": 9499200,
+      "foreground_operation_ids": [
+        "fg_compute_r0",
+        "fg_compute_r4",
+        "fg_ring"
+      ],
+      "full_terminal_completed_at_ps": 25832000,
+      "has_early_completion": true,
+      "logical_completed_at_ps": 16332800,
+      "physical_quiesced_at_ps": 25832000,
+      "resolved_completion_artifact_count": 2,
+      "stepsink_makespan_ps": 16332800
+    },
+    "E3_async_control_destination_local_readiness_and_timelines": {
+      "dest1_completed_at_ps": 58609,
+      "dest1_eligible_at_ps": 22000,
+      "dest1_submitted_at_ps": 5500,
+      "dest8_completed_at_ps": 133120,
+      "dest8_eligible_at_ps": 51000,
+      "dest8_submitted_at_ps": 5500,
+      "physical_completed_at_ps": 133120,
+      "segment_0_predecessor": [
+        "src_prep",
+        0
+      ],
+      "segment_0_started_at_ps": 5000,
+      "segment_1_predecessor": [
+        "dst_local_1",
+        1
+      ],
+      "segment_1_started_at_ps": 22000,
+      "segment_8_predecessor": [
+        "dst_remote_8",
+        8
+      ],
+      "segment_8_started_at_ps": 51000,
+      "source_logical_completed_at_ps": 5500
+    },
+    "E4_async_control_downstream_consumer_and_reducer_conservation": {
+      "dst8_chain_control_ps": 1000,
+      "dst8_chain_kernel_ps": 60000,
+      "dst8_chain_nic_ps": 82120,
+      "dst8_chain_queue_ps": 0,
+      "dst8_chain_segments": [
+        [
+          "dst_remote_8",
+          8
+        ],
+        [
+          "async_ctrl",
+          8
+        ],
+        [
+          "dst8_after",
+          8
+        ]
+      ],
+      "dst8_chain_ttft_ps": 143120,
+      "src_chain_quiesced_at_ps": 143120,
+      "src_chain_ttft_ps": 15500
+    },
+    "E5_source_dominated_witness_and_off_path_identity": {
+      "non_local_async_control_byte_identical": true,
+      "source_dominated_dest8_completed_at_ps": 122620,
+      "source_dominated_dest8_eligible_at_ps": 40500,
+      "source_dominated_segment_8_predecessor": [
+        "src_prep",
+        0
+      ],
+      "source_dominated_segment_8_started_at_ps": 40000,
+      "sync_control_byte_identical": true
+    }
+  },
+  "fatal_guards": [
+    "G1_preregistration_lineage_and_hashes",
+    "G2_omitted_full_terminal_and_off_path_preservation",
+    "G3_pinned_htsim_rnic_and_native_cmodel_identity",
+    "G4_zero_invented_or_lost_goal_dependency_edges",
+    "G5_participant_segment_and_reducer_zero_ps_conservation",
+    "G6_transactional_no_mutation_on_refusal"
+  ],
+  "input_dependencies_sha256": {
+    "examples/core4_runtime/RESULTS.md": "047bd4432dfaa1f95f808e41480863b11fbc68e38a73141b52ce7c75d83e4298",
+    "examples/cosim_session_v1/expectations.json": "892234dde953a2c2312121246fd6ad0f2d2dfa9808fedcbae5137c56d74ab97f",
+    "examples/dependency_authority_v1/RESULTS.md": "079770903b47cf3565a0490688ca972a6ae1125d49157f1c67c09fe12161e6da"
+  },
+  "refusal_controls": [
+    "R1_same_stage_mixed_foreground_and_background_root_rejected",
+    "R2_partial_participant_collective_early_completion_rejected",
+    "R3_mid_foreground_independent_background_branch_rejected",
+    "R4_tampered_projection_completion_artifact_count_rejected",
+    "R5_invented_serialization_for_early_completion_rejected",
+    "R6_disjoint_participant_local_async_control_edge_rejected",
+    "R7_tampered_async_control_destination_segment_rejected",
+    "R8_unmapped_async_control_destination_rolls_back_cleanly"
+  ],
+  "schema": "simllm-early-completion-and-async-control-expectations-v1",
+  "tasks": [
+    "CORE-29",
+    "CORE-30"
+  ]
+}
