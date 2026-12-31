@@ -440,6 +440,73 @@ def test_artifact_identity_and_release_cursor_are_checked(artifact_id, release):
     assert len(session.injections) == 1
 
 
+def overlapping_artifacts():
+    """A computation of 3 ns, a message beside it, and a message after both."""
+
+    compute = GoalTrace(2)
+    compute.rank(0).calc(3, operation_id="compute")
+    compute.rank(1).calc(0)
+    return tuple(GoalTraceSnapshot.from_trace(trace)
+                 for trace in (compute, single_trace(), single_trace()))
+
+
+def test_artifacts_of_a_graph_overlap_and_join():
+    session = FakeSession()
+    executor = GoalSessionExecutor(session, "step")
+    names = ("compute", "beside", "after")
+
+    results = executor.run_graph(overlapping_artifacts(), names, 1000, ((), (), (0, 1)))
+
+    assert [one.artifact_id for one in results] == list(names)
+    assert [(one.released_at_ps, one.completed_at_ps) for one in results] == [
+        (1000, 4000), (1000, 11_000), (11_000, 21_000)]
+    # the join names the completions behind everything that it waited for
+    assert session.injections[2]["predecessor_sequences"] == (1,)
+    assert [one.causal_sequences for one in results] == [(), (1,), (1, 2)]
+    # the wait for the network stops at the ends of the two computations, 1 ns and 3 ns
+    assert session.calls == [("inject", 1, 1000, ()), ("await", (1,), 1999), ("await", (1,), 3999),
+                             ("await", (1,), None), ("inject", 2, 11_000, (1,)),
+                             ("await", (2,), None)]
+    # the executor goes on after the last end
+    with pytest.raises(GoalSessionError, match="backward"):
+        executor.run(overlapping_artifacts()[1], "later", 20_999, (1, 2))
+
+
+def test_two_artifacts_have_their_own_processors_and_share_the_session():
+    compute = overlapping_artifacts()[0]
+    session = FakeSession((10_000, 20_000), simultaneous=True)
+    executor = GoalSessionExecutor(session, "step")
+    snapshots = (compute, compute, *overlapping_artifacts()[1:])
+
+    first, second, left, right = executor.run_graph(
+        snapshots, ("a", "b", "c", "d"), 0, ((), (), (), ()))
+
+    # both computations of rank 0 run at once, and so do both messages
+    assert first.completed_at_ps == second.completed_at_ps == 3000
+    assert (left.completed_at_ps, right.completed_at_ps) == (10_000, 20_000)
+    assert (left.accepted_sequences, right.accepted_sequences) == ((1,), (2,))
+    assert [row["sequence"] for row in right.completion_rows] == [2]
+
+
+@pytest.mark.parametrize("names,predecessors,words", [
+    (("a", "b", "c"), ((), (1,), ()), "earlier artifacts"),
+    (("a", "b", "c"), ((), (2,), ()), "earlier artifacts"),
+    (("a", "b", "c"), ((), (-1,), ()), "earlier artifacts"),
+    (("a", "b", "c"), ((), (False,), ()), "earlier artifacts"),
+    (("a", "b", "c"), ((), ()), "one predecessor row"),
+    (("a", "b"), ((), (), ()), "one predecessor row"),
+    (("a", "b", "a"), ((), (), ()), "duplicate artifact"),
+])
+def test_a_graph_of_artifacts_is_checked_before_injection(names, predecessors, words):
+    session = FakeSession()
+    executor = GoalSessionExecutor(session, "step")
+    with pytest.raises(GoalSessionError, match=words):
+        executor.run_graph(overlapping_artifacts(), names, 0, predecessors)
+    assert not session.injections and session.aborted
+    with pytest.raises(GoalSessionError, match="terminal"):
+        executor.run(overlapping_artifacts()[0], "later", 0)
+
+
 def test_original_graph_projection_preserves_owned_compute_and_collective_frontiers():
     from simllm.core import CollectiveWork, ComputeWork, ExecutionGraph, ExecutionOperation
     from simllm.traffic import project_execution_graph_goal

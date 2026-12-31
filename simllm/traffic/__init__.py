@@ -132,6 +132,8 @@ from simllm.traffic.collective_trace import (
     write_collective_trace,
 )
 from simllm.traffic.execution_goal import (
+    ARTIFACT_ORDERS,
+    ArtifactOrderError,
     ExecutionGoalArtifact,
     ExecutionGoalArtifactBoundary,
     ExecutionGoalProjection,
@@ -251,6 +253,7 @@ __all__ = [
     "A100_NCCL_2_31_CROSS_NODE_SOCKET_DEDUP_PROFILE",
     "A100_NCCL_2_31_CROSS_NODE_SOCKET_PROFILE",
     "ALWAYS_APPLIED_RULES",
+    "ARTIFACT_ORDERS",
     "B200_NCCL_2_27_CROSS_NODE_PROVISIONAL_DEDUP_PROFILE",
     "B200_NCCL_2_27_CROSS_NODE_PROVISIONAL_PROFILE",
     "B200_NCCL_2_27_LOCAL_DEDUP_PROFILE",
@@ -318,6 +321,7 @@ __all__ = [
     "SUCCESSOR_H200_COLLECTIVE_COMPLETION_ID",
     "TP_ALLREDUCE_SITES",
     "ArmRatioEnvelope",
+    "ArtifactOrderError",
     "ClassifiedCommunicationPhase",
     "CollectiveBandwidthCurve",
     "CollectiveCommunicationPhase",

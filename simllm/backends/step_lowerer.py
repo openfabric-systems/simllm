@@ -74,6 +74,10 @@ class SerialStepLowererConfig:
     ``collective_form`` declares the expert exchange and sequence parallelism.
     Without it, declared ``ep_ranks`` mean a reducing all-to-all. With a
     reduction over the tensor-parallel group, ``ep_ranks`` may name that group.
+
+    ``allow_overlapping_operations`` states that the consumer of the graph runs
+    independent operations at the same time. It admits a shared expert that runs
+    beside the exchange of the routed experts.
     """
 
     dims: ModelDims
@@ -94,8 +98,11 @@ class SerialStepLowererConfig:
     local_experts_by_rank: Mapping[int, int] | None = None
     uniform_tokens_per_rank: int | None = None
     collective_form: StepCollectiveForm | None = None
+    allow_overlapping_operations: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.allow_overlapping_operations) is not bool:
+            raise TypeError("allow_overlapping_operations must be a bool")
         tp_ranks = tuple(self.tp_ranks)
         ep_ranks = None if self.ep_ranks is None else tuple(self.ep_ranks)
         if not tp_ranks:
@@ -604,7 +611,8 @@ class SerialStepLowerer(ExecutionLowerer):
         tp_by_key = {(op.layer, op.site): op for op in tp_ops}
         moe_by_key = {(op.layer, op.phase): op for op in moe_ops}
         operations: list[ExecutionOperation] = []
-        tails: dict[int, str] = {}
+        #: the operations that each rank has to finish before it goes on
+        tails: dict[int, tuple[str, ...]] = {}
 
         total_flops = int(kernel.flops)
         total_hbm_bytes = int(kernel.bytes_moved)
@@ -613,25 +621,25 @@ class SerialStepLowerer(ExecutionLowerer):
             resolved_split is not None
             and resolved_split.ordering != MOE_LAYER_ORDERING_WHOLE_SERIAL
         ):
-            if resolved_split.ordering == MOE_LAYER_ORDERING_SHARED_OVERLAP:
+            overlaps = resolved_split.ordering == MOE_LAYER_ORDERING_SHARED_OVERLAP
+            if overlaps and not cfg.allow_overlapping_operations:
                 raise ValueError(
                     "quiescent SerialStepLowerer artifacts cannot overlap "
                     "shared_expert_ns across multi-artifact dispatch/combine; "
-                    "use render_step_goal for continuous-time GOAL overlap"
+                    "use render_step_goal for continuous-time GOAL overlap, or a step "
+                    "sink with artifact_order='dependencies'"
                 )
             if not moe_ops:
                 raise ValueError(
                     "split MoE layer ordering requires active MoE all-to-all operations"
                 )
             ep_participants = tuple(moe_ops[0].ranks)
-            ep_set = set(ep_participants)
 
             def _emit_tp_site(layer_idx: int, site_name: str, corr: OperationCorrelation) -> None:
                 tp_op = tp_by_key.get((layer_idx, site_name))
                 if tp_op is None:
                     return
                 op_id = f"{execution_id}:layer-{layer_idx}:tp-{site_name}"
-                deps = _unique(tuple(tails[rank] for rank in tp_op.ranks if rank in tails))
                 operations.append(
                     ExecutionOperation(
                         operation_id=op_id,
@@ -645,18 +653,19 @@ class SerialStepLowerer(ExecutionLowerer):
                             channel_hint=site_name,
                         ),
                         correlation=corr,
-                        participant_local_depends_on=deps,
+                        participant_local_depends_on=_unique(
+                            tuple(name for rank in tp_op.ranks for name in tails.get(rank, ()))
+                        ),
                     )
                 )
                 for rank in tp_op.ranks:
-                    tails[rank] = op_id
+                    tails[rank] = (op_id,)
 
             def _emit_ep_phase(layer_idx: int, phase_name: str, corr: OperationCorrelation) -> None:
                 moe_op = moe_by_key.get((layer_idx, phase_name))
                 if moe_op is None:
                     return
                 op_id = f"{execution_id}:layer-{layer_idx}:ep-{phase_name}"
-                deps = _unique(tuple(tails[rank] for rank in moe_op.ranks if rank in tails))
                 operations.append(
                     ExecutionOperation(
                         operation_id=op_id,
@@ -677,11 +686,45 @@ class SerialStepLowerer(ExecutionLowerer):
                         ),
                         correlation=corr,
                         placement_epoch=moe_op.placement_epoch,
-                        participant_local_depends_on=deps,
+                        participant_local_depends_on=_unique(
+                            tuple(name for rank in moe_op.ranks for name in tails.get(rank, ()))
+                        ),
                     )
                 )
                 for rank in moe_op.ranks:
-                    tails[rank] = op_id
+                    tails[rank] = (op_id,)
+
+            def _emit_stage(
+                rank: int,
+                stage: str,
+                duration_ns: int,
+                share: tuple[int, int],
+                corr: OperationCorrelation,
+                *,
+                queue: str = "compute",
+            ) -> str:
+                """Emit one of the computations that split a layer of a rank."""
+
+                op_id = f"{execution_id}:layer-{corr.layer}:rank-{rank}:{stage}"
+                flops, hbm_bytes = share
+                operations.append(
+                    ExecutionOperation(
+                        operation_id=op_id,
+                        rank=rank,
+                        logical_queue=f"cuda:{rank}:{queue}",
+                        work=ComputeWork(
+                            kernel=kernel.name,
+                            config=kernel.config + (("layer", corr.layer), ("stage", stage)),
+                            flops=flops,
+                            hbm_bytes=hbm_bytes,
+                            nominal_duration_ps=duration_ns * 1000,
+                            uncertainty_fraction=timing.uncertainty_fraction,
+                        ),
+                        correlation=corr,
+                        participant_local_depends_on=tails.get(rank, ()),
+                    )
+                )
+                return op_id
 
             for layer in range(cfg.dims.num_layers):
                 correlation = OperationCorrelation(
@@ -695,112 +738,67 @@ class SerialStepLowerer(ExecutionLowerer):
                 routed_by_rank = resolved_split.routed_expert_by_rank_ns[layer]
                 shared_ns = resolved_split.shared_expert_ns[layer]
                 post_ns = resolved_split.post_combine_ns[layer]
-                has_pre = pre_ns > 0
+                # The shared expert runs after the routed ones, or beside the exchange.
+                inline_ns, beside_ns = (0, shared_ns) if overlaps else (shared_ns, 0)
                 has_expert = any(
-                    routed_by_rank[r] + shared_ns > 0 for r in ep_participants
+                    routed_by_rank[rank] + inline_ns > 0 for rank in ep_participants
                 )
-                has_post = post_ns > 0
-
-                def _stage_count_for_rank(
-                    rank: int,
-                    _has_pre: bool = has_pre,
-                    _has_expert: bool = has_expert,
-                    _has_post: bool = has_post,
-                ) -> int:
-                    cnt = int(_has_pre) + int(_has_post)
-                    if rank in ep_set and _has_expert:
-                        cnt += 1
-                    return max(cnt, 1)
-
-                rank_stage_idx = {rank: 0 for rank in participants}
-
-                if has_pre:
-                    for rank in participants:
-                        cnt = _stage_count_for_rank(rank)
-                        idx = rank_stage_idx[rank]
-                        rank_stage_idx[rank] = idx + 1
-                        op_id = f"{execution_id}:layer-{layer}:rank-{rank}:pre-dispatch"
-                        local_deps = (tails[rank],) if rank in tails else ()
-                        operations.append(
-                            ExecutionOperation(
-                                operation_id=op_id,
-                                rank=rank,
-                                logical_queue=f"cuda:{rank}:compute",
-                                work=ComputeWork(
-                                    kernel=kernel.name,
-                                    config=kernel.config
-                                    + (("layer", layer), ("stage", "pre-dispatch")),
-                                    flops=_split_integer(layer_flops, cnt, idx),
-                                    hbm_bytes=_split_integer(layer_bytes, cnt, idx),
-                                    nominal_duration_ps=pre_ns * 1000,
-                                    uncertainty_fraction=timing.uncertainty_fraction,
-                                ),
-                                correlation=correlation,
-                                participant_local_depends_on=local_deps,
+                shares = {}
+                for rank in participants:
+                    count = int(pre_ns > 0) + int(post_ns > 0)
+                    if rank in ep_participants:
+                        count += int(has_expert) + int(beside_ns > 0)
+                    count = max(count, 1)
+                    shares[rank] = iter(
+                        [
+                            (
+                                _split_integer(layer_flops, count, index),
+                                _split_integer(layer_bytes, count, index),
                             )
+                            for index in range(count)
+                        ]
+                    )
+
+                if pre_ns > 0:
+                    for rank in participants:
+                        share = next(shares[rank])
+                        tails[rank] = (
+                            _emit_stage(rank, "pre-dispatch", pre_ns, share, correlation),
                         )
-                        tails[rank] = op_id
 
                 _emit_tp_site(layer, "attention", correlation)
+                beside: dict[int, str] = {}
+                if beside_ns > 0:
+                    for rank in ep_participants:
+                        beside[rank] = _emit_stage(
+                            rank,
+                            "shared-expert",
+                            beside_ns,
+                            next(shares[rank]),
+                            correlation,
+                            queue="compute:shared",
+                        )
                 _emit_ep_phase(layer, "dispatch", correlation)
 
                 if has_expert:
                     for rank in ep_participants:
-                        cnt = _stage_count_for_rank(rank)
-                        idx = rank_stage_idx[rank]
-                        rank_stage_idx[rank] = idx + 1
-                        between_ns = routed_by_rank[rank] + shared_ns
-                        op_id = f"{execution_id}:layer-{layer}:rank-{rank}:expert-mlp"
-                        local_deps = (tails[rank],) if rank in tails else ()
-                        operations.append(
-                            ExecutionOperation(
-                                operation_id=op_id,
-                                rank=rank,
-                                logical_queue=f"cuda:{rank}:compute",
-                                work=ComputeWork(
-                                    kernel=kernel.name,
-                                    config=kernel.config
-                                    + (("layer", layer), ("stage", "expert-mlp")),
-                                    flops=_split_integer(layer_flops, cnt, idx),
-                                    hbm_bytes=_split_integer(layer_bytes, cnt, idx),
-                                    nominal_duration_ps=between_ns * 1000,
-                                    uncertainty_fraction=timing.uncertainty_fraction,
-                                ),
-                                correlation=correlation,
-                                participant_local_depends_on=local_deps,
-                            )
+                        between_ns = routed_by_rank[rank] + inline_ns
+                        share = next(shares[rank])
+                        tails[rank] = (
+                            _emit_stage(rank, "expert-mlp", between_ns, share, correlation),
                         )
-                        tails[rank] = op_id
 
                 _emit_ep_phase(layer, "combine", correlation)
+                for rank, name in beside.items():
+                    tails[rank] = (*tails.get(rank, ()), name)
                 _emit_tp_site(layer, "mlp", correlation)
 
-                if has_post:
+                if post_ns > 0:
                     for rank in participants:
-                        cnt = _stage_count_for_rank(rank)
-                        idx = rank_stage_idx[rank]
-                        rank_stage_idx[rank] = idx + 1
-                        op_id = f"{execution_id}:layer-{layer}:rank-{rank}:post-combine"
-                        local_deps = (tails[rank],) if rank in tails else ()
-                        operations.append(
-                            ExecutionOperation(
-                                operation_id=op_id,
-                                rank=rank,
-                                logical_queue=f"cuda:{rank}:compute",
-                                work=ComputeWork(
-                                    kernel=kernel.name,
-                                    config=kernel.config
-                                    + (("layer", layer), ("stage", "post-combine")),
-                                    flops=_split_integer(layer_flops, cnt, idx),
-                                    hbm_bytes=_split_integer(layer_bytes, cnt, idx),
-                                    nominal_duration_ps=post_ns * 1000,
-                                    uncertainty_fraction=timing.uncertainty_fraction,
-                                ),
-                                correlation=correlation,
-                                participant_local_depends_on=local_deps,
-                            )
+                        share = next(shares[rank])
+                        tails[rank] = (
+                            _emit_stage(rank, "post-combine", post_ns, share, correlation),
                         )
-                        tails[rank] = op_id
         else:
             per_rank_timing: dict[int, SerialStepTiming] | None = None
             per_rank_work: dict[int, tuple[int, int]] | None = None
@@ -840,11 +838,11 @@ class SerialStepLowerer(ExecutionLowerer):
                             correlation=corr,
                             placement_epoch=item.placement_epoch,
                             participant_local_depends_on=_unique(
-                                tuple(tails[rank] for rank in item.work.ranks)
+                                tuple(name for rank in item.work.ranks for name in tails[rank])
                             ),
                         )
                     )
-                    tails.update(dict.fromkeys(item.work.ranks, op_id))
+                    tails.update(dict.fromkeys(item.work.ranks, (op_id,)))
 
             for layer in range(cfg.dims.num_layers):
                 correlation = OperationCorrelation(
@@ -868,7 +866,6 @@ class SerialStepLowerer(ExecutionLowerer):
                             rank
                         ].uncertainty_fraction
                     operation_id = f"{execution_id}:layer-{layer}:rank-{rank}:compute"
-                    local_depends_on = (tails[rank],) if rank in tails else ()
                     operations.append(
                         ExecutionOperation(
                             operation_id=operation_id,
@@ -883,14 +880,14 @@ class SerialStepLowerer(ExecutionLowerer):
                                 uncertainty_fraction=rank_uncertainty,
                             ),
                             correlation=correlation,
-                            participant_local_depends_on=local_depends_on,
+                            participant_local_depends_on=tails.get(rank, ()),
                         )
                     )
-                    tails[rank] = operation_id
+                    tails[rank] = (operation_id,)
 
                 _emit_collectives(stages.get((layer, False), ()), correlation)
 
-        completion_ids = _unique(tuple(tails[rank] for rank in participants))
+        completion_ids = _unique(tuple(name for rank in participants for name in tails[rank]))
         graph = ExecutionGraph(
             execution_id=execution_id,
             step_index=record.step_index,

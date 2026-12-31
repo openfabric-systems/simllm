@@ -56,8 +56,14 @@ def build_session_evidence(
     completion_artifact_count: int | None = None,
     rank_mapper: object | None = None,
     artifact_operation_ids: tuple[tuple[str, ...], ...] | None = None,
+    artifact_predecessors: tuple[tuple[int, ...], ...] | None = None,
 ) -> SessionStepEvidence:
-    """Join immutable native rows and action frontiers to the checked graph."""
+    """Join immutable native rows and action frontiers to the checked graph.
+
+    Artifacts that overlap name what each of them waits for in ``artifact_predecessors``.
+    Their native sequences interleave, and the step ends with the last artifact of its
+    completion boundary.
+    """
 
     if len(snapshots) != len(artifacts) or not artifacts:
         raise ValueError("session lost its planned artifact inventory")
@@ -113,6 +119,17 @@ def build_session_evidence(
             raise ValueError("artifact completion rows disagree with their accepted sequences")
         native_rows.extend(artifact.completion_rows)
         sequences.extend(artifact.accepted_sequences)
+    if artifact_predecessors is not None:
+        if len(artifact_predecessors) != len(artifacts):
+            raise ValueError("artifact_predecessors disagrees with session artifact count")
+        for artifact, earlier in zip(artifacts, artifact_predecessors, strict=True):
+            if artifact.released_at_ps != max(
+                (artifacts[index].completed_at_ps for index in earlier),
+                default=graph.released_at_ps,
+            ):
+                raise ValueError("an artifact did not start with the end of its predecessors")
+        native_rows.sort(key=lambda row: row["sequence"])
+        sequences.sort()
     if sequences != list(range(1, len(sequences) + 1)):
         raise ValueError("artifacts lost or duplicated native sequence ownership")
     if tuple(native_rows) != session.completion_rows or tuple(native_rows) != drain.completion_rows:
@@ -152,12 +169,13 @@ def build_session_evidence(
             raise ValueError("session action frontier violates an effective graph dependency")
     boundary_ids = graph.completion_operation_ids or tuple(operations)
     completed_at = max(finishes[name] for name in boundary_ids)
-    boundary_artifact_index = (
-        len(artifacts) - 1
-        if completion_artifact_count is None
-        else completion_artifact_count - 1
+    foreground = artifacts[:completion_artifact_count]
+    boundary_at = (
+        foreground[-1].completed_at_ps
+        if artifact_predecessors is None
+        else max(artifact.completed_at_ps for artifact in foreground)
     )
-    if completed_at != artifacts[boundary_artifact_index].completed_at_ps:
+    if completed_at != boundary_at:
         raise ValueError("serial session boundary is not the original graph completion boundary")
 
     phase_map = {"accepted": EventPhase.SUBMITTED, "queued": EventPhase.QUEUED,

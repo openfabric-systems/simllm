@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -265,6 +266,176 @@ class _State:
     sequence: int | None = None
 
 
+class _ArtifactRun:
+    """The actions of one artifact, advanced from one event time to the next.
+
+    The artifact is released once every run in ``after`` has ended. Its injections then
+    name the native completions behind those runs as their predecessors.
+    """
+
+    def __init__(self, owner: GoalSessionExecutor, snapshot: GoalTraceSnapshot, artifact_id: str,
+                 *, prior: Sequence[int] = (), after: Sequence[_ArtifactRun] = ()) -> None:
+        self.owner = owner
+        self.snapshot = snapshot
+        self.artifact_id = artifact_id
+        self.after = tuple(after)
+        self.released_at_ps: int | None = None
+        self.completed_at_ps: int | None = None
+        self.causal_sequences = tuple(prior)
+        self.flow_sequences: dict[ActionKey, int] = {}
+        self._states: dict[ActionKey, _State] = {}
+        for operation in snapshot.operations:
+            action = _parse(operation, snapshot.num_ranks)
+            dependencies = tuple((dep.rank, dep.predecessor_label) for dep in snapshot.dependencies
+                                 if (dep.rank, dep.operation_label) == action.key)
+            self._states[action.key] = _State(action, dependencies)
+        self._pairs = {(msg.source_rank, msg.send_label): (msg.destination_rank, msg.receive_label)
+                       for msg in snapshot.messages}
+        self._cpu_until: dict[int, int] = {}
+        self._cpu_ancestry: dict[int, set[int]] = {}
+        self._physical: dict[int, Mapping[str, Any]] = {}
+
+    def settle(self, now: int) -> None:
+        """Start and complete everything that this time and the finished work allow."""
+
+        if self.completed_at_ps is not None or any(
+                other.completed_at_ps is None for other in self.after):
+            return
+        if self.released_at_ps is None:
+            self.released_at_ps = now
+            self.causal_sequences = tuple(sorted(set(self.causal_sequences).union(
+                *(other.causal_sequences for other in self.after))))
+            self._cpu_until = dict.fromkeys(range(self.snapshot.num_ranks), now)
+            self._cpu_ancestry = {rank: set() for rank in self._cpu_until}
+        while self._step(now):
+            pass
+        if all(state.completed_at_ps is not None for state in self._states.values()):
+            self.completed_at_ps = max(state.completed_at_ps for state in self._states.values())
+            self.causal_sequences = tuple(sorted(set(self.causal_sequences).union(
+                *(state.causal_sequences for state in self._states.values()))))
+
+    def _step(self, now: int) -> bool:
+        states, session = self._states, self.owner.session
+        changed = False
+        for state in states.values():
+            action = state.action
+            if state.completed_at_ps is not None:
+                continue
+            if (action.kind == "calc" and state.started_at_ps is not None and
+                    state.started_at_ps + action.duration_ps <= now):
+                state.completed_at_ps = state.started_at_ps + action.duration_ps
+                changed = True
+            if state.started_at_ps is not None:
+                continue
+            dependencies = [states[key] for key in state.dependencies]
+            if any(dep.completed_at_ps is None for dep in dependencies):
+                continue
+            state.eligible_at_ps = max(
+                [self.released_at_ps] + [dep.completed_at_ps for dep in dependencies])
+            if self._cpu_until[action.operation.rank] > now:
+                continue
+            state.started_at_ps = now
+            state.causal_sequences = (
+                set(self.causal_sequences) | self._cpu_ancestry[action.operation.rank])
+            for dependency in dependencies:
+                state.causal_sequences.update(dependency.causal_sequences)
+            if action.kind == "calc":
+                finish = _uint(now + action.duration_ps, "calc completion")
+                self._cpu_until[action.operation.rank] = finish
+                self._cpu_ancestry[action.operation.rank] = set(state.causal_sequences)
+            elif action.kind == "send":
+                if now == session.boundary_time_ps and not state.causal_sequences:
+                    raise GoalSessionError(
+                        "exact-boundary injection has no causal completed predecessor")
+                sequence = session.inject(
+                    execution_id=self.owner.execution_id,
+                    operation_id=action.operation.operation_id,
+                    flow_id=self._flow_id(action),
+                    source=action.operation.rank, destination=action.peer,
+                    tag=action.tag, payload_bytes=action.payload_bytes,
+                    eligible_at_ps=now,
+                    predecessor_sequences=tuple(sorted(state.causal_sequences)),
+                )
+                _uint(sequence, "accepted sequence", _U32, 1)
+                if sequence in self.flow_sequences.values():
+                    raise GoalSessionError("native session reused an accepted sequence")
+                state.sequence = sequence
+                self.flow_sequences[action.key] = sequence
+            changed = True
+        for send_key, receive_key in self._pairs.items():
+            send, receive = states[send_key], states[receive_key]
+            if (send.completed_at_ps is not None or receive.started_at_ps is None or
+                    send.sequence not in self._physical):
+                continue
+            row = self._physical[send.sequence]
+            completed = max(row["completion_time_ps"], receive.started_at_ps)
+            if completed > now:
+                raise GoalSessionError("physical completion escaped the current frontier")
+            ancestry = send.causal_sequences | receive.causal_sequences | {send.sequence}
+            send.completed_at_ps = receive.completed_at_ps = completed
+            send.causal_sequences = set(ancestry)
+            receive.causal_sequences = set(ancestry)
+            receive.sequence = send.sequence
+            changed = True
+        return changed
+
+    def next_local_ps(self) -> int | None:
+        """When the next computation of this artifact ends."""
+
+        return min((state.started_at_ps + state.action.duration_ps
+                    for state in self._states.values() if state.action.kind == "calc" and
+                    state.started_at_ps is not None and state.completed_at_ps is None),
+                   default=None)
+
+    def accept(self, row: Mapping[str, Any]) -> None:
+        """Take a native completion if this artifact injected it."""
+
+        sequence = row["sequence"]
+        keys = [key for key, value in self.flow_sequences.items() if value == sequence]
+        if not keys:
+            return
+        if sequence in self._physical:
+            raise GoalSessionError("native session repeated a completion row")
+        self._check_row(row, self._states[keys[0]])
+        self._physical[sequence] = MappingProxyType(dict(row))
+
+    def result(self) -> GoalArtifactResult:
+        actions = tuple(GoalActionResult(
+            state.action.operation.rank, state.action.operation.label,
+            state.action.operation.operation_id, state.action.kind, state.eligible_at_ps,
+            state.started_at_ps, state.completed_at_ps, tuple(sorted(state.causal_sequences)),
+            state.sequence,
+        ) for state in self._states.values())
+        if set(self._physical) != set(self.flow_sequences.values()):
+            raise GoalSessionError("artifact native completion inventory is incomplete")
+        return GoalArtifactResult(
+            self.owner.execution_id, self.artifact_id, self.snapshot, self.released_at_ps,
+            self.completed_at_ps, actions, MappingProxyType(dict(self.flow_sequences)),
+            tuple(self._physical[seq] for seq in sorted(self._physical)), self.causal_sequences,
+        )
+
+    def _flow_id(self, action: _Action) -> str:
+        return (f"{quote(self.artifact_id, safe='')}/{action.operation.rank}/"
+                f"{action.operation.label}")
+
+    def _check_row(self, row: Mapping[str, Any], state: _State) -> None:
+        action = state.action
+        expected = {
+            "execution_id": self.owner.execution_id,
+            "operation_id": action.operation.operation_id, "flow_id": self._flow_id(action),
+            "source": action.operation.rank, "destination": action.peer, "tag": action.tag,
+            "payload_bytes": action.payload_bytes, "start_time_ps": state.started_at_ps,
+            "sequence": state.sequence, "completion_status": "success",
+        }
+        if any(type(row.get(name)) is not type(value) or row.get(name) != value
+               for name, value in expected.items()):
+            raise GoalSessionError("native completion row disagrees with its GOAL action")
+        finish = _uint(row.get("completion_time_ps"), "native completion_time_ps")
+        fct = _uint(row.get("fct_ps"), "native fct_ps")
+        if finish < state.started_at_ps or fct != finish - state.started_at_ps:
+            raise GoalSessionError("native completion timing does not conserve")
+
+
 class GoalSessionExecutor:
     def __init__(self, session: FlowSession, execution_id: str) -> None:
         self.session = session
@@ -275,114 +446,80 @@ class GoalSessionExecutor:
 
     def run(self, snapshot: GoalTraceSnapshot, artifact_id: str, released_at_ps: int,
             predecessor_sequences: Sequence[int] = ()) -> GoalArtifactResult:
-        if self._failed:
-            raise GoalSessionError("GOAL executor is terminal after an earlier failure")
-        try:
-            if not isinstance(snapshot, GoalTraceSnapshot):
-                raise TypeError("run requires a validated GoalTraceSnapshot")
-            _text(artifact_id, "artifact_id")
-            _uint(released_at_ps, "released_at_ps")
-            if artifact_id in self._artifacts or released_at_ps < self._completed_at_ps:
-                raise GoalSessionError("duplicate artifact or backward artifact release")
+        with self._terminal():
+            self._admit((snapshot,), (artifact_id,), released_at_ps)
             prior = tuple(_uint(value, "predecessor sequence", _U32, 1)
                           for value in predecessor_sequences)
             if tuple(sorted(set(prior))) != prior or not set(prior) <= set(
                     self.session.completed_sequences):
                 raise GoalSessionError("artifact predecessors must be sorted completed sequences")
             self._artifacts.add(artifact_id)
-            result = self._execute(snapshot, artifact_id, released_at_ps, prior)
-            self._completed_at_ps = result.completed_at_ps
+            [result] = self._drive(
+                (_ArtifactRun(self, snapshot, artifact_id, prior=prior),), released_at_ps)
             return result
+
+    def run_graph(self, snapshots: Sequence[GoalTraceSnapshot], artifact_ids: Sequence[str],
+                  released_at_ps: int,
+                  predecessors: Sequence[Sequence[int]]) -> tuple[GoalArtifactResult, ...]:
+        """Run artifacts of which some overlap, each once its own predecessors have ended.
+
+        ``predecessors`` names, for every artifact, earlier ones by index. Every artifact
+        has the processors of its ranks for itself, and all of them share the network of
+        the session.
+        """
+
+        with self._terminal():
+            self._admit(snapshots, artifact_ids, released_at_ps)
+            if not len(snapshots) == len(artifact_ids) == len(predecessors) or not snapshots:
+                raise GoalSessionError("a graph needs one identity and one predecessor row "
+                                       "for each of its artifacts")
+            runs: list[_ArtifactRun] = []
+            for snapshot, artifact_id, earlier in zip(
+                    snapshots, artifact_ids, predecessors, strict=True):
+                if any(type(index) is not int or not 0 <= index < len(runs) for index in earlier):
+                    raise GoalSessionError("an artifact may only wait for earlier artifacts")
+                self._artifacts.add(artifact_id)
+                runs.append(_ArtifactRun(self, snapshot, artifact_id,
+                                         after=[runs[index] for index in earlier]))
+            return self._drive(runs, released_at_ps)
+
+    @contextmanager
+    def _terminal(self) -> Iterator[None]:
+        """Let the first failure end the session and this executor."""
+
+        if self._failed:
+            raise GoalSessionError("GOAL executor is terminal after an earlier failure")
+        try:
+            yield
         except BaseException:
             self._failed = True
             self.session.abort()
             raise
 
-    def _execute(self, snapshot: GoalTraceSnapshot, artifact_id: str, released_at_ps: int,
-                 prior: tuple[int, ...]) -> GoalArtifactResult:
-        states = {}
-        for operation in snapshot.operations:
-            action = _parse(operation, snapshot.num_ranks)
-            dependencies = tuple((dep.rank, dep.predecessor_label) for dep in snapshot.dependencies
-                                 if (dep.rank, dep.operation_label) == action.key)
-            states[action.key] = _State(action, dependencies)
-        pairs = {(msg.source_rank, msg.send_label): (msg.destination_rank, msg.receive_label)
-                 for msg in snapshot.messages}
-        cpu_until = dict.fromkeys(range(snapshot.num_ranks), released_at_ps)
-        cpu_ancestry: dict[int, set[int]] = {rank: set() for rank in cpu_until}
-        flow_sequences: dict[ActionKey, int] = {}
-        physical: dict[int, Mapping[str, Any]] = {}
-        now = released_at_ps
-        while any(state.completed_at_ps is None for state in states.values()):
-            changed = True
-            while changed:
-                changed = False
-                for state in states.values():
-                    action = state.action
-                    if state.completed_at_ps is not None:
-                        continue
-                    if (action.kind == "calc" and state.started_at_ps is not None and
-                            state.started_at_ps + action.duration_ps <= now):
-                        state.completed_at_ps = state.started_at_ps + action.duration_ps
-                        changed = True
-                    if state.started_at_ps is not None:
-                        continue
-                    dependencies = [states[key] for key in state.dependencies]
-                    if any(dep.completed_at_ps is None for dep in dependencies):
-                        continue
-                    state.eligible_at_ps = max(
-                        [released_at_ps] + [dep.completed_at_ps for dep in dependencies])
-                    if cpu_until[action.operation.rank] > now:
-                        continue
-                    state.started_at_ps = now
-                    state.causal_sequences = set(prior) | cpu_ancestry[action.operation.rank]
-                    for dependency in dependencies:
-                        state.causal_sequences.update(dependency.causal_sequences)
-                    if action.kind == "calc":
-                        finish = _uint(now + action.duration_ps, "calc completion")
-                        cpu_until[action.operation.rank] = finish
-                        cpu_ancestry[action.operation.rank] = set(state.causal_sequences)
-                    elif action.kind == "send":
-                        if now == self.session.boundary_time_ps and not state.causal_sequences:
-                            raise GoalSessionError(
-                                "exact-boundary injection has no causal completed predecessor")
-                        sequence = self.session.inject(
-                            execution_id=self.execution_id,
-                            operation_id=action.operation.operation_id,
-                            flow_id=f"{quote(artifact_id, safe='')}/{action.operation.rank}/"
-                                    f"{action.operation.label}",
-                            source=action.operation.rank, destination=action.peer,
-                            tag=action.tag, payload_bytes=action.payload_bytes,
-                            eligible_at_ps=now,
-                            predecessor_sequences=tuple(sorted(state.causal_sequences)),
-                        )
-                        _uint(sequence, "accepted sequence", _U32, 1)
-                        if sequence in flow_sequences.values():
-                            raise GoalSessionError("native session reused an accepted sequence")
-                        state.sequence = sequence
-                        flow_sequences[action.key] = sequence
-                    changed = True
-                for send_key, receive_key in pairs.items():
-                    send, receive = states[send_key], states[receive_key]
-                    if (send.completed_at_ps is not None or receive.started_at_ps is None or
-                            send.sequence not in physical):
-                        continue
-                    row = physical[send.sequence]
-                    completed = max(row["completion_time_ps"], receive.started_at_ps)
-                    if completed > now:
-                        raise GoalSessionError("physical completion escaped the current frontier")
-                    ancestry = send.causal_sequences | receive.causal_sequences | {send.sequence}
-                    send.completed_at_ps = receive.completed_at_ps = completed
-                    send.causal_sequences = set(ancestry)
-                    receive.causal_sequences = set(ancestry)
-                    receive.sequence = send.sequence
-                    changed = True
-            if all(state.completed_at_ps is not None for state in states.values()):
+    def _admit(self, snapshots: Sequence[GoalTraceSnapshot], artifact_ids: Sequence[str],
+               released_at_ps: int) -> None:
+        if any(not isinstance(snapshot, GoalTraceSnapshot) for snapshot in snapshots):
+            raise TypeError("run requires a validated GoalTraceSnapshot")
+        for artifact_id in artifact_ids:
+            _text(artifact_id, "artifact_id")
+        _uint(released_at_ps, "released_at_ps")
+        if (len(set(artifact_ids)) != len(artifact_ids) or self._artifacts & set(artifact_ids)
+                or released_at_ps < self._completed_at_ps):
+            raise GoalSessionError("duplicate artifact or backward artifact release")
+
+    def _drive(self, runs: Sequence[_ArtifactRun], now: int) -> tuple[GoalArtifactResult, ...]:
+        """Advance the artifacts and the native session together until all have ended.
+
+        One pass over the artifacts settles a time, because none waits for a later one.
+        """
+
+        while True:
+            for run in runs:
+                run.settle(now)
+            if all(run.completed_at_ps is not None for run in runs):
                 break
-            local_times = [state.started_at_ps + state.action.duration_ps
-                           for state in states.values() if state.action.kind == "calc" and
-                           state.started_at_ps is not None and state.completed_at_ps is None]
-            local = min(local_times) if local_times else None
+            local = min((at for run in runs if (at := run.next_local_ps()) is not None),
+                        default=None)
             pending = self.session.pending_sequences
             if pending:
                 # Leave the local timestamp open for independent work at that time.
@@ -399,46 +536,11 @@ class GoalSessionExecutor:
                 else:
                     raise GoalSessionError("unexpected native completion response reason")
                 for row in update.completion_rows:
-                    sequence = row["sequence"]
-                    keys = [key for key, value in flow_sequences.items() if value == sequence]
-                    if not keys:
-                        continue
-                    if sequence in physical:
-                        raise GoalSessionError("native session repeated a completion row")
-                    self._check_row(row, states[keys[0]], artifact_id)
-                    physical[sequence] = MappingProxyType(dict(row))
+                    for run in runs:
+                        run.accept(row)
             elif local is not None:
                 now = local
             else:
                 raise GoalSessionError("GOAL action graph stalled before logical completion")
-        actions = tuple(GoalActionResult(
-            state.action.operation.rank, state.action.operation.label,
-            state.action.operation.operation_id, state.action.kind, state.eligible_at_ps,
-            state.started_at_ps, state.completed_at_ps, tuple(sorted(state.causal_sequences)),
-            state.sequence,
-        ) for state in states.values())
-        if set(physical) != set(flow_sequences.values()):
-            raise GoalSessionError("artifact native completion inventory is incomplete")
-        return GoalArtifactResult(
-            self.execution_id, artifact_id, snapshot, released_at_ps,
-            max(action.completed_at_ps for action in actions), actions,
-            MappingProxyType(dict(flow_sequences)), tuple(physical[seq] for seq in sorted(physical)),
-            tuple(sorted(set(prior).union(*(state.causal_sequences for state in states.values())))),
-        )
-
-    def _check_row(self, row: Mapping[str, Any], state: _State, artifact_id: str) -> None:
-        action = state.action
-        expected = {
-            "execution_id": self.execution_id, "operation_id": action.operation.operation_id,
-            "flow_id": f"{quote(artifact_id, safe='')}/{action.operation.rank}/{action.operation.label}",
-            "source": action.operation.rank, "destination": action.peer, "tag": action.tag,
-            "payload_bytes": action.payload_bytes, "start_time_ps": state.started_at_ps,
-            "sequence": state.sequence, "completion_status": "success",
-        }
-        if any(type(row.get(name)) is not type(value) or row.get(name) != value
-               for name, value in expected.items()):
-            raise GoalSessionError("native completion row disagrees with its GOAL action")
-        finish = _uint(row.get("completion_time_ps"), "native completion_time_ps")
-        fct = _uint(row.get("fct_ps"), "native fct_ps")
-        if finish < state.started_at_ps or fct != finish - state.started_at_ps:
-            raise GoalSessionError("native completion timing does not conserve")
+        self._completed_at_ps = max(run.completed_at_ps for run in runs)
+        return tuple(run.result() for run in runs)
