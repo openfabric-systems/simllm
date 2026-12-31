@@ -512,7 +512,7 @@ std::string renderCellJson(const RxCellSpec& spec) {
         wr.flow_tag = 1000U + static_cast<std::uint32_t>(ordinal);
         wr.destination = kResponderSource;
         wr.payload_bytes = spec.payload_bytes;
-        wr.opcode = WqeOpcode::RdmaWrite;
+        wr.opcode = WqeOpcode::Send;
         wr.signaled = true;
         requester.postSend(wr, 0);
     }
