@@ -468,16 +468,17 @@ def _check_cpp_python_parity(
     return parity, py_sha
 
 
-def _check_regenerated_artifacts(build_dir: Path, out_dir: Path) -> dict[str, bool]:
-    regen_dir = out_dir / "regenerated"
-    regen_dir.mkdir(parents=True, exist_ok=True)
+def _check_regenerated_artifacts(build_dir: Path) -> dict[str, bool]:
     matches: dict[str, bool] = {}
     for rel_path, binary_name in REGENERATED_ARTIFACTS.items():
         exe = _native_executable(build_dir, binary_name)
-        regenerated = regen_dir / Path(rel_path).name
-        subprocess.run([str(exe), "--write-study-csv", str(regenerated)], check=True)
-        committed = REPO_ROOT / rel_path
-        matches[rel_path] = _lf_sha256(committed) == _lf_sha256(regenerated)
+        rendered = subprocess.run(
+            [str(exe), "--study-csv"],
+            check=True,
+            capture_output=True,
+        ).stdout.replace(b"\r\n", b"\n")
+        committed = (REPO_ROOT / rel_path).read_bytes().replace(b"\r\n", b"\n")
+        matches[rel_path] = committed == rendered
     return matches
 
 
@@ -527,7 +528,7 @@ def main() -> int:
 
     locked_files = expectations["byte_locked_rnic_files"]
     locked_diff = _git("diff", FREEZE_COMMIT, "HEAD", "--", *locked_files)
-    regenerated_matches = _check_regenerated_artifacts(release_build, out_dir)
+    regenerated_matches = _check_regenerated_artifacts(release_build)
     session_records_study = json.loads(
         (REPO_ROOT / "examples" / "rnic_session_records_v1" / "results.json").read_text(
             encoding="utf-8"
