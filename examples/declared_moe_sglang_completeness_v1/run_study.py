@@ -607,17 +607,19 @@ def run_c7(output_root: Path) -> dict[str, Any]:
     from simllm.calibration.external_db import ExternalOperationDatabase
     from simllm.calibration.extraction import _case_dims
     from simllm.compute import GPU_ENVELOPES, HostInitiationModel, RooflineProvider
-    from simllm.core import ComputeWork
+    from simllm.core import ComputeWork, RequestPhase, ScheduledRequest, StepRecord
     from simllm.placement import (
         DeclaredExpertLayout,
         declared_manifest,
         local_experts_by_rank_from_manifest,
     )
-    from simllm.preplay.routing import (
-        LayerRoutedExperts,
-        RequestRoutedExperts,
+    from simllm.preplay import (
+        PREPLAY_TRACE_SCHEMA,
+        ForwardPhase,
         RoutedExperts,
-        TokenRoutedExperts,
+        RoutedLayer,
+        RoutedRequest,
+        RoutedToken,
     )
     from simllm.traffic import step_moe_alltoalls
     from simllm.traffic.routed_moe import ExpertPlacementSnapshot, RoutedMoeSupply
@@ -677,37 +679,68 @@ def run_c7(output_root: Path) -> dict[str, Any]:
         multi_owner="local-or-lowest",
         local_rank=engine_rank,
     )
+    routed_step = StepRecord(
+        step_index=0,
+        scheduled=[
+            ScheduledRequest(
+                request_id="alpha",
+                phase=RequestPhase.DECODE,
+                num_new_tokens=1,
+                context_length=3,
+            ),
+            ScheduledRequest(
+                request_id="beta",
+                phase=RequestPhase.DECODE,
+                num_new_tokens=1,
+                context_length=3,
+            ),
+        ],
+    )
     routed_requests = tuple(
-        RequestRoutedExperts(
-            request_id=req.request_id,
-            phase="decode",
+        RoutedRequest(
+            request_id=req_id,
+            prompt_token_count=2,
+            output_token_count=2,
             tokens=tuple(
-                TokenRoutedExperts(
+                RoutedToken(
+                    phase=phase,
                     token_index=tok_idx,
+                    token_id=100 + tok_idx,
                     layers=tuple(
-                        LayerRoutedExperts(
+                        RoutedLayer(
                             layer_index=layer_idx,
-                            expert_ids=(
-                                (layer_idx + tok_idx) % 32,
-                                (layer_idx + tok_idx + 17) % 32,
+                            expert_ids=tuple(
+                                (layer_idx + tok_idx + k * 3) % 32
+                                for k in range(8)
                             ),
                         )
                         for layer_idx in range(24)
                     ),
                 )
-                for tok_idx in range(req.num_new_tokens)
+                for phase, count in (
+                    (ForwardPhase.PREFILL, 2),
+                    (ForwardPhase.DECODE, 1),
+                )
+                for tok_idx in range(count)
             ),
         )
-        for req in record.scheduled
+        for req_id in ("alpha", "beta")
     )
     supply = RoutedMoeSupply(
         engine_rank=engine_rank,
         placements=(all_owner_snapshot,),
-        step_placement_epochs=((record.step_index, 0),),
-        routed_experts=RoutedExperts(requests=routed_requests),
+        step_placement_epochs=((routed_step.step_index, 0),),
+        routed_experts=RoutedExperts(
+            trace_schema=PREPLAY_TRACE_SCHEMA,
+            trace_sha256="a" * 64,
+            expert_count=32,
+            top_k=8,
+            moe_layer_indices=tuple(range(24)),
+            requests=routed_requests,
+        ),
     )
     routed_a2a = step_moe_alltoalls(
-        record,
+        routed_step,
         moe_dims(world),
         ep_ranks,
         routed_supply=supply,
