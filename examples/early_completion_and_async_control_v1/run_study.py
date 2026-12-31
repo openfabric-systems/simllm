@@ -497,7 +497,11 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
         rec = StepRecord(
             step_index=graph.step_index,
             virtual_time_ps=graph.released_at_ps,
-            scheduled=[ScheduledRequest("req-0", RequestPhase.PREFILL, 8)],
+            scheduled=[
+                ScheduledRequest(
+                    "req-0", RequestPhase.PREFILL, 8, context_length=8
+                )
+            ],
             num_sampled=1,
         )
         try:
@@ -549,7 +553,11 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
         rec = StepRecord(
             step_index=graph.step_index,
             virtual_time_ps=graph.released_at_ps,
-            scheduled=[ScheduledRequest("req-0", RequestPhase.PREFILL, 8)],
+            scheduled=[
+                ScheduledRequest(
+                    "req-0", RequestPhase.PREFILL, 8, context_length=8
+                )
+            ],
             num_sampled=1,
         )
         step_res = sink.consume_graph(rec, graph)
@@ -636,7 +644,9 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
     rec_e3 = StepRecord(
         step_index=0,
         virtual_time_ps=0,
-        scheduled=[ScheduledRequest("req-0", RequestPhase.PREFILL, 4)],
+        scheduled=[
+            ScheduledRequest("req-0", RequestPhase.PREFILL, 4, context_length=4)
+        ],
         num_sampled=1,
     )
     g_e3 = ExecutionGraph("e3-async-ctrl", 0, 0, base_ops_e3, ("async_ctrl",))
