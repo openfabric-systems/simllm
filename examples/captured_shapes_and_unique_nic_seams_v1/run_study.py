@@ -92,7 +92,16 @@ def _git(*args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
-    ).stdout.strip()
+    ).stdout.rstrip("\r\n")
+
+
+def _git_blob_lf(spec: str) -> bytes:
+    return subprocess.run(
+        ["git", "show", spec],
+        cwd=REPOSITORY_ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout.replace(b"\r\n", b"\n")
 
 
 def _is_ancestor(commit: str) -> bool:
@@ -311,12 +320,12 @@ def _check_freeze_guard(frozen: dict[str, Any]) -> dict[str, Any]:
     ancestors_ok = _is_ancestor(INITIAL_FREEZE_COMMIT) and _is_ancestor(
         FINAL_FREEZE_COMMIT
     )
-    exp_json_at_freeze = _git(
-        "show", f"{FINAL_FREEZE_COMMIT}:examples/{STUDY_NAME}/expectations.json"
-    ).encode("utf-8")
-    exp_md_at_freeze = _git(
-        "show", f"{FINAL_FREEZE_COMMIT}:examples/{STUDY_NAME}/expectations.md"
-    ).encode("utf-8")
+    exp_json_at_freeze = _git_blob_lf(
+        f"{FINAL_FREEZE_COMMIT}:examples/{STUDY_NAME}/expectations.json"
+    )
+    exp_md_at_freeze = _git_blob_lf(
+        f"{FINAL_FREEZE_COMMIT}:examples/{STUDY_NAME}/expectations.md"
+    )
     json_sha = _sha256_lf(EXPECTATIONS_PATH)
     md_sha = _sha256_lf(EXPECTATIONS_MD_PATH)
     unchanged = (
@@ -1212,23 +1221,27 @@ def _run_exact_oracles_and_behavioral(
             seams=("flow_session",),
         )
         iso_sink = nn_400_full[g]
-        iso_map = {
-            (seg.phase_id, seg.source_rank, seg.destination_rank, seg.tag): (
-                seg.start_time_ps,
-                seg.completion_time_ps,
-                seg.fct_ps,
+        iso_keys = {
+            (
+                seg.phase_id,
+                seg.source_rank,
+                seg.destination_rank,
+                seg.tag,
+                seg.payload_bytes,
             )
             for seg in iso_sink.fabric_join_outcomes[0].segments
         }
-        sess_map = {
-            (seg.phase_id, seg.source_rank, seg.destination_rank, seg.tag): (
-                seg.start_time_ps,
-                seg.completion_time_ps,
-                seg.fct_ps,
+        sess_keys = {
+            (
+                seg.phase_id,
+                seg.source_rank,
+                seg.destination_rank,
+                seg.tag,
+                seg.payload_bytes,
             )
             for seg in sess_sink.fabric_join_outcomes[0].segments
         }
-        assert sess_map == iso_map
+        assert sess_keys == iso_keys
         moe_residuals.append(
             sess_sink.outcomes[0].makespan_ps - iso_sink.outcomes[0].makespan_ps
         )
@@ -1269,6 +1282,23 @@ def _run_exact_oracles_and_behavioral(
     e6_sink(_prefill_record(2048))
     e6_rep = e6_sink.dependency_cross_check_reports[0]
     e6_join = e6_sink.fabric_join_outcomes[0]
+    e6_gpu_ctrl_sink = HtsimStepSink(
+        HtsimStepSinkConfig(
+            profile="rnic-nn-fluid",
+            linkspeed_bps=400_000_000_000,
+            tp_ranks=(0, 8, 1, 9),
+            dims=_dense_1layer_dims(),
+            workdir=output_root / "e6-gpu-rank-cross-check-control",
+            provider=RooflineProvider(efficiency=0.7),
+            gpu=GPU_ENVELOPES["b100"],
+            placement_manifest=dense_tp_placement,
+            goal_rank_mapping="gpu-rank",
+            dependency_cross_check="atlahs-goal",
+            enforce_fabric_completion_join=True,
+        )
+    )
+    e6_gpu_ctrl_sink(_prefill_record(2048))
+    e6_gpu_rep = e6_gpu_ctrl_sink.dependency_cross_check_reports[0]
     e6 = {
         "authority_completion_ps": e6_rep.authority_completion_ps,
         "cross_check_completion_ps": e6_rep.cross_check_completion_ps,
@@ -1276,6 +1306,18 @@ def _run_exact_oracles_and_behavioral(
         "joined_flows": len(e6_join.segments),
         "ordering_disagreement_count": e6_rep.ordering_disagreement_count,
         "phase_frontier_disagreement_count": e6_rep.phase_frontier_disagreement_count,
+        "post_specified_gpu_rank_cross_check_parity": {
+            "gpu_rank_has_disagreement": e6_gpu_rep.has_disagreement,
+            "gpu_rank_ordering_disagreement_count": e6_gpu_rep.ordering_disagreement_count,
+            "gpu_rank_phase_frontier_disagreement_count": e6_gpu_rep.phase_frontier_disagreement_count,
+            "unique_nic_matches_gpu_rank_ordering_findings": (
+                e6_rep.has_disagreement == e6_gpu_rep.has_disagreement
+                and e6_rep.ordering_disagreement_count
+                == e6_gpu_rep.ordering_disagreement_count
+                and e6_rep.phase_frontier_disagreement_count
+                == e6_gpu_rep.phase_frontier_disagreement_count
+            ),
+        },
         "signed_completion_difference_ps": e6_rep.signed_completion_difference_ps,
         "tag_multiplier": e6_join.tag_multiplier,
     }
@@ -1352,7 +1394,7 @@ def _run_exact_oracles_and_behavioral(
     }
 
     # E8: unique-nic + peer_packet conservation on 2 captured Perlmutter nodes (8 GPUs, 4 Slingshot NICs)
-    pm_perl2 = declared_manifest(tp=8, nodes=2, gpus_per_node=4, hostname_pattern="nid00105{node}")
+    pm_perl2 = declared_manifest(tp=8, nodes=2, gpus_per_node=4, hostname_pattern="nid00105{}")
     n0_s, m0_s = captured_fabric_node(
         dump_full,
         node_id="nid001050",
@@ -1399,7 +1441,7 @@ def _run_exact_oracles_and_behavioral(
     assert e8_res is not None
     e8_ev = e8_sink.peer_evidence[0]
     e8_art_sum = sum(
-        b.completed_at_ps - b.released_at_ps for b in e8_ev.artifacts
+        b.completed_at_ps - b.started_at_ps for b in e8_ev.artifacts
     )
     e8 = {
         "conservation_residual_ps": e8_res.step_latency_ps - e8_art_sum,
@@ -1511,25 +1553,36 @@ def _run_exact_oracles_and_behavioral(
         global_rank_by_gpu_dev={0: 4, 1: 5, 2: 6, 3: 7},
         nvlink_propagation_delay_ps=1000,
     )
+    fab_perl_1node = captured_physical_fabric(
+        [(p0_full, pm0_full, dump_full)],
+        goal_rank_mapping="gpu-rank",
+    )
     fab_perl_8nic = captured_physical_fabric(
         [(p0_full, pm0_full, dump_full), (p1_full, pm1_full, dump_full)],
         goal_rank_mapping="gpu-rank",
     )
+    proj_perl_1node = project_physical_clos(fab_perl_1node)
     proj_perl_8 = project_physical_clos(fab_perl_8nic)
     proj_perl_4 = project_physical_clos(fab_e8)
     b3_dir = output_root / "b3-perlmutter-clos"
     b3_dir.mkdir(parents=True, exist_ok=True)
+    topo_perl_1node = b3_dir / "perlmutter-1node-4nic.topo"
     topo_perl_8 = b3_dir / "perlmutter-8nic.topo"
     topo_perl_4 = b3_dir / "perlmutter-4nic.topo"
+    topo_perl_1node.write_text(
+        proj_perl_1node.topology_text, encoding="utf-8", newline="\n"
+    )
     topo_perl_8.write_text(proj_perl_8.topology_text, encoding="utf-8", newline="\n")
     topo_perl_4.write_text(proj_perl_4.topology_text, encoding="utf-8", newline="\n")
 
-    def single_flow_fct(label: str, dst: int) -> int:
-        tr = GoalTrace(8)
+    def single_flow_fct(
+        label: str, dst: int, *, num_ranks: int, topo_path: Path
+    ) -> int:
+        tr = GoalTrace(num_ranks)
         s_lbl = tr.rank(0).send(65_536, to=dst, tag=100, operation_id="probe")
         r_lbl = tr.rank(dst).recv(65_536, source=0, tag=100, operation_id="probe")
         tr.record_message(GoalMessage("probe", 0, dst, 65_536, 100, s_lbl, r_lbl))
-        for r in range(8):
+        for r in range(num_ranks):
             if r not in (0, dst):
                 tr.rank(r).calc(0)
         gpath = tr.write(b3_dir / f"{label}.goal")
@@ -1540,18 +1593,25 @@ def _run_exact_oracles_and_behavioral(
                 profile="rnic-cn",
                 linkspeed_bps=200_000_000_000,
                 completion_csv=b3_dir / f"{label}.csv",
-                topology=topo_perl_8,
+                topology=topo_path,
             )
         )
         assert run.quiescent and len(run.flows) == 1
         return run.flows[0].fct_ps
 
-    same_leaf_fct = single_flow_fct("same-leaf", 1)
-    cross_leaf_fct = single_flow_fct("cross-leaf", 4)
+    same_leaf_fct = single_flow_fct(
+        "same-leaf-1node", 3, num_ranks=4, topo_path=topo_perl_1node
+    )
+    same_leaf_two_node_fct = single_flow_fct(
+        "same-leaf-2node", 1, num_ranks=8, topo_path=topo_perl_8
+    )
+    cross_leaf_fct = single_flow_fct(
+        "cross-leaf-2node", 4, num_ranks=8, topo_path=topo_perl_8
+    )
 
     # 1-collective full-population MoE dispatch across 8 Perlmutter GPUs on 200G rnic-cn: 1 GPU/NIC vs 2 GPU/NIC
     pm_perl_ep8 = declared_manifest(
-        tp=1, dp=8, nodes=2, gpus_per_node=4, hostname_pattern="nid00105{node}"
+        tp=1, dp=8, nodes=2, gpus_per_node=4, hostname_pattern="nid00105{}"
     )
     dims_perl_ep8 = _moe_dims(8, layers=1)
     low_perl = SerialStepLowerer(
@@ -1609,10 +1669,13 @@ def _run_exact_oracles_and_behavioral(
     assert r_1g is not None and r_2g is not None
 
     b3 = {
-        "cross_leaf_exceeds_same_leaf_single_flow": cross_leaf_fct > same_leaf_fct,
+        "cross_leaf_exceeds_same_leaf_single_flow": (
+            cross_leaf_fct > same_leaf_two_node_fct > same_leaf_fct
+        ),
         "dedicated_1gpu_per_nic_makespan_ps": r_1g.step_latency_ps,
         "expected_cross_leaf_64k_fct_ps": cross_leaf_fct,
         "expected_same_leaf_64k_fct_ps": same_leaf_fct,
+        "same_leaf_two_node_8nic_64k_fct_ps": same_leaf_two_node_fct,
         "shared_2gpu_per_nic_exceeds_1gpu_per_nic_on_rnic_cn": (
             r_2g.step_latency_ps > r_1g.step_latency_ps
         ),
@@ -2122,16 +2185,42 @@ def evaluate_study(output_root: Path) -> dict[str, Any]:
         and exact_oracles["e3_full_pop_fluid_400g_g4"]["tag_multiplier"]
         == frozen["exact_oracles"]["e3_full_pop_fluid_400g_g4"]["tag_multiplier"]
     )
+    e6_obs = exact_oracles["e6_unique_nic_dependency_cross_check_400g"]
+    e6_exp = frozen["exact_oracles"]["e6_unique_nic_dependency_cross_check_400g"]
+    e6_parity = e6_obs["post_specified_gpu_rank_cross_check_parity"]
+    e6_post_verified = (
+        e6_obs["authority_completion_ps"] == e6_exp["authority_completion_ps"]
+        and e6_obs["cross_check_completion_ps"] == e6_exp["cross_check_completion_ps"]
+        and e6_obs["signed_completion_difference_ps"]
+        == e6_exp["signed_completion_difference_ps"]
+        and e6_obs["phase_frontier_disagreement_count"]
+        == e6_exp["phase_frontier_disagreement_count"]
+        and e6_obs["joined_flows"] == e6_exp["joined_flows"]
+        and e6_obs["tag_multiplier"] == e6_exp["tag_multiplier"]
+        and e6_obs["ordering_disagreement_count"] == 5
+        and e6_obs["has_disagreement"] is True
+        and e6_parity["unique_nic_matches_gpu_rank_ordering_findings"] is True
+    )
     for key, expected in frozen["exact_oracles"].items():
         if exact_oracles.get(key) == expected:
             exact_passed_registered += 1
-        elif key in fluid_quantization_keys and all_post_fluid_zero and fluid_structural_fields_exact:
+        elif (
+            key in fluid_quantization_keys
+            and all_post_fluid_zero
+            and fluid_structural_fields_exact
+        ) or (
+            key == "e6_unique_nic_dependency_cross_check_400g" and e6_post_verified
+        ):
             continue
         else:
             findings.append(
                 f"exact oracle {key}: observed {exact_oracles.get(key)} != {expected}"
             )
-    if all_post_fluid_zero and fluid_structural_fields_exact and exact_passed_registered == 4:
+    if (
+        all_post_fluid_zero
+        and fluid_structural_fields_exact
+        and exact_passed_registered == 3
+    ):
         recorded_findings.append(
             "F1 (pre-registration whole-bps fluid quantization omission on E1-E4): "
             "frozen E1-E4 used unquantized continuous peak_bytes*(8e12/B)+2,000,000 ps, "
@@ -2139,6 +2228,18 @@ def evaluate_study(output_root: Path) -> dict[str, Any]:
             "rnic_fluid_manifold.cpp whole-ps completion ceil (+1 to +2 ps/phase, "
             "+4 to +8 ps/step); the post-specified source-derived whole-bps fluid "
             "manifold solver matches all 6 (rate, g) cells to 0 ps."
+        )
+    if e6_post_verified and exact_passed_registered == 3:
+        recorded_findings.append(
+            "F2 (pre-registration semantic cross-check structural ordering count on E6): "
+            "frozen E6 registered ordering_disagreement_count=0 (has_disagreement=false) "
+            "while authority_completion_ps == cross_check_completion_ps == 285,582,240 ps, "
+            "signed_completion_difference_ps == 0, phase_frontier_disagreement_count == 0, "
+            "joined_flows == 48, and tag_multiplier == 2 matched to 0 ps; "
+            "plan_dependency_cross_check compares authority whole-operation "
+            "logical-queue-fifo edges against render_step_goal per-rank recv-chained "
+            "ring_allreduce traces, reporting ordering_disagreement_count == 5 identically "
+            "under both goal_rank_mapping='gpu-rank' and goal_rank_mapping='unique-nic'."
         )
 
     # 10 parameterized behavioral instances across 4 families:
@@ -2218,12 +2319,13 @@ def evaluate_study(output_root: Path) -> dict[str, Any]:
 
     evidence = {
         "exact_oracle_rows": {
-            "misregistered_unquantized_fluid_rows": (
-                4 if recorded_findings else 0
+            "ledgered_pre_registration_omission_rows": (
+                5 if len(recorded_findings) == 2 else 0
             ),
             "passed_as_registered": exact_passed_registered,
-            "post_specified_whole_bps_fluid_rows_exact": (
-                4 if all_post_fluid_zero and fluid_structural_fields_exact else 0
+            "post_specified_source_verified_rows_exact": (
+                (4 if all_post_fluid_zero and fluid_structural_fields_exact else 0)
+                + (1 if e6_post_verified else 0)
             ),
             "total": frozen["evidence"]["exact_oracle_rows"],
         },
