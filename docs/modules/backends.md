@@ -507,6 +507,14 @@ backend submodules.
   operations. Explicit framework observations bypass the fallback schedule and
   are enveloped without reconstructing framework policy. JSON-round-tripped
   graphs replay through `render_serial_execution_graph_goal`.
+- `SerialStepLowererConfig.collective_form` and
+  `HtsimStepSinkConfig.collective_form` declare how a step exchanges its expert
+  tokens and where its tensor-parallel ranks split them
+  ([traffic](traffic.md), [results](../../examples/declared_collective_forms_v1/RESULTS.md)).
+  `HtsimStepSink` and `DeviceRuntimeStepSink` also take the form from an adapter
+  through `bind_expert_exchange`. `None` keeps every output byte-identical, and an
+  option that is not modeled for a step with all-gathers is refused before
+  anything runs.
 - `render_step_records_goal` + `StepRecordsGoal`: a recorded run of steps as one
   GOAL trace for a single network simulation. `SerialStepLowerer` prices every
   step and `render_step_goal` renders it; [goal](goal.md) says how the steps are

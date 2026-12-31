@@ -127,13 +127,24 @@ symmetric bypass) to a sink implementing
 disabled the executor binds nothing and the sink keeps the group and precision
 its own configuration declared.
 
+vLLM's default expert backend, `allgather_reducescatter`, gathers the tokens of
+all data-parallel engines, and one engine does not see how many the others
+schedule. It is therefore refused unless `SIMLLM_VLLM_DP_PEERS=mirror` declares
+that each of them schedules as many as this one. `all_gather_form` then derives
+the `StepCollectiveForm` of the model: `SEQUENCE_PARALLELISM_BY_ARCHITECTURE`
+records, for nine architectures of the pinned version, whether the model code
+splits the tokens over the tensor-parallel ranks around the expert block, around
+the whole decoder layer, or not at all. The executor binds the group and the form
+to a sink implementing `ExpertExchangeStepSink.bind_expert_exchange`, as
+`HtsimStepSink` and `DeviceRuntimeStepSink` do ([results](../../examples/declared_collective_forms_v1/RESULTS.md)).
+
 Timing has two modes: `paced` (sleep the simulated latency, stock vLLM
 metrics stay meaningful) and `virtual` (return immediately, report sim-native
 metrics). Configuration that no vLLM flag carries comes from `SIMLLM_VLLM_*`
 environment variables (`MODE`, `KV_MEMORY_BYTES`, `GPU`, `PEAK_FLOPS`,
 `MEM_BANDWIDTH`, `EFFICIENCY`, `HOST_INIT_PS`, `TOKEN_ID`, `STEP_RECORDS`,
-`STEP_RESULTS`, `VIRTUAL_STATS`, `GPUS_PER_NODE`, `REPLAY_RUN`), documented in
-the executor module docstring. Objects (a
+`STEP_RESULTS`, `VIRTUAL_STATS`, `GPUS_PER_NODE`, `DP_PEERS`, `REPLAY_RUN`),
+documented in the executor module docstring. Objects (a
 provider, a host model, a sink) go through `configure()`, which reaches the
 executor only when the engine core runs in the same process (`LLM(...)`, or
 `VLLM_ENABLE_V1_MULTIPROCESSING=0`). Call `reset_configuration()` between
@@ -1265,3 +1276,16 @@ so its frozen bytes keep the name and no new task may take it.
   files for all of them, and the stat logger refuses the combination. Give every
   replica files of its own and every logger the matching pair. A single replica
   keeps the names as given.
+
+- VLLM-56 (Completeness; P2; L): deployments beyond the derived all-gather form.
+  Four are refused: prefill context parallelism, which changes the groups; an
+  architecture whose split of the tokens has not been read; LoRA adapters, which
+  add an adapter index of 4 bytes to every token; and quantized activations,
+  which send one-byte vectors with their scales. Two are not. The TRT-LLM kernels
+  that vLLM prefers on Blackwell send the scores of all experts instead of the
+  selected ones: with 128 experts and 8 selected, 256 bytes per token in place of
+  64. And without expert parallelism several engines still gather their tokens,
+  because vLLM then shards every expert over all of them; the executor warns and
+  prices neither that traffic nor the work on the tokens of the others. Each needs
+  the bytes and the groups of the pinned code as its check, and the forms that are
+  derived today must stay as they are.

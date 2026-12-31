@@ -335,8 +335,8 @@ references do not impose their original transient scope on later users.
 - **Traffic model**: consumes three inputs: a *collective trace*
   (`simllm-collective-trace-v1`, one JSONL record per op: step, layer, op,
   group type, group global ranks, send counts, element bytes, hidden size,
-  placement epoch, release time), the placement manifest, and the fabric
-  manifest. For
+  placement epoch, release time, and optionally the routing bytes that travel
+  with a vector), the placement manifest, and the fabric manifest. For
   MoE, the static map `expert_owners[layer][global_expert_id]` (a list of
   ranks) turns routed tokens into all-to-allv destinations (per placement
   epoch). Semantic collectives are expanded into the algorithm actually
