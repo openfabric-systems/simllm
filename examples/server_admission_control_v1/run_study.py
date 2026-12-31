@@ -23,7 +23,6 @@ from simllm.adapters.vllm import (
     reset_configuration,
 )
 from simllm.core import (
-    PS_PER_SECOND,
     SERVER_ADMISSION_CONTROL_AUTHORITY,
     BookkeepingLedger,
     BookkeepingScope,
@@ -56,6 +55,7 @@ from simllm.core import (
     bookkeeping_ledger_v3_to_json,
     project_request_queue_breakdowns,
 )
+from simllm.core.admission_control import PS_PER_SECOND
 from simllm.preplay import (
     ForwardPhase,
     PreplayTrace,
