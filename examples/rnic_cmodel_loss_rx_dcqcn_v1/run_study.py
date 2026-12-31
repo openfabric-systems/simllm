@@ -258,7 +258,7 @@ def _check_probe_row_health(row: dict[str, int | str]) -> bool:
     return (
         int(row["errors"]) == 0
         and int(row["late_releases"]) == 0
-        and int(row["rp_cnp_ignored"]) == 0
+        and int(row.get("rp_cnp_ignored", 0)) == 0
         and int(row["np_ecn_marked"]) == 0
         and int(row["local_ack_timeout_err"]) == 0
         and int(row["rx_discards_rate"]) == 0
