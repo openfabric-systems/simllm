@@ -374,7 +374,8 @@ slots, and reproduces every live DGX cell identically with the bound fabric.
   join enforced under `gpu-rank` once every backend double returns one row
   per message, and a full-population expert-parallel option threaded through
   the lowerer and the sink. Absent selection must keep every current artifact
-  byte identical. CORE-14 owns the coarse runtime's affinity.
+  byte identical. `CoarseDeviceProfile.from_manifests` consumes the same
+  placement and fabric manifests for coarse runtime affinity (CORE-14 closed).
 
 - PLACE-8 (Completeness; P2; S): uneven per-rank expert ownership in the
   step-sink consumers. A declared layout whose expert count `DP x TP` does
