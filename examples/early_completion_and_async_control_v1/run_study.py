@@ -557,7 +557,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
                 gpu=GPU_ENVELOPES["b100"],
                 host_model=HostInitiationModel.ideal(),
                 num_goal_ranks=8,
-                flow_session=_flow_cfg(frozen, rate_bps),
+                flow_session=None if emit_breakdown else _flow_cfg(frozen, rate_bps),
                 emit_packet_breakdown=emit_breakdown,
             ),
             request_metric_reducer=red,
@@ -1058,8 +1058,10 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
     pb.validate_result(res_bd)
     b2_3_ok = (
         pb.breakdown.operation_latency_ps == res_bd.step_latency_ps == 16_332_800
-        and len(sink_bd.locality_outcomes[0].composed_phase_service_ps) == 4
-        and sum(sink_bd.locality_outcomes[0].composed_phase_service_ps) == 25_832_000
+        and sink_bd.locality_outcomes[0].graph_artifact_count == 4
+        and sink_bd.locality_outcomes[0].artifact_count == 2
+        and len(sink_bd.locality_outcomes[0].composed_phase_service_ps) == 2
+        and sum(sink_bd.locality_outcomes[0].composed_phase_service_ps) == 16_332_800
     )
 
     # --- B3: CORE-30 destination readiness sweep, witness crossover, and bandwidth scaling ---
