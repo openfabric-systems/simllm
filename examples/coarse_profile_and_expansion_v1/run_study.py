@@ -33,11 +33,6 @@ from simllm.core import (
     MAX_GOAL_TAG,
     CoarseDeviceProfile,
     CoarseDeviceRuntime,
-    CollectivePlan,
-    CollectivePlanAction,
-    CollectivePlanActionKind,
-    CollectivePlanExtent,
-    CollectivePlanRound,
     CollectiveWork,
     ComputeWork,
     ControlMode,
@@ -53,7 +48,6 @@ from simllm.core import (
     RequestBookkeeper,
     ResourceKind,
     collective_goal_tags,
-    collective_plan_integrity_sha256,
     control_goal_tag_bases,
     execution_result_to_json,
     ring_shard_bytes,
@@ -873,92 +867,23 @@ def run_campaign(output_dir: Path) -> dict[str, Any]:
         allow_wide_goal_tags=True,
     )
 
-    high_rounds = (
-        CollectivePlanRound(0, 1_001_500, "tp:round-0"),
-        CollectivePlanRound(1, 1_001_501, "tp:round-1"),
-    )
-    high_extents = (
-        CollectivePlanExtent(
-            "plan-high:e0", 0, 0, 8, 8, "plan-high:r0:0:s", "plan-high:r0:8:r"
-        ),
-        CollectivePlanExtent(
-            "plan-high:e1", 0, 8, 0, 8, "plan-high:r0:8:s", "plan-high:r0:0:r"
-        ),
-        CollectivePlanExtent(
-            "plan-high:e2", 1, 0, 8, 8, "plan-high:r1:0:s", "plan-high:r1:8:r"
-        ),
-        CollectivePlanExtent(
-            "plan-high:e3", 1, 8, 0, 8, "plan-high:r1:8:s", "plan-high:r1:0:r"
-        ),
-    )
-    high_actions = (
-        CollectivePlanAction(
-            "plan-high:r0:0:s", 0, CollectivePlanActionKind.SEND, "plan-high:e0"
-        ),
-        CollectivePlanAction(
-            "plan-high:r0:8:r", 8, CollectivePlanActionKind.RECEIVE, "plan-high:e0"
-        ),
-        CollectivePlanAction(
-            "plan-high:r0:8:s", 8, CollectivePlanActionKind.SEND, "plan-high:e1"
-        ),
-        CollectivePlanAction(
-            "plan-high:r0:0:r", 0, CollectivePlanActionKind.RECEIVE, "plan-high:e1"
-        ),
-        CollectivePlanAction(
-            "plan-high:r1:0:s",
+    high_plan = plan_execution_graph_collectives(
+        ExecutionGraph(
+            "tmp-plan-high",
             0,
-            CollectivePlanActionKind.SEND,
-            "plan-high:e2",
-            ("plan-high:r0:0:r",),
-        ),
-        CollectivePlanAction(
-            "plan-high:r1:8:r",
-            8,
-            CollectivePlanActionKind.RECEIVE,
-            "plan-high:e2",
-            ("plan-high:r0:8:r",),
-        ),
-        CollectivePlanAction(
-            "plan-high:r1:8:s",
-            8,
-            CollectivePlanActionKind.SEND,
-            "plan-high:e3",
-            ("plan-high:r0:8:r",),
-        ),
-        CollectivePlanAction(
-            "plan-high:r1:0:r",
             0,
-            CollectivePlanActionKind.RECEIVE,
-            "plan-high:e3",
-            ("plan-high:r0:0:r",),
+            (
+                ExecutionOperation(
+                    "plan-high",
+                    0,
+                    "nccl",
+                    CollectiveWork("all-reduce", (0, 8), 16, "ring", "tp"),
+                ),
+            ),
         ),
-    )
-    draft_plan = CollectivePlan(
-        operation_id="plan-high",
-        collective="all-reduce",
-        algorithm="ring",
-        channel_id="tp",
-        rank_order=(0, 8),
-        payload_bytes=16,
-        pair_payload_bytes=(),
-        request_pair_payload_bytes=(),
-        rounds=high_rounds,
-        actions=high_actions,
-        extents=high_extents,
-        entry_action_ids=(
-            (0, ("plan-high:r0:0:s", "plan-high:r0:0:r")),
-            (8, ("plan-high:r0:8:r", "plan-high:r0:8:s")),
-        ),
-        terminal_action_ids=(
-            (0, ("plan-high:r1:0:s", "plan-high:r1:0:r")),
-            (8, ("plan-high:r1:8:r", "plan-high:r1:8:s")),
-        ),
-        integrity_sha256="0" * 64,
-    )
-    high_plan = replace(
-        draft_plan,
-        integrity_sha256=collective_plan_integrity_sha256(draft_plan),
-    )
+        base_tag=1_001_500,
+        allow_wide_goal_tags=True,
+    ).collective_plans[0]
     g_e5 = ExecutionGraph(
         "wide-tags-e5",
         0,
