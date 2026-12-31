@@ -1529,7 +1529,11 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
 
     # R7: Tampered destination RuntimeCriticalSegment rejected by CompletionReducer.
     bad_ctrl_segs = tuple(
-        replace(s, started_at_ps=s.started_at_ps + 500)
+        replace(
+            s,
+            predecessor_operation_id="src_prep",
+            predecessor_participant_rank=0,
+        )
         if s.participant_rank == 8
         else s
         for s in ctrl_rec.critical_segments
