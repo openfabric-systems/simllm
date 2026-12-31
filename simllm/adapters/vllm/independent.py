@@ -13,10 +13,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from simllm.adapters.vllm._version import PINNED_VLLM_VERSION
-from simllm.adapters.vllm.pd_connector import SimPdProducerRetentionHandle
 from simllm.backends.step_sink import (
     DeferredStepPrice,
     DynamicDeferredStep,
@@ -31,6 +30,9 @@ from simllm.core.engine_steps import (
 )
 from simllm.core.step import StepResult
 from simllm.core.value_snapshot import value_snapshot
+
+if TYPE_CHECKING:
+    from simllm.adapters.vllm.pd_connector import SimPdProducerRetentionHandle
 
 
 def native_value_snapshot(value: object) -> tuple:
