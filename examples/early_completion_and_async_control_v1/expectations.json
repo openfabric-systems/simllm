@@ -55,33 +55,33 @@
       "stepsink_makespan_ps": 16332800
     },
     "E3_async_control_destination_local_readiness_and_timelines": {
-      "dest1_completed_at_ps": 58609,
-      "dest1_eligible_at_ps": 22000,
-      "dest1_submitted_at_ps": 5500,
-      "dest8_completed_at_ps": 133120,
-      "dest8_eligible_at_ps": 51000,
-      "dest8_submitted_at_ps": 5500,
-      "physical_completed_at_ps": 133120,
+      "dest1_completed_at_ps": 58809,
+      "dest1_eligible_at_ps": 22200,
+      "dest1_submitted_at_ps": 5700,
+      "dest8_completed_at_ps": 133320,
+      "dest8_eligible_at_ps": 51200,
+      "dest8_submitted_at_ps": 5700,
+      "physical_completed_at_ps": 133320,
       "segment_0_predecessor": [
         "src_prep",
         0
       ],
-      "segment_0_started_at_ps": 5000,
+      "segment_0_started_at_ps": 5200,
       "segment_1_predecessor": [
         "dst_local_1",
         1
       ],
-      "segment_1_started_at_ps": 22000,
+      "segment_1_started_at_ps": 22200,
       "segment_8_predecessor": [
         "dst_remote_8",
         8
       ],
-      "segment_8_started_at_ps": 51000,
-      "source_logical_completed_at_ps": 5500
+      "segment_8_started_at_ps": 51200,
+      "source_logical_completed_at_ps": 5700
     },
     "E4_async_control_downstream_consumer_and_reducer_conservation": {
       "dst8_chain_control_ps": 1000,
-      "dst8_chain_kernel_ps": 60000,
+      "dst8_chain_kernel_ps": 60400,
       "dst8_chain_nic_ps": 82120,
       "dst8_chain_queue_ps": 0,
       "dst8_chain_segments": [
@@ -98,19 +98,19 @@
           8
         ]
       ],
-      "dst8_chain_ttft_ps": 143120,
-      "src_chain_quiesced_at_ps": 143120,
-      "src_chain_ttft_ps": 15500
+      "dst8_chain_ttft_ps": 143520,
+      "src_chain_quiesced_at_ps": 143520,
+      "src_chain_ttft_ps": 15900
     },
     "E5_source_dominated_witness_and_off_path_identity": {
       "non_local_async_control_byte_identical": true,
-      "source_dominated_dest8_completed_at_ps": 122620,
-      "source_dominated_dest8_eligible_at_ps": 40500,
+      "source_dominated_dest8_completed_at_ps": 122820,
+      "source_dominated_dest8_eligible_at_ps": 40700,
       "source_dominated_segment_8_predecessor": [
         "src_prep",
         0
       ],
-      "source_dominated_segment_8_started_at_ps": 40000,
+      "source_dominated_segment_8_started_at_ps": 40200,
       "sync_control_byte_identical": true
     }
   },

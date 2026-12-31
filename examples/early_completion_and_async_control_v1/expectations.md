@@ -99,23 +99,24 @@ reported in strictly separate denominators.
   exact `25,832,000 ps` (`9,499,200 ps` excluded background drain).
 - `E3`: On `CoarseDeviceProfile(launch_service_ps=1_000, control_service_ps=500, completion_delivery_ps=200)`,
   asynchronous `ControlWork("notify", (1, 8), 4_096)` on rank `0` with
-  participant-local predecessors `src_prep` (`5,000 ps` on rank `0`),
-  `dst_local_1` (`22,000 ps` on rank `1`), and `dst_remote_8` (`51,000 ps` on
-  rank `8`) completes logically on rank `0` at `5,500 ps`, gates destination `1`
-  NVLink transfer at `22,000 -> 58,609 ps` (`witness = ("dst_local_1", 1)`), and
-  gates destination `8` RNIC WQE at `51,000 -> 133,120 ps`
-  (`witness = ("dst_remote_8", 8)`, `physical_completed_at_ps = 133,120 ps`).
-- `E4`: Downstream `src_after` (`10,000 ps` on rank `0`, `depends_on=("async_ctrl",)`)
-  reduces to `TTFT = 15,500 ps` with `quiesced_at_ps = 143,120 ps`, while
-  downstream `dst8_after` (`10,000 ps` on rank `8`,
-  `participant_local_depends_on=("async_ctrl",)`) reduces along
-  `[("dst_remote_8", 8), ("async_ctrl", 8), ("dst8_after", 8)]` to exact
-  `TTFT = 143,120 ps` (`control_ps = 1,000`, `kernel_ps = 60,000`,
+  participant-local predecessors `src_prep` (`5,200 ps` on rank `0` including
+  `200 ps` delivery), `dst_local_1` (`22,200 ps` on rank `1`), and
+  `dst_remote_8` (`51,200 ps` on rank `8`) completes logically on rank `0` at
+  `5,700 ps`, gates destination `1` NVLink transfer at `22,200 -> 58,809 ps`
+  (`witness = ("dst_local_1", 1)`), and gates destination `8` RNIC WQE at
+  `51,200 -> 133,320 ps` (`witness = ("dst_remote_8", 8)`,
+  `physical_completed_at_ps = 133,320 ps`).
+- `E4`: Downstream `src_after` (`10,000 ps` + `200 ps` delivery on rank `0`,
+  `depends_on=("async_ctrl",)`) reduces to `TTFT = 15,900 ps` with
+  `quiesced_at_ps = 143,520 ps`, while downstream `dst8_after` (`10,000 ps` +
+  `200 ps` delivery on rank `8`, `participant_local_depends_on=("async_ctrl",)`)
+  reduces along `[("dst_remote_8", 8), ("async_ctrl", 8), ("dst8_after", 8)]` to
+  exact `TTFT = 143,520 ps` (`control_ps = 1,000`, `kernel_ps = 60,400`,
   `nic_ps = 82,120`, `queue_ps = 0`).
-- `E5`: Reversing readiness so `src_prep` finishes at `40,000 ps` and
-  `dst_remote_8` at `3,000 ps` flips `segment(async_ctrl, 8)`'s causal witness
-  to `("src_prep", 0)` at `40,000 ps` (`eligible = 40,500`,
-  `completed = 122,620 ps`), while synchronous and non-destination-local
+- `E5`: Reversing readiness so `src_prep` finishes at `40,200 ps` and
+  `dst_remote_8` at `3,200 ps` flips `segment(async_ctrl, 8)`'s causal witness
+  to `("src_prep", 0)` at `40,200 ps` (`eligible = 40,700`,
+  `completed = 122,820 ps`), while synchronous and non-destination-local
   asynchronous baselines remain byte-identical.
 
 ### Prospective behavioral families (`12` instances)
