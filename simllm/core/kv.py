@@ -46,7 +46,10 @@ relative to the installed ``vllm`` package root.
 ``READ`` and ``WRITE``
     Physical KV traffic against blocks the request holds.  One block costs
     ``2 * block_size * num_kv_heads * head_dim * dtype_size`` per layer
-    (``vllm/v1/kv_cache_interface.py:203-218``).
+    (``vllm/v1/kv_cache_interface.py:203-218``).  In a pool that is declared
+    by layers, a ``WRITE`` without a layer carries no bytes: it says that the
+    scheduler gave a request new tokens, and every layer then writes and reads
+    them on its own (:mod:`simllm.core.kv_layers`).
 ``RELEASE``
     ``BlockPool.free_blocks`` decrements the reference count and, at zero,
     returns the block to the free queue: hashed blocks keep their content and
@@ -79,6 +82,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from simllm.core.execution import KvCacheAction, KvCacheWork
+from simllm.core.kv_layers import LayerTraffic
 
 #: Versioned name of the accounting report this module produces.
 KV_ACCOUNTING_SCHEMA = "simllm-kv-accounting-v1"
@@ -129,6 +133,11 @@ class KvPoolSpec:
     (``vllm/v1/core/block_pool.py:175``); it never grows at run time.
     ``block_bytes`` is the pool-wide cost of one block across every layer the
     pool serves, i.e. ``num_layers`` times the per-layer page size.
+
+    A pool that declares ``num_layers`` takes its reads and writes layer by
+    layer: each must name its layer and carry that layer's bytes, and a step
+    ends only when every layer has written the new tokens.  Without it an
+    operation moves the bytes of all layers at once and its layer is a label.
     """
 
     pool_id: str
@@ -136,6 +145,7 @@ class KvPoolSpec:
     block_tokens: int
     capacity_blocks: int
     tier: str = "device"
+    num_layers: int | None = None
 
     def __post_init__(self) -> None:
         _require_text("pool_id", self.pool_id)
@@ -148,12 +158,27 @@ class KvPoolSpec:
                 "block_bytes must divide evenly into block_tokens so one token "
                 "has an exact byte cost"
             )
+        if self.num_layers is not None:
+            _require_int("num_layers", self.num_layers, positive=True)
+            if self.bytes_per_token % self.num_layers:
+                raise ValueError(
+                    "the bytes of one token must divide evenly into num_layers so one "
+                    "layer has an exact byte cost"
+                )
 
     @property
     def bytes_per_token(self) -> int:
         """Return the exact byte cost of one token of KV in this pool."""
 
         return self.block_bytes // self.block_tokens
+
+    @property
+    def bytes_per_token_and_layer(self) -> int:
+        """Return what one token costs in one layer of a pool with declared layers."""
+
+        if self.num_layers is None:
+            raise ValueError(f"KV pool {self.pool_id!r} does not declare its layers")
+        return self.bytes_per_token // self.num_layers
 
     @property
     def capacity_bytes(self) -> int:
@@ -257,10 +282,8 @@ class _Block:
     content: bool = False
     tier: str = "device"
     owners: dict[str, int] = field(default_factory=dict)
-
-    @property
-    def ref_count(self) -> int:
-        return sum(self.owners.values())
+    #: the sum of ``owners``
+    ref_count: int = 0
 
     def state(self) -> KvBlockState:
         if self.ref_count > 0:
@@ -274,16 +297,47 @@ class _Block:
             content=self.content,
             tier=self.tier,
             owners=dict(self.owners),
+            ref_count=self.ref_count,
         )
+
+
+#: The counters of a pool, which a copy takes over as they are.
+_COUNTERS = (
+    "live_count",
+    "reclaimable_count",
+    "peak_live_blocks",
+    "allocated_blocks",
+    "released_references",
+    "evicted_blocks",
+    "freed_blocks",
+    "prefix_hit_blocks",
+    "prefix_hit_tokens",
+    "touched_blocks",
+    "retained_blocks",
+    "read_bytes",
+    "write_bytes",
+    "swap_bytes",
+    "transfer_bytes",
+    "recomputed_tokens",
+)
 
 
 @dataclass
 class _PoolState:
-    """Mutable state and cumulative counters of one pool."""
+    """Mutable state and cumulative counters of one pool.
+
+    A copy shares its blocks with the original until one of them changes a block, so a
+    step costs what it touches and not what the pool holds. Every change therefore goes
+    through :meth:`writable` and the methods after it, which also keep the counts of live
+    and reclaimable blocks.
+    """
 
     spec: KvPoolSpec
     blocks: dict[str, _Block] = field(default_factory=dict)
     reservations: dict[str, int] = field(default_factory=dict)
+    layers: LayerTraffic | None = None
+    live_count: int = 0
+    reclaimable_count: int = 0
     peak_live_blocks: int = 0
     allocated_blocks: int = 0
     released_references: int = 0
@@ -299,40 +353,82 @@ class _PoolState:
     transfer_bytes: int = 0
     recomputed_tokens: int = 0
     eviction_causes: dict[str, int] = field(default_factory=dict)
+    #: the blocks that no copy shares with this state
+    _unshared: set[str] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        if self.layers is None and self.spec.num_layers is not None:
+            self.layers = LayerTraffic(self.spec.num_layers, self.spec.block_tokens)
 
     def clone(self) -> _PoolState:
-        copy = _PoolState(spec=self.spec)
-        copy.blocks = {key: block.clone() for key, block in self.blocks.items()}
-        copy.reservations = dict(self.reservations)
-        copy.eviction_causes = dict(self.eviction_causes)
-        for name in (
-            "peak_live_blocks",
-            "allocated_blocks",
-            "released_references",
-            "evicted_blocks",
-            "freed_blocks",
-            "prefix_hit_blocks",
-            "prefix_hit_tokens",
-            "touched_blocks",
-            "retained_blocks",
-            "read_bytes",
-            "write_bytes",
-            "swap_bytes",
-            "transfer_bytes",
-            "recomputed_tokens",
-        ):
+        copy = _PoolState(
+            spec=self.spec,
+            blocks=dict(self.blocks),
+            reservations=dict(self.reservations),
+            layers=None if self.layers is None else self.layers.clone(),
+            eviction_causes=dict(self.eviction_causes),
+        )
+        for name in _COUNTERS:
             setattr(copy, name, getattr(self, name))
+        self._unshared = set()
         return copy
 
+    def writable(self, block_id: str) -> _Block:
+        """Return a block that this state may change."""
+
+        block = self.blocks[block_id]
+        if block_id not in self._unshared:
+            block = block.clone()
+            self.blocks[block_id] = block
+            self._unshared.add(block_id)
+        return block
+
+    def insert(self, block_id: str, request_id: str) -> None:
+        """Give a free block to its first owner."""
+
+        self.blocks[block_id] = _Block(
+            block_id=block_id,
+            tier=self.spec.tier,
+            owners={request_id: 1},
+            ref_count=1,
+        )
+        self._unshared.add(block_id)
+        self.live_count += 1
+
+    def discard(self, block_id: str) -> None:
+        """Drop a block that nobody owns."""
+
+        if self.blocks.pop(block_id).content:
+            self.reclaimable_count -= 1
+        self._unshared.discard(block_id)
+
+    def add_owner(self, block_id: str, request_id: str) -> None:
+        block = self.writable(block_id)
+        if block.ref_count == 0:
+            self.reclaimable_count -= 1
+            self.live_count += 1
+        block.owners[request_id] = block.owners.get(request_id, 0) + 1
+        block.ref_count += 1
+
+    def drop_owner(self, block_id: str, request_id: str) -> _Block:
+        block = self.writable(block_id)
+        held = block.owners[request_id]
+        if held == 1:
+            del block.owners[request_id]
+        else:
+            block.owners[request_id] = held - 1
+        block.ref_count -= 1
+        if block.ref_count == 0:
+            self.live_count -= 1
+            if block.content:
+                self.reclaimable_count += 1
+        return block
+
     def live_blocks(self) -> int:
-        return sum(1 for block in self.blocks.values() if block.ref_count > 0)
+        return self.live_count
 
     def reclaimable_blocks(self) -> int:
-        return sum(
-            1
-            for block in self.blocks.values()
-            if block.ref_count == 0 and block.content
-        )
+        return self.reclaimable_count
 
     def accounting(self) -> KvPoolAccounting:
         live = self.live_blocks()
@@ -425,12 +521,20 @@ class KvLifecycleLedger:
         self,
         operations: Iterable[tuple[str, KvCacheWork]],
     ) -> tuple[KvServiceDemand, ...]:
-        """Observe an ordered batch and return each operation's byte demand."""
+        """Observe an ordered batch and return each operation's byte demand.
 
-        return tuple(
+        In a pool that declares its layers the batch is a whole step: it is refused
+        unless every layer has written every token that the batch gave to a request.
+        """
+
+        demands = tuple(
             self.observe(work, operation_id=operation_id)
             for operation_id, work in operations
         )
+        for pool in self._pools.values():
+            if pool.layers is not None:
+                pool.layers.require_complete()
+        return demands
 
     def observe(self, work: KvCacheWork, *, operation_id: str) -> KvServiceDemand:
         """Apply one observed lifecycle decision and return its byte demand."""
@@ -514,15 +618,20 @@ class KvLifecycleLedger:
             return
         if work.byte_count == 0:
             return
+        token_bytes = (
+            pool.spec.bytes_per_token_and_layer
+            if self._is_of_one_layer(pool, work)
+            else pool.spec.bytes_per_token
+        )
         if tokens is not None:
-            expected = tokens * pool.spec.bytes_per_token
+            expected = tokens * token_bytes
             if work.byte_count != expected:
                 raise ValueError(
                     f"{work.action.value} of {tokens} tokens must move {expected} "
                     f"bytes, not {work.byte_count}"
                 )
         if work.block_ids:
-            ceiling = len(work.block_ids) * pool.spec.block_bytes
+            ceiling = len(work.block_ids) * token_bytes * pool.spec.block_tokens
             if work.byte_count > ceiling:
                 raise ValueError(
                     f"{work.action.value} moves {work.byte_count} bytes through "
@@ -625,9 +734,7 @@ class KvLifecycleLedger:
             else:
                 del pool.reservations[request_id]
         for block_id in block_ids:
-            block = _Block(block_id=block_id, tier=pool.spec.tier)
-            block.owners[request_id] = 1
-            pool.blocks[block_id] = block
+            pool.insert(block_id, request_id)
         pool.allocated_blocks += len(block_ids)
 
     def _observe_bind_prefix(
@@ -665,7 +772,7 @@ class KvLifecycleLedger:
                     f"touch names block {block_id!r} in state {state}; touch takes a "
                     "reclaimable block out of the eviction candidates"
                 )
-            block.owners[request_id] = block.owners.get(request_id, 0) + 1
+            pool.add_owner(block_id, request_id)
         pool.touched_blocks += len(block_ids)
 
     def _observe_retain(
@@ -684,7 +791,7 @@ class KvLifecycleLedger:
                     f"retain names block {block_id!r} in state {state}; retain adds an "
                     "owner to a block that is already live"
                 )
-            block.owners[request_id] = block.owners.get(request_id, 0) + 1
+            pool.add_owner(block_id, request_id)
         pool.retained_blocks += len(block_ids)
 
     def _observe_traffic(
@@ -694,13 +801,27 @@ class KvLifecycleLedger:
         tokens: int | None,
     ) -> None:
         request_id = self._require_request(work)
+        layers = pool.layers
+        if self._is_of_one_layer(pool, work):
+            self._observe_layer(pool, layers, work, tokens)
+            return
         block_ids = self._require_blocks(work)
+        if layers is not None and work.action is not KvCacheAction.TRANSFER:
+            self._require_new_tokens(work, tokens)
         blocks = [
             self._require_owned(pool, block_id, request_id, work.action.value)
             for block_id in block_ids
         ]
         moved_tokens = self._moved_tokens(pool, work, tokens)
         if work.action is KvCacheAction.WRITE:
+            if layers is not None:
+                resident = sum(block.filled_tokens for block in blocks)
+                if resident != work.token_start:
+                    raise ValueError(
+                        f"request {request_id!r} gets new tokens from {work.token_start} "
+                        f"on, but its blocks hold {resident} tokens"
+                    )
+                layers.commit(request_id, block_ids, work.token_start, work.token_end)
             self._fill(pool, blocks, moved_tokens)
             pool.write_bytes += work.byte_count
         elif work.action is KvCacheAction.READ:
@@ -713,6 +834,49 @@ class KvLifecycleLedger:
             pool.read_bytes += work.byte_count
         else:
             pool.transfer_bytes += work.byte_count
+
+    @staticmethod
+    def _is_of_one_layer(pool: _PoolState, work: KvCacheWork) -> bool:
+        return (
+            pool.layers is not None
+            and work.layer is not None
+            and work.action in (KvCacheAction.READ, KvCacheAction.WRITE)
+        )
+
+    @staticmethod
+    def _require_new_tokens(work: KvCacheWork, tokens: int | None) -> None:
+        """Accept an access without a layer only as the scheduler's new tokens."""
+
+        if work.action is not KvCacheAction.WRITE or work.byte_count:
+            raise ValueError(
+                f"{work.action.value} names no layer, but the pool takes its bytes layer "
+                "by layer"
+            )
+        if tokens is None:
+            raise ValueError(
+                "write gives a request new tokens and needs their token interval"
+            )
+
+    @staticmethod
+    def _observe_layer(
+        pool: _PoolState,
+        layers: LayerTraffic,
+        work: KvCacheWork,
+        tokens: int | None,
+    ) -> None:
+        """Account what one layer reads or writes of a request's tokens."""
+
+        if tokens is None or not work.byte_count:
+            raise ValueError(
+                f"{work.action.value} of one layer needs its token interval and its bytes"
+            )
+        access = (work.request_id, work.block_ids, work.token_start, work.token_end, work.layer)
+        if work.action is KvCacheAction.WRITE:
+            layers.write(*access)
+            pool.write_bytes += work.byte_count
+        else:
+            layers.read(*access)
+            pool.read_bytes += work.byte_count
 
     @staticmethod
     def _moved_tokens(
@@ -744,7 +908,10 @@ class KvLifecycleLedger:
             if remaining == 0:
                 break
             room = pool.spec.block_tokens - block.filled_tokens
+            if room == 0 and block.content:
+                continue
             taken = min(room, remaining)
+            block = pool.writable(block.block_id)
             block.filled_tokens += taken
             remaining -= taken
             if block.filled_tokens == pool.spec.block_tokens:
@@ -763,16 +930,14 @@ class KvLifecycleLedger:
         request_id = self._require_request(work)
         block_ids = self._require_blocks(work)
         for block_id in block_ids:
-            block = self._require_owned(pool, block_id, request_id, "release")
-            held = block.owners[request_id]
-            if held == 1:
-                del block.owners[request_id]
-            else:
-                block.owners[request_id] = held - 1
+            self._require_owned(pool, block_id, request_id, "release")
+            block = pool.drop_owner(block_id, request_id)
             if block.ref_count == 0 and not block.content:
-                del pool.blocks[block_id]
+                pool.discard(block_id)
                 pool.freed_blocks += 1
         pool.released_references += len(block_ids)
+        if pool.layers is not None:
+            pool.layers.release(request_id)
 
     def _observe_evict(
         self,
@@ -791,7 +956,7 @@ class KvLifecycleLedger:
                     f"evict names block {block_id!r} in state {state}; only a "
                     "reclaimable block may be reclaimed"
                 )
-            del pool.blocks[block_id]
+            pool.discard(block_id)
         pool.evicted_blocks += len(block_ids)
         pool.eviction_causes[work.cause] = pool.eviction_causes.get(work.cause, 0) + len(
             block_ids
@@ -814,7 +979,7 @@ class KvLifecycleLedger:
                     f"free names block {block_id!r} while {block.ref_count} owners "
                     "still hold it"
                 )
-            del pool.blocks[block_id]
+            pool.discard(block_id)
             removed += 1
         pool.freed_blocks += removed
 
@@ -835,7 +1000,7 @@ class KvLifecycleLedger:
                 raise ValueError(
                     f"swap moves block {block_id!r} to the tier it already occupies"
                 )
-            block.tier = work.cause
+            pool.writable(block_id).tier = work.cause
         pool.swap_bytes += work.byte_count
 
     def _observe_recompute(

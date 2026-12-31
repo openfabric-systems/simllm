@@ -68,6 +68,12 @@ Environment variable            Meaning (default)
                                 ``granite-dbo`` enables the audited Granite
                                 MoE observation producer; ``off`` preserves
                                 the absent-observation path (``off``).
+``SIMLLM_VLLM_KV_SERVICE``      ``per-layer`` makes ``SimWorker`` report the KV
+                                reads and writes of every layer to a step sink
+                                that serves them; ``in-kernel`` leaves the
+                                reads in the time of the kernels and has no
+                                writes (``in-kernel``, see
+                                :mod:`simllm.adapters.vllm.layer_kv`).
 ``SIMLLM_VLLM_POOL_ROLE``       declares this engine instance as ``single``,
                                 ``prefill``, or ``decode`` (``single``).
 ``SIMLLM_VLLM_GPUS_PER_NODE``   GPUs per node in the declared placement that
@@ -148,6 +154,7 @@ from simllm.core import (
     DependencyLevel,
     ExecutionObservations,
     FrameworkLevel,
+    KvPoolSpec,
     PrecisionConfig,
     RequestOutcomeLevel,
     RequestPhase,
@@ -184,6 +191,7 @@ __all__ = [
     "ExpertGroupStepSink",
     "ExpertParallelGeometry",
     "HostModelStepSink",
+    "KvServiceStepSink",
     "ModelDims",
     "MoePrecisionStepSink",
     "ObservationStepSink",
@@ -291,6 +299,23 @@ class HostModelStepSink(Protocol):
         ...
 
 
+@runtime_checkable
+class KvServiceStepSink(Protocol):
+    """A sink that serves the KV reads and writes of every layer.
+
+    It takes them as the observations of a step.
+    """
+
+    @property
+    def kv_pool(self) -> KvPoolSpec | None:
+        """The pool of blocks that the sink accounts for; ``None`` if it serves none."""
+        ...
+
+    def kv_blocks(self) -> tuple[int, int]:
+        """Return how many blocks of the pool are live and how many are reclaimable."""
+        ...
+
+
 StepSink: TypeAlias = LegacyStepSink | ObservationStepSink
 
 
@@ -367,6 +392,10 @@ def _env_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
     raise ValueError(f"{name} must be a boolean, got {value!r}")
 
 
+#: where the reads of the KV cache are charged
+KV_SERVICE_IN_KERNEL = "in-kernel"
+KV_SERVICE_PER_LAYER = "per-layer"
+
 #: what the executor may take the other data-parallel engines to schedule
 DP_PEERS_UNKNOWN = "unknown"
 DP_PEERS_MIRROR = "mirror"
@@ -398,6 +427,7 @@ class SimExecutorConfig:
     step_results_path: str | None = None
     gpus_per_node: int = 8
     dp_peers: str = DP_PEERS_UNKNOWN
+    kv_service: str = KV_SERVICE_IN_KERNEL
 
     def __post_init__(self) -> None:
         if self.mode not in ("virtual", "paced"):
@@ -429,6 +459,19 @@ class SimExecutorConfig:
             raise ValueError(
                 f"SIMLLM_VLLM_DP_PEERS must be {DP_PEERS_UNKNOWN} or "
                 f"{DP_PEERS_MIRROR}, got {self.dp_peers!r}"
+            )
+        if self.kv_service not in (KV_SERVICE_IN_KERNEL, KV_SERVICE_PER_LAYER):
+            raise ValueError(
+                f"SIMLLM_VLLM_KV_SERVICE must be {KV_SERVICE_IN_KERNEL} or "
+                f"{KV_SERVICE_PER_LAYER}, got {self.kv_service!r}"
+            )
+        if (
+            self.kv_service == KV_SERVICE_PER_LAYER
+            and self.observed_schedule != OBSERVED_SCHEDULE_OFF
+        ):
+            raise ValueError(
+                f"kv_service={KV_SERVICE_PER_LAYER!r} observes the KV operations of the serial "
+                f"step; observed_schedule={self.observed_schedule!r} observes another one"
             )
         if not isinstance(self.emit_sampled_request_ids, bool):
             raise TypeError("emit_sampled_request_ids must be a boolean")
@@ -506,6 +549,10 @@ class SimExecutorConfig:
             gpus_per_node=_env_int(env, "SIMLLM_VLLM_GPUS_PER_NODE", 8),
             dp_peers=(
                 _env_str(env, "SIMLLM_VLLM_DP_PEERS", DP_PEERS_UNKNOWN) or DP_PEERS_UNKNOWN
+            ).lower(),
+            kv_service=(
+                _env_str(env, "SIMLLM_VLLM_KV_SERVICE", KV_SERVICE_IN_KERNEL)
+                or KV_SERVICE_IN_KERNEL
             ).lower(),
         )
 
@@ -1781,6 +1828,18 @@ class _SimStepRuntime:
             raise TypeError(
                 "observed_schedule='communicator' requires an ObservationStepSink"
             )
+        if (
+            self.is_authority
+            and config.kv_service == KV_SERVICE_PER_LAYER
+            and (
+                not isinstance(self.step_sink, KvServiceStepSink)
+                or self.step_sink.kv_pool is None
+            )
+        ):
+            raise TypeError(
+                f"kv_service={KV_SERVICE_PER_LAYER!r} requires a KvServiceStepSink with a pool, "
+                "such as a DeviceRuntimeStepSink with kv_service_rate_bps"
+            )
         self.clock = VirtualClock() if clock is None else clock
         if isinstance(self.step_sink, ObservationStepSink):
             self.step_sink.bind_clock(self.clock)
@@ -1893,8 +1952,15 @@ class _SimStepRuntime:
                 time.sleep(result.step_latency_ps / PS_PER_SECOND)
         return result
 
-    def drain(self, scheduler_output: Any) -> bool:
-        """Record an empty completion-bearing step with zero elapsed time."""
+    def drain(
+        self,
+        scheduler_output: Any,
+        observe: Callable[[StepRecord], ExecutionObservations] | None = None,
+    ) -> bool:
+        """Record an empty completion-bearing step with zero elapsed time.
+
+        ``observe`` returns what the framework did in the step besides computing.
+        """
         self._validate_host_model_selection()
         finished = getattr(scheduler_output, "finished_req_ids", ()) or ()
         preempted = getattr(scheduler_output, "preempted_req_ids", None) or ()
@@ -1904,7 +1970,7 @@ class _SimStepRuntime:
         record = translated.record
         result = None
         if isinstance(self.step_sink, ObservationStepSink):
-            result = self.step_sink(record, None)
+            result = self.step_sink(record, None if observe is None else observe(record))
         elif self.step_sink is not None:
             self.step_sink(record)
         if self.is_authority:
@@ -1982,6 +2048,11 @@ class SimExecutor(_ExecutorBase):
             raise ValueError(
                 "observed_schedule='communicator' requires SimWorker, which "
                 "owns SimGroupCoordinator"
+            )
+        if self.config.kv_service == KV_SERVICE_PER_LAYER:
+            raise ValueError(
+                f"kv_service={KV_SERVICE_PER_LAYER!r} requires SimWorker, which has the model "
+                "runner whose layers use the KV cache (VLLM-58)"
             )
         self.precision = precision if precision is not None else _HOOKS.precision
         self.selected_precision_levels = self.selected_framework_precision_levels(

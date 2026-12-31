@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
+from weakref import WeakSet
 
 __all__ = [
     "ORACLE_ENABLE_ENV",
@@ -23,6 +24,8 @@ __all__ = [
     "ORACLE_OBSERVATION_SCHEMA_V2",
     "ORACLE_OBSERVATION_SCHEMA_V3",
     "ORACLE_SCOPE_ENV",
+    "OracleRowFollower",
+    "follow_oracle_rows",
     "mark_oracle_capture_start",
     "mark_oracle_request_mapping",
     "mark_oracle_submission_group",
@@ -43,6 +46,7 @@ _hooks_registered = False
 _registered_kv_detail: str | None = None
 _worker_qualified = False
 _dispatch_qualified = False
+_rows_written = 0
 _active_dispatch_capturer: Any | None = None
 _cpu_layer_ids: dict[int, int] = {}
 _active_cpu_layer_id: ContextVar[int | None] = ContextVar(
@@ -134,7 +138,50 @@ def _log_path() -> Path:
     return path
 
 
+class OracleRowFollower:
+    """The rows that the observer writes from now on, for a reader in the same process.
+
+    :meth:`take` returns each row once and as the sidecar has it. ``first_row`` counts the
+    rows that this process wrote before.
+    """
+
+    def __init__(self) -> None:
+        self.first_row = _rows_written
+        self._rows: list[dict[str, Any]] = []
+
+    def take(self) -> tuple[dict[str, Any], ...]:
+        """Return the rows since the last call."""
+
+        rows, self._rows = tuple(self._rows), []
+        return rows
+
+
+#: a follower gets rows as long as its reader keeps it
+_followers: WeakSet[OracleRowFollower] = WeakSet()
+
+
+def follow_oracle_rows() -> OracleRowFollower:
+    """Follow the v3 rows of this process, which its observer must already record."""
+
+    if not oracle_enabled() or not _hooks_registered:
+        raise RuntimeError(
+            "no KV observer is active in this process: set "
+            f"{ORACLE_ENABLE_ENV}=1, {ORACLE_KV_DETAIL_ENV}=v3, {ORACLE_SCOPE_ENV}=kv and "
+            f"{ORACLE_LOG_ENV}, and let vLLM load its plugins or call register_oracle_hooks()"
+        )
+    for detail in (oracle_kv_detail(), _registered_kv_detail):
+        if detail != "v3":
+            raise RuntimeError(
+                f"the KV observer records level {detail}; only {ORACLE_KV_DETAIL_ENV}=v3 has "
+                "the tokens that each step writes"
+            )
+    follower = OracleRowFollower()
+    _followers.add(follower)
+    return follower
+
+
 def _emit(kind: str, **fields: Any) -> None:
+    global _rows_written
     payload = {
         "schema": _active_schema(),
         "kind": kind,
@@ -158,6 +205,11 @@ def _emit(kind: str, **fields: Any) -> None:
             raise OSError(f"short oracle sidecar write: {written} of {len(encoded)}")
     finally:
         os.close(descriptor)
+    _rows_written += 1
+    if _followers:
+        row = json.loads(encoded)
+        for follower in _followers:
+            follower._rows.append(row)
 
 
 def _request_ids(values: Iterable[str]) -> list[str]:

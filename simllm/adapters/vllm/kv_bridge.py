@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeAlias
 
@@ -1190,11 +1190,38 @@ def _validate_pool_touch_row(
     return blocks, tokens, refs_before, refs_after
 
 
+@dataclass
+class _V3Progress:
+    """What the projection of a sidecar has to remember when more rows will follow."""
+
+    #: the position of the next row in the sidecar
+    next_row: int = 0
+    usable_blocks: int | None = None
+    epoch: int = 0
+    #: the last attempt and the last model step that were seen
+    attempt_id: int = 0
+    runner_epoch: int | None = None
+    #: per request the token after the ones that have a block
+    next_token: dict[str, int] = field(default_factory=dict)
+    #: per scheduler pass its writes, until the model step that did them was seen
+    open_writes: dict[int, list[tuple[str, int, int]]] = field(default_factory=dict)
+
+
 def _normalize_vllm_kv_events_v3(
     normalized: tuple[Mapping[str, Any], ...],
     geometry: VllmKvGeometry,
+    progress: _V3Progress | None = None,
 ) -> VllmKvProjection:
-    for row_index, row in enumerate(normalized):
+    """Project a whole v3 sidecar, or its next rows if ``progress`` says what came before.
+
+    Those next rows must hold whole scheduler passes, since an attempt to reserve blocks is
+    projected with its outcome. ``progress`` changes only if all of them are accepted.
+    """
+
+    more_follows = progress is not None
+    progress = _V3Progress() if progress is None else progress
+    first_row = progress.next_row
+    for row_index, row in enumerate(normalized, first_row):
         if row.get("schema") != ORACLE_OBSERVATION_SCHEMA_V3:
             raise ValueError(
                 f"sidecar row {row_index} mixes schema {row.get('schema')!r} into v3 stream"
@@ -1205,17 +1232,27 @@ def _normalize_vllm_kv_events_v3(
                 f"sidecar row {row_index} has unknown v3 event kind {kind!r}"
             )
 
-    manager = _qualify_manager(normalized, geometry)
-    usable_blocks_raw = manager.get("usable_blocks")
-    usable_blocks = (
-        _positive_int("usable_blocks", usable_blocks_raw)
-        if usable_blocks_raw is not None
-        else geometry.capacity_blocks
-    )
-    if usable_blocks > geometry.capacity_blocks:
-        raise ValueError("usable_blocks cannot exceed configured capacity_blocks")
+    if progress.usable_blocks is None:
+        manager = _qualify_manager(normalized, geometry)
+        usable_blocks_raw = manager.get("usable_blocks")
+        usable_blocks = (
+            _positive_int("usable_blocks", usable_blocks_raw)
+            if usable_blocks_raw is not None
+            else geometry.capacity_blocks
+        )
+        if usable_blocks > geometry.capacity_blocks:
+            raise ValueError("usable_blocks cannot exceed configured capacity_blocks")
+    elif any(row.get("kind") == "kv-manager-qualified" for row in normalized):
+        raise ValueError("a second KV manager started in the middle of a projection")
+    else:
+        usable_blocks = progress.usable_blocks
 
     mapping = _request_mapping(normalized)
+    if mapping and more_follows:
+        raise ValueError(
+            "a request-mapping gives requests other names than the engine's, which a "
+            "projection of a running engine cannot use"
+        )
 
     attempts_by_id: dict[int, dict[str, Any]] = {}
     outcomes_by_id: dict[int, dict[str, Any]] = {}
@@ -1223,9 +1260,9 @@ def _normalize_vllm_kv_events_v3(
     preempted_after_admit: set[int] = set()
     runner_steps: list[dict[str, Any]] = []
     runner_by_epoch: dict[int, dict[str, Any]] = {}
-    last_epoch = 0
+    last_epoch = progress.epoch
 
-    for row_index, row in enumerate(normalized):
+    for row_index, row in enumerate(normalized, first_row):
         kind = row.get("kind")
         if kind in (_V3_EVENT_KINDS | {"pool-step-snapshot", "runner-kv-step"}):
             epoch = _nonnegative_int("allocation_epoch", row.get("allocation_epoch"))
@@ -1237,7 +1274,7 @@ def _normalize_vllm_kv_events_v3(
 
         if kind == "reserve-attempt":
             attempt_id = _positive_int("attempt_id", row.get("attempt_id"))
-            if attempt_id in attempts_by_id:
+            if attempt_id in attempts_by_id or attempt_id <= progress.attempt_id:
                 raise ValueError(f"duplicate reserve attempt_id {attempt_id}")
             attempts_by_id[attempt_id] = {
                 "row_index": row_index,
@@ -1297,7 +1334,7 @@ def _normalize_vllm_kv_events_v3(
                 preempted_after_admit.add(prior_att)
         elif kind == "runner-kv-step":
             epoch_val = _nonnegative_int("allocation_epoch", row.get("allocation_epoch"))
-            if epoch_val in runner_by_epoch:
+            if epoch_val in runner_by_epoch or epoch_val == progress.runner_epoch:
                 raise ValueError(
                     f"duplicate runner-kv-step for allocation_epoch {epoch_val}"
                 )
@@ -1367,7 +1404,9 @@ def _normalize_vllm_kv_events_v3(
         missing = sorted(set(attempts_by_id) - set(outcomes_by_id))
         raise ValueError(f"reserve-attempt rows missing reserve-outcome: {missing}")
 
-    surviving_writes_by_epoch: dict[int, list[tuple[str, int, int]]] = {}
+    surviving_writes_by_epoch = {
+        epoch_val: list(writes) for epoch_val, writes in progress.open_writes.items()
+    }
     for attempt_id in sorted(attempts_by_id):
         info = attempts_by_id[attempt_id]
         att_row = info["row"]
@@ -1440,8 +1479,11 @@ def _normalize_vllm_kv_events_v3(
 
     if runner_steps:
         all_epochs = sorted(set(surviving_writes_by_epoch) | set(runner_by_epoch))
+        if more_follows:
+            # the model step of the last pass is still to come
+            all_epochs = [item for item in all_epochs if item <= max(runner_by_epoch)]
         for epoch_val in all_epochs:
-            expected_writes = surviving_writes_by_epoch.get(epoch_val, [])
+            expected_writes = surviving_writes_by_epoch.pop(epoch_val, [])
             runner_step = runner_by_epoch.get(epoch_val)
             actual_writes = (
                 [
@@ -1460,8 +1502,13 @@ def _normalize_vllm_kv_events_v3(
                     f"allocation_epoch {epoch_val} slot-write schedule {expected_writes} "
                     f"disagrees with runner-kv-step schedule {actual_writes}"
                 )
+    if more_follows and len(surviving_writes_by_epoch) > 1:
+        raise ValueError(
+            f"allocation_epochs {sorted(surviving_writes_by_epoch)} have slot-writes, but no "
+            "runner-kv-step followed them"
+        )
 
-    next_token: dict[str, int] = {}
+    next_token = dict(progress.next_token)
     operations: list[VllmKvOperation] = []
     pool_snapshots: list[dict[str, Any]] = []
     source_event_count = 0
@@ -1502,7 +1549,7 @@ def _normalize_vllm_kv_events_v3(
         )
         return operation_id
 
-    for row_index, row in enumerate(normalized):
+    for row_index, row in enumerate(normalized, first_row):
         kind = row.get("kind")
         if kind == "pool-step-snapshot":
             snap = row.get("pool_snapshot")
@@ -2082,7 +2129,7 @@ def _normalize_vllm_kv_events_v3(
             )
         )
 
-    return VllmKvProjection(
+    projection = VllmKvProjection(
         geometry=geometry,
         operations=tuple(operations),
         source_event_count=source_event_count,
@@ -2092,6 +2139,33 @@ def _normalize_vllm_kv_events_v3(
         pool_snapshots=tuple(pool_snapshots),
         runner_kv_steps=tuple(runner_steps),
     )
+    progress.next_row = first_row + len(normalized)
+    progress.usable_blocks = usable_blocks
+    progress.epoch = last_epoch
+    progress.attempt_id = max(attempts_by_id, default=progress.attempt_id)
+    progress.runner_epoch = max(runner_by_epoch, default=progress.runner_epoch)
+    progress.next_token = next_token
+    progress.open_writes = surviving_writes_by_epoch
+    return projection
+
+
+class VllmKvStream:
+    """Project a v3 sidecar while its engine is running.
+
+    Each call takes the rows since the last one and returns their operations. They have the
+    IDs and the order that :func:`normalize_vllm_kv_events` gives to the finished sidecar.
+    """
+
+    def __init__(self, geometry: VllmKvGeometry, *, first_row: int = 0) -> None:
+        if not isinstance(geometry, VllmKvGeometry):
+            raise TypeError("geometry must be a VllmKvGeometry")
+        self.geometry = geometry
+        self._progress = _V3Progress(next_row=_nonnegative_int("first_row", first_row))
+
+    def feed(self, rows: Iterable[Mapping[str, Any]]) -> VllmKvProjection:
+        """Project the next rows, which must hold whole scheduler passes."""
+
+        return _normalize_vllm_kv_events_v3(tuple(rows), self.geometry, self._progress)
 
 
 def normalize_vllm_kv_events(

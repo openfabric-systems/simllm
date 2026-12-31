@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from simllm.backends.kv_service import require_layer_kv_runtime
 from simllm.backends.step_lowerer import (
     ObservedStepLowerer,
     SerialStepLowererConfig,
@@ -54,6 +55,7 @@ from simllm.core import (
     ExecutionGraph,
     ExecutionObservations,
     ExecutionResult,
+    KvPoolSpec,
     PrecisionConfig,
     ProvenanceAcceptanceStatus,
     ProvenanceTargetBasis,
@@ -341,6 +343,9 @@ class DeviceRuntimeStepSink:
     adapter supplies the same ``VirtualClock`` used to timestamp the
     ``StepRecord``. Observations select traffic binding; ``None`` delegates to
     the serial lowerer through :class:`ObservedStepLowerer`.
+
+    With ``config.kv_service_rate_bps`` the observations are the KV operations of
+    every layer instead, and the runtime accounts for them in its one KV pool.
     """
 
     def __init__(
@@ -391,6 +396,14 @@ class DeviceRuntimeStepSink:
         self._bookkeeping = bookkeeping
         self.lowerer = ObservedStepLowerer(config)
         self.runtime = runtime or CoarseDeviceRuntime()
+        self._kv_pool: KvPoolSpec | None = None
+        if config.kv_service_rate_bps is not None:
+            if device_service_config is not None or provenance_binder is not None:
+                raise ValueError(
+                    "kv_service_rate_bps takes the KV reads out of the provider's time for a "
+                    "layer; device services and their provenance describe whole kernels"
+                )
+            self._kv_pool = require_layer_kv_runtime(config, self.runtime)
         self._loaded_device_models: dict[str, DeviceModel] = {}
         self._loaded_selectors: dict[str, ImplementationSelector] = {}
         if device_service_config is not None:
@@ -549,6 +562,21 @@ class DeviceRuntimeStepSink:
         """The host model shared by observed and serial lowering."""
 
         return self.lowerer.config.host_model
+
+    @property
+    def kv_pool(self) -> KvPoolSpec | None:
+        """The pool whose layers this sink serves; ``None`` if the kernels contain the reads."""
+
+        return self._kv_pool
+
+    def kv_blocks(self) -> tuple[int, int]:
+        """Return how many blocks of :attr:`kv_pool` are live and how many are reclaimable."""
+
+        ledger = self.runtime.kv_ledger
+        if self._kv_pool is None or ledger is None:
+            raise RuntimeError("this sink serves no KV pool")
+        pool = ledger.report().pool(self._kv_pool.pool_id)
+        return pool.live_blocks, pool.reclaimable_blocks
 
     def bind_clock(self, clock: VirtualClock) -> None:
         """Bind the adapter's sole clock before the first step."""

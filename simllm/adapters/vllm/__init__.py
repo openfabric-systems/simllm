@@ -43,6 +43,10 @@ projection and communication timing are intentionally not part of this slice.
 ``SIMLLM_VLLM_VIRTUAL_STATS`` offers it to vLLM
 (:mod:`simllm.adapters.vllm.stat_logger`).
 
+``LayerKvObserver`` follows the KV cache of a ``SimWorker`` engine, so that a
+step sink can serve the reads and writes of every layer.
+``SIMLLM_VLLM_KV_SERVICE`` turns it on (:mod:`simllm.adapters.vllm.layer_kv`).
+
 Environment variables read by the executor (full table in
 :mod:`simllm.adapters.vllm.executor`): ``SIMLLM_VLLM_MODE``,
 ``SIMLLM_VLLM_KV_MEMORY_BYTES``, ``SIMLLM_VLLM_GPU``,
@@ -50,7 +54,8 @@ Environment variables read by the executor (full table in
 ``SIMLLM_VLLM_EFFICIENCY``, ``SIMLLM_VLLM_HOST_INIT_PS``,
 ``SIMLLM_VLLM_TOKEN_ID``, ``SIMLLM_VLLM_STEP_RECORDS``,
 ``SIMLLM_VLLM_STEP_RESULTS``, ``SIMLLM_VLLM_REPLAY_RUN``,
-``SIMLLM_VLLM_GPUS_PER_NODE``, ``SIMLLM_VLLM_VIRTUAL_STATS``.
+``SIMLLM_VLLM_GPUS_PER_NODE``, ``SIMLLM_VLLM_VIRTUAL_STATS``,
+``SIMLLM_VLLM_KV_SERVICE``.
 The worker-only entry gate is ``SIMLLM_VLLM_WORKER_MODE=skeleton``.
 
 Exports are resolved lazily through the module ``__getattr__``, so importing
@@ -106,6 +111,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "ORACLE_OBSERVATION_SCHEMA_V2": ("oracle", "ORACLE_OBSERVATION_SCHEMA_V2"),
     "ORACLE_OBSERVATION_SCHEMA_V3": ("oracle", "ORACLE_OBSERVATION_SCHEMA_V3"),
     "ORACLE_SCOPE_ENV": ("oracle", "ORACLE_SCOPE_ENV"),
+    "OracleRowFollower": ("oracle", "OracleRowFollower"),
+    "follow_oracle_rows": ("oracle", "follow_oracle_rows"),
     "oracle_kv_detail": ("oracle", "oracle_kv_detail"),
     "GroupCoordinatorEvent": ("communicator", "GroupCoordinatorEvent"),
     "GroupCoordinatorObserver": ("communicator", "GroupCoordinatorObserver"),
@@ -114,6 +121,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "SimGroupCoordinator": ("communicator", "SimGroupCoordinator"),
     "GPU_ENVELOPES": ("executor", "GPU_ENVELOPES"),
     "HostModelStepSink": ("executor", "HostModelStepSink"),
+    "KvServiceStepSink": ("executor", "KvServiceStepSink"),
     "ModelDims": ("executor", "ModelDims"),
     "MoePrecisionStepSink": ("executor", "MoePrecisionStepSink"),
     "ObservationStepSink": ("executor", "ObservationStepSink"),
@@ -150,12 +158,14 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "VllmKvGeometry": ("kv_bridge", "VllmKvGeometry"),
     "VllmKvProjection": ("kv_bridge", "VllmKvProjection"),
     "VllmKvReserveDecision": ("kv_bridge", "VllmKvReserveDecision"),
+    "VllmKvStream": ("kv_bridge", "VllmKvStream"),
     "normalize_vllm_kv_events": ("kv_bridge", "normalize_vllm_kv_events"),
     "read_vllm_kv_sidecar": ("kv_bridge", "read_vllm_kv_sidecar"),
     "vllm_kv_projection_to_json": (
         "kv_bridge",
         "vllm_kv_projection_to_json",
     ),
+    "LayerKvObserver": ("layer_kv", "LayerKvObserver"),
     "step_kernel": ("executor", "step_kernel"),
     "translate_scheduler_output": ("executor", "translate_scheduler_output"),
     "step_records_to_json": ("executor", "step_records_to_json"),
@@ -297,11 +307,14 @@ __all__ = [
     "GroupCoordinatorEvent",
     "GroupCoordinatorObserver",
     "HostModelStepSink",
+    "KvServiceStepSink",
+    "LayerKvObserver",
     "MirroredCall",
     "ModelDims",
     "MoePrecisionStepSink",
     "NativeScheduledTokens",
     "ObservationStepSink",
+    "OracleRowFollower",
     "PlacementExporter",
     "ReplayServingSnapshot",
     "ReplayTokenSource",
@@ -326,6 +339,7 @@ __all__ = [
     "VllmKvGeometry",
     "VllmKvProjection",
     "VllmKvReserveDecision",
+    "VllmKvStream",
     "VllmNativeStepCapture",
     "VllmNativeStepCaptureStream",
     "VllmPdActiveRun",
@@ -349,6 +363,7 @@ __all__ = [
     "expert_group_ranks",
     "expert_parallel_geometry",
     "fabricate_sampled_tokens",
+    "follow_oracle_rows",
     "latest_executor",
     "latest_worker",
     "manifest_from_worker_entries",
