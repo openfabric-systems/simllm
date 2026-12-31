@@ -631,7 +631,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
     geom = KvHandoffGeometry(24, 8, 64, 2)
     p8 = _prompt_tokens(8, offset=0)
     p16 = _prompt_tokens(16, offset=0)
-    p16_alt = _prompt_tokens(16, offset=16)
+    p16_alt = tuple((tok + 17) % 30_000 + 100 for tok in p16)
 
     def _obs_guard(phase: str, engine: Any, _state: dict[str, Any]) -> None:
         clk = getattr(engine.executor, "clock", None)
@@ -779,13 +779,6 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         r.decode_token_ids for r in res_e1_ind.requests
     ] == [r.decode_token_ids for r in res_e1_ser.requests]
     g2_ok = not dep_mismatches and e1_pass and comp_tokens_match
-    g3_ok = (
-        vllm.__version__ == nat_env["vllm_version"]
-        and inproc_ok
-        and cfg_sha == nat_env["model_config_sha256"]
-        and not torch.cuda.is_available()
-        or not torch.cuda.is_initialized()
-    )
     g3_ok = (
         vllm.__version__ == nat_env["vllm_version"]
         and inproc_ok
