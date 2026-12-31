@@ -631,6 +631,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
     geom = KvHandoffGeometry(24, 8, 64, 2)
     p8 = _prompt_tokens(8, offset=0)
     p16 = _prompt_tokens(16, offset=0)
+    p32 = p16 + tuple((tok + 31) % 30_000 + 200 for tok in p16)
     p16_alt = tuple((tok + 17) % 30_000 + 100 for tok in p16)
 
     def _obs_guard(phase: str, engine: Any, _state: dict[str, Any]) -> None:
@@ -1382,7 +1383,10 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         return emitted
 
     def _run_prefix_reset_case(
-        label: str, *, do_reset: bool
+        label: str,
+        *,
+        do_reset: bool,
+        prompt_tokens: tuple[int, ...] = p16,
     ) -> dict[str, Any]:
         clk = VirtualClock()
         comp = IndependentCompositionPolicy(
@@ -1415,12 +1419,16 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             bridge = NativeEngineCompletion(
                 eng, rt, observer=_obs_guard, composition=comp
             )
-            # Step 0: r0 populates 1 prefix-cached 16-token block at 114,936,000 ps.
-            eng.llm.llm_engine.add_request("r0", list(p16), sp1, arrival_time=0.0)
+            # Step 0: r0 populates prefix-cached 16-token block(s).
+            eng.llm.llm_engine.add_request(
+                "r0", list(prompt_tokens), sp1, arrival_time=0.0
+            )
             _drive_bridge_until_idle(rt, bridge)
-            assert clk.now_ps == 114_936_000
+            t_after_r0 = clk.now_ps
+            if len(prompt_tokens) == 16:
+                assert t_after_r0 == 114_936_000
 
-            # Step 1: r1 (distinct 16 tokens) runs [114,936,000, 229,872,000).
+            # Step 1: r1 (distinct 16 tokens) runs while reset is staged mid-step.
             eng.llm.llm_engine.add_request(
                 "r1",
                 list(p16_alt),
@@ -1428,7 +1436,12 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                 arrival_time=clk.now_ps / 1_000_000_000_000,
             )
             rcpt1 = bridge.submit(lambda _o, _r: None)
-            rt.advance_to(150_000_000)
+            reset_at_ps = (
+                150_000_000
+                if len(prompt_tokens) == 16
+                else t_after_r0 + 35_064_000
+            )
+            rt.advance_to(reset_at_ps)
             if do_reset:
                 alloc_b = _nonnull_allocated_blocks(eng)
                 eng.llm.llm_engine.reset_prefix_cache()
@@ -1441,12 +1454,12 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             rt.complete_due()
             _drive_bridge_until_idle(rt, bridge)
 
-            # r2 (matching p16) tests whether prefix cache was reset at 229,872,000 ps.
+            # r2 (matching prompt_tokens) tests whether prefix cache was reset at t_due.
             rec_idx_before_r2 = len(eng.executor.step_records)
             res_idx_before_r2 = len(eng.executor.step_results)
             eng.llm.llm_engine.add_request(
                 "r2",
-                list(p16),
+                list(prompt_tokens),
                 sp1,
                 arrival_time=clk.now_ps / 1_000_000_000_000,
             )
@@ -1476,8 +1489,13 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
             "reset_resolutions": resets,
         }
 
-    e5_res = _run_prefix_reset_case("reset", do_reset=True)
-    b32_hit = _run_prefix_reset_case("no_reset_hit", do_reset=False)
+    e5_res = _run_prefix_reset_case("reset", do_reset=True, prompt_tokens=p16)
+    b32_reset = _run_prefix_reset_case(
+        "b32_reset", do_reset=True, prompt_tokens=p32
+    )
+    b32_hit = _run_prefix_reset_case(
+        "no_reset_hit", do_reset=False, prompt_tokens=p32
+    )
     rr0 = e5_res["reset_resolutions"][0]
     e5_obs = {
         "early_cache_releases": e5_res["early_cache_releases"],
@@ -1489,8 +1507,8 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
     }
     e5_pass = e5_obs == e5_exp
     b3_2_ok = (
-        e5_res["r2_scheduled_tokens"] > b32_hit["r2_scheduled_tokens"]
-        and e5_res["r2_step_latency_ps"] > b32_hit["r2_step_latency_ps"]
+        b32_reset["r2_scheduled_tokens"] > b32_hit["r2_scheduled_tokens"]
+        and b32_reset["r2_step_latency_ps"] > b32_hit["r2_step_latency_ps"]
     )
 
     # B3.3: reset_prefix_cache(reset_running_requests=True) mid-step preempts at t_due and recomputes.
@@ -1582,6 +1600,8 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
     sampled_max_rss = max(sampled_max_rss, _current_rss_bytes())
 
     # --- B4: Shared collective fabric dynamic cancellation and post-failure recovery ---
+    dims_b4 = replace(granite, num_layers=2)
+
     def _run_b4_shared_fabric(
         label: str,
         *,
@@ -1597,7 +1617,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
         endpoints = {eid: (0, 1, 2, 3) for eid in active_engines}
         offsets = {eid: idx * 100_000 for idx, eid in enumerate(active_engines)}
         fab = SharedCollectiveFabricRuntime(
-            _flow_cfg(frozen, 4, 400_000_000_000, budget_ps=2_000_000_000),
+            _flow_cfg(frozen, 4, 100_000_000_000, budget_ps=2_000_000_000),
             (str(rnic_bin), "--flow-session"),
             session_id=f"b4-{label}",
             engine_endpoints=endpoints,
@@ -1626,14 +1646,14 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                     model=nat_env["checkpoint"],
                     revision=nat_env["checkpoint_revision"],
                     workdir=output_dir / f"work/b4_{label}",
-                    dims=granite,
+                    dims=dims_b4,
                     clock=clk,
                     tp_size=4,
-                    max_model_len=32,
-                    num_gpu_blocks=32,
+                    max_model_len=64,
+                    num_gpu_blocks=64,
                     max_num_seqs=1,
                     sink_profile="rnic-nn",
-                    linkspeed_bps=400_000_000_000,
+                    linkspeed_bps=100_000_000_000,
                     use_shared_fabric=True,
                     reducer=red,
                 )
@@ -1645,9 +1665,15 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                     composition=comp_b4,
                     shared_fabric=fab,
                 )
-                iid = eng.llm.llm_engine.add_request(
-                    f"{eid}-req", list(p8), sp2, arrival_time=0.0
-                )
+                if eid == "e0":
+                    iid = eng.llm.llm_engine.add_request(
+                        "e0-req", list(p8), sp2, arrival_time=0.0
+                    )
+                else:
+                    eng.llm.llm_engine.engine_core.engine_core.scheduler.max_num_batched_tokens = 16
+                    iid = eng.llm.llm_engine.add_request(
+                        "e1-req", list(p32), sp2, arrival_time=0.0
+                    )
                 red.register_arrival(iid, 0)
 
             cancelled_done = False
@@ -1729,21 +1755,21 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
 
     b4_iso_pre = _run_b4_shared_fabric("iso_pre", active_engines=("e0",))
     b4_cont_pre = _run_b4_shared_fabric(
-        "cont_pre", active_engines=("e0", "e1")
+        "cont_pre", active_engines=("e1", "e0")
     )
     b4_canc_e1 = _run_b4_shared_fabric(
         "canc_e1",
-        active_engines=("e0", "e1"),
-        cancel_e1_at_ps=20_000_000,
+        active_engines=("e1", "e0"),
+        cancel_e1_at_ps=10_000_000,
     )
     b4_fail = _run_b4_shared_fabric(
         "fail_mid",
-        active_engines=("e0", "e1"),
-        fail_at_ps=20_000_000,
+        active_engines=("e1", "e0"),
+        fail_at_ps=10_000_000,
     )
     b4_iso_post = _run_b4_shared_fabric("iso_post", active_engines=("e0",))
     b4_cont_post = _run_b4_shared_fabric(
-        "cont_post", active_engines=("e0", "e1")
+        "cont_post", active_engines=("e1", "e0")
     )
     sampled_max_rss = max(sampled_max_rss, _current_rss_bytes())
 
@@ -2317,7 +2343,7 @@ def run_campaign(output_dir: Path, rnic_bin: Path) -> dict[str, Any]:
                     "multiseq4_step1_cancel0_ps": b31_c0[
                         "decode_step_latencies"
                     ][1],
-                    "prefix_reset_r2_step_ps": e5_res["r2_step_latency_ps"],
+                    "prefix_reset_r2_step_ps": b32_reset["r2_step_latency_ps"],
                     "prefix_hit_r2_step_ps": b32_hit["r2_step_latency_ps"],
                     "reset_running_finish_ps": t_reset_running,
                     "no_reset_running_finish_ps": t_no_reset_running,
