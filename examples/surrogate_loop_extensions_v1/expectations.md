@@ -91,7 +91,7 @@ All eight exact-oracle rows require `0 ps`, `0 B`, and `0` token residual:
   `1,000,000 ps` per step), `FCFS` serves `[r_long, r_mid, r_short]` (`r_short` at
   `3,000,000 ps`) while `SRP` serves `[r_short, r_mid, r_long]` (`r_short` at
   `1,000,000 ps`). Under `FULL_ISL` with `num_kv_blocks = 4` (`3` usable blocks,
-  `max_num_seqs = 2`) where `r_anchor` (`16` tokens, `out=2`) occupies `1` block
+  `max_num_seqs = 2`) where `r_anchor` (`15` tokens, `out=2`, `15 + 1 = 16` tokens) occupies `1` block
   over `[0, 2,000,000] ps`, when `r_over` (`48` tokens = `3` blocks,
   `priority = -10`) and `r_fit` (`32` tokens = `2` blocks, `priority = 0`)
   arrive at `1,000,000 ps`, mandatory `can_allocate` excludes `r_over` before
