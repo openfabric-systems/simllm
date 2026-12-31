@@ -464,10 +464,12 @@ fidelity plan).
       VLLM-42), concurrent SGLang disaggregated load-surface qualification
       and the bufferless native SGLang P/D connector (SGL-33, SGL-35,
       SGL-36), live 56-engine / 448-worker host-scale retention
-      (CORE-52), independent-engine completion timing (CORE-68), and
-      shared-resource independent engine composition with native
-      producer-buffer retention and multi-sequence/replay/paced extensions
-      (CORE-70) have landed; kernel-cycle lookup pricing (CORE-53) remains
+      (CORE-52), independent-engine completion timing (CORE-68),
+      pending-step cancellation, deferred cache reset and fail-closed
+      recovery (CORE-69), and shared-resource independent engine composition
+      with native producer-buffer retention and multi-sequence/replay/paced
+      extensions (CORE-70) have landed; kernel-cycle lookup pricing (CORE-53)
+      remains
 - [ ] M7 (in progress): the rest of the RNIC module set and deep
       model-runner coupling. The composition entry point, the PCIe/DMA
       slice, virtual host memory, the three submission shapes including

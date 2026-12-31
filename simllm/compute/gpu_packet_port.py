@@ -356,6 +356,35 @@ class GpuPeerPacketSession:
         self._drained_result = result
         return result
 
+    def abort(self, at_ps: int | None = None) -> None:
+        """Drop any in-flight packet attempts and extents cleanly on failure abort."""
+        abort_ps = self.now_ps if at_ps is None else max(self.now_ps, at_ps)
+        self._engine._events.clear()
+        self._visibility_callbacks.clear()
+        for ledger in self._ledgers.values():
+            ts = max(abort_ps, ledger._last_callback_at_ps)
+            for attempt in list(ledger._attempts.values()):
+                if not attempt.terminal:
+                    ts = max(ts, attempt.last_time_ps)
+                    dropped = replace(
+                        attempt.first,
+                        event_kind="dropped",
+                        event_time_ps=ts,
+                    )
+                    ledger.observe(dropped)
+                    self._packet_events.append(dropped)
+            for extent_token, admission in list(ledger._admissions.items()):
+                if extent_token not in ledger._terminals:
+                    ts = max(ts, admission.eligible_at_ps, ledger._last_callback_at_ps)
+                    ledger.retire(
+                        PacketExtentTerminal(
+                            extent_token,
+                            admission.producer_id,
+                            "dropped",
+                            ts,
+                        )
+                    )
+
     def evidence(self) -> dict:
         """A partial or final observation, with no hidden scalar timing owner."""
         causal = {}

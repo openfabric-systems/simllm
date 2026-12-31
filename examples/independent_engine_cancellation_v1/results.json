@@ -1,0 +1,251 @@
+{
+  "authority": "simllm-independent-engine-cancellation-v1",
+  "behavioral_instances": {
+    "observations": {
+      "B1.4_same_step_timestamps": {
+        "cancel_205ms_resolved_at_ps": 273376000,
+        "cancel_260ms_resolved_at_ps": 273376000
+      },
+      "B1_timing_and_length_sweep": {
+        "tok4_step0": {
+          "makespan_ps": 602656000,
+          "r1_ttft_ps": 368800000
+        },
+        "tok4_step1": {
+          "makespan_ps": 663136000,
+          "r1_ttft_ps": 429280000
+        },
+        "tok4_step2": {
+          "makespan_ps": 741088000,
+          "r1_ttft_ps": 507232000
+        },
+        "tok4_uncancelled": {
+          "makespan_ps": 819040000,
+          "r1_ttft_ps": 585184000
+        },
+        "tok6_step0": {
+          "makespan_ps": 602656000,
+          "r1_ttft_ps": 368800000
+        },
+        "tok6_step1": {
+          "makespan_ps": 663136000,
+          "r1_ttft_ps": 429280000
+        },
+        "tok6_step2": {
+          "makespan_ps": 741088000,
+          "r1_ttft_ps": 507232000
+        },
+        "tok6_uncancelled": {
+          "makespan_ps": 974992000,
+          "r1_ttft_ps": 741136000
+        }
+      },
+      "B2_handoff_retention_cancellation": {
+        "16_200g_c_join_ps": 141096000,
+        "16_200g_cancelled_makespan_ps": 438144000,
+        "16_200g_uncancelled_makespan_ps": 530976000,
+        "8_200g_c_join_ps": 119587200,
+        "8_400g_c_join_ps": 118505600
+      },
+      "B3_multiseq_and_cache_reset": {
+        "multiseq4_step1_cancel0_ps": 85392000,
+        "multiseq4_step1_cancel2_ps": 80664000,
+        "multiseq4_step1_cancel3_ps": 77952000,
+        "no_reset_running_finish_ps": 348864000,
+        "prefix_hit_r2_step_ps": 114936000,
+        "prefix_reset_r2_step_ps": 153912000,
+        "reset_running_finish_ps": 390528000
+      },
+      "B4_shared_fabric_cancellation_and_recovery": {
+        "contended_post": {
+          "aborted": false,
+          "e0_tpot_ps": 80744040,
+          "e0_ttft_ps": 101028200,
+          "makespan_ps": 195195320
+        },
+        "contended_pre": {
+          "aborted": false,
+          "e0_tpot_ps": 80744040,
+          "e0_ttft_ps": 101028200,
+          "makespan_ps": 195195320
+        },
+        "e1_cancelled": {
+          "aborted": false,
+          "e0_tpot_ps": 80456320,
+          "e0_ttft_ps": 101028200,
+          "makespan_ps": 181484520
+        },
+        "failure_abort": {
+          "aborted": true,
+          "failure_records": 1,
+          "live_children_after_abort": 0
+        },
+        "isolated_post": {
+          "aborted": false,
+          "e0_tpot_ps": 79845120,
+          "e0_ttft_ps": 86726400,
+          "makespan_ps": 166571520
+        },
+        "isolated_pre": {
+          "aborted": false,
+          "e0_tpot_ps": 79845120,
+          "e0_ttft_ps": 86726400,
+          "makespan_ps": 166571520
+        }
+      }
+    },
+    "score": {
+      "passed": 12,
+      "total": 12
+    },
+    "status": {
+      "B1.1_r0_4tok_cancellation_timing_sweep": true,
+      "B1.2_r0_6tok_cancellation_timing_sweep": true,
+      "B1.3_longer_target_6tok_vs_4tok_saves_more_queued_ttft": true,
+      "B1.4_same_step_distinct_cancel_timestamps_converge_at_due": true,
+      "B2.1_inflight_handoff_cancellation_retains_producer_block_until_join": true,
+      "B2.2_200g_vs_400g_handoff_cancellation_holds_producer_block_longer": true,
+      "B2.3_16tok_vs_8tok_handoff_cancellation_holds_longer_and_cuts_makespan": true,
+      "B3.1_multiseq4_selective_cancellation_3_2_0_decode_step_ladder": true,
+      "B3.2_deferred_prefix_reset_increases_matching_prefill_work": true,
+      "B3.3_deferred_reset_running_requests_preempts_at_due_and_recomputes": true,
+      "B4.1_shared_fabric_e1_cancellation_reduces_e0_tpot": true,
+      "B4.2_shared_fabric_failure_abort_and_zero_drift_recovery": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "observations": {
+      "E1_compatibility_baseline": {
+        "decode_service_ps": 77952000,
+        "handoff_ps": 100000000,
+        "independent_2p2d_last_completion_ps": 507232000,
+        "prefill_service_ps": 95424000,
+        "tpot_ps": 77952000,
+        "ttft_ps": 273376000
+      },
+      "E2_inflight_decode_cancellation_and_zero_early_cache_release": {
+        "cancel_requested_at_ps": 220000000,
+        "cancelled_makespan_ps": 602656000,
+        "cancelled_r0_cache_released_at_ps": 273376000,
+        "cancelled_r0_emitted_decode_tokens": 0,
+        "cancelled_r1_decode_eligible_at_ps": 290848000,
+        "cancelled_r1_ttft_ps": 368800000,
+        "early_cache_releases": 0,
+        "makespan_reduction_ps": 216384000,
+        "r1_ttft_reduction_ps": 216384000,
+        "uncancelled_makespan_ps": 819040000,
+        "uncancelled_r1_ttft_ps": 585184000
+      },
+      "E3_race_duplicate_and_late_cancellation_exact_once": {
+        "due_race_1tok_duplicate_completions": 0,
+        "due_race_1tok_emitted_tokens": 1,
+        "due_race_1tok_outcome": "completed_at_due_race",
+        "due_race_4tok_cache_released_at_ps": 273376000,
+        "due_race_4tok_decode_steps_executed": 1,
+        "due_race_4tok_emitted_tokens": 1,
+        "due_race_4tok_outcome": "cancelled_after_due_step_race",
+        "duplicate_cancel_ignored_count": 2,
+        "duplicate_cancel_resolved_at_ps": 273376000,
+        "duplicate_cancel_terminal_resolutions": 1,
+        "late_cancel_emitted_tokens": 4,
+        "late_cancel_outcome": "late_after_completion",
+        "late_cancel_state_mutations": 0
+      },
+      "E4_cobatched_multiseq_selective_cancellation": {
+        "cancel_requested_at_ps": 250000000,
+        "cancelled_makespan_ps": 529456000,
+        "early_cache_releases": 0,
+        "makespan_reduction_ps": 8136000,
+        "r0_cache_released_at_ps": 295600000,
+        "r0_emitted_decode_tokens": 0,
+        "r1_surviving_tpot_ps": 77952000,
+        "r1_ttft_ps": 295600000,
+        "uncancelled_makespan_ps": 537592000,
+        "uncancelled_r1_tpot_ps": 80664000
+      },
+      "E5_deferred_cache_reset_at_due_boundary": {
+        "early_cache_releases": 0,
+        "post_reset_r2_scheduled_tokens": 16,
+        "post_reset_r2_step_latency_ps": 114936000,
+        "reset_requested_at_ps": 150000000,
+        "reset_resolved_at_ps": 229872000,
+        "reset_succeeded": true
+      },
+      "E6_pending_failure_abort_and_fresh_session_recovery": {
+        "active_extents_after_abort": 0,
+        "failed_at_ps": 40000000,
+        "fresh_session_makespan_ps": 507232000,
+        "fresh_session_ttft_ps": 273376000,
+        "live_children_after_abort": 0,
+        "restored_bindings_clean": true,
+        "retry_on_mutated_scheduler_rejected": true,
+        "terminal_failure_records": 1
+      }
+    },
+    "status": {
+      "E1_compatibility_baseline": true,
+      "E2_inflight_decode_cancellation_and_zero_early_cache_release": true,
+      "E3_race_duplicate_and_late_cancellation_exact_once": true,
+      "E4_cobatched_multiseq_selective_cancellation": true,
+      "E5_deferred_cache_reset_at_due_boundary": true,
+      "E6_pending_failure_abort_and_fresh_session_recovery": true
+    }
+  },
+  "fatal_guards": {
+    "G1_preregistration_lineage_and_hashes": true,
+    "G2_tracked_baseline_and_default_off_preservation": true,
+    "G3_live_inproc_vllm_and_pinned_rnic_identity": true,
+    "G4_sole_clock_and_zero_premature_publication": true,
+    "G5_zero_early_cache_release_and_zero_block_leak": true,
+    "G6_exact_once_resolution_and_zero_duplicate_metrics": true,
+    "G7_no_retry_on_mutated_scheduler_and_clean_teardown": true,
+    "G8_host_wall_and_memory_envelope": true
+  },
+  "guard_diagnostics": {
+    "clean_teardown_ok": true,
+    "duplicate_completion_events": 0,
+    "duplicate_request_metrics": 0,
+    "early_cache_releases": 0,
+    "exact_once_ok": true,
+    "no_retry_mutated_ok": true,
+    "pre_due_checks": 291,
+    "sole_clock_ok": true,
+    "teardown_block_leaks": 0,
+    "timeline_conservation_ok": true,
+    "zero_early_pub_ok": true
+  },
+  "provenance": {
+    "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+    "expectations_json_sha256": "55fba7dd850db59937a603772fc1c2443217c04e8c9818414730b574bc5f173a",
+    "expectations_md_sha256": "b5721b162a686c592a9e4a2f695e44a011c08a2e690dd9941df46c08fc6c6f69",
+    "freeze_commit": "8bafa2d819bf1d20346504af9ba51c29fe4d0925",
+    "htsim_rnic_sha256": "e33fcf89cfe8957cf51385d692a1c833da3ef1ba8a5acef4908a5d70fa7e4b61",
+    "htsim_source_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "live_children_after_exit": [],
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "peak_rss_bytes": 1593368576,
+    "run_head_commit": "2a157dc169954b887c83bf3c5dc60dc3df304690",
+    "vllm_version": "0.27.1",
+    "wall_seconds": 325.336
+  },
+  "refusal_controls": {
+    "passed": 10,
+    "status": {
+      "R10_pending_mutation_outside_cancellation_authority_still_poisons": true,
+      "R1_default_composition_none_rejects_pending_abort_and_reset_core69": true,
+      "R2_composition_without_cancellation_opt_in_rejects_pending_ops_core69": true,
+      "R3_pending_close_without_explicit_abort_rejects_core69": true,
+      "R4_retry_on_failed_mutated_scheduler_rejects_fail_closed": true,
+      "R5_clock_advance_or_complete_after_unrecovered_fault_rejects": true,
+      "R6_unknown_or_blank_request_id_cancellation_rejects_cleanly": true,
+      "R7_pending_sleep_while_step_in_flight_rejects_without_cache_mutation": true,
+      "R8_duplicate_failure_abort_is_idempotent_without_second_record": true,
+      "R9_foreign_engine_or_foreign_clock_cancellation_authority_rejects": true
+    },
+    "total": 10
+  },
+  "schema": "simllm-independent-engine-cancellation-results-v1",
+  "task": "CORE-69",
+  "verdict": "PASS"
+}

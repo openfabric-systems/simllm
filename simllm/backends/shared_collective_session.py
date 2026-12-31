@@ -803,6 +803,8 @@ class SharedCollectiveFabricRuntime:
 
     def abort(self) -> None:
         self._poisoned = True
+        self._active_artifacts.clear()
+        self._staged_completions = None
         if self._session is not None:
             self._session.abort()
 
@@ -1073,6 +1075,11 @@ class SharedPeerPacketRuntime:
 
     def abort(self) -> None:
         self._poisoned = True
+        self._staged_phase_completions.clear()
+        self._active_phases = 0
+        at_ps = None if self._clock is None else self._clock.now_ps
+        for session in self._sessions.values():
+            session.abort(at_ps=at_ps)
 
 
 __all__ = [

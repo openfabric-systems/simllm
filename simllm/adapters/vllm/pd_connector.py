@@ -290,6 +290,13 @@ class SimPdConnector(KVConnectorBase_V1):
     ) -> tuple[bool, dict[str, Any] | None]:
         if self._kv_transfer_config.kv_role != "kv_producer":
             return False, None
+        from vllm.v1.request import RequestStatus
+
+        if request.status in (
+            RequestStatus.FINISHED_ABORTED,
+            RequestStatus.FINISHED_ERROR,
+        ):
+            return False, None
         output_token_ids = tuple(request.output_token_ids)
         if len(output_token_ids) != 1:
             raise ValueError(
