@@ -95,7 +95,7 @@ def work_completed_bytes(operation: ExecutionOperation) -> int | None:
     if isinstance(work, CollectiveWork):
         if work.pair_payload_bytes:
             return sum(entry[2] for entry in work.pair_payload_bytes)
-        return work.payload_bytes
+        return work.payload_bytes * len(work.groups)
     if isinstance(work, ControlWork):
         return work.payload_bytes
     return None

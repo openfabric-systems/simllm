@@ -328,6 +328,8 @@ def _validate_work(work: WorkPayload, path: str) -> None:
             value = getattr(work, field_name)
             if value is not None:
                 _string(value, f"{path}.{field_name}")
+        if work.rank_groups != ():
+            _validate_rank_groups(work, f"{path}.rank_groups")
         return
     if isinstance(work, ControlWork):
         _string(work.message, f"{path}.message")
@@ -342,8 +344,26 @@ def _validate_work(work: WorkPayload, path: str) -> None:
     _fail(path, f"unsupported work payload {type(work).__name__}")
 
 
+#: ring collectives that several groups may run side by side
+_GROUPED_COLLECTIVES = ("all-reduce", "all-gather", "reduce-scatter")
+
+
+def _validate_rank_groups(work: CollectiveWork, path: str) -> None:
+    groups = _require_tuple(work.rank_groups, path)
+    if work.algorithm_hint != "ring" or work.collective not in _GROUPED_COLLECTIVES:
+        _fail(path, f"groups are defined for the rings of {_GROUPED_COLLECTIVES}")
+    for index, group in enumerate(groups):
+        _require_tuple(group, f"{path}[{index}]")
+    if len(groups) < 2:
+        _fail(path, "a single group is spelled by leaving the groups out")
+    if len({len(group) for group in groups}) != 1:
+        _fail(path, "all groups must have the same size")
+    if tuple(rank for group in groups for rank in group) != work.ranks:
+        _fail(path, "the groups must list the ranks in their order")
+
+
 def _collective_plan_identity_to_json(plan: CollectivePlan) -> dict[str, Any]:
-    return {
+    payload = {
         "schema": COLLECTIVE_PLAN_SCHEMA,
         "operation_id": plan.operation_id,
         "collective": plan.collective,
@@ -395,6 +415,9 @@ def _collective_plan_identity_to_json(plan: CollectivePlan) -> dict[str, Any]:
             [rank, list(action_ids)] for rank, action_ids in plan.terminal_action_ids
         ],
     }
+    if plan.rank_groups:
+        payload["rank_groups"] = [list(group) for group in plan.rank_groups]
+    return payload
 
 
 def collective_plan_integrity_sha256(plan: CollectivePlan) -> str:
@@ -487,6 +510,8 @@ def _validate_collective_plan(
         _fail(path, "pair_payload_bytes disagrees with semantic work")
     if plan.request_pair_payload_bytes != work.request_pair_payload_bytes:
         _fail(path, "request_pair_payload_bytes disagrees with semantic work")
+    if plan.rank_groups != work.rank_groups:
+        _fail(path, "rank_groups disagrees with semantic work")
 
     semantic_copy = CollectiveWork(
         collective=plan.collective,
@@ -496,6 +521,7 @@ def _validate_collective_plan(
         channel_hint=work.channel_hint,
         pair_payload_bytes=plan.pair_payload_bytes,
         request_pair_payload_bytes=plan.request_pair_payload_bytes,
+        rank_groups=plan.rank_groups,
     )
     _validate_work(semantic_copy, path)
 
@@ -940,6 +966,8 @@ def _work_to_json(work: WorkPayload) -> dict[str, Any]:
             payload["request_pair_payload_bytes"] = [
                 list(entry) for entry in work.request_pair_payload_bytes
             ]
+        if work.rank_groups:
+            payload["rank_groups"] = [list(group) for group in work.rank_groups]
         return payload
     if isinstance(work, ControlWork):
         return {
@@ -1086,6 +1114,7 @@ def _work_from_json(value: Any, path: str) -> WorkPayload:
                 "channel_hint",
                 "pair_payload_bytes",
                 "request_pair_payload_bytes",
+                "rank_groups",
             },
         )
         raw_pair_payloads = _array(
@@ -1135,6 +1164,7 @@ def _work_from_json(value: Any, path: str) -> WorkPayload:
             channel_hint=_optional_string(payload.get("channel_hint"), f"{path}.channel_hint"),
             pair_payload_bytes=tuple(pair_payloads),
             request_pair_payload_bytes=tuple(request_pair_payloads),
+            rank_groups=_rank_groups_from_json(payload, path),
         )
         _validate_work(work, path)
         return work
@@ -1162,6 +1192,16 @@ def _work_from_json(value: Any, path: str) -> WorkPayload:
         _validate_work(work, path)
         return work
     _fail(f"{path}.kind", f"unknown work kind {kind!r}")
+
+
+def _rank_groups_from_json(
+    payload: dict[str, Any], path: str
+) -> tuple[tuple[int, ...], ...]:
+    path = f"{path}.rank_groups"
+    return tuple(
+        _int_tuple(group, f"{path}[{index}]")
+        for index, group in enumerate(_array(payload.get("rank_groups", []), path))
+    )
 
 
 def _collective_plan_to_json(plan: CollectivePlan) -> dict[str, Any]:
@@ -1211,6 +1251,7 @@ def _collective_plan_from_json(value: Any, path: str) -> CollectivePlan:
             "terminal_action_ids",
             "integrity_sha256",
         },
+        optional={"rank_groups"},
     )
     schema = _string(payload["schema"], f"{path}.schema")
     if schema != COLLECTIVE_PLAN_SCHEMA:
@@ -1420,6 +1461,7 @@ def _collective_plan_from_json(value: Any, path: str) -> CollectivePlan:
             payload["integrity_sha256"],
             f"{path}.integrity_sha256",
         ),
+        rank_groups=_rank_groups_from_json(payload, path),
     )
 
 

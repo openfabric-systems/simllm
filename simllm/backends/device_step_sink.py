@@ -7,7 +7,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from simllm.backends.step_lowerer import ObservedStepLowerer, SerialStepLowererConfig
+from simllm.backends.step_lowerer import (
+    ObservedStepLowerer,
+    SerialStepLowererConfig,
+    adopt_expert_exchange,
+)
 from simllm.calibration.bindings import (
     DEVICE_DISPATCH_CONTEXT_SCHEMA,
     IMPLEMENTATION_SELECTOR_SCHEMA,
@@ -73,7 +77,7 @@ from simllm.core import (
     with_run_provenance_ref,
     write_run_provenance_v2,
 )
-from simllm.traffic import MoeActivationPrecision
+from simllm.traffic import ExpertExchange, MoeActivationPrecision, StepCollectiveForm
 
 
 @dataclass(frozen=True)
@@ -577,6 +581,12 @@ class DeviceRuntimeStepSink:
         ranks = tuple(ep_ranks)
         if not ranks:
             raise ValueError("ep_ranks must not be empty")
+        form = self.lowerer.config.collective_form
+        if form is not None and form.expert_exchange is not ExpertExchange.ALL_TO_ALL:
+            raise RuntimeError(
+                f"DeviceRuntimeStepSink declares {form}, and an expert group without a "
+                "form stands for a reducing all-to-all"
+            )
         current = self.lowerer.config.ep_ranks
         if current is not None and tuple(current) != ranks:
             raise RuntimeError(
@@ -591,6 +601,15 @@ class DeviceRuntimeStepSink:
         self.lowerer = ObservedStepLowerer(
             replace(self.lowerer.config, ep_ranks=ranks)
         )
+
+    def bind_expert_exchange(
+        self, ep_ranks: Sequence[int], form: StepCollectiveForm
+    ) -> None:
+        """Adopt the adapter's expert group and collective form before any step."""
+
+        config = adopt_expert_exchange(self.lowerer.config, ep_ranks, form, sink=self)
+        if config is not self.lowerer.config:
+            self.lowerer = ObservedStepLowerer(config)
 
     def bind_moe_activation_precision(
         self,

@@ -342,6 +342,11 @@ def collective_communicator_id(work: CollectiveWork) -> str:
         raise TypeError("work must be a CollectiveWork")
     if len(work.ranks) < 2:
         raise ValueError("a collective communicator needs at least two ranks")
+    if work.rank_groups:
+        raise ValueError(
+            "a collective that runs in several groups at once has several "
+            "communicators, whose registration is not modeled (TRAF-96)"
+        )
     ranks = "-".join(str(rank) for rank in work.ranks)
     return f"{work.collective}:[{ranks}]"
 

@@ -1518,6 +1518,11 @@ def critical_collective_endpoint_bytes(work: CollectiveWork) -> int:
         _require_int(f"work.ranks[{index}]", rank, minimum=0)
     if len(set(work.ranks)) != len(work.ranks):
         raise ValueError("collective work ranks must be unique")
+    if work.rank_groups:
+        raise ValueError(
+            "a collective that runs in several groups at once has no calibrated "
+            "endpoint load (TRAF-96)"
+        )
     payload_bytes = _require_int("work.payload_bytes", work.payload_bytes, minimum=0)
 
     key = (work.collective, work.algorithm_hint)

@@ -24,7 +24,14 @@ from typing import Protocol
 from simllm.backends.step_lowerer import SerialStepLowerer, SerialStepLowererConfig
 from simllm.core.step import StepRecord, StepResult
 from simllm.goal import GoalTrace, join_goal_traces
-from simllm.traffic import render_step_goal, step_moe_alltoalls, step_tp_allreduces
+from simllm.traffic import (
+    StepCollective,
+    gathering_step_collectives,
+    render_step_goal,
+    serial_step_collectives,
+    step_moe_alltoalls,
+    step_tp_allreduces,
+)
 
 PS_PER_NS = 1000
 
@@ -231,14 +238,35 @@ def _recorded_releases(
     return releases
 
 
-def _moe_operations(record: StepRecord, config: SerialStepLowererConfig) -> list:
-    return step_moe_alltoalls(
-        record,
-        config.dims,
-        config.ep_ranks if config.ep_ranks is not None else (),
-        routed_supply=config.routed_moe_supply,
-        uniform_tokens_per_rank=config.uniform_tokens_per_rank,
-        activation_precision=config.moe_activation_precision,
+def _collectives(record: StepRecord, config: SerialStepLowererConfig) -> list[StepCollective]:
+    form = config.collective_form
+    ep_ranks = config.exchange_ranks
+    if form is not None and form.has_gathers:
+        return gathering_step_collectives(
+            record,
+            config.dims,
+            config.tp_ranks,
+            ep_ranks,
+            form,
+            config.moe_activation_precision,
+        )
+    return serial_step_collectives(
+        step_tp_allreduces(
+            record,
+            config.dims,
+            config.tp_ranks,
+            ep_ranks=ep_ranks,
+            routed_supply=config.routed_moe_supply,
+            activation_precision=config.moe_activation_precision,
+        ),
+        step_moe_alltoalls(
+            record,
+            config.dims,
+            ep_ranks if ep_ranks is not None else (),
+            routed_supply=config.routed_moe_supply,
+            uniform_tokens_per_rank=config.uniform_tokens_per_rank,
+            activation_precision=config.moe_activation_precision,
+        ),
     )
 
 
@@ -251,9 +279,8 @@ def _goal_rank_count(
 
     participants = set(config.tp_ranks)
     for record in work:
-        operations = _moe_operations(record, config)
-        if operations:
-            participants.update(operations[0].ranks)
+        for collective in _collectives(record, config):
+            participants.update(collective.work.ranks)
     needed = max(participants) + 1
     if num_goal_ranks is None:
         return needed
@@ -270,17 +297,7 @@ def _render_step(
     base_tag: int,
 ) -> GoalTrace:
     timing = lowerer.timing(record)
-    communicates = bool(_moe_operations(record, config)) or bool(
-        step_tp_allreduces(
-            record,
-            config.dims,
-            config.tp_ranks,
-            ep_ranks=config.ep_ranks,
-            routed_supply=config.routed_moe_supply,
-            activation_precision=config.moe_activation_precision,
-        )
-    )
-    if not communicates:
+    if not _collectives(record, config):
         if config.moe_layer_split is not None:
             raise ValueError(
                 f"step {record.step_index} exchanges no expert activations, so "
@@ -303,6 +320,7 @@ def _render_step(
             if callable(config.moe_layer_split)
             else config.moe_layer_split
         ),
+        collective_form=config.collective_form,
         num_goal_ranks=num_goal_ranks,
         base_tag=base_tag,
     )

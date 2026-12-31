@@ -372,7 +372,7 @@ def classify_runtime(graph, report, selected_paths, gpu, *, kernel_cells=None):
             kernel = join_kernel_cell(kernel, kernel_cells)
         owner = ("kernel" if isinstance(work, ComputeWork) else "kv" if isinstance(work, KvCacheWork)
                  else "dma" if isinstance(work, DmaWork) else None)
-        width = len(work.ranks) if isinstance(work, CollectiveWork) else 1
+        width = len(work.groups[0]) if isinstance(work, CollectiveWork) else 1
         for segment in record.critical_segments:
             key = segment.operation_id, segment.participant_rank
             if key not in selected_paths:

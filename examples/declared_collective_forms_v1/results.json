@@ -1,0 +1,1681 @@
+{
+  "behavioral_relations": {
+    "B1": {
+      "checks": {
+        "dp2-tokens1-all_gather_reduce_scatter_ps": true,
+        "dp2-tokens1-all_to_all_ps": true,
+        "dp2-tokens512-all_gather_reduce_scatter_ps": true,
+        "dp2-tokens512-all_to_all_ps": true,
+        "dp4-tokens1-all_gather_reduce_scatter_ps": true,
+        "dp4-tokens1-all_to_all_ps": true,
+        "dp4-tokens512-all_gather_reduce_scatter_ps": true,
+        "dp4-tokens512-all_to_all_ps": true,
+        "dp8-tokens1-all_gather_reduce_scatter_ps": true,
+        "dp8-tokens1-all_to_all_ps": true,
+        "dp8-tokens512-all_gather_reduce_scatter_ps": true,
+        "dp8-tokens512-all_to_all_ps": true,
+        "norms-tp2-1-rnic-nn": true,
+        "norms-tp2-1-rnic-nn-fluid": true,
+        "norms-tp2-5-rnic-nn": true,
+        "norms-tp2-5-rnic-nn-fluid": true,
+        "norms-tp2-512-rnic-nn": true,
+        "norms-tp2-512-rnic-nn-fluid": true,
+        "norms-tp2-515-rnic-nn": true,
+        "norms-tp2-515-rnic-nn-fluid": true,
+        "norms-tp4-1-rnic-nn": true,
+        "norms-tp4-1-rnic-nn-fluid": true,
+        "norms-tp4-5-rnic-nn": true,
+        "norms-tp4-5-rnic-nn-fluid": true,
+        "norms-tp4-512-rnic-nn": true,
+        "norms-tp4-512-rnic-nn-fluid": true,
+        "norms-tp4-515-rnic-nn": true,
+        "norms-tp4-515-rnic-nn-fluid": true,
+        "norms-tp8-1-rnic-nn": true,
+        "norms-tp8-1-rnic-nn-fluid": true,
+        "norms-tp8-5-rnic-nn": true,
+        "norms-tp8-5-rnic-nn-fluid": true,
+        "norms-tp8-512-rnic-nn": true,
+        "norms-tp8-512-rnic-nn-fluid": true,
+        "norms-tp8-515-rnic-nn": true,
+        "norms-tp8-515-rnic-nn-fluid": true,
+        "tp1-dp2-none-rnic-nn": true,
+        "tp1-dp2-none-rnic-nn-fluid": true,
+        "tp1-dp4-none-rnic-nn": true,
+        "tp1-dp4-none-rnic-nn-fluid": true,
+        "tp1-dp8-none-rnic-nn": true,
+        "tp1-dp8-none-rnic-nn-fluid": true,
+        "tp2-dp2-decoder-layer-blocks-on-nodes": true,
+        "tp2-dp2-decoder-layer-rnic-nn": true,
+        "tp2-dp2-decoder-layer-rnic-nn-fluid": true,
+        "tp2-dp2-expert-block-blocks-on-nodes": true,
+        "tp2-dp2-expert-block-rnic-nn": true,
+        "tp2-dp2-expert-block-rnic-nn-fluid": true,
+        "tp2-dp2-none-blocks-on-nodes": true,
+        "tp2-dp2-none-rnic-nn": true,
+        "tp2-dp2-none-rnic-nn-fluid": true,
+        "tp2-dp4-decoder-layer-blocks-on-nodes": true,
+        "tp2-dp4-decoder-layer-rnic-nn": true,
+        "tp2-dp4-decoder-layer-rnic-nn-fluid": true,
+        "tp2-dp4-expert-block-blocks-on-nodes": true,
+        "tp2-dp4-expert-block-rnic-nn": true,
+        "tp2-dp4-expert-block-rnic-nn-fluid": true,
+        "tp2-dp4-none-blocks-on-nodes": true,
+        "tp2-dp4-none-rnic-nn": true,
+        "tp2-dp4-none-rnic-nn-fluid": true,
+        "tp4-dp2-decoder-layer-blocks-on-nodes": true,
+        "tp4-dp2-decoder-layer-rnic-nn": true,
+        "tp4-dp2-decoder-layer-rnic-nn-fluid": true,
+        "tp4-dp2-expert-block-blocks-on-nodes": true,
+        "tp4-dp2-expert-block-rnic-nn": true,
+        "tp4-dp2-expert-block-rnic-nn-fluid": true,
+        "tp4-dp2-none-blocks-on-nodes": true,
+        "tp4-dp2-none-rnic-nn": true,
+        "tp4-dp2-none-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "B2": {
+      "checks": {
+        "norms-tp2-1-100g": true,
+        "norms-tp2-1-400g": true,
+        "norms-tp2-5-100g": true,
+        "norms-tp2-5-400g": true,
+        "norms-tp2-512-100g": true,
+        "norms-tp2-512-400g": true,
+        "norms-tp2-515-100g": true,
+        "norms-tp2-515-400g": true,
+        "norms-tp4-1-100g": true,
+        "norms-tp4-1-400g": true,
+        "norms-tp4-5-100g": true,
+        "norms-tp4-5-400g": true,
+        "norms-tp4-512-100g": true,
+        "norms-tp4-512-400g": true,
+        "norms-tp4-515-100g": true,
+        "norms-tp4-515-400g": true,
+        "norms-tp8-1-100g": true,
+        "norms-tp8-1-400g": true,
+        "norms-tp8-5-100g": true,
+        "norms-tp8-5-400g": true,
+        "norms-tp8-512-100g": true,
+        "norms-tp8-512-400g": true,
+        "norms-tp8-515-100g": true,
+        "norms-tp8-515-400g": true,
+        "tp1-dp2-none-100g": true,
+        "tp1-dp2-none-400g": true,
+        "tp1-dp4-none-100g": true,
+        "tp1-dp4-none-400g": true,
+        "tp1-dp8-none-100g": true,
+        "tp1-dp8-none-400g": true,
+        "tp2-dp2-decoder-layer-100g": true,
+        "tp2-dp2-decoder-layer-400g": true,
+        "tp2-dp2-expert-block-100g": true,
+        "tp2-dp2-expert-block-400g": true,
+        "tp2-dp2-none-100g": true,
+        "tp2-dp2-none-400g": true,
+        "tp2-dp4-decoder-layer-100g": true,
+        "tp2-dp4-decoder-layer-400g": true,
+        "tp2-dp4-expert-block-100g": true,
+        "tp2-dp4-expert-block-400g": true,
+        "tp2-dp4-none-100g": true,
+        "tp2-dp4-none-400g": true,
+        "tp4-dp2-decoder-layer-100g": true,
+        "tp4-dp2-decoder-layer-400g": true,
+        "tp4-dp2-expert-block-100g": true,
+        "tp4-dp2-expert-block-400g": true,
+        "tp4-dp2-none-100g": true,
+        "tp4-dp2-none-400g": true
+      },
+      "passed": true
+    },
+    "B3": {
+      "checks": {
+        "tp2-dp2-none-100g-rnic-nn": true,
+        "tp2-dp2-none-100g-rnic-nn-fluid": true,
+        "tp2-dp2-none-400g-rnic-nn": true,
+        "tp2-dp2-none-400g-rnic-nn-fluid": true,
+        "tp2-dp4-none-100g-rnic-nn": true,
+        "tp2-dp4-none-100g-rnic-nn-fluid": true,
+        "tp2-dp4-none-400g-rnic-nn": true,
+        "tp2-dp4-none-400g-rnic-nn-fluid": true,
+        "tp4-dp2-none-100g-rnic-nn": true,
+        "tp4-dp2-none-100g-rnic-nn-fluid": true,
+        "tp4-dp2-none-400g-rnic-nn": true,
+        "tp4-dp2-none-400g-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "B4": {
+      "bytes_between_nodes_factor": {
+        "tp2-dp2-none": "4/3",
+        "tp2-dp4-none": "12/7",
+        "tp4-dp2-none": "16/7"
+      },
+      "checks": {
+        "tp2-dp2-none-against-tp2-dp2-decoder-layer-100g": true,
+        "tp2-dp2-none-against-tp2-dp2-decoder-layer-400g": true,
+        "tp2-dp2-none-against-tp2-dp2-decoder-layer-bytes": true,
+        "tp2-dp2-none-against-tp2-dp2-expert-block-100g": true,
+        "tp2-dp2-none-against-tp2-dp2-expert-block-400g": true,
+        "tp2-dp2-none-against-tp2-dp2-expert-block-bytes": true,
+        "tp2-dp4-none-against-tp2-dp4-decoder-layer-100g": true,
+        "tp2-dp4-none-against-tp2-dp4-decoder-layer-400g": true,
+        "tp2-dp4-none-against-tp2-dp4-decoder-layer-bytes": true,
+        "tp2-dp4-none-against-tp2-dp4-expert-block-100g": true,
+        "tp2-dp4-none-against-tp2-dp4-expert-block-400g": true,
+        "tp2-dp4-none-against-tp2-dp4-expert-block-bytes": true,
+        "tp4-dp2-none-against-tp4-dp2-decoder-layer-100g": true,
+        "tp4-dp2-none-against-tp4-dp2-decoder-layer-400g": true,
+        "tp4-dp2-none-against-tp4-dp2-decoder-layer-bytes": true,
+        "tp4-dp2-none-against-tp4-dp2-expert-block-100g": true,
+        "tp4-dp2-none-against-tp4-dp2-expert-block-400g": true,
+        "tp4-dp2-none-against-tp4-dp2-expert-block-bytes": true
+      },
+      "passed": true
+    },
+    "B5": {
+      "checks": {
+        "dp16": true,
+        "dp2": true,
+        "dp32": true,
+        "dp4": true,
+        "dp8": true
+      },
+      "dispatched_bytes_factor": {
+        "16": 2.0156,
+        "2": 1.0078,
+        "32": 4.0312,
+        "4": 1.0078,
+        "8": 1.0078
+      },
+      "passed": true
+    },
+    "B6": {
+      "checks": {
+        "norms-tp2-1-100g-rnic-nn": true,
+        "norms-tp2-1-100g-rnic-nn-fluid": true,
+        "norms-tp2-1-400g-rnic-nn": true,
+        "norms-tp2-1-400g-rnic-nn-fluid": true,
+        "norms-tp2-5-100g-rnic-nn": true,
+        "norms-tp2-5-100g-rnic-nn-fluid": true,
+        "norms-tp2-5-400g-rnic-nn": true,
+        "norms-tp2-5-400g-rnic-nn-fluid": true,
+        "norms-tp2-512-100g-rnic-nn": true,
+        "norms-tp2-512-100g-rnic-nn-fluid": true,
+        "norms-tp2-512-400g-rnic-nn": true,
+        "norms-tp2-512-400g-rnic-nn-fluid": true,
+        "norms-tp2-515-100g-rnic-nn": true,
+        "norms-tp2-515-100g-rnic-nn-fluid": true,
+        "norms-tp2-515-400g-rnic-nn": true,
+        "norms-tp2-515-400g-rnic-nn-fluid": true,
+        "norms-tp4-1-100g-rnic-nn": true,
+        "norms-tp4-1-100g-rnic-nn-fluid": true,
+        "norms-tp4-1-400g-rnic-nn": true,
+        "norms-tp4-1-400g-rnic-nn-fluid": true,
+        "norms-tp4-5-100g-rnic-nn": true,
+        "norms-tp4-5-100g-rnic-nn-fluid": true,
+        "norms-tp4-5-400g-rnic-nn": true,
+        "norms-tp4-5-400g-rnic-nn-fluid": true,
+        "norms-tp4-512-100g-rnic-nn": true,
+        "norms-tp4-512-100g-rnic-nn-fluid": true,
+        "norms-tp4-512-400g-rnic-nn": true,
+        "norms-tp4-512-400g-rnic-nn-fluid": true,
+        "norms-tp4-515-100g-rnic-nn": true,
+        "norms-tp4-515-100g-rnic-nn-fluid": true,
+        "norms-tp4-515-400g-rnic-nn": true,
+        "norms-tp4-515-400g-rnic-nn-fluid": true,
+        "norms-tp8-1-100g-rnic-nn": true,
+        "norms-tp8-1-100g-rnic-nn-fluid": true,
+        "norms-tp8-1-400g-rnic-nn": true,
+        "norms-tp8-1-400g-rnic-nn-fluid": true,
+        "norms-tp8-5-100g-rnic-nn": true,
+        "norms-tp8-5-100g-rnic-nn-fluid": true,
+        "norms-tp8-5-400g-rnic-nn": true,
+        "norms-tp8-5-400g-rnic-nn-fluid": true,
+        "norms-tp8-512-100g-rnic-nn": true,
+        "norms-tp8-512-100g-rnic-nn-fluid": true,
+        "norms-tp8-512-400g-rnic-nn": true,
+        "norms-tp8-512-400g-rnic-nn-fluid": true,
+        "norms-tp8-515-100g-rnic-nn": true,
+        "norms-tp8-515-100g-rnic-nn-fluid": true,
+        "norms-tp8-515-400g-rnic-nn": true,
+        "norms-tp8-515-400g-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "B7": {
+      "checks": {
+        "512-tokens-dp4": true,
+        "512-tokens-dp8": true,
+        "one-token-dp4": true,
+        "one-token-dp8": true
+      },
+      "network_time_factor": {
+        "dp4-tokens1": 2.6062,
+        "dp4-tokens512": 1.0196,
+        "dp8-tokens1": 4.8147,
+        "dp8-tokens512": 1.0243
+      },
+      "passed": true
+    }
+  },
+  "calibration_claim": false,
+  "families": {
+    "E1": {
+      "checks": {
+        "tp1-dp2-none-100g-rnic-nn": true,
+        "tp1-dp2-none-100g-rnic-nn-fluid": true,
+        "tp1-dp2-none-400g-rnic-nn": true,
+        "tp1-dp2-none-400g-rnic-nn-fluid": true,
+        "tp1-dp4-none-100g-rnic-nn": true,
+        "tp1-dp4-none-100g-rnic-nn-fluid": true,
+        "tp1-dp4-none-400g-rnic-nn": true,
+        "tp1-dp4-none-400g-rnic-nn-fluid": true,
+        "tp1-dp8-none-100g-rnic-nn": true,
+        "tp1-dp8-none-100g-rnic-nn-fluid": true,
+        "tp1-dp8-none-400g-rnic-nn": true,
+        "tp1-dp8-none-400g-rnic-nn-fluid": true,
+        "tp2-dp2-decoder-layer-100g-rnic-nn": true,
+        "tp2-dp2-decoder-layer-100g-rnic-nn-fluid": true,
+        "tp2-dp2-decoder-layer-400g-rnic-nn": true,
+        "tp2-dp2-decoder-layer-400g-rnic-nn-fluid": true,
+        "tp2-dp2-expert-block-100g-rnic-nn": true,
+        "tp2-dp2-expert-block-100g-rnic-nn-fluid": true,
+        "tp2-dp2-expert-block-400g-rnic-nn": true,
+        "tp2-dp2-expert-block-400g-rnic-nn-fluid": true,
+        "tp2-dp2-none-100g-rnic-nn": true,
+        "tp2-dp2-none-100g-rnic-nn-fluid": true,
+        "tp2-dp2-none-400g-rnic-nn": true,
+        "tp2-dp2-none-400g-rnic-nn-fluid": true,
+        "tp2-dp4-decoder-layer-100g-rnic-nn": true,
+        "tp2-dp4-decoder-layer-100g-rnic-nn-fluid": true,
+        "tp2-dp4-decoder-layer-400g-rnic-nn": true,
+        "tp2-dp4-decoder-layer-400g-rnic-nn-fluid": true,
+        "tp2-dp4-expert-block-100g-rnic-nn": true,
+        "tp2-dp4-expert-block-100g-rnic-nn-fluid": true,
+        "tp2-dp4-expert-block-400g-rnic-nn": true,
+        "tp2-dp4-expert-block-400g-rnic-nn-fluid": true,
+        "tp2-dp4-none-100g-rnic-nn": true,
+        "tp2-dp4-none-100g-rnic-nn-fluid": true,
+        "tp2-dp4-none-400g-rnic-nn": true,
+        "tp2-dp4-none-400g-rnic-nn-fluid": true,
+        "tp4-dp2-decoder-layer-100g-rnic-nn": true,
+        "tp4-dp2-decoder-layer-100g-rnic-nn-fluid": true,
+        "tp4-dp2-decoder-layer-400g-rnic-nn": true,
+        "tp4-dp2-decoder-layer-400g-rnic-nn-fluid": true,
+        "tp4-dp2-expert-block-100g-rnic-nn": true,
+        "tp4-dp2-expert-block-100g-rnic-nn-fluid": true,
+        "tp4-dp2-expert-block-400g-rnic-nn": true,
+        "tp4-dp2-expert-block-400g-rnic-nn-fluid": true,
+        "tp4-dp2-none-100g-rnic-nn": true,
+        "tp4-dp2-none-100g-rnic-nn-fluid": true,
+        "tp4-dp2-none-400g-rnic-nn": true,
+        "tp4-dp2-none-400g-rnic-nn-fluid": true
+      },
+      "completed_ps": {
+        "tp1-dp2-none": {
+          "100": {
+            "rnic-nn": 2096707200,
+            "rnic-nn-fluid": 2063130240
+          },
+          "400": {
+            "rnic-nn": 555676800,
+            "rnic-nn-fluid": 547282560
+          }
+        },
+        "tp1-dp4-none": {
+          "100": {
+            "rnic-nn": 6230121600,
+            "rnic-nn-fluid": 6129390720
+          },
+          "400": {
+            "rnic-nn": 1607030400,
+            "rnic-nn-fluid": 1581847680
+          }
+        },
+        "tp1-dp8-none": {
+          "100": {
+            "rnic-nn": 14496950400,
+            "rnic-nn-fluid": 14261911680
+          },
+          "400": {
+            "rnic-nn": 3709737600,
+            "rnic-nn-fluid": 3650977920
+          }
+        },
+        "tp2-dp2-decoder-layer": {
+          "100": {
+            "rnic-nn": 4357808000,
+            "rnic-nn-fluid": 4284100480
+          },
+          "400": {
+            "rnic-nn": 1147952000,
+            "rnic-nn-fluid": 1129525120
+          }
+        },
+        "tp2-dp2-expert-block": {
+          "100": {
+            "rnic-nn": 4705593600,
+            "rnic-nn-fluid": 4625644800
+          },
+          "400": {
+            "rnic-nn": 1239398400,
+            "rnic-nn-fluid": 1219411200
+          }
+        },
+        "tp2-dp2-none": {
+          "100": {
+            "rnic-nn": 4169424000,
+            "rnic-nn-fluid": 4100396160
+          },
+          "400": {
+            "rnic-nn": 1091856000,
+            "rnic-nn-fluid": 1074599040
+          }
+        },
+        "tp2-dp4-decoder-layer": {
+          "100": {
+            "rnic-nn": 8519216000,
+            "rnic-nn-fluid": 8374360960
+          },
+          "400": {
+            "rnic-nn": 2224304000,
+            "rnic-nn-fluid": 2188090240
+          }
+        },
+        "tp2-dp4-expert-block": {
+          "100": {
+            "rnic-nn": 8867001600,
+            "rnic-nn-fluid": 8715905280
+          },
+          "400": {
+            "rnic-nn": 2315750400,
+            "rnic-nn-fluid": 2277976320
+          }
+        },
+        "tp2-dp4-none": {
+          "100": {
+            "rnic-nn": 8302838400,
+            "rnic-nn-fluid": 8166656640
+          },
+          "400": {
+            "rnic-nn": 2143209600,
+            "rnic-nn-fluid": 2109164160
+          }
+        },
+        "tp4-dp2-decoder-layer": {
+          "100": {
+            "rnic-nn": 5551344000,
+            "rnic-nn-fluid": 5448585600
+          },
+          "400": {
+            "rnic-nn": 1500336000,
+            "rnic-nn-fluid": 1474646400
+          }
+        },
+        "tp4-dp2-expert-block": {
+          "100": {
+            "rnic-nn": 6083520000,
+            "rnic-nn-fluid": 5969902080
+          },
+          "400": {
+            "rnic-nn": 1646880000,
+            "rnic-nn-fluid": 1618475520
+          }
+        },
+        "tp4-dp2-none": {
+          "100": {
+            "rnic-nn": 5247772800,
+            "rnic-nn-fluid": 5155029120
+          },
+          "400": {
+            "rnic-nn": 1397443200,
+            "rnic-nn-fluid": 1374257280
+          }
+        }
+      },
+      "passed": true
+    },
+    "E2": {
+      "checks": {
+        "tp1-dp2-none-messages": true,
+        "tp1-dp2-none-operations": true,
+        "tp1-dp2-none-payload_bytes": true,
+        "tp1-dp2-none-rounds": true,
+        "tp1-dp4-none-messages": true,
+        "tp1-dp4-none-operations": true,
+        "tp1-dp4-none-payload_bytes": true,
+        "tp1-dp4-none-rounds": true,
+        "tp1-dp8-none-messages": true,
+        "tp1-dp8-none-operations": true,
+        "tp1-dp8-none-payload_bytes": true,
+        "tp1-dp8-none-rounds": true,
+        "tp2-dp2-decoder-layer-messages": true,
+        "tp2-dp2-decoder-layer-operations": true,
+        "tp2-dp2-decoder-layer-payload_bytes": true,
+        "tp2-dp2-decoder-layer-rounds": true,
+        "tp2-dp2-expert-block-messages": true,
+        "tp2-dp2-expert-block-operations": true,
+        "tp2-dp2-expert-block-payload_bytes": true,
+        "tp2-dp2-expert-block-rounds": true,
+        "tp2-dp2-none-messages": true,
+        "tp2-dp2-none-operations": true,
+        "tp2-dp2-none-payload_bytes": true,
+        "tp2-dp2-none-rounds": true,
+        "tp2-dp4-decoder-layer-messages": true,
+        "tp2-dp4-decoder-layer-operations": true,
+        "tp2-dp4-decoder-layer-payload_bytes": true,
+        "tp2-dp4-decoder-layer-rounds": true,
+        "tp2-dp4-expert-block-messages": true,
+        "tp2-dp4-expert-block-operations": true,
+        "tp2-dp4-expert-block-payload_bytes": true,
+        "tp2-dp4-expert-block-rounds": true,
+        "tp2-dp4-none-messages": true,
+        "tp2-dp4-none-operations": true,
+        "tp2-dp4-none-payload_bytes": true,
+        "tp2-dp4-none-rounds": true,
+        "tp4-dp2-decoder-layer-messages": true,
+        "tp4-dp2-decoder-layer-operations": true,
+        "tp4-dp2-decoder-layer-payload_bytes": true,
+        "tp4-dp2-decoder-layer-rounds": true,
+        "tp4-dp2-expert-block-messages": true,
+        "tp4-dp2-expert-block-operations": true,
+        "tp4-dp2-expert-block-payload_bytes": true,
+        "tp4-dp2-expert-block-rounds": true,
+        "tp4-dp2-none-messages": true,
+        "tp4-dp2-none-operations": true,
+        "tp4-dp2-none-payload_bytes": true,
+        "tp4-dp2-none-rounds": true
+      },
+      "messages": {
+        "tp1-dp2-none": 12,
+        "tp1-dp4-none": 72,
+        "tp1-dp8-none": 336,
+        "tp2-dp2-decoder-layer": 96,
+        "tp2-dp2-expert-block": 108,
+        "tp2-dp2-none": 72,
+        "tp2-dp4-decoder-layer": 384,
+        "tp2-dp4-expert-block": 408,
+        "tp2-dp4-none": 240,
+        "tp4-dp2-decoder-layer": 480,
+        "tp4-dp2-expert-block": 552,
+        "tp4-dp2-none": 336
+      },
+      "passed": true
+    },
+    "E3": {
+      "checks": {
+        "tp1-dp2-none-messages": true,
+        "tp1-dp2-none-rnic-nn": true,
+        "tp1-dp2-none-rnic-nn-fluid": true,
+        "tp1-dp4-none-messages": true,
+        "tp1-dp4-none-rnic-nn": true,
+        "tp1-dp4-none-rnic-nn-fluid": true,
+        "tp1-dp8-none-messages": true,
+        "tp1-dp8-none-rnic-nn": true,
+        "tp1-dp8-none-rnic-nn-fluid": true,
+        "tp2-dp2-decoder-layer-messages": true,
+        "tp2-dp2-decoder-layer-rnic-nn": true,
+        "tp2-dp2-decoder-layer-rnic-nn-fluid": true,
+        "tp2-dp2-expert-block-messages": true,
+        "tp2-dp2-expert-block-rnic-nn": true,
+        "tp2-dp2-expert-block-rnic-nn-fluid": true,
+        "tp2-dp2-none-messages": true,
+        "tp2-dp2-none-rnic-nn": true,
+        "tp2-dp2-none-rnic-nn-fluid": true,
+        "tp2-dp4-decoder-layer-messages": true,
+        "tp2-dp4-decoder-layer-rnic-nn": true,
+        "tp2-dp4-decoder-layer-rnic-nn-fluid": true,
+        "tp2-dp4-expert-block-messages": true,
+        "tp2-dp4-expert-block-rnic-nn": true,
+        "tp2-dp4-expert-block-rnic-nn-fluid": true,
+        "tp2-dp4-none-messages": true,
+        "tp2-dp4-none-rnic-nn": true,
+        "tp2-dp4-none-rnic-nn-fluid": true,
+        "tp4-dp2-decoder-layer-messages": true,
+        "tp4-dp2-decoder-layer-rnic-nn": true,
+        "tp4-dp2-decoder-layer-rnic-nn-fluid": true,
+        "tp4-dp2-expert-block-messages": true,
+        "tp4-dp2-expert-block-rnic-nn": true,
+        "tp4-dp2-expert-block-rnic-nn-fluid": true,
+        "tp4-dp2-none-messages": true,
+        "tp4-dp2-none-rnic-nn": true,
+        "tp4-dp2-none-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "E4": {
+      "blocks_on_nodes": {
+        "tp2-dp2-decoder-layer": {
+          "completed_ps": {
+            "100": 3130321360,
+            "400": 856549840
+          },
+          "fabric_bytes": 75792384,
+          "local_bytes": 134512640
+        },
+        "tp2-dp2-expert-block": {
+          "completed_ps": {
+            "100": 3139644360,
+            "400": 865872840
+          },
+          "fabric_bytes": 75792384,
+          "local_bytes": 151289856
+        },
+        "tp2-dp2-none": {
+          "completed_ps": {
+            "100": 2119062240,
+            "400": 603214560
+          },
+          "fabric_bytes": 101056512,
+          "local_bytes": 100663296
+        },
+        "tp2-dp4-decoder-layer": {
+          "completed_ps": {
+            "100": 7220581840,
+            "400": 1915114960
+          },
+          "fabric_bytes": 353697792,
+          "local_bytes": 471138304
+        },
+        "tp2-dp4-expert-block": {
+          "completed_ps": {
+            "100": 7229904840,
+            "400": 1924437960
+          },
+          "fabric_bytes": 353697792,
+          "local_bytes": 504692736
+        },
+        "tp2-dp4-none": {
+          "completed_ps": {
+            "100": 6185322720,
+            "400": 1637779680
+          },
+          "fabric_bytes": 606339072,
+          "local_bytes": 201326592
+        },
+        "tp4-dp2-decoder-layer": {
+          "completed_ps": {
+            "100": 3699925920,
+            "400": 1047192480
+          },
+          "fabric_bytes": 88424448,
+          "local_bytes": 441434112
+        },
+        "tp4-dp2-expert-block": {
+          "completed_ps": {
+            "100": 3713914920,
+            "400": 1061181480
+          },
+          "fabric_bytes": 88424448,
+          "local_bytes": 491765760
+        },
+        "tp4-dp2-none": {
+          "completed_ps": {
+            "100": 2147046240,
+            "400": 631198560
+          },
+          "fabric_bytes": 202113024,
+          "local_bytes": 301989888
+        }
+      },
+      "checks": {
+        "tp1-dp2-none-one-gpu-per-node-100g": true,
+        "tp1-dp2-none-one-gpu-per-node-400g": true,
+        "tp1-dp4-none-one-gpu-per-node-100g": true,
+        "tp1-dp4-none-one-gpu-per-node-400g": true,
+        "tp1-dp8-none-one-gpu-per-node-100g": true,
+        "tp1-dp8-none-one-gpu-per-node-400g": true,
+        "tp2-dp2-decoder-layer-blocks-100g": true,
+        "tp2-dp2-decoder-layer-blocks-400g": true,
+        "tp2-dp2-decoder-layer-one-gpu-per-node-100g": true,
+        "tp2-dp2-decoder-layer-one-gpu-per-node-400g": true,
+        "tp2-dp2-expert-block-blocks-100g": true,
+        "tp2-dp2-expert-block-blocks-400g": true,
+        "tp2-dp2-expert-block-one-gpu-per-node-100g": true,
+        "tp2-dp2-expert-block-one-gpu-per-node-400g": true,
+        "tp2-dp2-none-blocks-100g": true,
+        "tp2-dp2-none-blocks-400g": true,
+        "tp2-dp2-none-one-gpu-per-node-100g": true,
+        "tp2-dp2-none-one-gpu-per-node-400g": true,
+        "tp2-dp4-decoder-layer-blocks-100g": true,
+        "tp2-dp4-decoder-layer-blocks-400g": true,
+        "tp2-dp4-decoder-layer-one-gpu-per-node-100g": true,
+        "tp2-dp4-decoder-layer-one-gpu-per-node-400g": true,
+        "tp2-dp4-expert-block-blocks-100g": true,
+        "tp2-dp4-expert-block-blocks-400g": true,
+        "tp2-dp4-expert-block-one-gpu-per-node-100g": true,
+        "tp2-dp4-expert-block-one-gpu-per-node-400g": true,
+        "tp2-dp4-none-blocks-100g": true,
+        "tp2-dp4-none-blocks-400g": true,
+        "tp2-dp4-none-one-gpu-per-node-100g": true,
+        "tp2-dp4-none-one-gpu-per-node-400g": true,
+        "tp4-dp2-decoder-layer-blocks-100g": true,
+        "tp4-dp2-decoder-layer-blocks-400g": true,
+        "tp4-dp2-decoder-layer-one-gpu-per-node-100g": true,
+        "tp4-dp2-decoder-layer-one-gpu-per-node-400g": true,
+        "tp4-dp2-expert-block-blocks-100g": true,
+        "tp4-dp2-expert-block-blocks-400g": true,
+        "tp4-dp2-expert-block-one-gpu-per-node-100g": true,
+        "tp4-dp2-expert-block-one-gpu-per-node-400g": true,
+        "tp4-dp2-none-blocks-100g": true,
+        "tp4-dp2-none-blocks-400g": true,
+        "tp4-dp2-none-one-gpu-per-node-100g": true,
+        "tp4-dp2-none-one-gpu-per-node-400g": true
+      },
+      "passed": true
+    },
+    "E5": {
+      "checks": {
+        "each_rank_pays_for_its_own_experts": true,
+        "no_expert_traffic": true,
+        "same_text_as_without_a_group": true
+      },
+      "last_layer_ps_by_rank": {
+        "0": 462372000,
+        "1": 199478000
+      },
+      "passed": true
+    },
+    "E6": {
+      "checks": {
+        "dp2-tokens1-all_gather_reduce_scatter_ps-100g": true,
+        "dp2-tokens1-all_gather_reduce_scatter_ps-400g": true,
+        "dp2-tokens1-all_to_all_ps-100g": true,
+        "dp2-tokens1-all_to_all_ps-400g": true,
+        "dp2-tokens512-all_gather_reduce_scatter_ps-100g": true,
+        "dp2-tokens512-all_gather_reduce_scatter_ps-400g": true,
+        "dp2-tokens512-all_to_all_ps-100g": true,
+        "dp2-tokens512-all_to_all_ps-400g": true,
+        "dp4-tokens1-all_gather_reduce_scatter_ps-100g": true,
+        "dp4-tokens1-all_gather_reduce_scatter_ps-400g": true,
+        "dp4-tokens1-all_to_all_ps-100g": true,
+        "dp4-tokens1-all_to_all_ps-400g": true,
+        "dp4-tokens512-all_gather_reduce_scatter_ps-100g": true,
+        "dp4-tokens512-all_gather_reduce_scatter_ps-400g": true,
+        "dp4-tokens512-all_to_all_ps-100g": true,
+        "dp4-tokens512-all_to_all_ps-400g": true,
+        "dp8-tokens1-all_gather_reduce_scatter_ps-100g": true,
+        "dp8-tokens1-all_gather_reduce_scatter_ps-400g": true,
+        "dp8-tokens1-all_to_all_ps-100g": true,
+        "dp8-tokens1-all_to_all_ps-400g": true,
+        "dp8-tokens512-all_gather_reduce_scatter_ps-100g": true,
+        "dp8-tokens512-all_gather_reduce_scatter_ps-400g": true,
+        "dp8-tokens512-all_to_all_ps-100g": true,
+        "dp8-tokens512-all_to_all_ps-400g": true
+      },
+      "completed_ps": {
+        "dp2-tokens1": {
+          "all_gather_reduce_scatter_ps": {
+            "100": 45947520,
+            "400": 42986880
+          },
+          "all_to_all_ps": {
+            "100": 45932160,
+            "400": 42983040
+          }
+        },
+        "dp2-tokens512": {
+          "all_gather_reduce_scatter_ps": {
+            "100": 2063130240,
+            "400": 547282560
+          },
+          "all_to_all_ps": {
+            "100": 2055265920,
+            "400": 545316480
+          }
+        },
+        "dp4-tokens1": {
+          "all_gather_reduce_scatter_ps": {
+            "100": 77842560,
+            "400": 68960640
+          },
+          "all_to_all_ps": {
+            "100": 53796486,
+            "400": 44949126
+          }
+        },
+        "dp4-tokens512": {
+          "all_gather_reduce_scatter_ps": {
+            "100": 6129390720,
+            "400": 1581847680
+          },
+          "all_to_all_ps": {
+            "100": 6081797766,
+            "400": 1551949446
+          }
+        },
+        "dp8-tokens1": {
+          "all_gather_reduce_scatter_ps": {
+            "100": 141632640,
+            "400": 120908160
+          },
+          "all_to_all_ps": {
+            "100": 69525126,
+            "400": 48881286
+          }
+        },
+        "dp8-tokens512": {
+          "all_gather_reduce_scatter_ps": {
+            "100": 14261911680,
+            "400": 3650977920
+          },
+          "all_to_all_ps": {
+            "100": 14134861446,
+            "400": 3565215366
+          }
+        }
+      },
+      "dispatched_bytes_by_engines": {
+        "16": [
+          1014497280,
+          503316480
+        ],
+        "2": [
+          8454144,
+          8388608
+        ],
+        "32": [
+          4193255424,
+          1040187392
+        ],
+        "4": [
+          50724864,
+          50331648
+        ],
+        "8": [
+          236716032,
+          234881024
+        ]
+      },
+      "passed": true
+    },
+    "N1": {
+      "checks": {
+        "tp2_operations": true,
+        "tp2_text": true,
+        "tp4_operations": true,
+        "tp4_text": true,
+        "tp8_operations": true,
+        "tp8_text": true
+      },
+      "passed": true
+    },
+    "N2": {
+      "checks": {
+        "norms-tp2-1-100g-rnic-nn": true,
+        "norms-tp2-1-100g-rnic-nn-fluid": true,
+        "norms-tp2-1-400g-rnic-nn": true,
+        "norms-tp2-1-400g-rnic-nn-fluid": true,
+        "norms-tp2-1-bytes": true,
+        "norms-tp2-1-messages": true,
+        "norms-tp2-5-100g-rnic-nn": true,
+        "norms-tp2-5-100g-rnic-nn-fluid": true,
+        "norms-tp2-5-400g-rnic-nn": true,
+        "norms-tp2-5-400g-rnic-nn-fluid": true,
+        "norms-tp2-5-bytes": true,
+        "norms-tp2-5-messages": true,
+        "norms-tp2-512-100g-rnic-nn": true,
+        "norms-tp2-512-100g-rnic-nn-fluid": true,
+        "norms-tp2-512-400g-rnic-nn": true,
+        "norms-tp2-512-400g-rnic-nn-fluid": true,
+        "norms-tp2-512-bytes": true,
+        "norms-tp2-512-messages": true,
+        "norms-tp2-515-100g-rnic-nn": true,
+        "norms-tp2-515-100g-rnic-nn-fluid": true,
+        "norms-tp2-515-400g-rnic-nn": true,
+        "norms-tp2-515-400g-rnic-nn-fluid": true,
+        "norms-tp2-515-bytes": true,
+        "norms-tp2-515-messages": true,
+        "norms-tp4-1-100g-rnic-nn": true,
+        "norms-tp4-1-100g-rnic-nn-fluid": true,
+        "norms-tp4-1-400g-rnic-nn": true,
+        "norms-tp4-1-400g-rnic-nn-fluid": true,
+        "norms-tp4-1-bytes": true,
+        "norms-tp4-1-messages": true,
+        "norms-tp4-5-100g-rnic-nn": true,
+        "norms-tp4-5-100g-rnic-nn-fluid": true,
+        "norms-tp4-5-400g-rnic-nn": true,
+        "norms-tp4-5-400g-rnic-nn-fluid": true,
+        "norms-tp4-5-bytes": true,
+        "norms-tp4-5-messages": true,
+        "norms-tp4-512-100g-rnic-nn": true,
+        "norms-tp4-512-100g-rnic-nn-fluid": true,
+        "norms-tp4-512-400g-rnic-nn": true,
+        "norms-tp4-512-400g-rnic-nn-fluid": true,
+        "norms-tp4-512-bytes": true,
+        "norms-tp4-512-messages": true,
+        "norms-tp4-515-100g-rnic-nn": true,
+        "norms-tp4-515-100g-rnic-nn-fluid": true,
+        "norms-tp4-515-400g-rnic-nn": true,
+        "norms-tp4-515-400g-rnic-nn-fluid": true,
+        "norms-tp4-515-bytes": true,
+        "norms-tp4-515-messages": true,
+        "norms-tp8-1-100g-rnic-nn": true,
+        "norms-tp8-1-100g-rnic-nn-fluid": true,
+        "norms-tp8-1-400g-rnic-nn": true,
+        "norms-tp8-1-400g-rnic-nn-fluid": true,
+        "norms-tp8-1-bytes": true,
+        "norms-tp8-1-messages": true,
+        "norms-tp8-5-100g-rnic-nn": true,
+        "norms-tp8-5-100g-rnic-nn-fluid": true,
+        "norms-tp8-5-400g-rnic-nn": true,
+        "norms-tp8-5-400g-rnic-nn-fluid": true,
+        "norms-tp8-5-bytes": true,
+        "norms-tp8-5-messages": true,
+        "norms-tp8-512-100g-rnic-nn": true,
+        "norms-tp8-512-100g-rnic-nn-fluid": true,
+        "norms-tp8-512-400g-rnic-nn": true,
+        "norms-tp8-512-400g-rnic-nn-fluid": true,
+        "norms-tp8-512-bytes": true,
+        "norms-tp8-512-messages": true,
+        "norms-tp8-515-100g-rnic-nn": true,
+        "norms-tp8-515-100g-rnic-nn-fluid": true,
+        "norms-tp8-515-400g-rnic-nn": true,
+        "norms-tp8-515-400g-rnic-nn-fluid": true,
+        "norms-tp8-515-bytes": true,
+        "norms-tp8-515-messages": true
+      },
+      "completed_ps": {
+        "norms-tp2-1": {
+          "100": {
+            "rnic-nn": 65980800,
+            "rnic-nn-fluid": 61864320
+          },
+          "400": {
+            "rnic-nn": 56995200,
+            "rnic-nn-fluid": 55966080
+          }
+        },
+        "norms-tp2-5": {
+          "100": {
+            "rnic-nn": 81955200,
+            "rnic-nn-fluid": 77592960
+          },
+          "400": {
+            "rnic-nn": 60988800,
+            "rnic-nn-fluid": 59898240
+          }
+        },
+        "norms-tp2-512": {
+          "100": {
+            "rnic-nn": 2102716800,
+            "rnic-nn-fluid": 2067265920
+          },
+          "400": {
+            "rnic-nn": 566179200,
+            "rnic-nn-fluid": 557316480
+          }
+        },
+        "norms-tp2-515": {
+          "100": {
+            "rnic-nn": 2118691200,
+            "rnic-nn-fluid": 2082994560
+          },
+          "400": {
+            "rnic-nn": 570172800,
+            "rnic-nn-fluid": 561248640
+          }
+        },
+        "norms-tp4-1": {
+          "100": {
+            "rnic-nn": 137942400,
+            "rnic-nn-fluid": 125592960
+          },
+          "400": {
+            "rnic-nn": 110985600,
+            "rnic-nn-fluid": 107898240
+          }
+        },
+        "norms-tp4-5": {
+          "100": {
+            "rnic-nn": 161904000,
+            "rnic-nn-fluid": 149185920
+          },
+          "400": {
+            "rnic-nn": 116976000,
+            "rnic-nn-fluid": 113796480
+          }
+        },
+        "norms-tp4-512": {
+          "100": {
+            "rnic-nn": 3181065600,
+            "rnic-nn-fluid": 3121898880
+          },
+          "400": {
+            "rnic-nn": 871766400,
+            "rnic-nn-fluid": 856974720
+          }
+        },
+        "norms-tp4-515": {
+          "100": {
+            "rnic-nn": 3205027200,
+            "rnic-nn-fluid": 3145491840
+          },
+          "400": {
+            "rnic-nn": 877756800,
+            "rnic-nn-fluid": 862872960
+          }
+        },
+        "norms-tp8-1": {
+          "100": {
+            "rnic-nn": 281865600,
+            "rnic-nn-fluid": 253050240
+          },
+          "400": {
+            "rnic-nn": 218966400,
+            "rnic-nn-fluid": 211762560
+          }
+        },
+        "norms-tp8-5": {
+          "100": {
+            "rnic-nn": 281865600,
+            "rnic-nn-fluid": 253050240
+          },
+          "400": {
+            "rnic-nn": 218966400,
+            "rnic-nn-fluid": 211762560
+          }
+        },
+        "norms-tp8-512": {
+          "100": {
+            "rnic-nn": 3804220800,
+            "rnic-nn-fluid": 3721215360
+          },
+          "400": {
+            "rnic-nn": 1099555200,
+            "rnic-nn-fluid": 1078803840
+          }
+        },
+        "norms-tp8-515": {
+          "100": {
+            "rnic-nn": 3860131200,
+            "rnic-nn-fluid": 3776265600
+          },
+          "400": {
+            "rnic-nn": 1113532800,
+            "rnic-nn-fluid": 1092566400
+          }
+        }
+      },
+      "passed": true,
+      "reduced_ps": {
+        "norms-tp2-1": {
+          "100": {
+            "rnic-nn": 61987200,
+            "rnic-nn-fluid": 57932160
+          },
+          "400": {
+            "rnic-nn": 55996800,
+            "rnic-nn-fluid": 54983040
+          }
+        },
+        "norms-tp2-5": {
+          "100": {
+            "rnic-nn": 77961600,
+            "rnic-nn-fluid": 73660800
+          },
+          "400": {
+            "rnic-nn": 59990400,
+            "rnic-nn-fluid": 58915200
+          }
+        },
+        "norms-tp2-512": {
+          "100": {
+            "rnic-nn": 2102716800,
+            "rnic-nn-fluid": 2067265920
+          },
+          "400": {
+            "rnic-nn": 566179200,
+            "rnic-nn-fluid": 557316480
+          }
+        },
+        "norms-tp2-515": {
+          "100": {
+            "rnic-nn": 2114697600,
+            "rnic-nn-fluid": 2079062400
+          },
+          "400": {
+            "rnic-nn": 569174400,
+            "rnic-nn-fluid": 560265600
+          }
+        },
+        "norms-tp4-1": {
+          "100": {
+            "rnic-nn": 120063360,
+            "rnic-nn-fluid": 107898240
+          },
+          "400": {
+            "rnic-nn": 106515840,
+            "rnic-nn-fluid": 103474560
+          }
+        },
+        "norms-tp4-5": {
+          "100": {
+            "rnic-nn": 144024960,
+            "rnic-nn-fluid": 131491200
+          },
+          "400": {
+            "rnic-nn": 112506240,
+            "rnic-nn-fluid": 109372800
+          }
+        },
+        "norms-tp4-512": {
+          "100": {
+            "rnic-nn": 3181065600,
+            "rnic-nn-fluid": 3121898880
+          },
+          "400": {
+            "rnic-nn": 871766400,
+            "rnic-nn-fluid": 856974720
+          }
+        },
+        "norms-tp4-515": {
+          "100": {
+            "rnic-nn": 3199128960,
+            "rnic-nn-fluid": 3139593600
+          },
+          "400": {
+            "rnic-nn": 876282240,
+            "rnic-nn-fluid": 861398400
+          }
+        },
+        "norms-tp8-1": {
+          "100": {
+            "rnic-nn": 233266560,
+            "rnic-nn-fluid": 204881280
+          },
+          "400": {
+            "rnic-nn": 206816640,
+            "rnic-nn-fluid": 199720320
+          }
+        },
+        "norms-tp8-5": {
+          "100": {
+            "rnic-nn": 261221760,
+            "rnic-nn-fluid": 232406400
+          },
+          "400": {
+            "rnic-nn": 213805440,
+            "rnic-nn-fluid": 206601600
+          }
+        },
+        "norms-tp8-512": {
+          "100": {
+            "rnic-nn": 3804220800,
+            "rnic-nn-fluid": 3721215360
+          },
+          "400": {
+            "rnic-nn": 1099555200,
+            "rnic-nn-fluid": 1078803840
+          }
+        },
+        "norms-tp8-515": {
+          "100": {
+            "rnic-nn": 3825294720,
+            "rnic-nn-fluid": 3741859200
+          },
+          "400": {
+            "rnic-nn": 1104823680,
+            "rnic-nn-fluid": 1083964800
+          }
+        }
+      }
+    },
+    "N3": {
+      "checks": {
+        "tp2-dp2-all-gather-reduce-scatter": true,
+        "tp2-dp2-all-to-all": true,
+        "tp4-dp2-all-gather-reduce-scatter": true,
+        "tp4-dp2-all-to-all": true
+      },
+      "passed": true
+    },
+    "N4": {
+      "checks": {
+        "tp4-1-rnic-nn": true,
+        "tp4-1-rnic-nn-fluid": true,
+        "tp4-5-rnic-nn": true,
+        "tp4-5-rnic-nn-fluid": true,
+        "tp4-512-rnic-nn": true,
+        "tp4-512-rnic-nn-fluid": true,
+        "tp4-515-rnic-nn": true,
+        "tp4-515-rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "O1": {
+      "checks": {
+        "adapter_streams": true,
+        "graphs": true,
+        "renders": true,
+        "sinks": true
+      },
+      "files": {
+        "adapter_streams": 8,
+        "graphs": 142,
+        "renders": 77,
+        "sinks": 141
+      },
+      "passed": true
+    },
+    "O2": {
+      "checks": {
+        "all_to_all_graph": true,
+        "all_to_all_text": true,
+        "reduction_graph": true,
+        "reduction_text": true,
+        "reduction_without_a_group_graph": true,
+        "reduction_without_a_group_text": true
+      },
+      "passed": true
+    },
+    "T1": {
+      "checks": {
+        "num_ranks": true,
+        "record0-100g": true,
+        "record0-400g": true,
+        "record1-100g": true,
+        "record1-400g": true,
+        "record2-100g": true,
+        "record2-400g": true,
+        "record3-100g": true,
+        "record3-400g": true,
+        "record4-100g": true,
+        "record4-400g": true,
+        "record5-100g": true,
+        "record5-400g": true,
+        "record6-100g": true,
+        "record6-400g": true,
+        "record7-100g": true,
+        "record7-400g": true
+      },
+      "completed_ps": {
+        "100": [
+          349544320,
+          349544320,
+          609168640,
+          866826880,
+          200257921,
+          5337544320,
+          5085886080,
+          10515316480
+        ],
+        "400": [
+          97886080,
+          97886080,
+          167292160,
+          236206720,
+          66564481,
+          5085886080,
+          5022971520,
+          10137829120
+        ]
+      },
+      "passed": true
+    },
+    "T2": {
+      "checks": {
+        "tp1-dp2-none-delay": true,
+        "tp1-dp2-none-messages": true,
+        "tp1-dp4-none-delay": true,
+        "tp1-dp4-none-messages": true,
+        "tp1-dp8-none-delay": true,
+        "tp1-dp8-none-messages": true,
+        "tp2-dp2-all-to-all-delay": true,
+        "tp2-dp2-all-to-all-messages": true,
+        "tp2-dp2-decoder-layer-delay": true,
+        "tp2-dp2-decoder-layer-messages": true,
+        "tp2-dp2-expert-block-delay": true,
+        "tp2-dp2-expert-block-messages": true,
+        "tp2-dp2-none-delay": true,
+        "tp2-dp2-none-messages": true,
+        "tp2-dp4-decoder-layer-delay": true,
+        "tp2-dp4-decoder-layer-messages": true,
+        "tp2-dp4-expert-block-delay": true,
+        "tp2-dp4-expert-block-messages": true,
+        "tp2-dp4-none-delay": true,
+        "tp2-dp4-none-messages": true,
+        "tp4-dp2-decoder-layer-delay": true,
+        "tp4-dp2-decoder-layer-messages": true,
+        "tp4-dp2-expert-block-delay": true,
+        "tp4-dp2-expert-block-messages": true,
+        "tp4-dp2-none-delay": true,
+        "tp4-dp2-none-messages": true
+      },
+      "delay_ps": {
+        "tp1-dp2-none": 960,
+        "tp1-dp4-none": 880,
+        "tp1-dp8-none": 720,
+        "tp2-dp2-all-to-all": 916,
+        "tp2-dp2-decoder-layer": 960,
+        "tp2-dp2-expert-block": 960,
+        "tp2-dp2-none": 640,
+        "tp2-dp4-decoder-layer": 840,
+        "tp2-dp4-expert-block": 720,
+        "tp2-dp4-none": 920,
+        "tp4-dp2-decoder-layer": 880,
+        "tp4-dp2-expert-block": 680,
+        "tp4-dp2-none": 920
+      },
+      "passed": true,
+      "records": {
+        "tp1-dp2-none": 6,
+        "tp1-dp4-none": 6,
+        "tp1-dp8-none": 6,
+        "tp2-dp2-all-to-all": 9,
+        "tp2-dp2-decoder-layer": 18,
+        "tp2-dp2-expert-block": 18,
+        "tp2-dp2-none": 24,
+        "tp2-dp4-decoder-layer": 30,
+        "tp2-dp4-expert-block": 30,
+        "tp2-dp4-none": 36,
+        "tp4-dp2-decoder-layer": 18,
+        "tp4-dp2-expert-block": 18,
+        "tp4-dp2-none": 36
+      }
+    },
+    "T3": {
+      "checks": {
+        "listed_records": true,
+        "listed_records_read": true,
+        "tp1-dp2-none-bytes": true,
+        "tp1-dp2-none-records": true,
+        "tp1-dp4-none-bytes": true,
+        "tp1-dp4-none-records": true,
+        "tp1-dp8-none-bytes": true,
+        "tp1-dp8-none-records": true,
+        "tp2-dp2-all-to-all-bytes": true,
+        "tp2-dp2-all-to-all-records": true,
+        "tp2-dp2-decoder-layer-bytes": true,
+        "tp2-dp2-decoder-layer-records": true,
+        "tp2-dp2-expert-block-bytes": true,
+        "tp2-dp2-expert-block-records": true,
+        "tp2-dp2-none-bytes": true,
+        "tp2-dp2-none-records": true,
+        "tp2-dp4-decoder-layer-bytes": true,
+        "tp2-dp4-decoder-layer-records": true,
+        "tp2-dp4-expert-block-bytes": true,
+        "tp2-dp4-expert-block-records": true,
+        "tp2-dp4-none-bytes": true,
+        "tp2-dp4-none-records": true,
+        "tp4-dp2-decoder-layer-bytes": true,
+        "tp4-dp2-decoder-layer-records": true,
+        "tp4-dp2-expert-block-bytes": true,
+        "tp4-dp2-expert-block-records": true,
+        "tp4-dp2-none-bytes": true,
+        "tp4-dp2-none-records": true
+      },
+      "passed": true
+    },
+    "V1": {
+      "checks": {
+        "DeepseekV2ForCausalLM-tp2-dp2-decoder-layer-form": true,
+        "DeepseekV2ForCausalLM-tp2-dp2-decoder-layer-group": true,
+        "DeepseekV2ForCausalLM-tp2-dp2-decoder-layer-network": true,
+        "DeepseekV2ForCausalLM-tp2-dp2-decoder-layer-ranks": true,
+        "DeepseekV2ForCausalLM-tp2-dp2-decoder-layer-steps": true,
+        "GraniteMoeForCausalLM-tp2-dp2-expert-block-form": true,
+        "GraniteMoeForCausalLM-tp2-dp2-expert-block-group": true,
+        "GraniteMoeForCausalLM-tp2-dp2-expert-block-network": true,
+        "GraniteMoeForCausalLM-tp2-dp2-expert-block-ranks": true,
+        "GraniteMoeForCausalLM-tp2-dp2-expert-block-steps": true,
+        "MixtralForCausalLM-tp1-dp2-none-form": true,
+        "MixtralForCausalLM-tp1-dp2-none-group": true,
+        "MixtralForCausalLM-tp1-dp2-none-network": true,
+        "MixtralForCausalLM-tp1-dp2-none-ranks": true,
+        "MixtralForCausalLM-tp1-dp2-none-steps": true,
+        "MixtralForCausalLM-tp1-dp4-none-form": true,
+        "MixtralForCausalLM-tp1-dp4-none-group": true,
+        "MixtralForCausalLM-tp1-dp4-none-network": true,
+        "MixtralForCausalLM-tp1-dp4-none-ranks": true,
+        "MixtralForCausalLM-tp1-dp4-none-steps": true,
+        "MixtralForCausalLM-tp2-dp2-none-form": true,
+        "MixtralForCausalLM-tp2-dp2-none-group": true,
+        "MixtralForCausalLM-tp2-dp2-none-network": true,
+        "MixtralForCausalLM-tp2-dp2-none-ranks": true,
+        "MixtralForCausalLM-tp2-dp2-none-steps": true
+      },
+      "network_ps_per_step": {
+        "DeepseekV2ForCausalLM-tp2-dp2-decoder-layer": [
+          237137920,
+          69410560,
+          69410560
+        ],
+        "GraniteMoeForCausalLM-tp2-dp2-expert-block": [
+          260866560,
+          77246720,
+          77246720
+        ],
+        "MixtralForCausalLM-tp1-dp2-none": [
+          99968000,
+          17312000,
+          17312000
+        ],
+        "MixtralForCausalLM-tp1-dp4-none": [
+          299904000,
+          51936000,
+          51936000
+        ],
+        "MixtralForCausalLM-tp2-dp2-none": [
+          215854080,
+          50622720,
+          50622720
+        ]
+      },
+      "passed": true
+    },
+    "V2": {
+      "checks": {
+        "default_backend_is_refused": true,
+        "dense_streams": true,
+        "naive_streams": true,
+        "reducing_streams": true,
+        "reducing_two_ranks_streams": true
+      },
+      "passed": true
+    },
+    "V3": {
+      "calls": {
+        "decoder-layer-5-tokens": [
+          "reduce-scatter in [0, 1]: 384 bytes",
+          "all-gather in [0, 1, 2, 3]: 480 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 384 bytes",
+          "all-gather in [0, 1]: 384 bytes",
+          "reduce-scatter in [0, 1]: 384 bytes",
+          "all-gather in [0, 1, 2, 3]: 480 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 384 bytes",
+          "all-gather in [0, 1]: 384 bytes",
+          "reduce-scatter in [0, 1]: 384 bytes",
+          "all-gather in [0, 1, 2, 3]: 480 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 384 bytes",
+          "all-gather in [0, 1]: 768 bytes"
+        ],
+        "decoder-layer-8-tokens": [
+          "reduce-scatter in [0, 1]: 512 bytes",
+          "all-gather in [0, 1, 2, 3]: 640 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 512 bytes",
+          "all-gather in [0, 1]: 512 bytes",
+          "reduce-scatter in [0, 1]: 512 bytes",
+          "all-gather in [0, 1, 2, 3]: 640 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 512 bytes",
+          "all-gather in [0, 1]: 512 bytes",
+          "reduce-scatter in [0, 1]: 512 bytes",
+          "all-gather in [0, 1, 2, 3]: 640 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 512 bytes",
+          "all-gather in [0, 1]: 1024 bytes"
+        ],
+        "expert-block-5-tokens": [
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-gather in [0, 1, 2, 3]: 480 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 384 bytes",
+          "all-gather in [0, 1]: 384 bytes",
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-gather in [0, 1, 2, 3]: 480 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 384 bytes",
+          "all-gather in [0, 1]: 384 bytes",
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-gather in [0, 1, 2, 3]: 480 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 384 bytes",
+          "all-gather in [0, 1]: 384 bytes"
+        ],
+        "expert-block-8-tokens": [
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-gather in [0, 1, 2, 3]: 640 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 512 bytes",
+          "all-gather in [0, 1]: 512 bytes",
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-gather in [0, 1, 2, 3]: 640 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 512 bytes",
+          "all-gather in [0, 1]: 512 bytes",
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-gather in [0, 1, 2, 3]: 640 bytes",
+          "reduce-scatter in [0, 1, 2, 3]: 512 bytes",
+          "all-gather in [0, 1]: 512 bytes"
+        ],
+        "none-5-tokens": [
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-gather in [0, 2]: 800 bytes",
+          "reduce-scatter in [0, 2]: 640 bytes",
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-gather in [0, 2]: 800 bytes",
+          "reduce-scatter in [0, 2]: 640 bytes",
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-reduce in [0, 1]: 640 bytes",
+          "all-gather in [0, 2]: 800 bytes",
+          "reduce-scatter in [0, 2]: 640 bytes",
+          "all-reduce in [0, 1]: 640 bytes"
+        ],
+        "none-8-tokens": [
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-gather in [0, 2]: 1280 bytes",
+          "reduce-scatter in [0, 2]: 1024 bytes",
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-gather in [0, 2]: 1280 bytes",
+          "reduce-scatter in [0, 2]: 1024 bytes",
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-reduce in [0, 1]: 1024 bytes",
+          "all-gather in [0, 2]: 1280 bytes",
+          "reduce-scatter in [0, 2]: 1024 bytes",
+          "all-reduce in [0, 1]: 1024 bytes"
+        ]
+      },
+      "checks": {
+        "DeepseekV2ForCausalLM": true,
+        "DeepseekV3ForCausalLM": true,
+        "GptOssForCausalLM": true,
+        "GraniteMoeForCausalLM": true,
+        "MiniMaxM2ForCausalLM": true,
+        "MixtralForCausalLM": true,
+        "OlmoeForCausalLM": true,
+        "PhiMoEForCausalLM": true,
+        "Qwen3MoeForCausalLM": true,
+        "decoder-layer-5-tokens": true,
+        "decoder-layer-8-tokens": true,
+        "expert-block-5-tokens": true,
+        "expert-block-8-tokens": true,
+        "none-5-tokens": true,
+        "none-8-tokens": true,
+        "pinned_version": true
+      },
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "clean_tree": true,
+        "expectations_only": true,
+        "strict_ancestor": true,
+        "unchanged_since": true
+      },
+      "files_in_the_freeze": [
+        "examples/declared_collective_forms_v1/.gitattributes",
+        "examples/declared_collective_forms_v1/expectations.json",
+        "examples/declared_collective_forms_v1/expectations.md"
+      ],
+      "freeze_commit": "a02f4d87869302c6a56bfca39ef7badd029aee8b",
+      "freeze_lf_sha256": {
+        "expectations.json": "de57c5963749803f2eb007d623ca14c1fa1591843271aaa4648c53ed120dfde3",
+        "expectations.md": "717a6185369afcef5be67dfa9b637877405fdc74e2a280e1fd802c03692ee881"
+      },
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "simllm/adapters/vllm/communicator.py": true,
+        "simllm/adapters/vllm/schedule.py": true,
+        "simllm/adapters/vllm/virtual_stats.py": true,
+        "simllm/adapters/vllm/worker.py": true,
+        "simllm/backends/htsim_rnic.py": true,
+        "simllm/backends/rnic/include/simllm/rnic/host_memory.h": true,
+        "simllm/backends/rnic/include/simllm/rnic/session_record.h": true,
+        "simllm/backends/rnic/src/host_memory.cpp": true,
+        "simllm/core/__init__.py": true,
+        "simllm/deploy/estimator.py": true,
+        "simllm/deploy/frontier.py": true,
+        "simllm/goal/compose.py": true,
+        "simllm/goal/emitter.py": true,
+        "simllm/placement/declared.py": true,
+        "simllm/placement/mapper.py": true,
+        "simllm/traffic/locality.py": true
+      },
+      "passed": true
+    },
+    "G3": {
+      "checks": {
+        "adapter-torch_missing": true,
+        "adapter-torch_not_loaded": true,
+        "adapter-vllm_missing": true,
+        "adapter-vllm_not_loaded": true,
+        "off-path-before-torch_missing": true,
+        "off-path-before-torch_not_loaded": true,
+        "off-path-before-vllm_missing": true,
+        "off-path-before-vllm_not_loaded": true,
+        "off-path-now-torch_missing": true,
+        "off-path-now-torch_not_loaded": true,
+        "off-path-now-vllm_missing": true,
+        "off-path-now-vllm_not_loaded": true,
+        "sinks-torch_missing": true,
+        "sinks-torch_not_loaded": true,
+        "sinks-vllm_missing": true,
+        "sinks-vllm_not_loaded": true,
+        "steps-torch_missing": true,
+        "steps-torch_not_loaded": true,
+        "steps-vllm_missing": true,
+        "steps-vllm_not_loaded": true,
+        "trace-torch_missing": true,
+        "trace-torch_not_loaded": true,
+        "trace-vllm_missing": true,
+        "trace-vllm_not_loaded": true
+      },
+      "passed": true
+    },
+    "G4": {
+      "checks": {
+        "htsim_rnic_built_from_the_pin": true,
+        "txt2bin_built_from_the_pin": true
+      },
+      "htsim_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+      "passed": true
+    }
+  },
+  "provenance": {
+    "native_sha256": {
+      "htsim_rnic": "e33fcf89cfe8957cf51385d692a1c833da3ef1ba8a5acef4908a5d70fa7e4b61",
+      "txt2bin": "d8d5a594cdc1a3f5acbcc66e7792c34f7ef966f39867778024ef386b589de333"
+    },
+    "python": "3.10.18",
+    "vllm": "0.27.1"
+  },
+  "refusal_controls": {
+    "R1": {
+      "checks": {
+        "no_form_at_all": true,
+        "norm_region_alone": true
+      },
+      "passed": true
+    },
+    "R10": {
+      "checks": {
+        "architecture": true,
+        "prefill_context_parallelism": true
+      },
+      "passed": true
+    },
+    "R2": {
+      "checks": {
+        "all_gather": true,
+        "all_to_all": true,
+        "reduction": true
+      },
+      "passed": true
+    },
+    "R3": {
+      "checks": {
+        "all_gather_over_one_engine": true,
+        "all_gather_without_a_group": true,
+        "all_to_all_without_a_group": true,
+        "reduction_with_another_group": true
+      },
+      "passed": true
+    },
+    "R4": {
+      "checks": {
+        "a_part_of_a_block": true,
+        "another_block_than_this_engine": true,
+        "blocks_in_another_order": true
+      },
+      "passed": true
+    },
+    "R5": {
+      "checks": {
+        "decoder-layer_at_width_1": true,
+        "decoder-layer_beside_all-to-all": true,
+        "decoder-layer_beside_no_exchange": true,
+        "decoder-layer_beside_tensor-reduction": true,
+        "expert-block_at_width_1": true,
+        "expert-block_beside_all-to-all": true,
+        "expert-block_beside_no_exchange": true,
+        "expert-block_beside_tensor-reduction": true,
+        "routing_bytes_beside_another_exchange": true
+      },
+      "passed": true
+    },
+    "R6": {
+      "checks": {
+        "calibrated_fixed_costs": true,
+        "captured_routing": true,
+        "graph_without_its_plan": true,
+        "observed_schedule": true,
+        "packet_level_node_network": true,
+        "registration": true,
+        "routed_computation": true,
+        "split_computation": true,
+        "tokens_per_rank": true
+      },
+      "passed": true
+    },
+    "R7": {
+      "checks": {
+        "missing_field": true,
+        "operation": true,
+        "release_before_the_previous_one": true,
+        "repeated_rank": true,
+        "schema": true,
+        "shape_of_the_table": true,
+        "unknown_field": true
+      },
+      "passed": true
+    },
+    "R8": {
+      "checks": {
+        "gather": true,
+        "scatter": true
+      },
+      "passed": true
+    },
+    "R9": {
+      "checks": {
+        "sink_without_forms": true,
+        "unknown_value": true
+      },
+      "passed": true
+    }
+  },
+  "schema": "simllm-declared-collective-forms-results-v1",
+  "status": "PASS",
+  "study_id": "declared_collective_forms_v1",
+  "summary": {
+    "behavioral_relations": "7/7",
+    "families": "18/18",
+    "fatal_guards": "4/4",
+    "refusal_controls": "10/10"
+  },
+  "tasks": [
+    "TRAF-5",
+    "TRAF-6",
+    "TRAF-40"
+  ]
+}

@@ -51,7 +51,12 @@ projection without charging the analytic local duration again.
   communication op, i.e. `{step, layer, op, group_type, group_global_ranks,
   send_counts, element_bytes, hidden_size, placement_epoch,
   release_time_ns}` with `op` in ALL_REDUCE / ALL_GATHER / REDUCE_SCATTER /
-  ALL_TO_ALLV / SEND_RECV, plus KV-transfer records.
+  ALL_TO_ALLV / SEND_RECV / KV_TRANSFER, and optionally the `routing_bytes`
+  that travel with every vector. `read_collective_trace` refuses a malformed
+  line by its number. `render_collective_trace` hands every record to pattern
+  expansion; a record starts at its release time, once its ranks are done with
+  the records before it. `step_trace_records` writes a step in this format
+  ([results](../../examples/declared_collective_forms_v1/RESULTS.md)).
 - For MoE, `expert_owners[layer][global_expert_id]` (from the placement
   manifest, per placement epoch) turns routed tokens into all-to-allv
   destinations.
@@ -95,13 +100,32 @@ projection without charging the analytic local duration again.
   the fused output over the TP group. The naive shape is rendered by not
   declaring the group: two allreduce sites and no all-to-all, which is what
   the framework executes. The vLLM producer classifies both conditions before
-  it binds a group, and refuses outright when an all-to-all path exists whose
-  allgather and reduce-scatter traffic this repository renders nothing for,
-  rather than pricing it as a pairwise all-to-allv.
-  TRAF-40 owns turning the mode into an explicit declaration and rendering
-  that refused path. Sequence parallelism is out of scope here and owned by
-  TRAF-6: under it the framework skips the TP reduction entirely and the model
-  performs its own allgather.
+  it binds a group. The allgather and the reduce-scatter of the default backend
+  are a traffic shape of their own, which only the declared form below renders.
+- `StepCollectiveForm` states how a step exchanges its tokens, instead of leaving
+  it to be concluded from the presence of a group
+  ([results](../../examples/declared_collective_forms_v1/RESULTS.md)).
+  `render_step_goal`, `SerialStepLowererConfig` and `HtsimStepSinkConfig` take it
+  as `collective_form`, and without it every output keeps its bytes. It has two
+  parts:
+  - `expert_exchange`. `tensor-reduction` is naive expert parallelism: the group
+    may be declared, so that every rank pays for the experts it owns, and no
+    expert traffic is rendered. `all-to-all` is the reducing exchange described
+    above. `all-gather-reduce-scatter` is vLLM's default under data parallelism:
+    each rank gathers the tokens of all engines, every vector with a weight and
+    an index for each selected expert, and a reduce-scatter returns the outputs.
+    All engines take part with as many tokens as this one, and their
+    tensor-parallel collectives are rendered beside its own, because they share
+    the network.
+  - `sequence_parallelism`. `norm-region` replaces every allreduce by a
+    reduce-scatter and an allgather of `ceil(tokens / width)` vectors around the
+    norm. `expert-block` and `decoder-layer` are the two places at which vLLM's
+    models split the tokens of an all-gather exchange, which then runs over all
+    ranks.
+- `gathering_step_collectives` lists the collectives of such a step in their
+  order. A form that contradicts the model or the rank groups is refused, and so
+  is every input that is not modeled for a step with gathers (TRAF-96). Engines
+  with different token counts are TRAF-95.
 - Shared experts are the documented exception, all-reduced over the TP group
   even on the reducing all-to-all path
   (`model_executor/layers/fused_moe/runner/moe_runner.py:416-433`); both
@@ -570,8 +594,19 @@ binomial tree still has structural unit tests only. The `step_comm` TP
 mapping landed with M4 and is validated end to end by the examples/m4 grid
 and the live tp=8 closed-loop run; the MoE mapping (uniform-routing first
 half of TRAF-2) landed with M5 and is validated by the examples/m5 step
-grid (fluid MoE step makespans exact to 0 ps across EP x step-shape). The
-JSONL collective-trace consumer is not yet implemented (TRAF-5).
+grid (fluid MoE step makespans exact to 0 ps across EP x step-shape).
+
+The declared collective forms and the JSONL trace consumer landed with TRAF-40,
+TRAF-6 and TRAF-5 ([results](../../examples/declared_collective_forms_v1/RESULTS.md)).
+Twelve steps with an all-gather exchange, over tensor-parallel widths 1, 2 and 4
+and two to eight engines, complete at their closed forms at 0 ps on both
+null-network profiles, and also with every engine on its own node. The model code
+of the pinned vLLM 0.27.1 issues the same calls with the same groups and bytes.
+On a flat network, splitting the tokens at the decoder layer costs 3 to 8 percent
+more network time than not splitting them, and splitting them at the expert block
+7 to 18 percent more. With every engine on its own node the order stays: the form
+without a split sends 1.3 to 2.3 times the bytes between the nodes and still
+completes first, because its groups use all network ports of a node at once.
 
 The captured-routing half of TRAF-2 is implemented behind the explicit
 `RoutedMoeSupply` seam. Its absent path is the single-engine uniform
@@ -2500,9 +2535,49 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   original contention study remains void. TRAF-8 retains captured stages,
   microbatches and general serving metrics. BACK-38 supplies persistent
   physical execution within a checked step; BRIDGE-2 owns cross-step state.
+- TRAF-97 (Precision; P2; M): what a step with a declared form still leaves out.
+  No path renders the allreduce after the embedding or the gather of the logits.
+  Under the `norm-region` form every rank normalizes only its share of the
+  tokens, but the computation is still charged in full; the compiler pass of
+  vLLM that `PassConfig.enable_sp` turns on is this form, and the adapter does
+  not derive it. And the eager DeepSeek layer of vLLM 0.27.1 recognizes a split
+  step by its shape, which fails for a step of one token, while the
+  `decoder-layer` form gathers at every size. Each part needs its own closed form
+  and an exact path without it.
+- TRAF-98 (Precision; P1; M): the reducing all-to-all of engines with a
+  tensor-parallel width above 1. The models that split their tokens
+  (`SEQUENCE_PARALLELISM_BY_ARCHITECTURE`) do so beside the reducing backends of
+  vLLM as well: every rank of an engine dispatches `1 / width` of the tokens, and
+  the outputs are gathered over the tensor-parallel group. The present render
+  sends all tokens of the engine from its first rank and has no gather. For two
+  engines with 512 tokens each at 400 Gbit/s, one layer's exchange takes 1.85
+  times as long as the split one at width 2 and 3.25 times at width 4
+  ([observed beside the study](../../examples/declared_collective_forms_v1/RESULTS.md)).
+  Allow `expert-block` and `decoder-layer` beside `all-to-all`, which the form
+  refuses today, and let the adapter bind them. The calls of the pinned model
+  code and closed forms at 0 ps are the checks, and a group without a form keeps
+  the present render byte for byte.
 
 ### Completeness
 
+- TRAF-95 (Completeness; P2; L): data-parallel engines that schedule different
+  numbers of tokens. The all-gather exchange takes all engines to be equal. As
+  soon as they differ, vLLM replaces the allgather by one broadcast per engine
+  and the reduce-scatter by one reduction per engine, and an idle engine still
+  runs a batch of one token. Acceptance needs a token count per engine on the
+  form, those two shapes with their own byte and time checks, computation per
+  engine, and byte-identical output for equal counts. The ring rule of today
+  cannot simply be given unequal slices: with them, a ring in which a round waits
+  only for the previous receive is up to 2.18 times slower than one that also
+  waits for its previous send. The gathers and scatters of a collective trace
+  refuse unequal counts for the same reason.
+- TRAF-96 (Completeness; P2; L): inputs that a step with all-gathers refuses:
+  captured routing; `uniform_tokens_per_rank`; `moe_layer_split` and
+  `routed_compute`; observed schedules; a graph without its collective plan; the
+  calibrated fixed-cost, completion and registration models; and the packet-level
+  node network. Each of them needs a definition for groups that run side by side.
+  Until it has one, the refusal is the path to preserve. The refusal of sequence
+  parallelism beside a reducing all-to-all names this entry too; TRAF-98 owns it.
 - TRAF-49 (Completeness; P2; M): let a profile that supports only the widths it
   measured join a fixed-cost envelope. `CollectiveFixedCostEnvelope` requires
   both arms to support identical participant counts, and every shipped arm
@@ -2552,36 +2627,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   behavior as the explicit off path so accepted local and mixed-placement
   timestamps are preserved exactly, and demonstrate an arm sweep on a mixed
   placement whose non-arm terms are byte-identical across arms.
-- TRAF-40 (Completeness; P2; M): make the all-to-all mode an explicit
-  declaration and render the path that is currently refused. The correctness
-  half is closed: the vLLM producer now classifies both pinned conditions
-  before binding an expert group, `use_all2all_kernels` from
-  `model_executor/layers/fused_moe/config.py:1052-1055` and the backend's own
-  `output_is_reduced()`, so a `tp=8, ep=8, dp=1` deployment binds no group and
-  renders the two allreduces and no all-to-all that
-  `model_executor/layers/fused_moe/runner/moe_runner.py:436-465` executes.
-  Three residuals remain. The renderers still infer the mode from the presence
-  of the group rather than from a declared indicator, so a hand-written caller
-  can still assert a reducing combine that its configuration does not have.
-  Naive expert parallelism carries no rendered expert traffic, so a naive-EP
-  run cannot express per-rank expert ownership to the placement layer at all.
-  And a non-reducing all-to-all backend such as the default
-  `allgather_reducescatter` under data parallelism moves expert activations
-  through an allgather and a reduce-scatter, a traffic shape this repository
-  renders nothing for, so binding refuses it outright rather than pricing a
-  pairwise all-to-allv the deployment never executes; that refusal is the off
-  path acceptance must preserve. The refusal protects the traffic shape and
-  not the allreduce count, which is correctly empty under this backend either
-  way: combined with data parallelism and `tp > 1` it makes the expert input
-  sequence parallel (`config/parallel.py:653-668`) and
-  `model_executor/layers/fused_moe/runner/moe_runner.py:459` then skips the
-  final all-reduce entirely, while at `tp == 1` that all-reduce is a one-rank
-  no-op the site rule renders as none. Acceptance needs the explicit indicator
-  on the render inputs, a refusal when a declared group contradicts it, the
-  allgather and reduce-scatter rendering with its own byte oracle, and
-  byte-identical renders for the declared and omitted-group paths that exist
-  today.
-
 - TRAF-44 (Completeness; P1; M): add a selectable A100-scoped intra-node
   collective profile so an A100 study stops borrowing B200 numbers. The only
   calibrated local profile today is `b200-nccl-2.27-local-v1`, fitted from a
@@ -2777,14 +2822,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   ledger total and the published `StepCollectiveRegistrationOutcome` values
   agree after any prefix of a prepared persistent-sink batch is consumed, with
   the serial sink byte-identical). Both acceptance clauses are kept.
-
-- TRAF-5 (Completeness; P2; S): the JSONL collective-trace consumer (parse
-  `simllm-collective-trace-v1` records and hand them to pattern expansion).
-
-- TRAF-6 (Completeness; P2; M): sequence parallelism in the step model.
-  `step_comm` reduces the full activation on every rank; SP would replace each
-  allreduce with a reduce-scatter plus allgather of 1/W the bytes around the
-  norm/dropout regions.
 
 - TRAF-8 (Completeness; P1; L): capture pipeline-stage attribution from serving
   adapters and connect concurrent pipeline microbatches to packet-backed

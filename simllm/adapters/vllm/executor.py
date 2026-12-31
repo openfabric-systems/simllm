@@ -73,6 +73,12 @@ Environment variable            Meaning (default)
 ``SIMLLM_VLLM_GPUS_PER_NODE``   GPUs per node in the declared placement that
                                 the executor derives from vLLM's own parallel
                                 sizes (``8``).
+``SIMLLM_VLLM_DP_PEERS``        ``mirror`` declares that every other
+                                data-parallel engine schedules as many tokens
+                                as this one, which prices the all-gather and
+                                reduce-scatter of vLLM's default expert
+                                backend; ``unknown`` refuses that backend
+                                (``unknown``).
 ``SIMLLM_VLLM_VIRTUAL_STATS``   JSONL path that turns on
                                 :class:`simllm.adapters.vllm.SimStatLogger`,
                                 which reports request latencies in virtual time
@@ -154,7 +160,12 @@ from simllm.core import (
     write_step_records,
 )
 from simllm.core.step_io import StepResultStream
-from simllm.traffic import MoeActivationPrecision
+from simllm.traffic import (
+    ExpertExchange,
+    MoeActivationPrecision,
+    SequenceParallelism,
+    StepCollectiveForm,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
     from vllm.config import VllmConfig
@@ -168,6 +179,7 @@ __all__ = [
     "GPU_ENVELOPES",
     "PINNED_VLLM_VERSION",
     "PS_PER_SECOND",
+    "ExpertExchangeStepSink",
     "ExpertGroupStepSink",
     "ExpertParallelGeometry",
     "HostModelStepSink",
@@ -180,6 +192,7 @@ __all__ = [
     "SimExecutorHooks",
     "StepTranslator",
     "TranslatedStep",
+    "all_gather_form",
     "configure",
     "estimate_step_latency_ps",
     "expert_group_ranks",
@@ -236,6 +249,22 @@ class ExpertGroupStepSink(Protocol):
 
     def bind_expert_group(self, ep_ranks: Sequence[int]) -> None:
         """Bind the adapter-derived expert-parallel group before any step."""
+        ...
+
+
+@runtime_checkable
+class ExpertExchangeStepSink(Protocol):
+    """A sink that also accepts how the experts exchange their tokens.
+
+    An expert group alone stands for a reducing all-to-all. This method takes
+    the group with the declared form, which the all-gather of vLLM's default
+    backend needs.
+    """
+
+    def bind_expert_exchange(
+        self, ep_ranks: Sequence[int], form: StepCollectiveForm
+    ) -> None:
+        """Bind the expert-parallel group and its form before any step."""
         ...
 
 
@@ -337,6 +366,11 @@ def _env_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
     raise ValueError(f"{name} must be a boolean, got {value!r}")
 
 
+#: what the executor may take the other data-parallel engines to schedule
+DP_PEERS_UNKNOWN = "unknown"
+DP_PEERS_MIRROR = "mirror"
+
+
 @dataclass(frozen=True)
 class SimExecutorConfig:
     """Executor settings that have no vLLM CLI flag.
@@ -362,6 +396,7 @@ class SimExecutorConfig:
     directional_moe_precision: bool = True
     step_results_path: str | None = None
     gpus_per_node: int = 8
+    dp_peers: str = DP_PEERS_UNKNOWN
 
     def __post_init__(self) -> None:
         if self.mode not in ("virtual", "paced"):
@@ -388,6 +423,11 @@ class SimExecutorConfig:
             raise ValueError(
                 "SIMLLM_VLLM_GPUS_PER_NODE must be an integer of at least 1, "
                 f"got {self.gpus_per_node!r}"
+            )
+        if self.dp_peers not in (DP_PEERS_UNKNOWN, DP_PEERS_MIRROR):
+            raise ValueError(
+                f"SIMLLM_VLLM_DP_PEERS must be {DP_PEERS_UNKNOWN} or "
+                f"{DP_PEERS_MIRROR}, got {self.dp_peers!r}"
             )
         if not isinstance(self.emit_sampled_request_ids, bool):
             raise TypeError("emit_sampled_request_ids must be a boolean")
@@ -463,6 +503,9 @@ class SimExecutorConfig:
             ),
             step_results_path=_env_str(env, "SIMLLM_VLLM_STEP_RESULTS", None),
             gpus_per_node=_env_int(env, "SIMLLM_VLLM_GPUS_PER_NODE", 8),
+            dp_peers=(
+                _env_str(env, "SIMLLM_VLLM_DP_PEERS", DP_PEERS_UNKNOWN) or DP_PEERS_UNKNOWN
+            ).lower(),
         )
 
     def gpu_spec(self) -> GpuSpec:
@@ -900,14 +943,13 @@ class ExpertParallelGeometry:
     over the tensor-parallel group, which is the two-allreduce dense-shaped
     inventory rather than the one-allreduce routed one.
 
-    Sequence parallelism is not read, and the omission is exact rather than
-    merely scoped. ``ParallelConfig.use_sequence_parallel_moe`` is a real
-    config property (``config/parallel.py:653-668``, read by the model
-    definitions), and it itself requires ``data_parallel_size > 1``. The
-    ``is_sequence_parallel`` clause of ``use_all2all_kernels`` can therefore
-    never fire in a case the ``dp_size > 1`` clause does not already cover, so
-    reading it would change no answer. Rendering sequence parallelism at all
-    remains TRAF-6.
+    Sequence parallelism is not read here, because it changes no answer.
+    ``ParallelConfig.use_sequence_parallel_moe`` is a real config property
+    (``config/parallel.py:653-668``, read by the model definitions), and it
+    itself requires ``data_parallel_size > 1``. The ``is_sequence_parallel``
+    clause of ``use_all2all_kernels`` can therefore never fire in a case the
+    ``dp_size > 1`` clause does not already cover. It does change the traffic of
+    a layer, and :func:`all_gather_form` reads it for that.
     """
 
     flatten_tp_size: int
@@ -971,8 +1013,7 @@ def _combine_is_reducing(backend: str) -> bool:
         return False
     raise NotImplementedError(
         f"vLLM all2all_backend {backend!r} cannot be classified as reducing or "
-        "non-reducing, so the layer's allreduce inventory would be a guess; "
-        "tracked by TRAF-40"
+        "non-reducing, so the layer's allreduce inventory would be a guess"
     )
 
 
@@ -1145,6 +1186,73 @@ def expert_parallel_geometry(vllm_config: VllmConfig) -> ExpertParallelGeometry:
     return geometry
 
 
+#: The part of a layer that each architecture of vLLM 0.27.1 splits by tokens
+#: once ``ParallelConfig.use_sequence_parallel_moe`` holds. The model code
+#: decides this, so a name is listed only after its code was read.
+SEQUENCE_PARALLELISM_BY_ARCHITECTURE: Mapping[str, SequenceParallelism] = {
+    "MixtralForCausalLM": SequenceParallelism.NONE,
+    "OlmoeForCausalLM": SequenceParallelism.NONE,
+    "PhiMoEForCausalLM": SequenceParallelism.NONE,
+    "MiniMaxM2ForCausalLM": SequenceParallelism.NONE,
+    "GraniteMoeForCausalLM": SequenceParallelism.EXPERT_BLOCK,
+    "GptOssForCausalLM": SequenceParallelism.EXPERT_BLOCK,
+    "Qwen3MoeForCausalLM": SequenceParallelism.EXPERT_BLOCK,
+    "DeepseekV2ForCausalLM": SequenceParallelism.DECODER_LAYER,
+    "DeepseekV3ForCausalLM": SequenceParallelism.DECODER_LAYER,
+}
+
+
+def _architecture(model_config: Any) -> str | None:
+    """The model class that vLLM runs, or the one the checkpoint names."""
+
+    resolved = getattr(model_config, "architecture", None)
+    if isinstance(resolved, str) and resolved:
+        return resolved
+    named = getattr(getattr(model_config, "hf_config", None), "architectures", None)
+    return named[0] if named else None
+
+
+def all_gather_form(vllm_config: VllmConfig) -> StepCollectiveForm:
+    """The form of a routed layer under vLLM's ``allgather_reducescatter``.
+
+    A dispatched token brings the weight and the index of its selected experts,
+    4 bytes each. LoRA adapters and quantized activations change what is sent,
+    and prefill context parallelism changes the groups, so they are refused. The
+    TRT-LLM kernels, which vLLM prefers on Blackwell, send the scores of all
+    experts instead of the selection; that difference is not modeled (VLLM-56).
+    """
+
+    parallel_config = vllm_config.parallel_config
+    method = _moe_quantization_method(vllm_config)
+    for unsupported, reason in (
+        (
+            _parallel_size(parallel_config, "prefill_context_parallel_size") > 1,
+            "prefill context parallelism",
+        ),
+        (getattr(vllm_config, "lora_config", None) is not None, "LoRA adapters"),
+        (
+            method not in {"", "none"} | WEIGHT_ONLY_MOE_QUANTIZATION,
+            f"{method} activations",
+        ),
+    ):
+        if unsupported:
+            raise NotImplementedError(
+                "the allgather and the reduce-scatter of vLLM's default expert "
+                f"backend are not modeled with {reason}; tracked by VLLM-56"
+            )
+    if _parallel_size(parallel_config, "tensor_parallel_size") == 1:
+        return StepCollectiveForm(ExpertExchange.ALL_GATHER)
+    architecture = _architecture(vllm_config.model_config)
+    split = SEQUENCE_PARALLELISM_BY_ARCHITECTURE.get(architecture)
+    if split is None:
+        raise NotImplementedError(
+            f"the architecture {architecture!r} decides in its own code where the "
+            "tensor-parallel ranks split the tokens of an expert layer, and that "
+            "code has not been read; tracked by VLLM-56"
+        )
+    return StepCollectiveForm(ExpertExchange.ALL_GATHER, split)
+
+
 def _dtype_bytes_from_vllm_dtype(dtype: Any, *, default: int = 2) -> int:
     itemsize = getattr(dtype, "itemsize", None)
     if type(itemsize) is int and itemsize > 0:
@@ -1178,6 +1286,71 @@ def _vllm_is_moe_model(vllm_config: Any) -> bool:
             if isinstance(val, int) and not isinstance(val, bool) and val > 0:
                 return True
     return False
+
+
+#: quantization methods that leave the activations of an expert layer as they are
+WEIGHT_ONLY_MOE_QUANTIZATION = frozenset(
+    {"awq", "awq_marlin", "gptq", "gptq_marlin", "marlin", "bitsandbytes", "gguf"}
+)
+
+
+def _hf_quantization_config(model_config: Any) -> Any:
+    """The quantization entry of the checkpoint's own configuration, if any."""
+
+    text_config = _safe(lambda: model_config.hf_text_config)
+    hf_quant = getattr(text_config, "quantization_config", None)
+    if hf_quant is None:
+        hf_quant = getattr(
+            getattr(model_config, "hf_config", None), "quantization_config", None
+        )
+    return hf_quant
+
+
+def _moe_quantization_method(vllm_config: Any) -> str:
+    """The lower-case name of the quantization method, empty for none."""
+
+    quant_config = getattr(vllm_config, "quant_config", None)
+    hf_quant = _hf_quantization_config(vllm_config.model_config)
+    method = ""
+    if quant_config is not None:
+        get_name = getattr(quant_config, "get_name", None)
+        if callable(get_name):
+            method = str(get_name() or "")
+        if not method:
+            method = str(
+                getattr(quant_config, "quant_method", None)
+                or getattr(quant_config, "quant_dtype", None)
+                or ""
+            )
+        if not method:
+            cls_name = type(quant_config).__name__.lower()
+            if "nvfp4" in cls_name or "fp4" in cls_name:
+                method = "nvfp4"
+            elif "mxfp8" in cls_name:
+                method = "mxfp8"
+            elif "fp8" in cls_name:
+                method = "fp8"
+            elif "awq" in cls_name:
+                method = "awq"
+            elif "gptq" in cls_name:
+                method = "gptq"
+            else:
+                method = cls_name
+    if not method and isinstance(hf_quant, Mapping):
+        method = str(
+            hf_quant.get("quant_method")
+            or hf_quant.get("quant_dtype")
+            or ""
+        )
+    elif not method and hf_quant is not None:
+        method = str(
+            getattr(hf_quant, "quant_method", None)
+            or getattr(hf_quant, "quant_dtype", None)
+            or ""
+        )
+    if not method:
+        method = str(getattr(vllm_config.model_config, "quantization", None) or "")
+    return method.strip().lower()
 
 
 def moe_activation_precision_from_vllm_config(
@@ -1229,52 +1402,8 @@ def moe_activation_precision_from_vllm_config(
         )
 
     quant_config = getattr(vllm_config, "quant_config", None)
-    text_config = _safe(lambda: model_config.hf_text_config)
-    hf_config = getattr(model_config, "hf_config", None)
-    hf_quant = getattr(text_config, "quantization_config", None)
-    if hf_quant is None and hf_config is not None:
-        hf_quant = getattr(hf_config, "quantization_config", None)
-
-    method = ""
-    if quant_config is not None:
-        get_name = getattr(quant_config, "get_name", None)
-        if callable(get_name):
-            method = str(get_name() or "")
-        if not method:
-            method = str(
-                getattr(quant_config, "quant_method", None)
-                or getattr(quant_config, "quant_dtype", None)
-                or ""
-            )
-        if not method:
-            cls_name = type(quant_config).__name__.lower()
-            if "nvfp4" in cls_name or "fp4" in cls_name:
-                method = "nvfp4"
-            elif "mxfp8" in cls_name:
-                method = "mxfp8"
-            elif "fp8" in cls_name:
-                method = "fp8"
-            elif "awq" in cls_name:
-                method = "awq"
-            elif "gptq" in cls_name:
-                method = "gptq"
-            else:
-                method = cls_name
-    if not method and isinstance(hf_quant, Mapping):
-        method = str(
-            hf_quant.get("quant_method")
-            or hf_quant.get("quant_dtype")
-            or ""
-        )
-    elif not method and hf_quant is not None:
-        method = str(
-            getattr(hf_quant, "quant_method", None)
-            or getattr(hf_quant, "quant_dtype", None)
-            or ""
-        )
-    if not method:
-        method = str(getattr(model_config, "quantization", None) or "")
-    method = method.strip().lower()
+    hf_quant = _hf_quantization_config(model_config)
+    method = _moe_quantization_method(vllm_config)
 
     if method in {"", "none"}:
         return MoeActivationPrecision(
@@ -1286,15 +1415,7 @@ def moe_activation_precision_from_vllm_config(
             f"vLLM sub-byte MoE quantization {method!r} cannot be represented "
             "as whole element bytes"
         )
-    if method in {
-        "awq",
-        "awq_marlin",
-        "gptq",
-        "gptq_marlin",
-        "marlin",
-        "bitsandbytes",
-        "gguf",
-    }:
+    if method in WEIGHT_ONLY_MOE_QUANTIZATION:
         return MoeActivationPrecision(
             dispatch_bytes_per_element=model_dtype_bytes,
             combine_bytes_per_element=model_dtype_bytes,
@@ -1991,6 +2112,17 @@ class SimExecutor(_ExecutorBase):
         #: the rank's expert-parallel group, or None for a dense model
         self.ep_ranks = expert_group_ranks(self.vllm_config)
         self._bind_expert_group()
+        if (
+            self.ep_ranks is not None
+            and not self.expert_parallel.use_ep
+            and _parallel_size(parallel_config, "data_parallel_size") > 1
+        ):
+            logger.warning(
+                "Without expert parallelism vLLM shards every expert over all "
+                "data-parallel engines and gathers the tokens of all of them. "
+                "This simulation has neither that traffic nor the work on the "
+                "other engines' tokens (VLLM-56)."
+            )
         self.step_index = 0
         self._model_answers = _ModelAnswers(
             vllm_config=self.vllm_config,
@@ -2270,38 +2402,47 @@ class SimExecutor(_ExecutorBase):
         return _resolve_token_id(self.dims.vocab_size, self.config.token_id)
 
     def _bind_expert_group(self) -> None:
-        """Hand the derived expert group to a sink that accepts one.
+        """Hand the expert group to the sink, with its exchange if that gathers.
 
         Binding happens exactly once, before any step, and only when the active
-        parallel configuration executes an all-to-all whose combine returns an
-        already reduced layer output, which is what declaring the group to the
-        traffic renderers asserts. Expert parallelism alone is not enough: a
-        naive expert-parallel configuration, or one whose backend does not
-        reduce, executes two tensor-parallel allreduces per layer and no
-        all-to-all, and that is exactly what the renderers produce when no
-        group is bound. Every other configuration performs no binding at all,
-        so a sink keeps whatever ``ep_ranks`` its own configuration declared.
+        parallel configuration executes an all-to-all. Expert parallelism alone
+        is not enough: a naive expert-parallel configuration executes two
+        tensor-parallel allreduces per layer and no all-to-all, and that is
+        exactly what the renderers produce when nothing is bound. Every such
+        configuration performs no binding at all, so a sink keeps whatever its
+        own configuration declared.
+
+        A group alone stands for a reducing all-to-all. The all-gather of
+        vLLM's default backend needs a sink that takes the form as well, and
+        the operator's word on what the other engines schedule.
         """
 
+        self.collective_form = None
         geometry = self.expert_parallel
-        if (
-            geometry.use_all2all_kernels
-            and not geometry.combine_is_reducing
-            and self.ep_ranks is not None
-        ):
-            raise NotImplementedError(
-                "vLLM all2all_backend "
-                f"{geometry.all2all_backend!r} moves expert activations through "
-                "an allgather and a reduce-scatter, a traffic shape this "
-                "repository renders nothing for, so declaring the expert group "
-                "would price a pairwise all-to-allv this deployment never "
-                "executes; tracked by TRAF-40"
-            )
-        if not geometry.renders_expert_combine or self.ep_ranks is None:
+        if not geometry.use_all2all_kernels or self.ep_ranks is None:
             return
         sink = self.step_sink
-        if isinstance(sink, ExpertGroupStepSink):
-            sink.bind_expert_group(self.ep_ranks)
+        if geometry.combine_is_reducing:
+            if isinstance(sink, ExpertGroupStepSink):
+                sink.bind_expert_group(self.ep_ranks)
+        else:
+            if self.config.dp_peers != DP_PEERS_MIRROR:
+                raise NotImplementedError(
+                    f"vLLM all2all_backend {geometry.all2all_backend!r} moves expert "
+                    "activations through an allgather and a reduce-scatter over all "
+                    "data-parallel engines, and this engine does not see how many "
+                    "tokens the others schedule. SIMLLM_VLLM_DP_PEERS=mirror declares "
+                    "that each of them schedules as many as this one"
+                )
+            self.collective_form = all_gather_form(self.vllm_config)
+            if isinstance(sink, ExpertExchangeStepSink):
+                sink.bind_expert_exchange(self.ep_ranks, self.collective_form)
+            elif sink is not None:
+                raise NotImplementedError(
+                    f"the step sink {type(sink).__name__} cannot take the allgather "
+                    "and the reduce-scatter of vLLM's default expert backend: it has "
+                    "no bind_expert_exchange"
+                )
         precision = getattr(self, "moe_activation_precision", None)
         if precision is not None and isinstance(sink, MoePrecisionStepSink):
             sink.bind_moe_activation_precision(precision)
@@ -2435,11 +2576,12 @@ class SimExecutor(_ExecutorBase):
             SerialStepLowererConfig(
                 dims=self.dims,
                 tp_ranks=self.placement.tp_ranks,
-                # the same rule as _bind_expert_group: only a reducing
-                # all-to-all puts expert traffic on the network
+                # the same rule as _bind_expert_group: without an all-to-all no
+                # expert traffic is on the network
                 ep_ranks=(
-                    self.ep_ranks if self.expert_parallel.renders_expert_combine else None
+                    self.ep_ranks if self.expert_parallel.use_all2all_kernels else None
                 ),
+                collective_form=self.collective_form,
                 provider=self.compute_provider,
                 gpu=self.gpu,
                 host_model=self.host_model,

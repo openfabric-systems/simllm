@@ -249,37 +249,83 @@ def ring_allreduce(
                         round_done_rem[r] = prev_done_rem[r]
             prev_done_rem = round_done_rem
         return prev_done_rem
-    chunk = max(1, size_bytes // world)
+    return ring_passes(
+        trace,
+        [ranks],
+        max(1, size_bytes // world),
+        base_tag,
+        2,
+        after,
+        operation_id=operation_id,
+        after_provenance=after_provenance,
+        exact_frontier=exact_frontier,
+        after_multi=after_multi,
+    )
+
+
+def ring_passes(
+    trace: GoalTrace,
+    groups: Sequence[Sequence[int]],
+    slice_bytes: int,
+    base_tag: int,
+    passes: int,
+    after: Mapping[int, str] | None = None,
+    *,
+    operation_id: str | None = None,
+    after_provenance: Mapping[int, GoalDependencyProvenance] | None = None,
+    exact_frontier: bool = False,
+    after_multi: Mapping[int, Sequence[str]] | None = None,
+) -> dict[int, str]:
+    """Send equal slices around one or more disjoint rings of the same size.
+
+    One pass is W - 1 rounds, in each of which every rank hands ``slice_bytes``
+    to its successor. A single pass is an all-gather of what each rank
+    contributes, or a reduce-scatter to what each rank keeps; an all-reduce is
+    two passes over a W-th of its payload. All groups use the same tag in a
+    round, because no rank belongs to two of them.
+
+    A round waits for the receive of the round before it. When the ranks start
+    together, their own sends of that round end at the same moment, because all
+    slices are equal. Slices of different sizes would have to wait for both:
+    otherwise a long and a short message end up sharing a link.
+    """
+    widths = {len(group) for group in groups}
+    if len(widths) != 1 or min(widths) < 2:
+        raise ValueError("ring groups need the same size of at least 2 ranks")
+    ring = [
+        (rank, group[(index + 1) % len(group)], group[(index - 1) % len(group)])
+        for group in groups
+        for index, rank in enumerate(group)
+    ]
+    if len({rank for rank, _, _ in ring}) != len(ring):
+        raise ValueError("ring groups must not share a rank")
     prev_done: dict[int, str] = dict(after or {})
-    for round_index in range(2 * (world - 1)):
+    for round_index in range(passes * (len(groups[0]) - 1)):
         tag = base_tag + round_index
         round_done: dict[int, str] = {}
         round_labels: dict[int, tuple[str, str]] = {}
-        for i, r in enumerate(ranks):
-            succ = ranks[(i + 1) % world]
-            pred = ranks[(i - 1) % world]
+        for r, succ, pred in ring:
             tx = trace.rank(r).send(
-                chunk,
+                slice_bytes,
                 to=succ,
                 tag=tag,
                 operation_id=operation_id,
             )
             rx = trace.rank(r).recv(
-                chunk,
+                slice_bytes,
                 source=pred,
                 tag=tag,
                 operation_id=operation_id,
             )
             round_labels[r] = (tx, rx)
-        for i, r in enumerate(ranks):
-            succ = ranks[(i + 1) % world]
+        for r, succ, _ in ring:
             tx, rx = round_labels[r]
             trace.record_message(
                 GoalMessage(
                     operation_id=operation_id,
                     source_rank=r,
                     destination_rank=succ,
-                    payload_bytes=chunk,
+                    payload_bytes=slice_bytes,
                     tag=tag,
                     send_label=tx,
                     receive_label=round_labels[succ][1],

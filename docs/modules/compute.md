@@ -2661,6 +2661,21 @@ semantic comparison remains DEPLOY-12's scope.
   envelope, the evidence class and void state of every source cell survive into
   the ledger, and the ledger joins CORE-67's bottleneck report by the same kernel
   identity the calibration uses.
+- COMP-92 (Precision; P1; M): charge a rank with its share of the expert work
+  under expert parallelism. `ModelDims.mlp_active_params` counts `top_k` experts
+  for every scheduled token on every rank, which is right for one rank per
+  engine. With a tensor-parallel width above 1, the ranks of an engine hold the
+  same tokens, and each expert evaluation happens on one rank only, so a rank's
+  share is `top_k / width` per token and the charge is too large by the width. The
+  resident weights are counted correctly, so the error shows where the arithmetic
+  binds. On the shipped `h100` envelope and a model of Mixtral-8x7B's shape with
+  one expert per rank, a prefill of 2,048 tokens is priced 7.12 times as long as
+  with the rank's share at width 8 and 3.62 times at width 4, while a decode step,
+  which the weight read binds, does not change. Take the share from the exchange
+  that the step declares, and check that the deployment as a whole evaluates
+  `top_k` experts per token. Published results with a width above 1 under expert
+  parallelism carry the present count, so it must stay selectable, and width 1
+  must stay byte-identical.
 
 ### Completeness
 

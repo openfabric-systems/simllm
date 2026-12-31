@@ -1430,6 +1430,10 @@ def ring_shard_bytes(
     return quotient + (1 if shard < remainder else 0)
 
 
+#: how often a ring collective of W ranks goes around, W - 1 rounds each time
+RING_PASSES = {"all-reduce": 2, "all-gather": 1, "reduce-scatter": 1, "broadcast": 1}
+
+
 def collective_goal_tags(
     graph: ExecutionGraph,
     *,
@@ -1474,24 +1478,12 @@ def collective_goal_tags(
         work = operation.work
         if not isinstance(work, CollectiveWork):
             continue
-        if work.collective == "all-reduce" and work.algorithm_hint == "ring":
+        if work.collective in RING_PASSES and work.algorithm_hint == "ring":
+            width = len(work.groups[0])
             rounds = (
                 1
-                if len(work.ranks) < 2 or work.payload_bytes == 0
-                else 2 * (len(work.ranks) - 1)
-            )
-            result[operation.operation_id] = tuple(
-                range(next_ring_tag, next_ring_tag + rounds)
-            )
-            next_ring_tag += rounds
-        elif (
-            work.collective in ("all-gather", "broadcast")
-            and work.algorithm_hint == "ring"
-        ):
-            rounds = (
-                1
-                if len(work.ranks) < 2 or work.payload_bytes == 0
-                else len(work.ranks) - 1
+                if width < 2 or work.payload_bytes == 0
+                else RING_PASSES[work.collective] * (width - 1)
             )
             result[operation.operation_id] = tuple(
                 range(next_ring_tag, next_ring_tag + rounds)
@@ -2816,6 +2808,14 @@ class CoarseDeviceRuntime:
                     for extent in plan.extents:
                         self.profile.node_gpu(extent.source_rank)
                         self.profile.node_gpu(extent.destination_rank)
+                elif work.rank_groups or (
+                    work.algorithm_hint == "ring" and work.collective != "all-reduce"
+                ):
+                    raise ValueError(
+                        f"collective {operation.operation_id!r} needs its collective "
+                        "plan: without one this runtime schedules a ring all-reduce "
+                        "or a pairwise all-to-allv of one group"
+                    )
                 elif (
                     work.collective == "all-reduce"
                     and work.algorithm_hint == "ring"
