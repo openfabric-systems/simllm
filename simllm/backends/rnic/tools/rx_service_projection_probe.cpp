@@ -529,9 +529,11 @@ std::string renderCellJson(const RxCellSpec& spec) {
     std::uint64_t unattributed_wire_bytes = 0;
     std::uint32_t next_rx_psn = 0;
 
-    auto current_responder_service_bytes = [&responder]() -> std::uint64_t {
+    auto current_responder_service_bytes =
+        [&responder, &spec]() -> std::uint64_t {
         const RnicRxPipeline* rx = responder.rxPipeline();
-        if (rx == nullptr) {
+        if (rx == nullptr
+            || spec.service_mode != RnicRxServiceMode::SerializedPacketBeats) {
             return 0;
         }
         return rx->counters().wire_bytes_admitted - rx->ingressOccupancyBytes();

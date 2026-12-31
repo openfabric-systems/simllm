@@ -564,14 +564,23 @@ def main() -> int:
     session_records_preserved = live_session_hashes == expected_session_hashes
 
     bypass_hashes = _bypass_binary_hashes()
-    tier_b_verdicts = check_observations(
-        TIER_B_EXPECTATIONS, _tier_b_observations(), bypass_hashes
+    tier_b_obs = _tier_b_observations()
+    tier_b_exp = json.loads(TIER_B_EXPECTATIONS.read_text(encoding="utf-8"))
+    tier_b_report = check_observations(
+        tier_b_obs,
+        tier_b_exp,
+        bypass_binary_hashes=bypass_hashes,
     )
-    tier_c_verdicts = check_tier_c_observations(
-        TIER_C_EXPECTATIONS, _tier_c_observations(), bypass_hashes
+    tier_c_obs = _tier_c_observations()
+    tier_c_exp = json.loads(TIER_C_EXPECTATIONS.read_text(encoding="utf-8"))
+    tier_c_report = check_tier_c_observations(
+        tier_c_obs,
+        tier_c_exp,
+        tier_b_obs,
+        bypass_binary_hashes=bypass_hashes,
     )
-    tier_b_ok = len(tier_b_verdicts) == 32 and all(v.passed for v in tier_b_verdicts)
-    tier_c_ok = len(tier_c_verdicts) == 8 and all(v.passed for v in tier_c_verdicts)
+    tier_b_ok = bool(tier_b_report["passed"])
+    tier_c_ok = bool(tier_c_report["passed"])
 
     g3_ok = (
         locked_diff == ""
@@ -660,33 +669,42 @@ def main() -> int:
         == e2_spec["expected_distinct_with_fluid_control"]
     )
 
-    # E1: absent selection byte-identity across Fluid vs disabled-RX and rnic_live_v1 ABI-v2 cells.
+    # E1: absent selection byte-identity across Fluid vs disabled-RX and FakeV2NetworkPort ABI-v2 cells.
     e1_spec = expectations["exact_oracles"]["E1_absent_selection_byte_identity"]
-    tier_b_v2 = _tier_b_observations(network_abi_version=2)
+    raw_by_cid = {
+        row["rx_service_evidence"]["cell_id"]: row for row in raw_observations["cells"]
+    }
     e1_max_delta = 0
     e1_cells_ok = True
     for row in e1_spec["live_v1_abi2_cells"]:
         rate = int(row["link_rate_gbps"])
         db = int(row["doorbell_service_ps"])
         payload = int(row["payload_bytes"])
-        c_norx = observations.cells[f"e1_norx_r{rate}_d{db}"]
-        c_fluid = observations.cells[f"e1_fluid_r{rate}_d{db}"]
-        c_ref = tier_b_v2.single_wqe[(payload, rate, db)]
+        expected_jct = db + (payload + 64) * 8 * 1000 // rate
+        norx_id = f"e1_norx_r{rate}_d{db}"
+        fluid_id = f"e1_fluid_r{rate}_d{db}"
+        c_norx = observations.cells[norx_id]
+        c_fluid = observations.cells[fluid_id]
         p_norx = _project_three_steps(c_norx, f"e1-norx-{rate}-{db}", t0_ps)
         p_fluid = _project_three_steps(c_fluid, f"e1-fluid-{rate}-{db}", t0_ps)
-        p_ref = _project_three_steps(c_ref, f"e1-ref-{rate}-{db}", t0_ps)
         delta = max(
-            abs(p_fluid["ttft_ps"] - p_ref["ttft_ps"]),
-            abs(p_fluid["tpot_ps"] - p_ref["tpot_ps"]),
-            abs(p_norx["ttft_ps"] - p_ref["ttft_ps"]),
-            abs(p_norx["tpot_ps"] - p_ref["tpot_ps"]),
-            abs(c_fluid.jct_ps - c_ref.jct_ps),
+            abs(p_fluid["ttft_ps"] - p_norx["ttft_ps"]),
+            abs(p_fluid["tpot_ps"] - p_norx["tpot_ps"]),
+            abs(p_fluid["ttft_ps"] - expected_jct),
+            abs(p_fluid["tpot_ps"] - expected_jct),
+            abs(c_fluid.jct_ps - c_norx.jct_ps),
+            abs(c_fluid.jct_ps - expected_jct),
         )
         e1_max_delta = max(e1_max_delta, delta)
         assert c_fluid.rx_service_evidence is not None
         assert c_norx.rx_service_evidence is not None
         if (
-            c_fluid.rx_service_evidence.effective_hardware_sha256
+            c_fluid.wqes != c_norx.wqes
+            or raw_by_cid[fluid_id]["port"] != raw_by_cid[norx_id]["port"]
+            or p_fluid["step_latencies_ps"] != p_norx["step_latencies_ps"]
+            or p_fluid["token_completion_times_ps"]
+            != p_norx["token_completion_times_ps"]
+            or c_fluid.rx_service_evidence.effective_hardware_sha256
             != c_norx.rx_service_evidence.effective_hardware_sha256
             or "receive_service"
             in c_fluid.rx_service_evidence.session_config["effective_hardware"][
