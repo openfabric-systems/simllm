@@ -10,7 +10,7 @@ event.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -35,8 +35,11 @@ from simllm.compute import (
 )
 from simllm.core import (
     KV_HANDOFF_AUTHORITY,
+    CancellationResolution,
     DeclaredKvHandoffPolicy,
     DisaggregatedRequestTimeline,
+    EngineCancellationAuthority,
+    EngineFailureRecoveryRecord,
     IndependentCompositionPolicy,
     KvHandoffEvent,
     KvHandoffGeometry,
@@ -555,6 +558,34 @@ class VllmPdConcurrentResult:
         )
 
 
+@dataclass(frozen=True)
+class VllmPdCancelledRequestResult:
+    """Terminal projection for one cancelled disaggregated session request."""
+
+    request_id: str
+    admitted_at_ps: int
+    prefill_engine_id: str
+    decode_engine_id: str
+    prefill_internal_request_id: str | None
+    decode_internal_request_id: str | None
+    prefill_completed_at_ps: int | None
+    handoff: KvHandoffEvent | KvHandoffJoin | None
+    emitted_decode_token_ids: tuple[int, ...]
+    emitted_decode_token_completed_at_ps: tuple[int, ...]
+    resolution: CancellationResolution
+
+
+@dataclass(frozen=True)
+class VllmPdSessionRunOutcome:
+    """Mixed completed and cancelled request outcome for an active P/D session run."""
+
+    completed_requests: tuple[VllmPdRequestResult, ...]
+    cancelled_requests: tuple[VllmPdCancelledRequestResult, ...]
+    prefill_batches: tuple[tuple[str, ...], ...]
+    decode_batches: tuple[tuple[str, ...], ...]
+    completed_at_ps: int
+
+
 @dataclass
 class _ConcurrentRequestState:
     request: VllmPdRequest
@@ -574,6 +605,11 @@ class _ConcurrentRequestState:
     kv_transfer_params: dict[str, Any] | None = None
     decode_token_ids: tuple[int, ...] = ()
     decode_token_completed_at_ps: list[int] = field(default_factory=list)
+    cancel_owner_engine_id: str | None = None
+    cancel_requested: bool = False
+    cancelled_terminal: bool = False
+    cancellation_resolution: CancellationResolution | None = None
+    handoff_joined_awaiting_producer_release: bool = False
 
 
 class VllmDisaggregatedSession:
@@ -609,6 +645,8 @@ class VllmDisaggregatedSession:
         self.request_metric_reducers: dict[str, Any] = {}
         self._producer_retentions: dict[str, Any] = {}
         self._registered_producer_engines: set[str] = set()
+        self._known_session_states: dict[str, _ConcurrentRequestState] = {}
+        self._aborted_failure_record: EngineFailureRecoveryRecord | None = None
         if self.config.engine_timing == "independent":
             from simllm.core.engine_steps import EngineStepRuntime
 
@@ -707,6 +745,14 @@ class VllmDisaggregatedSession:
         )
 
         return INDEPENDENT_ENGINE_AUTHORITY if self.engine_runtime is not None else SERIALIZED_ENGINE_AUTHORITY
+
+    @property
+    def cancellation_authority(self) -> EngineCancellationAuthority | None:
+        return (
+            None
+            if self.engine_runtime is None
+            else self.engine_runtime.cancellation_authority
+        )
 
     def _build_pools(self) -> None:
         try:
@@ -1128,6 +1174,10 @@ class VllmDisaggregatedSession:
                 retentions[state.prefill.engine_id].mark_handoff_completed(
                     join.request_id, self.clock.now_ps
                 )
+            if state.cancel_requested:
+                state.handoff_joined_awaiting_producer_release = (
+                    state.prefill.engine_id in retentions
+                )
             self._publish_handoff(state, join)
 
     def _admit_decode(self, state: _ConcurrentRequestState) -> None:
@@ -1211,45 +1261,403 @@ class VllmDisaggregatedSession:
     ) -> tuple[int, ...]:
         candidates = []
         for state in states:
+            if state.cancelled_terminal or state.cancel_requested:
+                continue
             if state.prefill_internal_id is None:
                 candidates.append(state.request.admitted_at_ps)
             elif state.handoff is not None and state.decode_internal_id is None:
                 candidates.append(state.handoff.completed_at_ps)
         return tuple(value for value in candidates if value > now_ps)
 
-    def _drive_independent(
-        self, states: Sequence[_ConcurrentRequestState], policy: KvHandoffPolicy,
-        prefill_batches: list[tuple[str, ...]], decode_batches: list[tuple[str, ...]],
+    def _sync_cancelled_states(
+        self, states: Sequence[_ConcurrentRequestState]
     ) -> None:
+        authority = self.cancellation_authority
+        if authority is None:
+            return
+        retentions = getattr(self, "_producer_retentions", {})
+        for state in states:
+            if not state.cancel_requested or state.cancelled_terminal:
+                continue
+            if state.decode_record_stop is not None:
+                # Completed naturally (e.g. completed_at_due_race on final token).
+                if state.cancel_owner_engine_id is not None:
+                    state.cancellation_resolution = authority.resolution_for(
+                        state.cancel_owner_engine_id, state.request.request_id
+                    )
+                continue
+            req_id = state.request.request_id
+            owner_eng = state.cancel_owner_engine_id
+            if owner_eng is None:
+                continue
+            staged = authority.staged_cancellation_for(owner_eng, req_id)
+            if staged is not None and staged.stage_kind == "kv_handoff":
+                if state.handoff is not None and state.pending_handoff is None:
+                    handle = retentions.get(state.prefill.engine_id)
+                    still_retained = False
+                    if handle is not None:
+                        still_retained = (
+                            req_id in handle._in_flight
+                            or req_id in handle._pending_release
+                        )
+                    if not still_retained:
+                        popped = authority.pop_staged_for_engine(
+                            owner_eng, due_race=None, stage_kind="kv_handoff"
+                        )
+                        kept = [p for p in popped if p.request_id != req_id]
+                        for item in kept:
+                            authority._staged_cancellations[
+                                (item.engine_id, item.request_id)
+                            ] = item
+                        matched = [p for p in popped if p.request_id == req_id]
+                        if matched:
+                            res = authority.commit_staged_resolution(
+                                matched[0],
+                                outcome="cancelled_during_handoff",
+                                resolved_at_ps=self.clock.now_ps,
+                                cache_released_at_ps=(
+                                    self.clock.now_ps
+                                    if state.handoff_joined_awaiting_producer_release
+                                    else None
+                                ),
+                            )
+                            state.cancellation_resolution = res
+                            state.cancelled_terminal = True
+                continue
+            res = authority.resolution_for(owner_eng, req_id)
+            if res is not None:
+                state.cancellation_resolution = res
+                if res.outcome != "completed_at_due_race":
+                    state.cancelled_terminal = True
+
+    def cancel_requests(
+        self, request_ids: str | Iterable[str]
+    ) -> tuple[CancellationResolution | None, ...]:
+        """Cancel one or more session requests across prefill, handoff, or decode."""
+        if self._closed:
+            raise RuntimeError("session is closed")
+        if self._aborted_failure_record is not None:
+            raise RuntimeError(
+                "cannot cancel requests after unrecovered session failure abort (CORE-69)"
+            )
+        authority = self.cancellation_authority
+        if authority is None:
+            if self.engine_runtime is not None and self.engine_runtime.has_pending_work:
+                self.engine_runtime.invalidate(
+                    "pending session work cannot cancel requests (CORE-69)"
+                )
+                raise RuntimeError(
+                    "pending session work cannot cancel requests (CORE-69)"
+                )
+            raise NotImplementedError(
+                "session request cancellation requires IndependentCompositionPolicy(allow_pending_cancellation=True) (CORE-69)"
+            )
+        if isinstance(request_ids, str):
+            raw_ids = [request_ids]
+        elif isinstance(request_ids, Iterable):
+            raw_ids = list(request_ids)
+        else:
+            raise TypeError(
+                "request_ids must be a string or iterable of strings (CORE-69)"
+            )
+        if not raw_ids:
+            raise ValueError(
+                "cancellation request_ids must contain at least one request_id (CORE-69)"
+            )
+
+        targets: list[_ConcurrentRequestState] = []
+        for item in raw_ids:
+            EngineCancellationAuthority.validate_request_id(item)
+            state = self._known_session_states.get(item)
+            if state is None:
+                raise ValueError(
+                    f"unknown session cancellation request_id {item!r} (CORE-69)"
+                )
+            targets.append(state)
+
+        outcomes: list[CancellationResolution | None] = []
+        for state in targets:
+            req_id = state.request.request_id
+            if state.cancel_owner_engine_id is not None:
+                authority.check_or_record_duplicate(
+                    state.cancel_owner_engine_id, req_id
+                )
+                res = authority.resolution_for(state.cancel_owner_engine_id, req_id)
+                if res is not None:
+                    state.cancellation_resolution = res
+                outcomes.append(res)
+                continue
+
+            # Phase A: Already naturally completed decode
+            if state.decode_record_stop is not None:
+                state.cancel_owner_engine_id = state.decode.engine_id
+                res = self._completion_bridges[
+                    state.decode.engine_id
+                ].cancel_requests([req_id])[0]
+                state.cancellation_resolution = res
+                outcomes.append(res)
+                continue
+
+            # Phase B: Admitted to decode
+            if state.decode_internal_id is not None:
+                state.cancel_owner_engine_id = state.decode.engine_id
+                state.cancel_requested = True
+                res = self._completion_bridges[
+                    state.decode.engine_id
+                ].cancel_requests([req_id])[0]
+                if res is not None:
+                    state.cancellation_resolution = res
+                    if res.outcome != "completed_at_due_race":
+                        state.cancelled_terminal = True
+                outcomes.append(res)
+                continue
+
+            # Phase C: Completed prefill, in-flight or waiting handoff before decode admission
+            if state.prefill_completed_at_ps is not None:
+                state.cancel_owner_engine_id = state.prefill.engine_id
+                state.cancel_requested = True
+                retentions = getattr(self, "_producer_retentions", {})
+                handle = retentions.get(state.prefill.engine_id)
+                still_retained = handle is not None and (
+                    req_id in handle._in_flight or req_id in handle._pending_release
+                )
+                if state.pending_handoff is not None or still_retained:
+                    if state.handoff is not None and still_retained:
+                        state.handoff_joined_awaiting_producer_release = True
+                    authority.stage_cancellation(
+                        engine_id=state.prefill.engine_id,
+                        request_id=req_id,
+                        internal_request_id=state.prefill_internal_id,
+                        step_index=None,
+                        due_race=False,
+                        is_scheduled_in_step=False,
+                        stage_kind="kv_handoff",
+                    )
+                    outcomes.append(None)
+                else:
+                    res = authority.resolve_immediate(
+                        engine_id=state.prefill.engine_id,
+                        request_id=req_id,
+                        internal_request_id=state.prefill_internal_id,
+                        outcome="cancelled_during_handoff",
+                        step_index=None,
+                        cache_released_at_ps=None,
+                    )
+                    state.cancellation_resolution = res
+                    state.cancelled_terminal = True
+                    outcomes.append(res)
+                continue
+
+            # Phase D: Admitted to prefill, prefill not yet finished
+            if state.prefill_internal_id is not None:
+                state.cancel_owner_engine_id = state.prefill.engine_id
+                state.cancel_requested = True
+                res = self._completion_bridges[
+                    state.prefill.engine_id
+                ].cancel_requests([req_id])[0]
+                if res is not None:
+                    state.cancellation_resolution = res
+                    state.cancelled_terminal = True
+                outcomes.append(res)
+                continue
+
+            # Phase E: Not yet admitted to prefill
+            state.cancel_owner_engine_id = state.prefill.engine_id
+            state.cancel_requested = True
+            state.cancelled_terminal = True
+            res = authority.resolve_immediate(
+                engine_id=state.prefill.engine_id,
+                request_id=req_id,
+                internal_request_id=None,
+                outcome="cancelled_before_admission",
+                step_index=None,
+                cache_released_at_ps=None,
+            )
+            state.cancellation_resolution = res
+            outcomes.append(res)
+
+        return tuple(outcomes)
+
+    def abort_on_failure(self, reason: str) -> EngineFailureRecoveryRecord:
+        """Fail-closed pending-step abort across all pools and shared fabric/handoff children."""
+        if self._aborted_failure_record is not None:
+            return self._aborted_failure_record
+        authority = self.cancellation_authority
+        if authority is None:
+            if self.engine_runtime is not None:
+                self.engine_runtime.invalidate(reason)
+            if self._shared_handoff is not None:
+                try:
+                    self._shared_handoff.abort()
+                except BaseException:  # noqa: BLE001, S110
+                    pass
+            raise RuntimeError(
+                "pending-step failure abort requires allow_pending_cancellation=True (CORE-69)"
+            )
+        record = authority.abort_pending_on_failure(reason)
+        if self._shared_handoff is not None:
+            self._shared_handoff.abort()
+        for bridge in self._completion_bridges.values():
+            bridge.abort_on_failure(record.reason)
+        self._unregister_all_producer_retentions()
+        self._aborted_failure_record = record
+        return record
+
+    def _build_completed_request_result(
+        self, state: _ConcurrentRequestState
+    ) -> VllmPdRequestResult:
+        if None in (
+            state.prefill_internal_id,
+            state.decode_internal_id,
+            state.prefill_record_start,
+            state.prefill_record_stop,
+            state.decode_record_start,
+            state.decode_record_stop,
+            state.prefill_eligible_at_ps,
+            state.prefill_completed_at_ps,
+            state.handoff,
+            state.bootstrap_token_id,
+            state.kv_transfer_params,
+        ):
+            raise RuntimeError("completed concurrent request is missing state")
+        request = state.request
+        if len(state.decode_token_ids) != request.decode_output_tokens:
+            raise RuntimeError("decode pool emitted the wrong token count")
+        prefill_records = tuple(
+            state.prefill.executor.step_records[
+                state.prefill_record_start : state.prefill_record_stop
+            ]
+        )
+        decode_records = tuple(
+            state.decode.executor.step_records[
+                state.decode_record_start : state.decode_record_stop
+            ]
+        )
+        decode_eligible = self._first_release(
+            decode_records,
+            state.decode_internal_id,
+        )
+        timeline = DisaggregatedRequestTimeline(
+            request_id=request.request_id,
+            admitted_at_ps=request.admitted_at_ps,
+            prefill_eligible_at_ps=state.prefill_eligible_at_ps,
+            prefill_completed_at_ps=state.prefill_completed_at_ps,
+            handoff=state.handoff,
+            decode_eligible_at_ps=decode_eligible,
+            decode_token_completed_at_ps=tuple(state.decode_token_completed_at_ps),
+        )
+        return VllmPdRequestResult(
+            timeline=timeline,
+            prefill_engine_id=state.prefill.engine_id,
+            decode_engine_id=state.decode.engine_id,
+            prefill_internal_request_id=state.prefill_internal_id,
+            decode_internal_request_id=state.decode_internal_id,
+            bootstrap_token_id=state.bootstrap_token_id,
+            decode_token_ids=state.decode_token_ids,
+            kv_transfer_params=dict(state.kv_transfer_params),
+            prefill_records=prefill_records,
+            decode_records=decode_records,
+            compute_pricing=self._compute_pricing(
+                state.prefill,
+                state.decode,
+            ),
+        )
+
+    def _build_cancelled_request_result(
+        self, state: _ConcurrentRequestState
+    ) -> VllmPdCancelledRequestResult:
+        if state.cancellation_resolution is None:
+            raise RuntimeError(
+                f"cancelled request {state.request.request_id!r} is missing its resolution"
+            )
+        return VllmPdCancelledRequestResult(
+            request_id=state.request.request_id,
+            admitted_at_ps=state.request.admitted_at_ps,
+            prefill_engine_id=state.prefill.engine_id,
+            decode_engine_id=state.decode.engine_id,
+            prefill_internal_request_id=state.prefill_internal_id,
+            decode_internal_request_id=state.decode_internal_id,
+            prefill_completed_at_ps=state.prefill_completed_at_ps,
+            handoff=state.handoff,
+            emitted_decode_token_ids=state.decode_token_ids,
+            emitted_decode_token_completed_at_ps=tuple(
+                state.decode_token_completed_at_ps
+            ),
+            resolution=state.cancellation_resolution,
+        )
+
+    def _drive_independent_until(
+        self,
+        states: Sequence[_ConcurrentRequestState],
+        policy: KvHandoffPolicy,
+        prefill_batches: list[tuple[str, ...]],
+        decode_batches: list[tuple[str, ...]],
+        *,
+        target_ps: int | None = None,
+        retire_due_at_target: bool = True,
+    ) -> bool:
+        """Advance independent session until quiescent (returns True) or target_ps (returns False)."""
         runtime = self.engine_runtime
         if runtime is None:
             raise RuntimeError("independent engine authority is absent")
+        if target_ps is not None and (
+            type(target_ps) is not int or target_ps < self.clock.now_ps
+        ):
+            runtime._reject("target_ps must be an integer >= current session clock")
         driver_order = (*self.prefill_engines, *self.decode_engines)
         try:
             while True:
+                if (
+                    target_ps is not None
+                    and self.clock.now_ps == target_ps
+                    and not retire_due_at_target
+                ):
+                    return False
                 runtime.complete_due()
                 self._complete_handoffs(states)
-                if all(state.decode_record_stop is not None for state in states):
-                    if runtime.has_pending_work:
-                        raise RuntimeError("completed requests leave unexplained pending engine service")
-                    if not any(bridge.has_work for bridge in self._completion_bridges.values()):
-                        if any(
-                            handle.has_unreleased_blocks
-                            for handle in getattr(
-                                self, "_producer_retentions", {}
-                            ).values()
-                        ):
-                            raise RuntimeError(
-                                "completed requests leave unreleased retained producer KV blocks"
-                            )
-                        return
-                # Existing completions at this timestamp have all retired.
+                self._sync_cancelled_states(states)
+
+                all_terminal = all(
+                    state.decode_record_stop is not None or state.cancelled_terminal
+                    for state in states
+                )
+                if (
+                    all_terminal
+                    and not runtime.has_pending_work
+                    and not any(
+                        bridge.has_work
+                        for bridge in self._completion_bridges.values()
+                    )
+                ):
+                    if any(
+                        handle.has_unreleased_blocks
+                        for handle in getattr(
+                            self, "_producer_retentions", {}
+                        ).values()
+                    ):
+                        raise RuntimeError(
+                            "completed or cancelled requests leave unreleased retained producer KV blocks"
+                        )
+                    if target_ps is not None and self.clock.now_ps < target_ps:
+                        runtime.advance_to(target_ps)
+                    return True
+
                 for state in states:
-                    if state.prefill_internal_id is None and state.request.admitted_at_ps <= self.clock.now_ps:
+                    if (
+                        not state.cancel_requested
+                        and not state.cancelled_terminal
+                        and state.prefill_internal_id is None
+                        and state.request.admitted_at_ps <= self.clock.now_ps
+                    ):
                         self._admit_prefill(state)
                 for state in states:
-                    if (state.handoff is not None and state.decode_internal_id is None
-                            and state.handoff.completed_at_ps <= self.clock.now_ps):
+                    if (
+                        not state.cancel_requested
+                        and not state.cancelled_terminal
+                        and state.handoff is not None
+                        and state.decode_internal_id is None
+                        and state.handoff.completed_at_ps <= self.clock.now_ps
+                    ):
                         self._admit_decode(state)
                 for engine in driver_order:
                     bridge = self._completion_bridges[engine.engine_id]
@@ -1257,20 +1665,31 @@ class VllmDisaggregatedSession:
                         continue
 
                     def consume(outputs, record, engine=engine):
-                        self._consume_concurrent_outputs(engine, states, policy, outputs)
+                        self._consume_concurrent_outputs(
+                            engine, states, policy, outputs
+                        )
 
                     bridge.submit(consume)
                     record = engine.executor.step_records[-1]
                     if record.scheduled:
                         batch = self._stable_batch(engine, states, record)
-                        target = prefill_batches if engine.role is ServingPoolRole.PREFILL else decode_batches
+                        target = (
+                            prefill_batches
+                            if engine.role is ServingPoolRole.PREFILL
+                            else decode_batches
+                        )
                         target.append(batch)
                     if runtime.next_completion_ps == self.clock.now_ps:
                         break
                 due = runtime.next_completion_ps
                 if due == self.clock.now_ps:
                     continue
+                if target_ps is not None and self.clock.now_ps == target_ps:
+                    return False
+
                 ready = list(self._ready_time_candidates(states, self.clock.now_ps))
+                if target_ps is not None and target_ps > self.clock.now_ps:
+                    ready.append(target_ps)
                 if runtime.composition is not None:
                     ext_deadline = min(ready) if ready else None
                     shared_due = runtime.progress_shared(
@@ -1290,10 +1709,14 @@ class VllmDisaggregatedSession:
                     pending = self._pending_handoffs(states)
                     if pending:
                         completion = self._shared_handoff.progress(
-                            pending, through_ps=None if local is None else local - 1)
+                            pending,
+                            through_ps=None if local is None else local - 1,
+                        )
                         if completion is not None:
                             if completion <= self.clock.now_ps:
-                                raise RuntimeError("shared packet progress did not advance its causal frontier")
+                                raise RuntimeError(
+                                    "shared packet progress did not advance its causal frontier"
+                                )
                             candidates.append(completion)
                 if not candidates:
                     raise RuntimeError("independent native session made no progress")
@@ -1307,16 +1730,32 @@ class VllmDisaggregatedSession:
                     self._shared_cleanup_error = str(cleanup_error)
             raise
 
-    def run_requests(
+    def _drive_independent(
+        self, states: Sequence[_ConcurrentRequestState], policy: KvHandoffPolicy,
+        prefill_batches: list[tuple[str, ...]], decode_batches: list[tuple[str, ...]],
+    ) -> None:
+        self._drive_independent_until(
+            states,
+            policy,
+            prefill_batches,
+            decode_batches,
+            target_ps=None,
+            retire_due_at_target=True,
+        )
+
+    def _prepare_session_states(
         self,
         requests: Sequence[VllmPdRequest],
         *,
         handoff_policy: KvHandoffPolicy | PendingKvHandoffPolicy | None = None,
-    ) -> VllmPdConcurrentResult:
-        """Drive several requests while the two stock schedulers own batching."""
-
+    ) -> tuple[tuple[_ConcurrentRequestState, ...], Any]:
         if self._closed:
             raise RuntimeError("session is closed")
+        if self._aborted_failure_record is not None:
+            raise RuntimeError(
+                "cannot run requests on failed mutated session (CORE-69): "
+                + self._aborted_failure_record.reason
+            )
         rows = tuple(requests)
         if not rows:
             raise ValueError("requests must not be empty")
@@ -1330,16 +1769,29 @@ class VllmDisaggregatedSession:
             raise ValueError(f"duplicate session request IDs: {duplicate}")
         if min(request.admitted_at_ps for request in rows) < self.clock.now_ps:
             raise ValueError("request admission cannot precede the session clock")
-        policy = self.config.handoff_policy if handoff_policy is None else handoff_policy
+        policy = (
+            self.config.handoff_policy if handoff_policy is None else handoff_policy
+        )
         if self._shared_handoff is not None:
-            if policy is not self._shared_handoff or self.config.handoff_policy is not self._shared_handoff:
+            if (
+                policy is not self._shared_handoff
+                or self.config.handoff_policy is not self._shared_handoff
+            ):
                 raise ValueError("shared handoff policy replacement is not supported")
         elif isinstance(policy, PendingKvHandoffPolicy):
-            raise ValueError("shared handoff requires its original session policy owner")
+            raise ValueError(
+                "shared handoff requires its original session policy owner"
+            )
         elif not isinstance(policy, KvHandoffPolicy):
             raise TypeError("handoff_policy must implement KvHandoffPolicy")
-        if self.engine_runtime is not None and self._shared_handoff is None and type(policy) is not DeclaredKvHandoffPolicy:
-            raise NotImplementedError("independent packet handoff composition remains CORE-70")
+        if (
+            self.engine_runtime is not None
+            and self._shared_handoff is None
+            and type(policy) is not DeclaredKvHandoffPolicy
+        ):
+            raise NotImplementedError(
+                "independent packet handoff composition remains CORE-70"
+            )
 
         states = tuple(
             _ConcurrentRequestState(
@@ -1360,6 +1812,35 @@ class VllmDisaggregatedSession:
             self.decode_engines
         )
         self._request_ids.update(request_ids)
+        for state in states:
+            self._known_session_states[state.request.request_id] = state
+        return states, policy
+
+    def start_requests(
+        self,
+        requests: Sequence[VllmPdRequest],
+        *,
+        handoff_policy: KvHandoffPolicy | PendingKvHandoffPolicy | None = None,
+    ) -> VllmPdActiveRun:
+        """Start an interactive independent disaggregated batch supporting timed cancellation."""
+        if self.engine_runtime is None:
+            raise ValueError("start_requests requires engine_timing='independent'")
+        states, policy = self._prepare_session_states(
+            requests, handoff_policy=handoff_policy
+        )
+        return VllmPdActiveRun(self, states, policy)
+
+    def run_requests(
+        self,
+        requests: Sequence[VllmPdRequest],
+        *,
+        handoff_policy: KvHandoffPolicy | PendingKvHandoffPolicy | None = None,
+    ) -> VllmPdConcurrentResult:
+        """Drive several requests while the two stock schedulers own batching."""
+
+        states, policy = self._prepare_session_states(
+            requests, handoff_policy=handoff_policy
+        )
 
         driver_order = (*self.prefill_engines, *self.decode_engines)
         driver_cursor = 0
@@ -1410,68 +1891,7 @@ class VllmDisaggregatedSession:
                     ]
                     raise RuntimeError(f"concurrent session made no progress: {unfinished}")
                 self.clock.advance_to(min(candidates))
-        results = []
-        for state in states:
-            if None in (
-                state.prefill_internal_id,
-                state.decode_internal_id,
-                state.prefill_record_start,
-                state.prefill_record_stop,
-                state.decode_record_start,
-                state.decode_record_stop,
-                state.prefill_eligible_at_ps,
-                state.prefill_completed_at_ps,
-                state.handoff,
-                state.bootstrap_token_id,
-                state.kv_transfer_params,
-            ):
-                raise RuntimeError("completed concurrent request is missing state")
-            request = state.request
-            if len(state.decode_token_ids) != request.decode_output_tokens:
-                raise RuntimeError("decode pool emitted the wrong token count")
-            prefill_records = tuple(
-                state.prefill.executor.step_records[
-                    state.prefill_record_start : state.prefill_record_stop
-                ]
-            )
-            decode_records = tuple(
-                state.decode.executor.step_records[
-                    state.decode_record_start : state.decode_record_stop
-                ]
-            )
-            decode_eligible = self._first_release(
-                decode_records,
-                state.decode_internal_id,
-            )
-            timeline = DisaggregatedRequestTimeline(
-                request_id=request.request_id,
-                admitted_at_ps=request.admitted_at_ps,
-                prefill_eligible_at_ps=state.prefill_eligible_at_ps,
-                prefill_completed_at_ps=state.prefill_completed_at_ps,
-                handoff=state.handoff,
-                decode_eligible_at_ps=decode_eligible,
-                decode_token_completed_at_ps=tuple(
-                    state.decode_token_completed_at_ps
-                ),
-            )
-            results.append(
-                VllmPdRequestResult(
-                    timeline=timeline,
-                    prefill_engine_id=state.prefill.engine_id,
-                    decode_engine_id=state.decode.engine_id,
-                    prefill_internal_request_id=state.prefill_internal_id,
-                    decode_internal_request_id=state.decode_internal_id,
-                    bootstrap_token_id=state.bootstrap_token_id,
-                    decode_token_ids=state.decode_token_ids,
-                    kv_transfer_params=dict(state.kv_transfer_params),
-                    prefill_records=prefill_records,
-                    decode_records=decode_records,
-                    compute_pricing=self._compute_pricing(
-                        state.prefill,
-                        state.decode,
-                    ),
-                )
-            )
+        results = [self._build_completed_request_result(state) for state in states]
         return VllmPdConcurrentResult(
             requests=tuple(results),
             prefill_batches=tuple(prefill_batches),
@@ -1642,6 +2062,36 @@ class VllmDisaggregatedSession:
     def shutdown(self) -> None:
         if self._closed:
             return
+        if self._aborted_failure_record is not None:
+            failures = []
+            if self._shared_handoff is not None:
+                try:
+                    self._shared_handoff.abort()
+                except BaseException as error:  # noqa: BLE001
+                    failures.append(str(error))
+            if self.engine_runtime is not None:
+                try:
+                    self.engine_runtime.close()
+                except BaseException as error:  # noqa: BLE001
+                    failures.append(str(error))
+            for bridge in self._completion_bridges.values():
+                try:
+                    bridge.close()
+                except BaseException as error:  # noqa: BLE001
+                    failures.append(str(error))
+            self._unregister_all_producer_retentions()
+            self._closed = True
+            for engine in (*self.prefill_engines, *self.decode_engines):
+                try:
+                    engine.llm.llm_engine.engine_core.shutdown()
+                except BaseException as error:  # noqa: BLE001
+                    failures.append(engine.engine_id + ": " + str(error))
+            reset_configuration()
+            if failures:
+                raise RuntimeError(
+                    "aborted session cleanup failed: " + "; ".join(failures)
+                )
+            return
         if self._shared_handoff is not None:
             failures = []
             interrupt = None
@@ -1751,6 +2201,87 @@ class VllmDisaggregatedSession:
         self.shutdown()
 
 
+class VllmPdActiveRun:
+    """Stepwise driver for one active independent disaggregated request batch."""
+
+    def __init__(
+        self,
+        session: VllmDisaggregatedSession,
+        states: tuple[_ConcurrentRequestState, ...],
+        policy: Any,
+    ) -> None:
+        self.session = session
+        self._states = states
+        self._policy = policy
+        self._prefill_batches: list[tuple[str, ...]] = []
+        self._decode_batches: list[tuple[str, ...]] = []
+        self._quiescent = False
+        self._outcome: VllmPdSessionRunOutcome | None = None
+
+    @property
+    def is_finished(self) -> bool:
+        return self._quiescent
+
+    def advance_to(
+        self, target_ps: int, *, retire_due_at_target: bool = True
+    ) -> bool:
+        if self._quiescent:
+            if target_ps > self.session.clock.now_ps:
+                assert self.session.engine_runtime is not None
+                self.session.engine_runtime.advance_to(target_ps)
+            return True
+        self._quiescent = self.session._drive_independent_until(
+            self._states,
+            self._policy,
+            self._prefill_batches,
+            self._decode_batches,
+            target_ps=target_ps,
+            retire_due_at_target=retire_due_at_target,
+        )
+        return self._quiescent
+
+    def cancel_requests(
+        self, request_ids: str | Iterable[str]
+    ) -> tuple[CancellationResolution | None, ...]:
+        return self.session.cancel_requests(request_ids)
+
+    def finish(self) -> VllmPdSessionRunOutcome:
+        if self._outcome is not None:
+            return self._outcome
+        if not self._quiescent:
+            self._quiescent = self.session._drive_independent_until(
+                self._states,
+                self._policy,
+                self._prefill_batches,
+                self._decode_batches,
+                target_ps=None,
+                retire_due_at_target=True,
+            )
+        completed: list[VllmPdRequestResult] = []
+        cancelled: list[VllmPdCancelledRequestResult] = []
+        for state in self._states:
+            if state.decode_record_stop is not None:
+                completed.append(
+                    self.session._build_completed_request_result(state)
+                )
+            elif state.cancelled_terminal:
+                cancelled.append(
+                    self.session._build_cancelled_request_result(state)
+                )
+            else:
+                raise RuntimeError(
+                    f"request {state.request.request_id!r} reached neither completion nor cancellation"
+                )
+        self._outcome = VllmPdSessionRunOutcome(
+            completed_requests=tuple(completed),
+            cancelled_requests=tuple(cancelled),
+            prefill_batches=tuple(self._prefill_batches),
+            decode_batches=tuple(self._decode_batches),
+            completed_at_ps=self.session.clock.now_ps,
+        )
+        return self._outcome
+
+
 __all__ = [
     "DEPLOYMENT_CURVE_POINT_SCHEMA",
     "DEPLOYMENT_CURVE_SCHEMA",
@@ -1758,11 +2289,14 @@ __all__ = [
     "PD_CONNECTOR_NAME",
     "PD_KV_PARAMS_SCHEMA",
     "VllmDisaggregatedSession",
+    "VllmPdActiveRun",
+    "VllmPdCancelledRequestResult",
     "VllmPdConcurrentResult",
     "VllmPdCurvePoint",
     "VllmPdCurveRecord",
     "VllmPdRequest",
     "VllmPdRequestResult",
     "VllmPdSessionConfig",
+    "VllmPdSessionRunOutcome",
     "VllmPoolEngine",
 ]

@@ -10,27 +10,33 @@ producer-buffer retention compose through the same sole due authority.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from simllm.adapters.vllm._version import PINNED_VLLM_VERSION
-from simllm.adapters.vllm.pd_connector import SimPdProducerRetentionHandle
 from simllm.backends.step_sink import (
     DeferredStepPrice,
     DynamicDeferredStep,
     HtsimStepSink,
 )
 from simllm.core.engine_steps import (
+    CancellationResolution,
     DynamicEngineStepReceipt,
+    EngineCancellationAuthority,
+    EngineFailureRecoveryRecord,
     EngineStepReceipt,
     EngineStepRuntime,
     IndependentCompositionPolicy,
     PublicationBinding,
+    ResetResolution,
 )
 from simllm.core.step import StepResult
 from simllm.core.value_snapshot import value_snapshot
+
+if TYPE_CHECKING:
+    from simllm.adapters.vllm.pd_connector import SimPdProducerRetentionHandle
 
 
 def native_value_snapshot(value: object) -> tuple:
@@ -232,6 +238,7 @@ def prepare_executor_step(
     shared_fabric: Any = None,
     shared_peer: Any = None,
     shared_registration: Any = None,
+    cancellation_authority: EngineCancellationAuthority | None = None,
     producer_retention: SimPdProducerRetentionHandle | None = None,
 ) -> PreparedExecutorStep:
     """Keep model output private and append only the dispatched input record."""
@@ -307,6 +314,7 @@ def prepare_executor_step(
                 shared_fabric=shared_fabric,
                 shared_peer=shared_peer,
                 shared_registration=shared_registration,
+                cancellation_authority=cancellation_authority,
                 allow_connector_release_drain=bool(released_ids),
             )
         )
@@ -514,6 +522,8 @@ class NativeEngineCompletion:
         shared_peer: Any = None,
         shared_registration: Any = None,
         producer_retention: SimPdProducerRetentionHandle | None = None,
+        cancellation_authority: EngineCancellationAuthority | None = None,
+        race_abort_observer: Callable[[str, CancellationResolution], None] | None = None,
     ):
         from vllm import __version__
         from vllm.v1.engine.core_client import InprocClient
@@ -521,6 +531,7 @@ class NativeEngineCompletion:
         self.engine = engine
         self.runtime = runtime
         self.observer = observer
+        self._race_abort_observer = race_abort_observer
         self.composition = (
             runtime.composition if composition is None else composition
         )
@@ -532,6 +543,40 @@ class NativeEngineCompletion:
             raise ValueError(
                 "bridge composition disagrees with EngineStepRuntime composition"
             )
+        if cancellation_authority is not None:
+            if not isinstance(cancellation_authority, EngineCancellationAuthority):
+                raise TypeError(
+                    "cancellation_authority must be EngineCancellationAuthority or None"
+                )
+            if (
+                self.composition is None
+                or not self.composition.allow_pending_cancellation
+            ):
+                self._fail(
+                    "cancellation authority requires allow_pending_cancellation=True (CORE-69)"
+                )
+            if (
+                cancellation_authority.runtime is not runtime
+                or cancellation_authority.clock is not runtime.clock
+            ):
+                self._fail(
+                    "cancellation authority belongs to a foreign runtime or clock (CORE-69)"
+                )
+            self.cancellation_authority: EngineCancellationAuthority | None = (
+                cancellation_authority
+            )
+        elif (
+            self.composition is not None
+            and self.composition.allow_pending_cancellation
+        ):
+            if runtime.cancellation_authority is None:
+                self._fail(
+                    "EngineStepRuntime is missing its cancellation authority (CORE-69)"
+                )
+            self.cancellation_authority = runtime.cancellation_authority
+        else:
+            self.cancellation_authority = None
+
         self.shared_fabric = shared_fabric
         self.shared_peer = shared_peer
         self.shared_registration = shared_registration
@@ -543,6 +588,10 @@ class NativeEngineCompletion:
                 f"independent completion requires in-process vLLM {PINNED_VLLM_VERSION} (CORE-70)"
             )
         self.core = self.client.engine_core
+        if getattr(self.core.scheduler, "_simllm_mutated_terminal", None) is not None:
+            self._fail(
+                "cannot bind NativeEngineCompletion to a failed mutated scheduler (CORE-69)"
+            )
         self.executor = engine.executor
         self._delivery: tuple[
             PreparedExecutorStep, EngineStepReceipt, StepResult
@@ -553,6 +602,23 @@ class NativeEngineCompletion:
                 "independent completion requires the native synchronous step (VLLM-10)"
             )
         self._validate_mode()
+        if self.cancellation_authority is not None:
+            self.cancellation_authority.register_engine(self.engine.engine_id)
+        self._orig_frontend_abort = self.frontend.abort_request
+        self._orig_frontend_reset_prefix = self.frontend.reset_prefix_cache
+        self._orig_frontend_reset_mm = self.frontend.reset_mm_cache
+        self._orig_frontend_reset_encoder = self.frontend.reset_encoder_cache
+        self._orig_core_abort = self.core.abort_requests
+        self._orig_core_reset_prefix = self.core.reset_prefix_cache
+        self._orig_core_reset_mm = self.core.reset_mm_cache
+        self._orig_core_reset_encoder = self.core.reset_encoder_cache
+        self._in_authority_dispatch = False
+        self._aborted_terminal_reason: str | None = None
+        self._known_external_to_internal: dict[str, tuple[str, ...]] = {}
+        self._known_internal_to_external: dict[str, str] = {}
+        self._naturally_completed_external: dict[str, int] = {}
+        self._pending_scheduled_internal_ids: frozenset[str] = frozenset()
+        self._sync_known_requests()
         self._restorations: list[tuple[object, str, bool, Any]] = []
         try:
             self._replace(self.core, "step_fn", self._retire_native)
@@ -581,10 +647,49 @@ class NativeEngineCompletion:
                 for name in names:
                     original = getattr(owner, name)
 
-                    def guarded(*args, _original=original, _name=name, **kwargs):
-                        if self.pending is not None and self._delivery is None:
-                            self._fail("pending native work cannot " + _name + " (CORE-69)")
-                        return _original(*args, **kwargs)
+                    def guarded(
+                        *args,
+                        _original=original,
+                        _owner=owner,
+                        _name=name,
+                        **kwargs,
+                    ):
+                        if self._aborted_terminal_reason is not None:
+                            raise RuntimeError(
+                                "cannot operate on failed mutated native scheduler (CORE-69): "
+                                + self._aborted_terminal_reason
+                            )
+                        if self._in_authority_dispatch or self._delivery is not None:
+                            return _original(*args, **kwargs)
+                        if self.cancellation_authority is None:
+                            if self.pending is not None:
+                                self._fail(
+                                    "pending native work cannot " + _name + " (CORE-69)"
+                                )
+                            return _original(*args, **kwargs)
+                        self.cancellation_authority.validate_owner(
+                            engine_id=self.engine.engine_id,
+                            runtime=self.runtime,
+                            clock=self.runtime.clock,
+                        )
+                        if _name in ("sleep", "shutdown"):
+                            if self.pending is not None:
+                                self._fail(
+                                    "pending native work cannot " + _name + " (CORE-69)"
+                                )
+                            return _original(*args, **kwargs)
+                        if _name == "abort_request":
+                            self.cancel_requests(*args, **kwargs)
+                            return None
+                        if _name == "abort_requests":
+                            target_ids = (
+                                args[0] if args else kwargs.get("request_ids", ())
+                            )
+                            self.cancel_requests(target_ids, internal=True)
+                            return None
+                        return self._handle_cache_reset(
+                            _name, _owner is self.frontend, *args, **kwargs
+                        )
 
                     self._replace(owner, name, guarded)
             self._source_bindings = self._read_bindings()
@@ -824,6 +929,370 @@ class NativeEngineCompletion:
             ),
         )
 
+    def _sync_known_requests(self) -> None:
+        request_states = getattr(
+            getattr(self.frontend, "output_processor", None), "request_states", {}
+        )
+        for internal_id, req_state in request_states.items():
+            ext_id = getattr(req_state, "external_req_id", internal_id)
+            if not isinstance(ext_id, str) or not ext_id.strip():
+                ext_id = str(internal_id)
+            self._known_internal_to_external[internal_id] = ext_id
+            prev = self._known_external_to_internal.get(ext_id, ())
+            if internal_id not in prev:
+                self._known_external_to_internal[ext_id] = (*prev, internal_id)
+        for internal_id in getattr(self.core.scheduler, "requests", {}):
+            if internal_id not in self._known_internal_to_external:
+                self._known_internal_to_external[internal_id] = internal_id
+                prev = self._known_external_to_internal.get(internal_id, ())
+                if internal_id not in prev:
+                    self._known_external_to_internal[internal_id] = (
+                        *prev,
+                        internal_id,
+                    )
+
+    def _request_holds_blocks(self, internal_id: str | None) -> bool:
+        if internal_id is None:
+            return False
+        coordinator = self.core.scheduler.kv_cache_manager.coordinator
+        return any(
+            bool(mgr.req_to_blocks.get(internal_id))
+            for mgr in coordinator.single_type_managers
+        )
+
+    def _execute_native_abort_internal(
+        self, internal_id: str | None, *, external_id: str
+    ) -> None:
+        prev = self._in_authority_dispatch
+        self._in_authority_dispatch = True
+        try:
+            proc = self.frontend.output_processor
+            if hasattr(proc, "abort_requests"):
+                if internal_id is not None and internal_id in proc.request_states:
+                    proc.abort_requests([internal_id], internal=True)
+                else:
+                    proc.abort_requests([external_id], internal=False)
+            elif internal_id is not None:
+                proc.request_states.pop(internal_id, None)
+            if internal_id is not None:
+                self._orig_core_abort([internal_id])
+        finally:
+            self._in_authority_dispatch = prev
+
+    def cancel_requests(
+        self,
+        request_ids: str | Iterable[str],
+        internal: bool = False,
+    ) -> tuple[CancellationResolution | None, ...]:
+        """Stage or resolve request cancellations through EngineCancellationAuthority."""
+        if self._aborted_terminal_reason is not None:
+            raise RuntimeError(
+                "cannot cancel on failed mutated native scheduler (CORE-69): "
+                + self._aborted_terminal_reason
+            )
+        if self.cancellation_authority is None:
+            if self.pending is not None:
+                self._fail("pending native work cannot abort_request (CORE-69)")
+            raise NotImplementedError(
+                "EngineCancellationAuthority requires allow_pending_cancellation=True (CORE-69)"
+            )
+        self.cancellation_authority.validate_owner(
+            engine_id=self.engine.engine_id,
+            runtime=self.runtime,
+            clock=self.runtime.clock,
+        )
+        self._sync_known_requests()
+        if isinstance(request_ids, str):
+            raw_ids = [request_ids]
+        elif isinstance(request_ids, Iterable):
+            raw_ids = list(request_ids)
+        else:
+            raise TypeError(
+                "request_ids must be a string or iterable of strings (CORE-69)"
+            )
+        if not raw_ids:
+            raise ValueError(
+                "cancellation request_ids must contain at least one nonblank request_id (CORE-69)"
+            )
+
+        resolved_targets: list[tuple[str, tuple[str, ...]]] = []
+        for item in raw_ids:
+            EngineCancellationAuthority.validate_request_id(item)
+            if internal:
+                ext_id = self._known_internal_to_external.get(item)
+                if ext_id is None:
+                    raise ValueError(
+                        f"unknown internal cancellation request_id {item!r} (CORE-69)"
+                    )
+                resolved_targets.append((ext_id, (item,)))
+            else:
+                internal_tuple = self._known_external_to_internal.get(item)
+                if internal_tuple is None:
+                    raise ValueError(
+                        f"unknown cancellation request_id {item!r} (CORE-69)"
+                    )
+                resolved_targets.append((item, internal_tuple))
+
+        outcomes: list[CancellationResolution | None] = []
+        engine_id = self.engine.engine_id
+        for ext_id, internal_tuple in resolved_targets:
+            if self.cancellation_authority.check_or_record_duplicate(
+                engine_id, ext_id
+            ):
+                outcomes.append(
+                    self.cancellation_authority.resolution_for(engine_id, ext_id)
+                )
+                continue
+            active_internal = next(
+                (
+                    iid
+                    for iid in reversed(internal_tuple)
+                    if iid in self.core.scheduler.requests
+                ),
+                None,
+            )
+            if active_internal is None and ext_id in self._naturally_completed_external:
+                outcomes.append(
+                    self.cancellation_authority.resolve_immediate(
+                        engine_id=engine_id,
+                        request_id=ext_id,
+                        internal_request_id=internal_tuple[-1],
+                        outcome="late_after_completion",
+                        step_index=None,
+                        cache_released_at_ps=None,
+                    )
+                )
+                continue
+            target_internal = (
+                active_internal if active_internal is not None else internal_tuple[-1]
+            )
+            pending_rcpt = self.pending
+            if pending_rcpt is not None:
+                is_scheduled = target_internal in self._pending_scheduled_internal_ids
+                due_race = bool(
+                    is_scheduled
+                    and pending_rcpt.completed_at_ps is not None
+                    and pending_rcpt.completed_at_ps == self.runtime.clock.now_ps
+                )
+                self.cancellation_authority.stage_cancellation(
+                    engine_id=engine_id,
+                    request_id=ext_id,
+                    internal_request_id=target_internal,
+                    step_index=pending_rcpt.step_index,
+                    due_race=due_race,
+                    is_scheduled_in_step=is_scheduled,
+                )
+                outcomes.append(None)
+                continue
+
+            had_blocks = self._request_holds_blocks(active_internal)
+            self._execute_native_abort_internal(active_internal, external_id=ext_id)
+            outcomes.append(
+                self.cancellation_authority.resolve_immediate(
+                    engine_id=engine_id,
+                    request_id=ext_id,
+                    internal_request_id=target_internal,
+                    outcome="cancelled_waiting_before_schedule",
+                    step_index=None,
+                    cache_released_at_ps=(
+                        self.runtime.clock.now_ps if had_blocks else None
+                    ),
+                )
+            )
+        return tuple(outcomes)
+
+    def _execute_cache_reset_now(
+        self,
+        operation: str,
+        *,
+        via_frontend: bool,
+        reset_running_requests: bool = False,
+        reset_connector: bool = False,
+    ) -> bool:
+        prev = self._in_authority_dispatch
+        self._in_authority_dispatch = True
+        try:
+            if operation == "reset_prefix_cache":
+                fn = (
+                    self._orig_frontend_reset_prefix
+                    if via_frontend
+                    else self._orig_core_reset_prefix
+                )
+                return bool(
+                    fn(
+                        reset_running_requests=reset_running_requests,
+                        reset_connector=reset_connector,
+                    )
+                )
+            if operation == "reset_mm_cache":
+                fn = (
+                    self._orig_frontend_reset_mm
+                    if via_frontend
+                    else self._orig_core_reset_mm
+                )
+                fn()
+                return True
+            if operation == "reset_encoder_cache":
+                fn = (
+                    self._orig_frontend_reset_encoder
+                    if via_frontend
+                    else self._orig_core_reset_encoder
+                )
+                fn()
+                return True
+            raise ValueError(f"unsupported reset operation {operation!r}")
+        finally:
+            self._in_authority_dispatch = prev
+
+    def _handle_cache_reset(
+        self,
+        operation: str,
+        via_frontend: bool,
+        *args: Any,
+        **kwargs: Any,
+    ) -> bool:
+        assert self.cancellation_authority is not None
+        reset_running = False
+        reset_conn = False
+        if operation == "reset_prefix_cache":
+            if len(args) > 2:
+                raise TypeError("reset_prefix_cache accepts at most 2 positional arguments")
+            reset_running = (
+                args[0]
+                if len(args) >= 1
+                else kwargs.get("reset_running_requests", False)
+            )
+            reset_conn = (
+                args[1] if len(args) >= 2 else kwargs.get("reset_connector", False)
+            )
+            if type(reset_running) is not bool or type(reset_conn) is not bool:
+                raise TypeError("reset_prefix_cache flags must be booleans")
+        elif args or kwargs:
+            raise TypeError(f"{operation} takes no arguments")
+
+        pending_rcpt = self.pending
+        if pending_rcpt is not None:
+            self.cancellation_authority.stage_reset(
+                engine_id=self.engine.engine_id,
+                operation=operation,
+                step_index=pending_rcpt.step_index,
+                reset_running_requests=reset_running,
+                reset_connector=reset_conn,
+            )
+            return False
+
+        now_ps = self.runtime.clock.now_ps
+        ok = self._execute_cache_reset_now(
+            operation,
+            via_frontend=via_frontend,
+            reset_running_requests=reset_running,
+            reset_connector=reset_conn,
+        )
+        self.cancellation_authority.record_reset_resolution(
+            engine_id=self.engine.engine_id,
+            operation=operation,
+            requested_at_ps=now_ps,
+            resolved_at_ps=now_ps,
+            step_index=None,
+            deferred_from_pending=False,
+            succeeded=ok,
+            reset_running_requests=reset_running,
+            reset_connector=reset_conn,
+        )
+        return ok
+
+    def _finalize_post_due_retirement(
+        self, outputs: list[Any]
+    ) -> tuple[tuple[CancellationResolution, ...], tuple[ResetResolution, ...]]:
+        now_ps = self.runtime.clock.now_ps
+        for out in outputs or []:
+            if getattr(out, "finished", False):
+                req_id = getattr(out, "request_id", None)
+                if isinstance(req_id, str) and req_id:
+                    self._naturally_completed_external[req_id] = now_ps
+        self._pending_scheduled_internal_ids = frozenset()
+        if self.cancellation_authority is None:
+            return (), ()
+        race_resolutions: list[CancellationResolution] = []
+        for staged in self.cancellation_authority.pop_staged_for_engine(
+            self.engine.engine_id, due_race=True
+        ):
+            still_active = (
+                staged.internal_request_id is not None
+                and staged.internal_request_id in self.core.scheduler.requests
+            )
+            if not still_active:
+                res = self.cancellation_authority.commit_staged_resolution(
+                    staged,
+                    outcome="completed_at_due_race",
+                    resolved_at_ps=now_ps,
+                    cache_released_at_ps=None,
+                )
+            else:
+                had_blocks = self._request_holds_blocks(staged.internal_request_id)
+                self._execute_native_abort_internal(
+                    staged.internal_request_id, external_id=staged.request_id
+                )
+                res = self.cancellation_authority.commit_staged_resolution(
+                    staged,
+                    outcome="cancelled_after_due_step_race",
+                    resolved_at_ps=now_ps,
+                    cache_released_at_ps=(now_ps if had_blocks else None),
+                )
+            race_resolutions.append(res)
+            if self._race_abort_observer is not None:
+                self._race_abort_observer(staged.request_id, res)
+
+        reset_resolutions: list[ResetResolution] = []
+        for sr in self.cancellation_authority.pop_staged_resets(
+            self.engine.engine_id
+        ):
+            ok = self._execute_cache_reset_now(
+                sr.operation,
+                via_frontend=True,
+                reset_running_requests=sr.reset_running_requests,
+                reset_connector=sr.reset_connector,
+            )
+            reset_resolutions.append(
+                self.cancellation_authority.record_reset_resolution(
+                    engine_id=self.engine.engine_id,
+                    operation=sr.operation,
+                    requested_at_ps=sr.requested_at_ps,
+                    resolved_at_ps=now_ps,
+                    step_index=sr.step_index,
+                    deferred_from_pending=True,
+                    succeeded=ok,
+                    reset_running_requests=sr.reset_running_requests,
+                    reset_connector=sr.reset_connector,
+                )
+            )
+        return tuple(race_resolutions), tuple(reset_resolutions)
+
+    def abort_on_failure(self, reason: str) -> EngineFailureRecoveryRecord:
+        """Abort pending work on failure, restore frontend/core hooks, and poison scheduler retry."""
+        if self.cancellation_authority is None:
+            self._fail(
+                "pending-step failure abort requires allow_pending_cancellation=True (CORE-69)"
+            )
+        assert self.cancellation_authority is not None
+        if self._aborted_terminal_reason is not None:
+            return self.cancellation_authority.abort_pending_on_failure(reason)
+        record = self.cancellation_authority.abort_pending_on_failure(reason)
+        self._aborted_terminal_reason = record.reason
+        self._pending_scheduled_internal_ids = frozenset()
+        self._restore()
+
+        def _poisoned_scheduler_retry(*_args: Any, **_kwargs: Any) -> Any:
+            raise RuntimeError(
+                "cannot retry partially mutated native scheduler after pending-step failure (CORE-69): "
+                + record.reason
+            )
+
+        self.core.scheduler._simllm_mutated_terminal = record.reason
+        self.core.scheduler.schedule = _poisoned_scheduler_retry
+        self.core.scheduler.update_from_output = _poisoned_scheduler_retry
+        return record
+
     def _observe(self, phase: str, outputs: list[Any] | None = None) -> None:
         if self.observer is not None:
             state = native_engine_state(self.frontend)
@@ -842,7 +1311,18 @@ class NativeEngineCompletion:
         self, consume_outputs: Callable[[list[Any], Any], None]
     ) -> EngineStepReceipt | DynamicEngineStepReceipt:
         """Schedule once; only the core due callback may reveal its output."""
+        if self._aborted_terminal_reason is not None:
+            raise RuntimeError(
+                "cannot retry partially mutated native scheduler after pending-step failure (CORE-69): "
+                + self._aborted_terminal_reason
+            )
+        if getattr(self.core.scheduler, "_simllm_mutated_terminal", None) is not None:
+            self._fail(
+                "cannot submit to failed mutated native scheduler (CORE-69): "
+                + str(self.core.scheduler._simllm_mutated_terminal)
+            )
         try:
+            self._sync_known_requests()
             next_due = self.runtime.next_completion_ps
             if self.pending is not None:
                 self._fail("native engine already has pending work")
@@ -901,8 +1381,13 @@ class NativeEngineCompletion:
                     shared_fabric=self.shared_fabric,
                     shared_peer=self.shared_peer,
                     shared_registration=self.shared_registration,
+                    cancellation_authority=self.cancellation_authority,
                     producer_retention=self.producer_retention,
                 )
+            self._pending_scheduled_internal_ids = frozenset(
+                item.request_id for item in prepared.translated.record.scheduled
+            )
+            self._sync_known_requests()
             grammar_output = self.core.scheduler.get_grammar_bitmask(scheduler_output)
             if grammar_output is not None:
                 self._fail("independent native grammar output must be absent (VLLM-8)")
@@ -974,6 +1459,7 @@ class NativeEngineCompletion:
                     try:
                         outputs = self.frontend.step()
                         consume_outputs(outputs, prepared.translated.record)
+                        self._finalize_post_due_retirement(outputs)
                     finally:
                         self._delivery = None
                     self._observe("retired", outputs)
@@ -1005,6 +1491,7 @@ class NativeEngineCompletion:
                 try:
                     outputs = self.frontend.step()
                     consume_outputs(outputs, prepared.translated.record)
+                    self._finalize_post_due_retirement(outputs)
                 finally:
                     self._delivery = None
                 self._observe("retired", outputs)
@@ -1040,6 +1527,34 @@ class NativeEngineCompletion:
                 prepared, self.runtime, receipt, expected_result
             )
         self.core._process_aborts_queue()
+        if self.cancellation_authority is not None:
+            now_ps = self.runtime.clock.now_ps
+            for staged in self.cancellation_authority.pop_staged_for_engine(
+                self.engine.engine_id, due_race=False
+            ):
+                still_active = (
+                    staged.internal_request_id is not None
+                    and staged.internal_request_id in self.core.scheduler.requests
+                )
+                had_blocks = (
+                    self._request_holds_blocks(staged.internal_request_id)
+                    if still_active
+                    else False
+                )
+                if still_active:
+                    self._execute_native_abort_internal(
+                        staged.internal_request_id, external_id=staged.request_id
+                    )
+                self.cancellation_authority.commit_staged_resolution(
+                    staged,
+                    outcome=(
+                        "cancelled_inflight_at_due"
+                        if staged.is_scheduled_in_step
+                        else "cancelled_waiting_before_schedule"
+                    ),
+                    resolved_at_ps=now_ps,
+                    cache_released_at_ps=(now_ps if had_blocks else None),
+                )
         outputs = self.core.scheduler.update_from_output(
             scheduler_output, model_output
         )

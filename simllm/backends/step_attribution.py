@@ -1046,6 +1046,7 @@ class HtsimRequestMetricReducer:
         self._arrivals = parsed
         self._requests: dict[str, _RequestState] = {}
         self._consumed_step_indices: set[int] = set()
+        self._suppressed_requests: set[str] = set()
         self._breakdown_enabled: bool | None = None
         from simllm.core.bottleneck import BottleneckHistory
         self._bottleneck_history = BottleneckHistory()
@@ -1130,6 +1131,7 @@ class HtsimRequestMetricReducer:
         *,
         packet_breakdown: PacketStepBreakdown | None = None,
         bottleneck_report=None,
+        suppressed_request_ids: frozenset[str] | set[str] = frozenset(),
     ) -> tuple[RequestMetric, ...]:
         """Reduce one executed step and commit its request-metric history."""
 
@@ -1177,10 +1179,23 @@ class HtsimRequestMetricReducer:
             if record.scheduled
             else None
         )
+        suppressed = set(self._suppressed_requests) | set(suppressed_request_ids)
         metrics: list[RequestMetric] = []
         for scheduled in record.scheduled:
             assert step_composition is not None
             request_id = scheduled.request_id
+            if request_id in suppressed:
+                arrived_at_ps = self._arrivals.get(request_id)
+                if arrived_at_ps is None:
+                    raise ValueError(
+                        f"scheduled request {request_id!r} has no declared arrival"
+                    )
+                if arrived_at_ps > released_at_ps:
+                    raise ValueError(
+                        f"scheduled request {request_id!r} predates its arrival at "
+                        f"{arrived_at_ps} ps"
+                    )
+                continue
             state = states.get(request_id)
             if state is None:
                 arrived_at_ps = self._arrivals.get(request_id)
@@ -1292,12 +1307,20 @@ class HtsimRequestMetricReducer:
 
         if bottleneck_report is not None:
             self._bottleneck_history.consume(
-                record, replace(result, request_metrics=tuple(metrics)), bottleneck_report.step,
-                {s.request_id: bottleneck_report.step for s in record.scheduled}, self._arrivals,
+                record,
+                replace(result, request_metrics=tuple(metrics)),
+                bottleneck_report.step,
+                {
+                    s.request_id: bottleneck_report.step
+                    for s in record.scheduled
+                    if s.request_id not in suppressed
+                },
+                self._arrivals,
             )
         self._bottleneck_enabled = bottleneck_enabled
         self._breakdown_enabled = enabled
         self._requests = states
+        self._suppressed_requests = suppressed
         self._consumed_step_indices.add(record.step_index)
         return tuple(metrics)
 

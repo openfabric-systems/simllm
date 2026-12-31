@@ -24,7 +24,23 @@ from simllm.core.step import StepRecord, StepResult
 from simllm.core.value_snapshot import value_snapshot
 
 INDEPENDENT_ENGINE_AUTHORITY = "simllm-independent-engine-completion-v1"
+INDEPENDENT_CANCELLATION_AUTHORITY = "simllm-independent-engine-cancellation-v1"
 SERIALIZED_ENGINE_AUTHORITY = "simllm-serialized-engine-service-v1"
+CANCELLATION_OUTCOMES = (
+    "cancelled_before_admission",
+    "cancelled_waiting_before_schedule",
+    "cancelled_during_handoff",
+    "cancelled_inflight_at_due",
+    "completed_at_due_race",
+    "cancelled_after_due_step_race",
+    "late_after_completion",
+    "aborted_on_failure",
+)
+RESET_OPERATIONS = (
+    "reset_prefix_cache",
+    "reset_mm_cache",
+    "reset_encoder_cache",
+)
 _PS_PER_SECOND = 1_000_000_000_000
 
 
@@ -41,6 +57,7 @@ class IndependentCompositionPolicy:
     allow_replay: bool = False
     allow_native_extensions: bool = False
     retain_producer_kv_blocks: bool = False
+    allow_pending_cancellation: bool = False
     pace_sleep: Callable[[float], None] | None = field(
         default=None, compare=False, hash=False, repr=False
     )
@@ -56,6 +73,7 @@ class IndependentCompositionPolicy:
             "allow_replay",
             "allow_native_extensions",
             "retain_producer_kv_blocks",
+            "allow_pending_cancellation",
         ):
             if type(getattr(self, name)) is not bool:
                 raise TypeError(f"{name} must be a boolean")
@@ -63,6 +81,143 @@ class IndependentCompositionPolicy:
             raise TypeError("pace_sleep must be callable or None")
         if self.pace_sleep is not None and not self.allow_paced:
             raise ValueError("pace_sleep requires allow_paced=True")
+
+
+@dataclass(frozen=True)
+class CancellationResolution:
+    """Exact-once terminal resolution for one request cancellation intent."""
+
+    authority: str
+    engine_id: str
+    request_id: str
+    internal_request_id: str | None
+    outcome: str
+    first_requested_at_ps: int
+    resolved_at_ps: int
+    step_index: int | None = None
+    cache_released_at_ps: int | None = None
+    duplicate_ignored_count: int = 0
+
+    def __post_init__(self) -> None:
+        if self.authority != INDEPENDENT_CANCELLATION_AUTHORITY:
+            raise ValueError("invalid cancellation resolution authority")
+        if not isinstance(self.engine_id, str) or not self.engine_id.strip():
+            raise ValueError("engine_id must be a nonblank string")
+        if not isinstance(self.request_id, str) or not self.request_id.strip():
+            raise ValueError("request_id must be a nonblank string")
+        if self.internal_request_id is not None and (
+            not isinstance(self.internal_request_id, str)
+            or not self.internal_request_id.strip()
+        ):
+            raise ValueError("internal_request_id must be a nonblank string or None")
+        if self.outcome not in CANCELLATION_OUTCOMES:
+            raise ValueError(f"unsupported cancellation outcome {self.outcome!r}")
+        for name in (
+            "first_requested_at_ps",
+            "resolved_at_ps",
+            "duplicate_ignored_count",
+        ):
+            val = getattr(self, name)
+            if type(val) is not int or val < 0:
+                raise ValueError(f"{name} must be a nonnegative integer")
+        if self.resolved_at_ps < self.first_requested_at_ps:
+            raise ValueError("cancellation resolution cannot precede first request")
+        if self.step_index is not None and (
+            type(self.step_index) is not int or self.step_index < 0
+        ):
+            raise ValueError("step_index must be a nonnegative integer or None")
+        if self.cache_released_at_ps is not None and (
+            type(self.cache_released_at_ps) is not int
+            or self.cache_released_at_ps < self.first_requested_at_ps
+        ):
+            raise ValueError("cache_released_at_ps cannot precede cancellation request")
+
+
+@dataclass(frozen=True)
+class ResetResolution:
+    """Terminal resolution for one immediate or due-deferred cache reset."""
+
+    authority: str
+    engine_id: str
+    operation: str
+    requested_at_ps: int
+    resolved_at_ps: int
+    step_index: int | None
+    deferred_from_pending: bool
+    succeeded: bool
+    reset_running_requests: bool = False
+    reset_connector: bool = False
+
+    def __post_init__(self) -> None:
+        if self.authority != INDEPENDENT_CANCELLATION_AUTHORITY:
+            raise ValueError("invalid reset resolution authority")
+        if not isinstance(self.engine_id, str) or not self.engine_id.strip():
+            raise ValueError("engine_id must be a nonblank string")
+        if self.operation not in RESET_OPERATIONS:
+            raise ValueError(f"unsupported reset operation {self.operation!r}")
+        for name in ("requested_at_ps", "resolved_at_ps"):
+            val = getattr(self, name)
+            if type(val) is not int or val < 0:
+                raise ValueError(f"{name} must be a nonnegative integer")
+        if self.resolved_at_ps < self.requested_at_ps:
+            raise ValueError("reset resolution cannot precede request")
+        if self.step_index is not None and (
+            type(self.step_index) is not int or self.step_index < 0
+        ):
+            raise ValueError("step_index must be a nonnegative integer or None")
+        for name in (
+            "deferred_from_pending",
+            "succeeded",
+            "reset_running_requests",
+            "reset_connector",
+        ):
+            if type(getattr(self, name)) is not bool:
+                raise TypeError(f"{name} must be a boolean")
+
+
+@dataclass(frozen=True)
+class EngineFailureRecoveryRecord:
+    """Single terminal record emitted when pending independent work aborts on failure."""
+
+    authority: str
+    failed_at_ps: int
+    reason: str
+    aborted_engine_ids: tuple[str, ...]
+    aborted_step_indices: tuple[tuple[str, int], ...]
+    shared_authorities_aborted: int
+
+    def __post_init__(self) -> None:
+        if self.authority != INDEPENDENT_CANCELLATION_AUTHORITY:
+            raise ValueError("invalid failure recovery authority")
+        if type(self.failed_at_ps) is not int or self.failed_at_ps < 0:
+            raise ValueError("failed_at_ps must be a nonnegative integer")
+        if not isinstance(self.reason, str) or not self.reason.strip():
+            raise ValueError("reason must be a nonblank string")
+        if type(self.shared_authorities_aborted) is not int or self.shared_authorities_aborted < 0:
+            raise ValueError("shared_authorities_aborted must be a nonnegative integer")
+
+
+@dataclass
+class _StagedCancellation:
+    engine_id: str
+    request_id: str
+    internal_request_id: str | None
+    first_requested_at_ps: int
+    step_index: int | None
+    due_race: bool
+    is_scheduled_in_step: bool
+    stage_kind: str = "engine_step"
+    duplicate_ignored_count: int = 0
+
+
+@dataclass(frozen=True)
+class _StagedReset:
+    engine_id: str
+    operation: str
+    requested_at_ps: int
+    step_index: int
+    reset_running_requests: bool = False
+    reset_connector: bool = False
 
 
 @dataclass(frozen=True)
@@ -216,6 +371,25 @@ class EngineStepRuntime:
         self._failure: str | None = None
         self._closed = False
         self._paced_sleeps_ps: list[int] = []
+        self._cancellation_authority: EngineCancellationAuthority | None = None
+        if (
+            self.composition is not None
+            and self.composition.allow_pending_cancellation
+        ):
+            EngineCancellationAuthority(self)
+
+    @property
+    def cancellation_authority(self) -> EngineCancellationAuthority | None:
+        return self._cancellation_authority
+
+    def abort_pending_on_failure(self, reason: str) -> EngineFailureRecoveryRecord:
+        """Fail-closed pending-step abort; idempotent on repeated invocations."""
+        if self._cancellation_authority is None:
+            self._reject(
+                "pending-step failure abort requires IndependentCompositionPolicy(allow_pending_cancellation=True) (CORE-69)"
+            )
+        assert self._cancellation_authority is not None
+        return self._cancellation_authority.abort_pending_on_failure(reason)
 
     @property
     def events(self) -> tuple[CompletionEvent, ...]:
@@ -902,3 +1076,365 @@ class EngineStepRuntime:
         if failures:
             self.invalidate("; ".join(failures))
             raise RuntimeError("shared engine resource close failed: " + "; ".join(failures))
+
+
+class EngineCancellationAuthority:
+    """Sole exact-once authority for pending-step cancellation, reset and failure abort."""
+
+    authority = INDEPENDENT_CANCELLATION_AUTHORITY
+
+    def __init__(self, runtime: EngineStepRuntime) -> None:
+        if not isinstance(runtime, EngineStepRuntime):
+            raise TypeError("EngineCancellationAuthority requires an EngineStepRuntime")
+        if (
+            runtime.composition is None
+            or not runtime.composition.allow_pending_cancellation
+        ):
+            raise NotImplementedError(
+                "pending-step cancellation requires IndependentCompositionPolicy(allow_pending_cancellation=True) (CORE-69)"
+            )
+        existing = getattr(runtime, "_cancellation_authority", None)
+        if existing is not None:
+            raise ValueError(
+                "engine runtime already has a cancellation authority (CORE-69)"
+            )
+        self.runtime = runtime
+        self.clock = runtime.clock
+        runtime._cancellation_authority = self
+        self._registered_engines: set[str] = set()
+        self._staged_cancellations: dict[tuple[str, str], _StagedCancellation] = {}
+        self._resolutions: dict[tuple[str, str], CancellationResolution] = {}
+        self._terminal_events: list[tuple[str, str, str, int]] = []
+        self._staged_resets: dict[str, list[_StagedReset]] = {}
+        self._reset_resolutions: list[ResetResolution] = []
+        self._failure_record: EngineFailureRecoveryRecord | None = None
+
+    @property
+    def registered_engines(self) -> frozenset[str]:
+        return frozenset(self._registered_engines)
+
+    @property
+    def resolutions(self) -> tuple[CancellationResolution, ...]:
+        return tuple(self._resolutions.values())
+
+    @property
+    def reset_resolutions(self) -> tuple[ResetResolution, ...]:
+        return tuple(self._reset_resolutions)
+
+    @property
+    def failure_records(self) -> tuple[EngineFailureRecoveryRecord, ...]:
+        return () if self._failure_record is None else (self._failure_record,)
+
+    def register_engine(self, engine_id: str) -> None:
+        if not isinstance(engine_id, str) or not engine_id.strip():
+            raise ValueError("engine_id must be a nonblank string (CORE-69)")
+        self._registered_engines.add(engine_id)
+
+    def validate_owner(
+        self,
+        *,
+        engine_id: str,
+        runtime: EngineStepRuntime,
+        clock: VirtualClock,
+    ) -> None:
+        if runtime is not self.runtime or clock is not self.clock:
+            raise RuntimeError(
+                "cancellation authority belongs to a foreign runtime or clock (CORE-69)"
+            )
+        if engine_id not in self._registered_engines:
+            raise RuntimeError(
+                f"engine {engine_id!r} is not registered with this cancellation authority (CORE-69)"
+            )
+
+    def _require_registered(self, engine_id: str) -> None:
+        if engine_id not in self._registered_engines:
+            raise RuntimeError(
+                f"foreign engine {engine_id!r} is not registered with this cancellation authority (CORE-69)"
+            )
+
+    @staticmethod
+    def validate_request_id(request_id: object) -> str:
+        if not isinstance(request_id, str) or not request_id.strip():
+            raise ValueError(
+                "cancellation request_id must be a nonblank string (CORE-69)"
+            )
+        return request_id
+
+    def has_staged_cancellation(self, engine_id: str, request_id: str) -> bool:
+        return (engine_id, request_id) in self._staged_cancellations
+
+    def staged_cancellation_for(
+        self, engine_id: str, request_id: str
+    ) -> _StagedCancellation | None:
+        return self._staged_cancellations.get((engine_id, request_id))
+
+    def resolution_for(
+        self, engine_id: str, request_id: str
+    ) -> CancellationResolution | None:
+        return self._resolutions.get((engine_id, request_id))
+
+    def terminal_resolution_count(
+        self,
+        *,
+        engine_id: str | None = None,
+        request_id: str | None = None,
+    ) -> int:
+        return sum(
+            1
+            for eng, req, _, _ in self._terminal_events
+            if (engine_id is None or eng == engine_id)
+            and (request_id is None or req == request_id)
+        )
+
+    def suppressed_metric_internal_ids(
+        self, engine_id: str, step_index: int
+    ) -> frozenset[str]:
+        """Internal IDs scheduled in ``step_index`` cancelled strictly before ``t_due``."""
+        return frozenset(
+            item.internal_request_id
+            for (eng, _), item in self._staged_cancellations.items()
+            if eng == engine_id
+            and item.step_index == step_index
+            and item.is_scheduled_in_step
+            and not item.due_race
+            and item.internal_request_id is not None
+        )
+
+    def check_or_record_duplicate(
+        self, engine_id: str, request_id: str
+    ) -> bool:
+        """Increment duplicate counter and return True if already staged or resolved."""
+        self._require_registered(engine_id)
+        self.validate_request_id(request_id)
+        key = (engine_id, request_id)
+        staged = self._staged_cancellations.get(key)
+        if staged is not None:
+            staged.duplicate_ignored_count += 1
+            return True
+        existing = self._resolutions.get(key)
+        if existing is not None:
+            from dataclasses import replace
+
+            self._resolutions[key] = replace(
+                existing,
+                duplicate_ignored_count=existing.duplicate_ignored_count + 1,
+            )
+            return True
+        return False
+
+    def stage_cancellation(
+        self,
+        *,
+        engine_id: str,
+        request_id: str,
+        internal_request_id: str | None,
+        step_index: int | None,
+        due_race: bool,
+        is_scheduled_in_step: bool,
+        stage_kind: str = "engine_step",
+    ) -> None:
+        self._require_registered(engine_id)
+        self.validate_request_id(request_id)
+        if self.runtime.failure is not None:
+            raise RuntimeError(
+                "independent engine runtime is poisoned: " + self.runtime.failure
+            )
+        key = (engine_id, request_id)
+        if key in self._staged_cancellations or key in self._resolutions:
+            raise RuntimeError("duplicate cancellation reached stage_cancellation")
+        self._staged_cancellations[key] = _StagedCancellation(
+            engine_id=engine_id,
+            request_id=request_id,
+            internal_request_id=internal_request_id,
+            first_requested_at_ps=self.clock.now_ps,
+            step_index=step_index,
+            due_race=due_race,
+            is_scheduled_in_step=is_scheduled_in_step,
+            stage_kind=stage_kind,
+            duplicate_ignored_count=0,
+        )
+
+    def resolve_immediate(
+        self,
+        *,
+        engine_id: str,
+        request_id: str,
+        internal_request_id: str | None,
+        outcome: str,
+        step_index: int | None = None,
+        cache_released_at_ps: int | None = None,
+    ) -> CancellationResolution:
+        self._require_registered(engine_id)
+        self.validate_request_id(request_id)
+        if self.runtime.failure is not None:
+            raise RuntimeError(
+                "independent engine runtime is poisoned: " + self.runtime.failure
+            )
+        key = (engine_id, request_id)
+        if key in self._staged_cancellations or key in self._resolutions:
+            raise RuntimeError("duplicate cancellation reached resolve_immediate")
+        now_ps = self.clock.now_ps
+        resolution = CancellationResolution(
+            authority=self.authority,
+            engine_id=engine_id,
+            request_id=request_id,
+            internal_request_id=internal_request_id,
+            outcome=outcome,
+            first_requested_at_ps=now_ps,
+            resolved_at_ps=now_ps,
+            step_index=step_index,
+            cache_released_at_ps=cache_released_at_ps,
+            duplicate_ignored_count=0,
+        )
+        self._resolutions[key] = resolution
+        self._terminal_events.append((engine_id, request_id, outcome, now_ps))
+        return resolution
+
+    def pop_staged_for_engine(
+        self,
+        engine_id: str,
+        *,
+        due_race: bool | None = None,
+        stage_kind: str | None = "engine_step",
+    ) -> tuple[_StagedCancellation, ...]:
+        self._require_registered(engine_id)
+        matched_keys = [
+            key
+            for key, item in self._staged_cancellations.items()
+            if key[0] == engine_id
+            and (due_race is None or item.due_race is due_race)
+            and (stage_kind is None or item.stage_kind == stage_kind)
+        ]
+        return tuple(self._staged_cancellations.pop(key) for key in matched_keys)
+
+    def commit_staged_resolution(
+        self,
+        staged: _StagedCancellation,
+        *,
+        outcome: str,
+        resolved_at_ps: int,
+        cache_released_at_ps: int | None,
+    ) -> CancellationResolution:
+        key = (staged.engine_id, staged.request_id)
+        if key in self._resolutions:
+            raise RuntimeError("staged cancellation was already terminally resolved")
+        resolution = CancellationResolution(
+            authority=self.authority,
+            engine_id=staged.engine_id,
+            request_id=staged.request_id,
+            internal_request_id=staged.internal_request_id,
+            outcome=outcome,
+            first_requested_at_ps=staged.first_requested_at_ps,
+            resolved_at_ps=resolved_at_ps,
+            step_index=staged.step_index,
+            cache_released_at_ps=cache_released_at_ps,
+            duplicate_ignored_count=staged.duplicate_ignored_count,
+        )
+        self._resolutions[key] = resolution
+        self._terminal_events.append(
+            (staged.engine_id, staged.request_id, outcome, resolved_at_ps)
+        )
+        return resolution
+
+    def stage_reset(
+        self,
+        *,
+        engine_id: str,
+        operation: str,
+        step_index: int,
+        reset_running_requests: bool = False,
+        reset_connector: bool = False,
+    ) -> None:
+        self._require_registered(engine_id)
+        if self.runtime.failure is not None:
+            raise RuntimeError(
+                "independent engine runtime is poisoned: " + self.runtime.failure
+            )
+        if operation not in RESET_OPERATIONS:
+            raise ValueError(f"unsupported reset operation {operation!r}")
+        self._staged_resets.setdefault(engine_id, []).append(
+            _StagedReset(
+                engine_id=engine_id,
+                operation=operation,
+                requested_at_ps=self.clock.now_ps,
+                step_index=step_index,
+                reset_running_requests=reset_running_requests,
+                reset_connector=reset_connector,
+            )
+        )
+
+    def pop_staged_resets(self, engine_id: str) -> tuple[_StagedReset, ...]:
+        self._require_registered(engine_id)
+        items = self._staged_resets.pop(engine_id, [])
+        return tuple(items)
+
+    def record_reset_resolution(
+        self,
+        *,
+        engine_id: str,
+        operation: str,
+        requested_at_ps: int,
+        resolved_at_ps: int,
+        step_index: int | None,
+        deferred_from_pending: bool,
+        succeeded: bool,
+        reset_running_requests: bool = False,
+        reset_connector: bool = False,
+    ) -> ResetResolution:
+        self._require_registered(engine_id)
+        res = ResetResolution(
+            authority=self.authority,
+            engine_id=engine_id,
+            operation=operation,
+            requested_at_ps=requested_at_ps,
+            resolved_at_ps=resolved_at_ps,
+            step_index=step_index,
+            deferred_from_pending=deferred_from_pending,
+            succeeded=succeeded,
+            reset_running_requests=reset_running_requests,
+            reset_connector=reset_connector,
+        )
+        self._reset_resolutions.append(res)
+        return res
+
+    def abort_pending_on_failure(self, reason: str) -> EngineFailureRecoveryRecord:
+        """Resolve all pending engine receipts once on failure and poison retry."""
+        if self._failure_record is not None:
+            return self._failure_record
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("failure abort reason must be a nonblank string (CORE-69)")
+        now_ps = self.clock.now_ps
+        aborted_steps: list[tuple[str, int]] = []
+        for engine_id, pending in sorted(self.runtime._pending.items()):
+            aborted_steps.append((engine_id, pending.receipt.step_index))
+        for engine_id, unresolved in sorted(self.runtime._dynamic_pending.items()):
+            aborted_steps.append((engine_id, unresolved.dynamic_receipt.step_index))
+        aborted_engines = tuple(sorted({eng for eng, _ in aborted_steps}))
+
+        while len(self.clock):
+            self.clock.pop_next()
+        self.runtime._pending.clear()
+        self.runtime._dynamic_pending.clear()
+        self.runtime._retiring = None
+        self._staged_resets.clear()
+
+        for key in list(self._staged_cancellations):
+            staged = self._staged_cancellations.pop(key)
+            self.commit_staged_resolution(
+                staged,
+                outcome="aborted_on_failure",
+                resolved_at_ps=now_ps,
+                cache_released_at_ps=None,
+            )
+
+        shared_count = len(self.runtime._shared_authorities)
+        self.runtime.invalidate(reason)
+        self._failure_record = EngineFailureRecoveryRecord(
+            authority=self.authority,
+            failed_at_ps=now_ps,
+            reason=reason,
+            aborted_engine_ids=aborted_engines,
+            aborted_step_indices=tuple(aborted_steps),
+            shared_authorities_aborted=shared_count,
+        )
+        return self._failure_record
