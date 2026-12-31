@@ -171,6 +171,14 @@ from simllm.core.kv import (
     KvPoolSpec,
     KvServiceDemand,
 )
+from simllm.core.kv_statistics import (
+    KV_STATISTICS_SCHEMA,
+    KvRequestStatistics,
+    KvStatistics,
+    KvStatisticsReport,
+    KvTail,
+    kv_statistics_to_json,
+)
 from simllm.core.pd_session import (
     KV_HANDOFF_ARMS,
     KV_HANDOFF_AUTHORITIES,
@@ -364,6 +372,7 @@ __all__ = [
     "KV_HANDOFF_ARMS",
     "KV_HANDOFF_AUTHORITIES",
     "KV_HANDOFF_AUTHORITY",
+    "KV_STATISTICS_SCHEMA",
     "LEGACY_RESULT_SCHEMA",
     "MAX_GOAL_TAG",
     "PACKET_KV_HANDOFF_AUTHORITY",
@@ -466,7 +475,11 @@ __all__ = [
     "KvLifecycleLedger",
     "KvPoolAccounting",
     "KvPoolSpec",
+    "KvRequestStatistics",
     "KvServiceDemand",
+    "KvStatistics",
+    "KvStatisticsReport",
+    "KvTail",
     "LatencyAttribution",
     "LatencyOwner",
     "LocalityLevel",
@@ -577,6 +590,7 @@ __all__ = [
     "framework_level_for_surface",
     "framework_request_arrivals",
     "group_compatible_provenance_v2",
+    "kv_statistics_to_json",
     "locality_level_for_placement",
     "network_level_for_profile",
     "normalize_registered_device_registries",

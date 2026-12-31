@@ -55,7 +55,9 @@ from simllm.core import (
     ExecutionGraph,
     ExecutionObservations,
     ExecutionResult,
+    KvCacheWork,
     KvPoolSpec,
+    KvStatistics,
     PrecisionConfig,
     ProvenanceAcceptanceStatus,
     ProvenanceTargetBasis,
@@ -346,6 +348,8 @@ class DeviceRuntimeStepSink:
 
     With ``config.kv_service_rate_bps`` the observations are the KV operations of
     every layer instead, and the runtime accounts for them in its one KV pool.
+    ``kv_statistics`` then follows that pool from step to step. It reads what the
+    runtime did and changes nothing.
     """
 
     def __init__(
@@ -363,6 +367,7 @@ class DeviceRuntimeStepSink:
         on_published_batch: Callable[[PublishedProvenanceStepBatch], None]
         | None = None,
         bookkeeping: BookkeepingLedger | None = None,
+        kv_statistics: KvStatistics | None = None,
     ) -> None:
         if not isinstance(config, SerialStepLowererConfig):
             raise TypeError("config must be a SerialStepLowererConfig")
@@ -404,6 +409,20 @@ class DeviceRuntimeStepSink:
                     "layer; device services and their provenance describe whole kernels"
                 )
             self._kv_pool = require_layer_kv_runtime(config, self.runtime)
+        if kv_statistics is not None:
+            if not isinstance(kv_statistics, KvStatistics):
+                raise TypeError("kv_statistics must be a KvStatistics or None")
+            if self._kv_pool is None:
+                raise ValueError(
+                    "kv_statistics follows the KV pool of the step sink, and only a sink with "
+                    "kv_service_rate_bps has one"
+                )
+            if kv_statistics.spec != self._kv_pool:
+                raise ValueError(
+                    f"kv_statistics follows {kv_statistics.spec}, but the step sink serves "
+                    f"{self._kv_pool}"
+                )
+        self._kv_statistics = kv_statistics
         self._loaded_device_models: dict[str, DeviceModel] = {}
         self._loaded_selectors: dict[str, ImplementationSelector] = {}
         if device_service_config is not None:
@@ -568,6 +587,12 @@ class DeviceRuntimeStepSink:
         """The pool whose layers this sink serves; ``None`` if the kernels contain the reads."""
 
         return self._kv_pool
+
+    @property
+    def kv_statistics(self) -> KvStatistics | None:
+        """The statistics that follow :attr:`kv_pool`, if this sink got any."""
+
+        return self._kv_statistics
 
     def kv_blocks(self) -> tuple[int, int]:
         """Return how many blocks of :attr:`kv_pool` are live and how many are reclaimable."""
@@ -785,6 +810,8 @@ class DeviceRuntimeStepSink:
             runtime_report,
             bottleneck_segments=bottleneck_segments,
         )
+        if self._kv_statistics is not None:
+            self._follow_kv(record, graph, execution_result, step_result)
         published_batch: PublishedProvenanceStepBatch | None = None
         if provenance is not None and provenance_input is not None:
             prov_bytes = run_provenance_v2_to_bytes(provenance)
@@ -843,6 +870,26 @@ class DeviceRuntimeStepSink:
         if published_batch is not None and self.on_published_batch is not None:
             self.on_published_batch(published_batch)
         return step_result
+
+    def _follow_kv(
+        self,
+        record: StepRecord,
+        graph: ExecutionGraph,
+        execution_result: ExecutionResult,
+        step_result: StepResult,
+    ) -> None:
+        """Give the statistics what one step did to the KV pool and to its requests."""
+
+        assert self._kv_statistics is not None and self._kv_pool is not None
+        assert self.runtime.last_kv_report is not None
+        self._kv_statistics.step(
+            (item.work for item in graph.operations if isinstance(item.work, KvCacheWork)),
+            self.runtime.last_kv_report.pool(self._kv_pool.pool_id),
+            start_ps=graph.released_at_ps,
+            end_ps=execution_result.completed_at_ps,
+            metrics=step_result.request_metrics,
+            finished=record.finished_request_ids,
+        )
 
 
 __all__ = [
