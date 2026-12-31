@@ -681,6 +681,7 @@ def run_c7(output_root: Path) -> dict[str, Any]:
     )
     routed_step = StepRecord(
         step_index=0,
+        virtual_time_ps=0,
         scheduled=[
             ScheduledRequest(
                 request_id="alpha",
