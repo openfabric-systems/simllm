@@ -1,0 +1,300 @@
+{
+  "behavioral_instances": {
+    "observations": {
+      "B1_depth_sweep_ps": {
+        "0": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 16332800
+        },
+        "1": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 20832000
+        },
+        "2": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 23832000
+        },
+        "3": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 28331200
+        }
+      },
+      "B1_payload_sweep_ps": {
+        "131072": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 23161600
+        },
+        "32768": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 21164800
+        },
+        "524288": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 31148800
+        },
+        "8192": {
+          "logical_ps": 16332800,
+          "quiesced_ps": 20665600
+        }
+      },
+      "B1_rate_200g_ps": {
+        "cosim_logical_ps": 16665600,
+        "cosim_quiesced_ps": 26664000,
+        "stepsink_makespan_ps": 16665600
+      },
+      "B2_cut_progression_ps": {
+        "bg_audit_r0": {
+          "quiesced_ps": 25832000,
+          "ttft_ps": 25832000
+        },
+        "bg_kv_flush": {
+          "quiesced_ps": 25832000,
+          "ttft_ps": 20832000
+        },
+        "fg_ring": {
+          "quiesced_ps": 25832000,
+          "ttft_ps": 16332800
+        }
+      },
+      "B2_packet_breakdown": {
+        "completion_delivery_ps": 0,
+        "critical_path_queue_ps": 0,
+        "device_queue_ps": 0,
+        "external_dependency_ps": 12000000,
+        "launch_queue_ps": 0,
+        "operation_latency_ps": 16332800,
+        "service_ps": 4332800
+      },
+      "B3_bandwidth_wire_ps": {
+        "100": {
+          "dest_post_ready_ps": 327680,
+          "source_ps": 500
+        },
+        "200": {
+          "dest_post_ready_ps": 163840,
+          "source_ps": 500
+        },
+        "400": {
+          "dest_post_ready_ps": 81920,
+          "source_ps": 500
+        }
+      },
+      "B3_dest_readiness_sweep_ps": {
+        "0": {
+          "quiesced_ps": 87820,
+          "source_step_ps": 5700,
+          "wqe_completed_ps": 87820
+        },
+        "10000": {
+          "quiesced_ps": 93320,
+          "source_step_ps": 5700,
+          "wqe_completed_ps": 93320
+        },
+        "100000": {
+          "quiesced_ps": 183320,
+          "source_step_ps": 5700,
+          "wqe_completed_ps": 183320
+        },
+        "40000": {
+          "quiesced_ps": 123320,
+          "source_step_ps": 5700,
+          "wqe_completed_ps": 123320
+        }
+      },
+      "B3_witness_crossover": {
+        "20000": [
+          "src_prep",
+          0
+        ],
+        "40000": [
+          "dst_prep",
+          8
+        ],
+        "5000": [
+          "src_prep",
+          0
+        ],
+        "80000": [
+          "dst_prep",
+          8
+        ]
+      },
+      "B4_mode_comparison_ps": {
+        "async_quiesced_ps": 151920,
+        "async_step_ps": 10500,
+        "sync_quiesced_ps": 151920,
+        "sync_step_ps": 151920
+      },
+      "B4_staggered_fanout_completed_ps": {
+        "0": 500,
+        "1": 46409,
+        "16": 381920,
+        "24": 681920,
+        "8": 101920
+      }
+    },
+    "score": {
+      "passed": 12,
+      "total": 12
+    },
+    "status": {
+      "B1.1_background_payload_sweep_preserves_logical_ttft": true,
+      "B1.2_background_stage_depth_sweep_preserves_logical_ttft": true,
+      "B1.3_rate_halving_scales_foreground_and_background_in_lockstep": true,
+      "B2.1_three_step_cosim_matches_background_free_control_ttft_and_steps": true,
+      "B2.2_boundary_cut_progression_monotonically_raises_logical_ttft": true,
+      "B2.3_stepsink_packet_breakdown_conserves_early_completion_prefix": true,
+      "B3.1_destination_readiness_sweep_leaves_source_completion_invariant": true,
+      "B3.2_source_vs_destination_readiness_flips_segment_causal_witness": true,
+      "B3.3_rnic_bandwidth_doubling_halves_post_readiness_destination_wire": true,
+      "B4.1_four_destination_staggered_fanout_avoids_head_of_line_blocking": true,
+      "B4.2_structural_composed_rnic_projects_async_destination_local_wqe": true,
+      "B4.3_async_vs_sync_mode_lowers_source_chain_at_equal_quiescence": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "observations": {
+      "E1_omitted_and_full_terminal_goal_projection_identity": {
+        "artifact_count": 2,
+        "background_operation_ids": [],
+        "completion_artifact_count": null,
+        "goal_traces_byte_identical": true,
+        "has_early_completion": false,
+        "resolved_completion_artifact_count": 2
+      },
+      "E2_early_completion_goal_cosim_and_stepsink_separation": {
+        "artifact_count": 4,
+        "background_operation_ids": [
+          "bg_kv_flush",
+          "bg_audit_r0"
+        ],
+        "completion_artifact_count": 2,
+        "cosim_ttft_ps": 16332800,
+        "excluded_background_drain_ps": 9499200,
+        "foreground_operation_ids": [
+          "fg_compute_r0",
+          "fg_compute_r4",
+          "fg_ring"
+        ],
+        "full_terminal_completed_at_ps": 25832000,
+        "has_early_completion": true,
+        "logical_completed_at_ps": 16332800,
+        "physical_quiesced_at_ps": 25832000,
+        "resolved_completion_artifact_count": 2,
+        "stepsink_makespan_ps": 16332800
+      },
+      "E3_async_control_destination_local_readiness_and_timelines": {
+        "dest1_completed_at_ps": 58809,
+        "dest1_eligible_at_ps": 22200,
+        "dest1_submitted_at_ps": 5700,
+        "dest8_completed_at_ps": 133320,
+        "dest8_eligible_at_ps": 51200,
+        "dest8_submitted_at_ps": 5700,
+        "physical_completed_at_ps": 133320,
+        "segment_0_predecessor": [
+          "src_prep",
+          0
+        ],
+        "segment_0_started_at_ps": 5200,
+        "segment_1_predecessor": [
+          "dst_local_1",
+          1
+        ],
+        "segment_1_started_at_ps": 22200,
+        "segment_8_predecessor": [
+          "dst_remote_8",
+          8
+        ],
+        "segment_8_started_at_ps": 51200,
+        "source_logical_completed_at_ps": 5700
+      },
+      "E4_async_control_downstream_consumer_and_reducer_conservation": {
+        "dst8_chain_control_ps": 1000,
+        "dst8_chain_kernel_ps": 60400,
+        "dst8_chain_nic_ps": 82120,
+        "dst8_chain_queue_ps": 0,
+        "dst8_chain_segments": [
+          [
+            "dst_remote_8",
+            8
+          ],
+          [
+            "async_ctrl",
+            8
+          ],
+          [
+            "dst8_after",
+            8
+          ]
+        ],
+        "dst8_chain_ttft_ps": 143520,
+        "src_chain_quiesced_at_ps": 143520,
+        "src_chain_ttft_ps": 15900
+      },
+      "E5_source_dominated_witness_and_off_path_identity": {
+        "non_local_async_control_byte_identical": true,
+        "source_dominated_dest8_completed_at_ps": 122820,
+        "source_dominated_dest8_eligible_at_ps": 40700,
+        "source_dominated_segment_8_predecessor": [
+          "src_prep",
+          0
+        ],
+        "source_dominated_segment_8_started_at_ps": 40200,
+        "sync_control_byte_identical": true
+      }
+    },
+    "status": {
+      "E1_omitted_and_full_terminal_goal_projection_identity": true,
+      "E2_early_completion_goal_cosim_and_stepsink_separation": true,
+      "E3_async_control_destination_local_readiness_and_timelines": true,
+      "E4_async_control_downstream_consumer_and_reducer_conservation": true,
+      "E5_source_dominated_witness_and_off_path_identity": true
+    }
+  },
+  "fatal_guards": {
+    "G1_preregistration_lineage_and_hashes": true,
+    "G2_omitted_full_terminal_and_off_path_preservation": true,
+    "G3_pinned_htsim_rnic_and_native_cmodel_identity": true,
+    "G4_zero_invented_or_lost_goal_dependency_edges": true,
+    "G5_participant_segment_and_reducer_zero_ps_conservation": true,
+    "G6_transactional_no_mutation_on_refusal": true
+  },
+  "guard_diagnostics": {
+    "projection_failures": 0,
+    "projection_verified_count": 21,
+    "runtime_conservation_count": 35,
+    "runtime_conservation_failures": 0,
+    "transactional_refusal_ok": true
+  },
+  "provenance": {
+    "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+    "expectations_json_sha256": "f66f4b20a03622d76061881445d744c33011be2b9cc4f31841bf440afc787180",
+    "expectations_md_sha256": "f6c2122ea59a5e290dcd23a1d3070fd2584894eb6e2de345a5634e254545385a",
+    "freeze_commit": "940f1ce9567b01cda3f30d631af17ac2bc8b9115",
+    "htsim_rnic_sha256": "e33fcf89cfe8957cf51385d692a1c833da3ef1ba8a5acef4908a5d70fa7e4b61",
+    "htsim_source_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "run_head_commit": "e2f79dc1f2cfafce917bcbc584aec73264a7d57c",
+    "wall_seconds": 1.037
+  },
+  "refusal_controls": {
+    "passed": 8,
+    "status": {
+      "R1_same_stage_mixed_foreground_and_background_root_rejected": true,
+      "R2_partial_participant_collective_early_completion_rejected": true,
+      "R3_mid_foreground_independent_background_branch_rejected": true,
+      "R4_tampered_projection_completion_artifact_count_rejected": true,
+      "R5_invented_serialization_for_early_completion_rejected": true,
+      "R6_disjoint_participant_local_async_control_edge_rejected": true,
+      "R7_tampered_async_control_destination_segment_rejected": true,
+      "R8_unmapped_async_control_destination_rolls_back_cleanly": true
+    },
+    "total": 8
+  },
+  "schema": "simllm-early-completion-and-async-control-results-v1",
+  "tasks": [
+    "CORE-29",
+    "CORE-30"
+  ],
+  "verdict": "PASS"
+}

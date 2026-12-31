@@ -481,9 +481,15 @@ class HtsimCosimBackend:
                 local_phase_ps.append(dur_ps)
                 local_phase_medium.append(GPU_COMPUTE_MEDIUM)
 
-        completed_at_ps = graph.released_at_ps + offset_ps
-        if artifact_results and completed_at_ps != artifact_results[-1].completed_at_ps:
+        final_artifact_ps = graph.released_at_ps + offset_ps
+        if artifact_results and final_artifact_ps != artifact_results[-1].completed_at_ps:
             raise CosimSessionError("step makespan disagrees with final artifact boundary")
+        fg_count = projection.resolved_completion_artifact_count
+        completed_at_ps = (
+            artifact_results[fg_count - 1].completed_at_ps
+            if (artifact_results and fg_count > 0)
+            else graph.released_at_ps
+        )
 
         # Optional cross-step unawaited background flows released at the step's logical
         # completion boundary (e.g. asynchronous KV/checkpoint writeback still in flight
@@ -511,13 +517,15 @@ class HtsimCosimBackend:
             q_update = self._flow_session.await_quiescence()
             self._last_authority_counters = dict(q_update.authority_counters)
             quiescent = True
-            quiesced_at_ps: int | None = max(q_update.event_time_ps, completed_at_ps)
+            quiesced_at_ps: int | None = max(
+                q_update.event_time_ps, final_artifact_ps
+            )
         else:
             if not self._flow_session.pending_sequences:
                 q_update = self._flow_session.await_quiescence()
                 self._last_authority_counters = dict(q_update.authority_counters)
                 quiescent = True
-                quiesced_at_ps = max(q_update.event_time_ps, completed_at_ps)
+                quiesced_at_ps = max(q_update.event_time_ps, final_artifact_ps)
             else:
                 quiescent = False
                 quiesced_at_ps = None
@@ -543,10 +551,17 @@ class HtsimCosimBackend:
         )
 
         # Reduce full StepResult with exact request TTFT/TPOT and conserved attribution.
-        total_fabric_bytes = sum(
-            m.payload_bytes for snap in snapshots for m in snap.messages
+        fg_snapshots = snapshots[:fg_count]
+        fg_projections = projection.artifacts[:fg_count]
+        fg_compute_ps = sum(
+            local_phase_ps[idx]
+            for idx in range(fg_count)
+            if local_phase_medium[idx] == GPU_COMPUTE_MEDIUM
         )
-        total_fabric_segments = sum(len(snap.messages) for snap in snapshots)
+        total_fabric_bytes = sum(
+            m.payload_bytes for snap in fg_snapshots for m in snap.messages
+        )
+        total_fabric_segments = sum(len(snap.messages) for snap in fg_snapshots)
         locality = StepLocalityOutcome(
             step_index=record.step_index,
             authority=NATIVE_COSIM_AUTHORITY,
@@ -556,21 +571,21 @@ class HtsimCosimBackend:
             nvlink_directed_bytes=0,
             fabric_segments=total_fabric_segments,
             nvlink_segments=0,
-            phase_count=len(snapshots),
-            backend_runs=sum(1 for snap in snapshots if snap.messages),
-            compute_service_ps=compute_total_ps,
+            phase_count=len(fg_snapshots),
+            backend_runs=sum(1 for snap in fg_snapshots if snap.messages),
+            compute_service_ps=fg_compute_ps,
             nvlink_service_ps=0,
             nvlink_bandwidth_bytes_per_second=DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND,
-            fabric_phase_service_ps=tuple(fabric_phase_ps),
-            composed_phase_service_ps=tuple(composed_phase_ps),
-            local_phase_service_ps=tuple(local_phase_ps),
-            base_phase_latency_ps=tuple(base_phase_ps),
-            local_phase_medium=tuple(local_phase_medium),
+            fabric_phase_service_ps=tuple(fabric_phase_ps[:fg_count]),
+            composed_phase_service_ps=tuple(composed_phase_ps[:fg_count]),
+            local_phase_service_ps=tuple(local_phase_ps[:fg_count]),
+            base_phase_latency_ps=tuple(base_phase_ps[:fg_count]),
+            local_phase_medium=tuple(local_phase_medium[:fg_count]),
             graph_execution_id=graph.execution_id,
             effective_dependency_edge_count=len(effective_dependency_edges(graph)),
-            artifact_count=len(snapshots),
+            artifact_count=len(fg_snapshots),
             graph_artifact_count=len(projection.artifacts),
-            artifact_operation_ids=tuple(art.operation_ids for art in projection.artifacts),
+            artifact_operation_ids=tuple(art.operation_ids for art in fg_projections),
         )
         base_step = StepResult(
             step_index=record.step_index,

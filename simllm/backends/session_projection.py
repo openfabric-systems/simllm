@@ -52,6 +52,8 @@ def build_session_evidence(
     artifacts: tuple[GoalArtifactResult, ...],
     session: FlowSession,
     drain: FlowSessionDrain,
+    *,
+    completion_artifact_count: int | None = None,
 ) -> SessionStepEvidence:
     """Join immutable native rows and action frontiers to the checked graph."""
 
@@ -124,7 +126,12 @@ def build_session_evidence(
             raise ValueError("session action frontier violates an effective graph dependency")
     boundary_ids = graph.completion_operation_ids or tuple(operations)
     completed_at = max(finishes[name] for name in boundary_ids)
-    if completed_at != artifacts[-1].completed_at_ps:
+    boundary_artifact_index = (
+        len(artifacts) - 1
+        if completion_artifact_count is None
+        else completion_artifact_count - 1
+    )
+    if completed_at != artifacts[boundary_artifact_index].completed_at_ps:
         raise ValueError("serial session boundary is not the original graph completion boundary")
 
     phase_map = {"accepted": EventPhase.SUBMITTED, "queued": EventPhase.QUEUED,
