@@ -205,6 +205,14 @@ from simllm.backends.rnic_records import (
     rnic_session_config_from_json,
     rnic_session_result_from_json,
 )
+from simllm.backends.shared_collective_session import (
+    SHARED_COLLECTIVE_FABRIC_AUTHORITY,
+    SHARED_PEER_PACKET_AUTHORITY,
+    SHARED_REGISTRATION_AUTHORITY,
+    SharedCollectiveFabricRuntime,
+    SharedCollectiveRegistrationAuthority,
+    SharedPeerPacketRuntime,
+)
 from simllm.backends.step_attribution import (
     CO_CRITICAL_OWNER,
     DEFAULT_NEAR_CROSSING_FACTOR,
@@ -302,6 +310,9 @@ __all__ = [
     "RNIC_BOOKKEEPING_V2_SCHEMA",
     "RNIC_PROFILES",
     "SCALED_FIELDS",
+    "SHARED_COLLECTIVE_FABRIC_AUTHORITY",
+    "SHARED_PEER_PACKET_AUTHORITY",
+    "SHARED_REGISTRATION_AUTHORITY",
     "TIER_A_DMA_OBSERVATION_SCHEMA",
     "UNSERVICED_OWNER",
     "ArtifactCrossingPoint",
@@ -427,6 +438,9 @@ __all__ = [
     "SerialStepLowerer",
     "SerialStepLowererConfig",
     "SerialStepTiming",
+    "SharedCollectiveFabricRuntime",
+    "SharedCollectiveRegistrationAuthority",
+    "SharedPeerPacketRuntime",
     "StepAttribution",
     "StepCollectiveFloorTimingOutcome",
     "StepCollectiveRegistrationOutcome",

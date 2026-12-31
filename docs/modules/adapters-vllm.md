@@ -170,14 +170,23 @@ Disaggregated session driver (`simllm/adapters/vllm/pd_session.py`):
   insertion order before new admissions. Native finished-only steps drain at
   zero service. `timing_authority` names the selected owner without changing
   the accepted request-result wire schema.
-- Independent mode uses in-process vLLM 0.27.1, synchronous scheduling,
-  `max_num_seqs=1`, virtual time, isolated local collective service and the
-  declared or shared packet handoff policy. An optional `completion_observer` receives read-only
-  request/cache state and emitted frontend outputs at the submission and
-  retirement boundaries. Pending input, provider, configuration, prepared
-  price or publication changes poison the session. Pending cancellation and
-  reset are rejected before mutation (CORE-69); additional shared-resource and
-  broader native-mode composition remain explicit rejected paths under CORE-70.
+- Independent mode defaults (`composition=None`) to in-process vLLM 0.27.1,
+  synchronous scheduling, `max_num_seqs=1`, virtual time, isolated local
+  collective service and the declared or shared packet handoff policy. Opting
+  into `IndependentCompositionPolicy`
+  ([independent_shared_composition_v1](../../examples/independent_shared_composition_v1/RESULTS.md),
+  closing CORE-70) joins `SharedCollectiveFabricRuntime`,
+  `SharedPeerPacketRuntime`, `SharedCollectiveRegistrationAuthority`,
+  `HtsimRequestMetricReducer`, native producer `BlockPool` retention
+  (`retain_producer_kv_blocks=True` until `KvHandoffJoin`), multi-sequence
+  scheduling, `ReplayTokenSource` and virtual-delta `paced` mode to the sole
+  engine due event without constant prepricing, while routing `VLLM-8` and
+  `VLLM-10` exclusions to their framework owners before native mutation. An
+  optional `completion_observer` receives read-only request/cache state and
+  emitted frontend outputs at the submission and retirement boundaries. Pending
+  input, provider, configuration, prepared price or publication changes poison
+  the session. Pending cancellation and reset remain rejected before mutation
+  (CORE-69).
 - A `SharedKvHandoffRuntime` selected as `handoff_policy` binds each actual
   engine to its deployment endpoints and retains one native packet child
   across request batches. Independent engine retirement submits future-dated

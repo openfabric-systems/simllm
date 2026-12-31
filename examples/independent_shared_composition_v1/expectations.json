@@ -1,0 +1,237 @@
+{
+  "as_of_commit": "dbb5e383c7e8badedc218a32ad97931ff775b338",
+  "authority": {
+    "collective_registration_model": "nccl-channel-registration-v1",
+    "independent_engine": "simllm-independent-engine-completion-v1",
+    "serialized_engine": "simllm-serialized-engine-service-v1",
+    "shared_collective_fabric": "simllm-shared-collective-fabric-v1",
+    "shared_kv_handoff": "simllm-shared-packet-kv-handoff-v1",
+    "shared_peer_packet": "simllm-shared-peer-packet-v1",
+    "shared_registration": "simllm-shared-collective-registration-v1"
+  },
+  "backend": {
+    "data_header_bytes": 64,
+    "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+    "max_events_per_call": 1000000,
+    "max_wire_packet_bytes": 4160,
+    "pcie_submission_ps": 20000000,
+    "policy_context_token": 9001,
+    "profile": "rnic-nn",
+    "propagation_ps": 2000000,
+    "seed": 1,
+    "simulation_budget_ps": 10000000000,
+    "source_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "wall_timeout_s": 60
+  },
+  "behavioral_families": {
+    "B1_shared_collective_fabric_load_and_size": 6,
+    "B2_shared_peer_packet_contention_and_size": 4,
+    "B3_native_producer_buffer_retention": 4,
+    "B4_multi_sequence_and_replay_extensions": 2
+  },
+  "behavioral_instance_total": 16,
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_compatibility_baseline": {
+      "decode_service_ps": 77952000,
+      "handoff_ps": 100000000,
+      "independent_2p2d_last_completion_ps": 507232000,
+      "prefill_service_ps": 95424000,
+      "tpot_ps": 77952000,
+      "ttft_ps": 273376000
+    },
+    "E2_disjoint_shared_collective_fabric": {
+      "200g": {
+        "16": {
+          "compute_ps": 5254000,
+          "directed_bytes_per_engine": 393216,
+          "flows_per_engine": 48,
+          "makespan_ps": 35244400,
+          "per_collective_fabric_ps": 14995200
+        },
+        "32": {
+          "compute_ps": 5266000,
+          "directed_bytes_per_engine": 786432,
+          "flows_per_engine": 48,
+          "makespan_ps": 39250000,
+          "per_collective_fabric_ps": 16992000
+        },
+        "8": {
+          "compute_ps": 5248000,
+          "directed_bytes_per_engine": 196608,
+          "flows_per_engine": 48,
+          "makespan_ps": 33241600,
+          "per_collective_fabric_ps": 13996800
+        }
+      },
+      "400g": {
+        "16": {
+          "compute_ps": 5254000,
+          "directed_bytes_per_engine": 393216,
+          "flows_per_engine": 48,
+          "makespan_ps": 32249200,
+          "per_collective_fabric_ps": 13497600
+        },
+        "32": {
+          "compute_ps": 5266000,
+          "directed_bytes_per_engine": 786432,
+          "flows_per_engine": 48,
+          "makespan_ps": 34258000,
+          "per_collective_fabric_ps": 14496000
+        },
+        "8": {
+          "compute_ps": 5248000,
+          "directed_bytes_per_engine": 196608,
+          "flows_per_engine": 48,
+          "makespan_ps": 31244800,
+          "per_collective_fabric_ps": 12998400
+        }
+      },
+      "dims": {
+        "dtype_bytes": 2,
+        "head_size": 128,
+        "hidden_size": 1024,
+        "intermediate_size": 2048,
+        "num_heads": 8,
+        "num_kv_heads": 8,
+        "num_layers": 1,
+        "tp_width": 4,
+        "vocab_size": 4096
+      }
+    },
+    "E3_registration_visibility_and_reducer": {
+      "channels_per_communicator": 1,
+      "cost_per_identity_ps": 20000000,
+      "granite_24_layer_first_step_registration_ps": 960000000,
+      "granite_24_layer_subsequent_step_registration_ps": 0,
+      "in_flight_arrival_at_ps": 15000000,
+      "in_flight_expected_wait_ps": 5000000,
+      "one_layer_first_step_registration_ps": 40000000,
+      "one_layer_subsequent_step_registration_ps": 0
+    },
+    "E4_native_producer_buffer_retention": {
+      "ample_prefill_blocks": 64,
+      "ample_retained_r1_prefill_eligible_8_200g_ps": 95424000,
+      "decode_blocks": 64,
+      "max_model_len": 32,
+      "tight_prefill_blocks": 2,
+      "tight_retained_cells": {
+        "16_200g": {
+          "prefill_service_ps": 114936000,
+          "r0_join_completed_at_ps": 141096000,
+          "r1_prefill_eligible_at_ps": 141096000,
+          "r1_ttft_shift_vs_unretained_ps": 26160000
+        },
+        "16_400g": {
+          "prefill_service_ps": 114936000,
+          "r0_join_completed_at_ps": 139016000,
+          "r1_prefill_eligible_at_ps": 139016000,
+          "r1_ttft_shift_vs_unretained_ps": 24080000
+        },
+        "8_200g": {
+          "prefill_service_ps": 95424000,
+          "r0_join_completed_at_ps": 119587200,
+          "r1_prefill_eligible_at_ps": 119587200,
+          "r1_ttft_shift_vs_unretained_ps": 24163200
+        },
+        "8_400g": {
+          "prefill_service_ps": 95424000,
+          "r0_join_completed_at_ps": 118505600,
+          "r1_prefill_eligible_at_ps": 118505600,
+          "r1_ttft_shift_vs_unretained_ps": 23081600
+        }
+      },
+      "tight_unretained_r1_prefill_eligible_8_200g_ps": 95424000
+    },
+    "E5_multi_sequence_replay_and_paced": {
+      "handoff_ps": 100000000,
+      "multi_sequence_1p1d_4req_8tok": {
+        "1": {
+          "decode_service_ps": 77952000,
+          "last_completion_ps": 1442656000,
+          "prefill_service_ps": 95424000
+        },
+        "2": {
+          "decode_service_ps": 80664000,
+          "last_completion_ps": 860248000,
+          "prefill_service_ps": 114936000,
+          "wave0_ttft_ps": 295600000,
+          "wave1_ttft_ps": 618256000
+        },
+        "4": {
+          "all_ttft_ps": 339304000,
+          "decode_service_ps": 85392000,
+          "last_completion_ps": 595480000,
+          "prefill_service_ps": 153912000
+        }
+      },
+      "replay_early_stop_1_vs_4_tokens": {
+        "r0_early_stop_tokens": [
+          38
+        ],
+        "r1_full_tokens": [
+          61,
+          62,
+          63,
+          64
+        ],
+        "r1_ttft_reduction_ps": 233856000
+      }
+    },
+    "E6_shared_peer_packet_isolation": {
+      "active_extents_after_drain": 0,
+      "disjoint_matches_isolated_residual_ps": 0,
+      "reducer_nvlink_attribution_residual_ps": 0
+    }
+  },
+  "fatal_guards": [
+    "G1_preregistration_lineage_and_hashes",
+    "G2_tracked_baseline_and_default_off_preservation",
+    "G3_live_inproc_vllm_and_pinned_rnic_identity",
+    "G4_sole_clock_and_zero_premature_publication",
+    "G5_byte_packet_request_and_attribution_conservation",
+    "G6_native_producer_block_retention_lifecycle",
+    "G7_zero_constant_prepricing_of_shared_contention",
+    "G8_host_wall_and_memory_envelope"
+  ],
+  "input_dependencies_sha256": {
+    "examples/independent_engine_completion_v1/expectations.json": "2eb623a6a29a1498149e0a28eb6b2ba9af600a1f7f484cf3c7f0425ce5491803",
+    "examples/independent_engine_completion_v1/results.json": "66a1efbd5a89622f83a2368c2fbdd09502449d1baa1a56b32059a7c62b086b99",
+    "examples/pd_session_v1/expectations.json": "064d48044820b673ff99c0fb2ea6d185e8caca1633314a3146fcc3cfb3ff0aba",
+    "examples/pd_session_v1/results.json": "9660a5bcd47706fe857694d68340aab9fdab2d7096632624e6f310118d4a435e",
+    "examples/preplay_trace_v1/granite_length_cap.jsonl": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "examples/shared_kv_handoff_v1/expectations.json": "546b1d988ea9ffbcaf69d2a27a13b9a971be5d054c453e717d9758e5ecf703a0",
+    "examples/shared_kv_handoff_v1/results.json": "6478c52e2a56d7f6fde3344a0d54240084a20415992909b1528a19f8f3ea6c9b"
+  },
+  "limits": {
+    "max_current_rss_bytes": 17179869184,
+    "wall_seconds": 600
+  },
+  "native_environment": {
+    "checkpoint": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "checkpoint_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "dtype": "bfloat16",
+    "gpu": "b100",
+    "gpu_context_initialized": false,
+    "host_model": "ideal",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "provider": "RooflineProvider(efficiency=0.7)",
+    "scheduling_policy": "fcfs",
+    "token_id": 512,
+    "vllm_version": "0.27.1"
+  },
+  "refusal_controls": [
+    "R1_default_composition_none_preserves_core68_rejections",
+    "R2_producer_retention_without_shared_pending_handoff_rejects",
+    "R3_vllm8_structured_output_rejects_naming_owner",
+    "R4_vllm8_speculative_decoding_rejects_naming_owner",
+    "R5_vllm10_pipeline_parallel_and_async_reject_naming_owner",
+    "R6_unpinned_vllm_version_or_non_inproc_client_rejects",
+    "R7_pending_mutation_poisons_dynamic_shared_step_without_publication",
+    "R8_close_with_pending_dynamic_work_or_retained_send_rejects_core69",
+    "R9_shared_fabric_tag_collision_or_invalid_endpoint_mapping_rejects",
+    "R10_replay_unjoined_request_or_token_mismatch_rejects_before_mutation"
+  ],
+  "schema": "simllm-independent-shared-composition-expectations-v1",
+  "task": "CORE-70"
+}

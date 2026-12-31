@@ -441,12 +441,24 @@ def _validate_rank_action_ids(
     return result
 
 
+_VALIDATED_COLLECTIVE_PLANS: set[tuple[CollectivePlan, CollectiveWork]] = set()
+_VALIDATED_EXECUTION_GRAPHS: set[ExecutionGraph] = set()
+
+
 def _validate_collective_plan(
     plan: CollectivePlan,
     path: str,
     *,
     work: CollectiveWork,
 ) -> None:
+    cache_key: tuple[CollectivePlan, CollectiveWork] | None = None
+    if type(plan) is CollectivePlan and type(work) is CollectiveWork:
+        try:
+            if (plan, work) in _VALIDATED_COLLECTIVE_PLANS:
+                return
+            cache_key = (plan, work)
+        except TypeError:
+            cache_key = None
     if not isinstance(plan, CollectivePlan):
         _fail(path, "expected CollectivePlan")
     _string(plan.operation_id, f"{path}.operation_id")
@@ -665,10 +677,22 @@ def _validate_collective_plan(
         _fail(f"{path}.integrity_sha256", "expected a lowercase SHA-256 digest")
     if collective_plan_integrity_sha256(plan) != plan.integrity_sha256:
         _fail(f"{path}.integrity_sha256", "collective plan integrity mismatch")
+    if cache_key is not None:
+        if len(_VALIDATED_COLLECTIVE_PLANS) >= 4096:
+            _VALIDATED_COLLECTIVE_PLANS.clear()
+        _VALIDATED_COLLECTIVE_PLANS.add(cache_key)
 
 
 def validate_execution_graph(graph: ExecutionGraph) -> None:
     """Validate graph structure, FIFO semantics and local payload values."""
+    cache_graph = False
+    if type(graph) is ExecutionGraph:
+        try:
+            if graph in _VALIDATED_EXECUTION_GRAPHS:
+                return
+            cache_graph = True
+        except TypeError:
+            cache_graph = False
     if not isinstance(graph, ExecutionGraph):
         _fail("graph", "expected ExecutionGraph")
     _string(graph.execution_id, "graph.execution_id")
@@ -811,6 +835,10 @@ def validate_execution_graph(graph: ExecutionGraph) -> None:
     if visited != len(operation_by_id):
         cycle_ids = sorted(operation_id for operation_id, degree in indegree.items() if degree)
         _fail("graph", f"dependency and FIFO edges contain a cycle involving {cycle_ids}")
+    if cache_graph:
+        if len(_VALIDATED_EXECUTION_GRAPHS) >= 2048:
+            _VALIDATED_EXECUTION_GRAPHS.clear()
+        _VALIDATED_EXECUTION_GRAPHS.add(graph)
 
 
 def effective_dependency_edges(
