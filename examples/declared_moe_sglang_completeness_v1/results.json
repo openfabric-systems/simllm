@@ -1,0 +1,402 @@
+{
+  "amendment_commit": "ac177a5c1c2d51866b1fe74b0bccc4de925453a3",
+  "cells": {
+    "c1_expert_tensor_shard": {
+      "round_trips": true,
+      "sglang_rank_5": {
+        "intermediate_size_per_partition": 512,
+        "owned_experts": [
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ],
+        "shard_count": 4,
+        "shard_rank": 1
+      },
+      "vllm_ep_off_rank_9": {
+        "intermediate_size_per_partition": 256,
+        "owned_count": 32,
+        "shard_count": 8,
+        "shard_rank": 5
+      },
+      "vllm_ep_on_rank_3": {
+        "intermediate_size_per_partition": 2048,
+        "shard_count": 1,
+        "shard_rank": 0
+      }
+    },
+    "c2_eplb_redundant_and_epochs": {
+      "rank_7_epoch_0": {
+        "local_expert_ids": [
+          0,
+          1,
+          28,
+          29
+        ],
+        "physical_to_logical": [
+          [
+            28,
+            28
+          ],
+          [
+            29,
+            29
+          ],
+          [
+            30,
+            0
+          ],
+          [
+            31,
+            1
+          ]
+        ]
+      },
+      "rank_7_epoch_3": {
+        "local_expert_ids": [
+          5,
+          27,
+          28,
+          29
+        ],
+        "physical_to_logical": [
+          [
+            28,
+            27
+          ],
+          [
+            29,
+            28
+          ],
+          [
+            30,
+            29
+          ],
+          [
+            31,
+            5
+          ]
+        ],
+        "placement_epoch": 3
+      },
+      "resolved_strategy_from_round_robin": "linear",
+      "round_trips": true
+    },
+    "c3_all2all_widths_and_backends": {
+      "dp1_pcp1_sp1_ht": "round_robin",
+      "dp1_pcp1_sp2_ht": "linear",
+      "dp1_pcp2_sp1_ht": "linear",
+      "dp1_pcp2_sp1_ll": "round_robin",
+      "dp2_pcp1_sp1_nixl": "round_robin",
+      "pcp2_manifest": {
+        "rank_5": {
+          "ep_group": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "ep_rank": 5,
+          "pcp_group": [
+            5,
+            7
+          ],
+          "pcp_rank": 0,
+          "tp_group": [
+            4,
+            5
+          ],
+          "tp_rank": 1
+        },
+        "world_size": 8
+      }
+    },
+    "c4_sglang_attention_and_dcp_groups": {
+      "attn_cp2_moe_dp1_shares_moe_dp": {
+        "rank_5_attn_cp": [
+          1,
+          5
+        ],
+        "rank_5_attn_tp": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "rank_5_moe_dp": [
+          1,
+          5
+        ]
+      },
+      "attn_dp2_attn_cp2_dcp2_rank_5": {
+        "attn_cp": [
+          5,
+          7
+        ],
+        "attn_cp_rank": 0,
+        "attn_dp": [
+          1,
+          5
+        ],
+        "attn_dp_rank": 1,
+        "attn_tp": [
+          4,
+          5
+        ],
+        "attn_tp_rank": 1,
+        "dcp": [
+          4,
+          5
+        ],
+        "dcp_rank": 1,
+        "ep": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "moe_dp": [
+          1,
+          5
+        ]
+      }
+    },
+    "c5_sglang_partition_override_and_oracle": {
+      "declared_rows": {
+        "24/2:10,14": [
+          [
+            0,
+            10
+          ],
+          [
+            10,
+            24
+          ]
+        ],
+        "30/4:7,7,8,8": [
+          [
+            0,
+            7
+          ],
+          [
+            7,
+            14
+          ],
+          [
+            14,
+            22
+          ],
+          [
+            22,
+            30
+          ]
+        ],
+        "61/4:14,15,16,16": [
+          [
+            0,
+            14
+          ],
+          [
+            14,
+            29
+          ],
+          [
+            29,
+            45
+          ],
+          [
+            45,
+            61
+          ]
+        ]
+      },
+      "manifest_agrees": true,
+      "oracle_matches": true,
+      "oracle_ran": true,
+      "oracle_version": "0.5.19.dev345+gbfeae4e79"
+    },
+    "c6_sglang_eplb_shared_elastic_and_gpu_ids": {
+      "elastic_joiner_rank_1": {
+        "elastic_ep_rank": 5,
+        "local_expert_ids": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "physical_slots": [
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47
+        ]
+      },
+      "fused_shared_and_eplb_rank_3": {
+        "fused_shared_expert_ids": [
+          14,
+          15
+        ],
+        "local_expert_ids": [
+          0,
+          1,
+          12,
+          13
+        ]
+      },
+      "gpu_numbering_local_ranks": [
+        1,
+        3,
+        3,
+        5
+      ],
+      "round_trips": true
+    },
+    "c7_consumers_uneven_and_all_owner_live": {
+      "all_owner_projection": {
+        "all_pairs_owned_by_engine_rank": true,
+        "distinct_pairs": 768,
+        "noncollective_sharded_makespan_ps": 242664000,
+        "noncollective_unsharded_makespan_ps": 620136000,
+        "routed_network_messages": 0
+      },
+      "calibration": {
+        "external_db_uneven_equals_explicit_4": true,
+        "external_db_uneven_exceeds_floor": true,
+        "extraction_bottleneck_local_experts": 4,
+        "extraction_tail_local_experts": 3
+      },
+      "granite_schedule_uneven": {
+        "rank_0_experts_resident": 4,
+        "rank_7_experts_resident": 3
+      },
+      "uneven_step_sink_live": {
+        "bottleneck_layer_calc_ns": 10111,
+        "bottleneck_rank_weight_bytes": 452984832,
+        "conserved_cluster_weight_bytes": 3472883712,
+        "floor_divided_cluster_weight_bytes": 3019898880,
+        "floor_divided_shortcut_makespan_ps": 435276528,
+        "makespan_delta_over_floor_shortcut_ps": 13488000,
+        "tail_layer_calc_ns": 9549,
+        "tail_rank_weight_bytes": 377487360,
+        "uneven_makespan_ps": 448764528
+      }
+    },
+    "c8_refusals": {
+      "all_refused": true,
+      "refusals": {
+        "calibration extraction default refuses uneven participant count": "case 'uneven-default': experts do not divide participant count",
+        "expert_intermediate_size 2050 indivisible by shard_count 8": "expert_intermediate_size 2050 must be divisible by MoE tensor shard count 8",
+        "granite schedule default refuses uneven local_num_experts": "ep_ranks disagree with the local expert geometry",
+        "pcp_size 0": "pcp_size must be >= 1, got 0",
+        "physical_to_logical_map missing logical expert 0": "physical_to_logical_map must cover every logical expert 0..3; missing 0",
+        "sglang attn_cp_size 2 with moe_dp_size 4": "attn_cp_size 2 != moe_dp_size 4 requires moe_dp_size == 1",
+        "sglang ep_join_rank_offset without elastic_ep_initial_size": "ep_join_rank_offset > 0 requires elastic_ep_initial_size",
+        "sglang gpu_id exceeds gpus_per_node": "launcher gpu_id 8 exceeds gpus_per_node 8 (base_gpu_id=2, gpu_id_step=2)",
+        "sglang pp_layer_partition wrong layer sum": "layer_partition sum 20 does not match num_layers 24",
+        "sglang pp_layer_partition wrong stage count": "layer_partition length 3 does not match pp 4",
+        "sglang tp 8 indivisible by attn_dp_size 3": "tp 8 must be divisible by attn_dp_size * attn_cp_size (3)",
+        "sglang tp 8 indivisible by decode_cp_size 3": "tp 8 must be divisible by decode_cp_size 3",
+        "snapshot default refuses multi-owner manifest": "snapshot.expert_owners: expert has multiple owners",
+        "sp_size True": "sp_size must be an integer, got True",
+        "unknown vllm all2all_backend": "all2all_backend must be one of ('naive', 'pplx', 'deepep_high_throughput', 'deepep_low_latency', 'deepep_v2', 'mori_high_throughput', 'mori_low_latency', 'nixl_ep', 'allgather_reducescatter', 'flashinfer_all2allv', 'flashinfer_nvlink_two_sided', 'flashinfer_nvlink_one_sided'), got 'unknown_ep_kernel'",
+        "vllm eplb global_num_experts 34 indivisible by ep_size 8": "global_num_experts 34 must be divisible by ep_size 8 under eplb",
+        "vllm num_redundant_experts 2 without eplb": "num_redundant_experts 2 > 0 requires exceptions.eplb=True"
+      }
+    },
+    "compatibility_digests": {
+      "m4_tp8": {
+        "bytes": 5698,
+        "sha256": "3812aef241d93f2af8d86da0f6bbb606dae9c43c768ceb3efb8d649dc3bacfd6"
+      },
+      "m5_tp1_dp8": {
+        "bytes": 5698,
+        "sha256": "0894fae1687217d88466b5692034a8d1863fb8c658afdfde2c317d1c412f60a5"
+      },
+      "rail_pp8": {
+        "bytes": 52310,
+        "sha256": "8d38cf4b6990bfd75fc90dcfe994180c3c1150adce297b6f71983fd8c9c877db"
+      },
+      "width_tp64": {
+        "bytes": 102050,
+        "sha256": "bed8d26c72feaf117f48b651ec18b4fb0caf39df2e47866a550f74252972aecd"
+      },
+      "worked_example_tp4_pp2_dp2": {
+        "bytes": 10832,
+        "sha256": "2e46eadcaccd83de1778ea98c368585b452b83067489b9a2df064e25a14d857e"
+      }
+    },
+    "off_path_defaults": {
+      "all2all_backend_default_none": true,
+      "bare_rank_optional_fields_empty": true,
+      "expert_intermediate_size_default_none": true,
+      "num_fused_shared_experts_default_zero": true,
+      "num_redundant_experts_default_none": true,
+      "pcp_size_default_one": true,
+      "physical_to_logical_map_default_none": true,
+      "record_expert_tensor_shard_default_false": true,
+      "sglang_rank_omits_new_fields": true,
+      "sp_size_default_one": true,
+      "vllm_rank_omits_new_fields": true
+    },
+    "place13_study_check": {
+      "reproduces": true,
+      "study": "examples/sglang_declared_layout_v1/run_study.py"
+    },
+    "place3_study_check": {
+      "reproduces": true,
+      "study": "examples/declared_expert_placement_v1/run_study.py"
+    },
+    "place7_11_study_check": {
+      "reproduces": true,
+      "study": "examples/declared_expert_variants_v1/run_study.py"
+    }
+  },
+  "evidence": {
+    "fatal_compatibility_digests": 5,
+    "fatal_off_path_defaults": 1,
+    "fatal_prior_study_checks": 3,
+    "rejection_controls": 17,
+    "scored_prospective_passed": 7,
+    "scored_prospective_total": 7,
+    "structural_exact_cells": 6
+  },
+  "expectations_commit": "67bb4b5379ffdfce4a6508617dbaafcacc68da79",
+  "findings": [],
+  "implementation_commit": "ccbc9bf0755cfdfb918ce97e90758028d1fa8aa3",
+  "schema": "simllm-declared-moe-sglang-completeness-result-v1",
+  "scored_checks": {
+    "row1_uneven_live_makespan": true,
+    "row2_uneven_delta_over_floor_shortcut": true,
+    "row3_cluster_weight_byte_conservation": true,
+    "row4_all_owner_zero_fabric_routing": true,
+    "row5_all_owner_sharded_vs_unsharded_latency": true,
+    "row6_granite_uneven_schedule": true,
+    "row7_calibration_remainder_preservation": true
+  },
+  "status": "PASS"
+}

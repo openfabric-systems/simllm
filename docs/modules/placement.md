@@ -48,14 +48,27 @@ both.
   `DeclaredExpertLayout(expert_parallel=False)` states the deployment vLLM runs
   with expert parallelism off: the `ep` group is unchanged and every rank of a
   stage owns every expert of that stage's MoE layers, the geometry an extracted
-  manifest of such a run records. The tensor shard of one expert is not
-  represented. Omitting `experts` is the explicit off path and keeps every
-  expert-free manifest byte identical; omitting the two selections keeps every
-  expert-bearing manifest byte identical.
+  manifest of such a run records. Optional fields on `DeclaredExpertLayout`
+  declare the expert tensor shard (`record_expert_tensor_shard=True` with
+  optional `expert_intermediate_size`, recording `ExpertTensorShard` on each
+  rank), EPLB redundant physical copies and rebalancing maps
+  (`num_redundant_experts` and `physical_to_logical_map`, checking EPLB
+  divisibility on `num_experts + num_redundant_experts` and recording
+  `local_physical_expert_map`), and the explicit widths behind all-to-all
+  round-robin resolution (`sp_size`, `pcp_size`, and `all2all_backend`, with
+  `declared_manifest(..., pcp=...)` emitting the `(dp, pp, pcp, tp)` rank space
+  and `"pcp"` group when `pcp > 1`). `local_experts_by_rank_from_manifest`
+  extracts per-rank resident expert counts for uneven or all-owner consumer
+  configurations. Omitting `experts` is the explicit off path and keeps every
+  expert-free manifest byte identical; omitting the opt-in selections keeps
+  every prior expert-bearing manifest byte identical.
 - `declared_sglang_manifest(tp=..., pp=..., ep_size=..., moe_dp_size=...,
   nodes=..., gpus_per_node=..., hostname_pattern=..., framework_version=...,
-  experts=...)` and `declared_sglang_pipeline_partition(num_layers, pp)`: the
-  same declared statement under the pinned SGLang layout rules, emitting
+  experts=..., attn_dp_size=..., attn_cp_size=..., decode_cp_size=...,
+  pp_layer_partition=..., ep_join_rank_offset=..., elastic_ep_initial_size=...,
+  base_gpu_id=..., gpu_id_step=...)` and
+  `declared_sglang_pipeline_partition(num_layers, pp, *, layer_partition=None)`:
+  the same declared statement under the pinned SGLang layout rules, emitting
   `source="declared"` and `framework="sglang"`. The world is `tp x pp` with no
   data-parallel term in the rank space (`global_rank = tp * pp_rank + tp_rank`,
   attention data parallelism living inside the tensor group and router-style
@@ -64,16 +77,20 @@ both.
   group carved out of one tensor group per pipeline stage, with the MoE tensor
   index innermost and the MoE data-parallel index outermost, and the `moe_tp`
   and `moe_dp` groups that go with it at `moe_tp_size = tp // ep_size //
-  moe_dp_size`. Ownership is the contiguous block of `num_experts // ep_size`
-  experts, the only expert map the pinned framework builds, and the partition
-  hands the layer remainder to the *last* stages where the vLLM rule hands it
-  to the stages indexed `-2, -3, ...`. `DeclaredExpertLayout` is shared with
-  the vLLM builder, and `round_robin`, an expert count `ep_size` does not
-  divide, a node count the launcher could not produce, `expert_parallel=False`
-  (SGLang spells that `ep_size=1`) and a non-default `exceptions` object (the
-  pinned SGLang map has no `round_robin` to fall back from) are refused. The two
+  moe_dp_size`. Opt-in keyword arguments express attention data and context
+  parallelism (`attn_tp`, `attn_dp`, `attn_cp`, sharing `moe_dp` with `attn_cp`
+  when `attn_cp_size > 1` and `moe_dp_size == 1`), decode context parallelism
+  (`dcp`), `SGLANG_PP_LAYER_PARTITION` stage overrides, non-identity EPLB and
+  redundant physical expert maps (`local_physical_expert_map`), fused shared
+  experts (`num_fused_shared_experts` -> `fused_shared_expert_ids`), elastic EP
+  joiner offsets (`elastic_ep_rank`), launcher `--base-gpu-id` and
+  `--gpu-id-step` local GPU numbering, and `moe_tp` expert tensor shards
+  (`ExpertTensorShard`). `round_robin`, an expert count `ep_size` does not
+  divide (after any redundant physical copies), a node count the launcher could
+  not produce, `expert_parallel=False` (SGLang spells that `ep_size=1`), and
+  vLLM-only `exceptions` without redundant-expert EPLB are refused. The two
   builders are separate entry points and never share an output: every manifest
-  the vLLM builder emits is byte identical to its pre-change bytes.
+  emitted with the new options absent is byte identical to its pre-change bytes.
 - Fabric topology manifest (`simllm-fabric-topology-v1`): GPU to PCIe/NVLink
   to NIC to switch to link graph. `FabricTopologyManifest` round-trips node
   inventory, switch ports and physical links, validates one termination per
@@ -224,8 +241,25 @@ four framework conditions of `DeclaredExpertMapExceptions` resolves a declared
 group that shares the `ep` ranks, while a declared `linear` never moves. The
 SGLang builder refuses both selections, all eight rejection controls refuse,
 the five reference manifests stay byte identical, and the PLACE-3 and PLACE-13
-studies both still reproduce their tracked results. The all-owner geometry is
-representable but reaches no consumer yet, which PLACE-8 records.
+studies both still reproduce their tracked results.
+
+The [declared MoE, SGLang, and consumer completeness study](../../examples/declared_moe_sglang_completeness_v1/RESULTS.md)
+closes the remaining declared MoE representation, SGLang layout variant, and
+uneven or all-owner consumer seams: `ExpertTensorShard`, EPLB redundant physical
+copies and rebalancing epochs, `sp_size`, `pcp_size` (`pcp` rank groups), and
+`all2all_backend` round-trip on declared vLLM manifests; attention DP/CP, decode
+CP, `SGLANG_PP_LAYER_PARTITION` overrides (verified against the installed
+SGLang `get_pp_indices` oracle), redundant/non-identity EPLB maps, fused shared
+experts, elastic EP joiner offsets, and `--base-gpu-id` / `--gpu-id-step`
+numbering round-trip on declared SGLang manifests; and uneven per-rank expert
+ownership (`30` experts across `EP=8`, conserving all `3,472,883,712 B` of
+cluster weights and adding the exact `+13,488,000 ps` `4`-expert straggler
+delta over the floor-divided shortcut) plus multi-owner `expert_parallel=False`
+projections (`local-or-lowest`, `lowest-rank`, `round-robin`, and
+`all_owners_from_manifest`) flow through `ExpertPlacementSnapshot`,
+`HtsimStepSink`, the Granite schedule, calibration extraction, and
+`ExternalOperationDatabase` while keeping all five reference digests and all
+three predecessor placement studies exact.
 
 The disaggregated builder supplies the one-prefill plus one-decode placement
 used by the live CORE-51 session and the same fixed structure at 16 prefill
@@ -376,75 +410,3 @@ slots, and reproduces every live DGX cell identically with the bound fabric.
   the lowerer and the sink. Absent selection must keep every current artifact
   byte identical. `CoarseDeviceProfile.from_manifests` consumes the same
   placement and fabric manifests for coarse runtime affinity (CORE-14 closed).
-
-- PLACE-8 (Completeness; P2; S): uneven per-rank expert ownership in the
-  step-sink consumers. A declared layout whose expert count `DP x TP` does
-  not divide is representable in the manifest, with the remainder experts on
-  the lowest EP ranks, but its consumers assume uniform per-rank expert
-  geometry: the vLLM step schedule refuses it
-  (`local_num_experts * len(ep_ranks) == num_experts`), and `HtsimStepSink`
-  carries one `ModelDims.local_num_experts` for every EP rank. The
-  calibration side shares the assumption: `simllm/calibration/extraction.py`
-  refuses a MoE communication case whose participant count does not divide
-  the expert count before floor-dividing it, and the memory estimate in
-  `simllm/calibration/external_db.py` floor-divides `num_experts` by
-  `moe_ep_size`, dropping remainder experts silently, so both belong to the
-  same path. The all-owner geometry that `expert_parallel=False` now declares
-  belongs to this task as well: the
-  [variant study](../../examples/declared_expert_variants_v1/RESULTS.md) found
-  that `ExpertPlacementSnapshot.from_manifest` refuses it outright, with
-  `snapshot.expert_owners: expert has multiple owners`, so a manifest in which
-  every rank of a stage owns every expert is representable but reaches no
-  consumer. Add an explicit uneven-ownership path and an all-owner projection;
-  the absence of both must keep every current artifact byte identical.
-
-- PLACE-14 (Completeness; P2; M): the SGLang layout variants the declared
-  builder leaves out. `declared_sglang_manifest` states one replica of a
-  `tp x pp` world with `--ep-size` and `--moe-dp-size`, and everything else
-  the pinned framework can do is fixed at one, zero, trivial or absent:
-  attention data parallelism and attention context parallelism inside the
-  tensor group, decode context parallelism, the `SGLANG_PP_LAYER_PARTITION`
-  environment override, fused shared experts and redundant physical expert
-  copies, expert-parallel load balancing (EPLB) maps other than the trivial
-  identity, the elastic expert-parallel joiner offset, and the `--base-gpu-id`
-  and `--gpu-id-step` launcher options (the GPU a rank lands on is
-  `base_gpu_id + (pp_rank % pp_per_node) * tp_per_node +
-  (tp_rank % tp_per_node) * gpu_id_step`, so the emitted `local_rank` equals
-  the launcher's `gpu_id` only at the defaults 0 and 1 the builder
-  states). The unrepresented
-  tensor shard under `moe_tp > 1`, where every rank of one MoE tensor group
-  owns the same expert ids and holds one shard of each, is the same gap
-  PLACE-15 now records for vLLM and is settled with it. Add an explicit selection
-  for each, so the layout that opts in says so; the absence of any new
-  selection must keep every current manifest byte identical, which the five
-  vLLM reference digests and the
-  [SGLang study](../../examples/sglang_declared_layout_v1/RESULTS.md) rows
-  both lock. SGL-18 owns the extracted counterpart of these same mechanisms.
-
-- PLACE-15 (Completeness; P2; M): the declared MoE dimensions that carry no
-  manifest field. Three gaps survive PLACE-7 and PLACE-11, all of them
-  representational rather than defects. The tensor shard of one expert: with
-  expert parallelism off, vLLM cuts every expert's `intermediate_size` into
-  `DP x TP` shards
-  (`model_executor/layers/fused_moe/config.py`, `FusedMoEConfig.__post_init__`),
-  and with `moe_tp > 1` SGLang does the same inside a MoE tensor group, but
-  `local_expert_ids` states which global expert ids live on a rank and has no
-  way to say which slice of one expert's weights does. The redundant physical
-  experts EPLB creates: `DeclaredExpertMapExceptions.redundant_experts`
-  declares the condition that overrules a `round_robin` map, while the extra
-  physical copies, their logical-to-physical map and its rebalancing epochs
-  are not represented at all; because of that the declared EPLB divisibility
-  refusal counts logical experts where vLLM counts
-  `global_num_experts = num_experts + num_redundant_experts`
-  (`model_executor/layers/fused_moe/layer.py`), so with redundant experts
-  declared the two can disagree about which expert counts divide. And the
-  widths behind
-  `all2all_without_round_robin`: the declared layout folds
-  `use_all2all_kernels and not needs_round_robin_routing_tables` into one
-  boolean instead of stating a sequence-parallel width, a prefill
-  context-parallel width and an all-to-all backend name. Add a field for each,
-  so a layout that opts in says so; the absence of every new field must keep
-  the five reference manifest digests and the
-  [variant study](../../examples/declared_expert_variants_v1/RESULTS.md) rows
-  byte identical. PLACE-8 owns the consumers of uneven and all-owner
-  ownership; PLACE-14 owns the SGLang side of the same shard question.
