@@ -430,7 +430,7 @@ fidelity plan).
       flow session (BRIDGE-2, `cosim_session_v1`), and
       steady-state plus load-bearing Slingshot calibration have landed;
       what remains is
-      adapter-fed KV lifecycle sweeps and swap/transfer/recompute
+      adapter-fed KV lifecycle sweeps and recompute
       lowering (CORE-3, SGL-9) and paced/transient capture
       closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
