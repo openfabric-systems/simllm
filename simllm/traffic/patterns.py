@@ -99,6 +99,7 @@ def ring_allreduce(
     after_provenance: dict[int, GoalDependencyProvenance] | None = None,
     exact_frontier: bool = False,
     after_multi: Mapping[int, Sequence[str]] | None = None,
+    exact_remainder: bool = False,
 ) -> dict[int, str]:
     """Ring allreduce: reduce-scatter then allgather, 2*(W-1) neighbor rounds.
 
@@ -108,9 +109,146 @@ def ring_allreduce(
     """
     if after is not None and after_multi is not None:
         raise ValueError("after and after_multi are mutually exclusive")
+    if type(exact_remainder) is not bool:
+        raise TypeError("exact_remainder must be a bool")
     world = len(ranks)
     if world < 2:
         raise ValueError("ring allreduce needs at least 2 ranks")
+    if exact_remainder:
+        if size_bytes < 0:
+            raise ValueError("ring allreduce size_bytes must be nonnegative")
+        if size_bytes == 0:
+            done: dict[int, str] = {}
+            for r in ranks:
+                has_pred = (after is not None and r in after) or (
+                    after_multi is not None and r in after_multi
+                )
+                if exact_frontier or has_pred:
+                    gate = trace.rank(r).calc(0, operation_id=operation_id)
+                    _chain(trace, r, gate, after, after_provenance, after_multi)
+                    done[r] = gate
+            return done
+        quotient, remainder = divmod(size_bytes, world)
+        prev_done_rem: dict[int, str] = dict(after or {})
+        for round_index in range(2 * (world - 1)):
+            tag = base_tag + round_index
+            round_done_rem: dict[int, str] = {}
+            tx_by_rank: dict[int, tuple[str, int]] = {}
+            rx_by_rank: dict[int, str] = {}
+            for i, r in enumerate(ranks):
+                succ = ranks[(i + 1) % world]
+                pred = ranks[(i - 1) % world]
+                tx_size = quotient + (
+                    1 if ((i - round_index) % world) < remainder else 0
+                )
+                rx_size = quotient + (
+                    1 if (((i - 1) - round_index) % world) < remainder else 0
+                )
+                if tx_size > 0:
+                    tx_by_rank[r] = (
+                        trace.rank(r).send(
+                            tx_size,
+                            to=succ,
+                            tag=tag,
+                            operation_id=operation_id,
+                        ),
+                        tx_size,
+                    )
+                if rx_size > 0:
+                    rx_by_rank[r] = trace.rank(r).recv(
+                        rx_size,
+                        source=pred,
+                        tag=tag,
+                        operation_id=operation_id,
+                    )
+            for i, r in enumerate(ranks):
+                succ = ranks[(i + 1) % world]
+                tx_entry = tx_by_rank.get(r)
+                rx_label = rx_by_rank.get(r)
+                if tx_entry is not None:
+                    tx_label, tx_size = tx_entry
+                    trace.record_message(
+                        GoalMessage(
+                            operation_id=operation_id,
+                            source_rank=r,
+                            destination_rank=succ,
+                            payload_bytes=tx_size,
+                            tag=tag,
+                            send_label=tx_label,
+                            receive_label=rx_by_rank[succ],
+                        )
+                    )
+                local_ops = [
+                    lbl
+                    for lbl in (
+                        None if tx_entry is None else tx_entry[0],
+                        rx_label,
+                    )
+                    if lbl is not None
+                ]
+                if (
+                    round_index == 0
+                    and after_multi is not None
+                    and r in after_multi
+                    and local_ops
+                ):
+                    provenance = (
+                        None
+                        if after_provenance is None
+                        else after_provenance.get(r)
+                    )
+                    for pred_label in after_multi[r]:
+                        for op_lbl in local_ops:
+                            trace.rank(r).requires(
+                                op_lbl, pred_label, provenance=provenance
+                            )
+                elif r in prev_done_rem and local_ops:
+                    if round_index == 0:
+                        provenance = (
+                            None
+                            if after_provenance is None
+                            else after_provenance.get(r)
+                        )
+                    elif operation_id is None:
+                        provenance = None
+                    else:
+                        provenance = GoalDependencyProvenance(
+                            GoalDependencyKind.COLLECTIVE_INTERNAL,
+                            operation_id,
+                        )
+                    for op_lbl in local_ops:
+                        trace.rank(r).requires(
+                            op_lbl, prev_done_rem[r], provenance=provenance
+                        )
+                if exact_frontier:
+                    if operation_id is None:
+                        raise ValueError("exact ring frontier requires operation_id")
+                    if len(local_ops) == 2:
+                        join = trace.rank(r).calc(0, operation_id=operation_id)
+                        internal = GoalDependencyProvenance(
+                            GoalDependencyKind.COLLECTIVE_INTERNAL,
+                            operation_id,
+                        )
+                        for op_lbl in local_ops:
+                            trace.rank(r).requires(join, op_lbl, provenance=internal)
+                        round_done_rem[r] = join
+                    elif len(local_ops) == 1:
+                        round_done_rem[r] = local_ops[0]
+                    elif r in prev_done_rem:
+                        round_done_rem[r] = prev_done_rem[r]
+                    elif round_index == 2 * (world - 1) - 1:
+                        round_done_rem[r] = trace.rank(r).calc(
+                            0, operation_id=operation_id
+                        )
+                else:
+                    if rx_label is not None:
+                        round_done_rem[r] = rx_label
+                    elif tx_entry is not None:
+                        round_done_rem[r] = tx_entry[0]
+                    elif r in prev_done_rem:
+                        round_done_rem[r] = prev_done_rem[r]
+            prev_done_rem = round_done_rem
+        return prev_done_rem
     chunk = max(1, size_bytes // world)
     prev_done: dict[int, str] = dict(after or {})
     for round_index in range(2 * (world - 1)):

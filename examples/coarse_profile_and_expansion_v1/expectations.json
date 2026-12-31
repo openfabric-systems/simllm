@@ -1,0 +1,111 @@
+{
+  "as_of_commit": "a3381ac228bf255572d9064d7af9df3cb38f5f94",
+  "behavioral_families": {
+    "B1_shared_nic_ratio_contention_ladder": 3,
+    "B2_manifest_locality_shift_sweep": 3,
+    "B3_ring_remainder_boundary_step_sweep": 4,
+    "B4_wide_control_fanout_and_adjacent_collective_sweep": 3
+  },
+  "behavioral_instance_total": 13,
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_manifest_8x8_and_opt_in_core4_equivalence": {
+      "core4_default_summary_sha256": "5800bdb7bb0325adcab85e322d4ef0c7b45f051ff788501c7c1e0673230675ed",
+      "manifest_8x8_event_diffs": 0,
+      "manifest_8x8_timestamp_residual_ps": 0,
+      "manifest_8x8_wqe_diffs": 0,
+      "opt_in_expansion_event_diffs": 0,
+      "opt_in_expansion_tag_diffs": 0,
+      "opt_in_expansion_wqe_diffs": 0
+    },
+    "E2_shared_nic_vs_dedicated_nic_manifest_contention": {
+      "distinct_source_rnics_dedicated": 4,
+      "distinct_source_rnics_shared_2": 2,
+      "distinct_source_rnics_shared_4": 1,
+      "jct_dedicated_ps": 20971520,
+      "jct_shared_2_ps": 41943040,
+      "jct_shared_4_ps": 83886080,
+      "sum_visit_wait_dedicated_ps": 0,
+      "sum_visit_wait_shared_2_ps": 41943040,
+      "sum_visit_wait_shared_4_ps": 125829120
+    },
+    "E3_non_arithmetic_interleaved_rank_manifest_locality": {
+      "contiguous_jct_ps": 20971520,
+      "contiguous_nvlink_visits": 4,
+      "contiguous_wqe_count": 0,
+      "interleaved_jct_ps": 41943040,
+      "interleaved_nvlink_visits": 0,
+      "interleaved_wqe_count": 4
+    },
+    "E4_ring_remainder_chunking_exact_conservation_and_makespan": {
+      "b0_completed_at_ps": 0,
+      "b0_wire_bytes": 0,
+      "b0_wqe_count": 0,
+      "b1_completed_at_ps": 6000,
+      "b1_wire_bytes": 6,
+      "b1_wqe_count": 6,
+      "b3_completed_at_ps": 6000,
+      "b3_wire_bytes": 18,
+      "b3_wqe_count": 18,
+      "b4_completed_at_ps": 6000,
+      "b4_wire_bytes": 24,
+      "b4_wqe_count": 24,
+      "b7_completed_at_ps": 12000,
+      "b7_wire_bytes": 42,
+      "b7_wqe_count": 24,
+      "b9_completed_at_ps": 18000,
+      "b9_participant_completed_at_ps": [
+        [0, 17000],
+        [1, 18000],
+        [2, 18000],
+        [3, 17000]
+      ],
+      "b9_wire_bytes": 54,
+      "b9_wqe_count": 24
+    },
+    "E5_wide_goal_tag_allocation_and_collective_overlap_avoidance": {
+      "collective_tags": [1001500, 1001501],
+      "collective_vs_control_tag_overlap": 0,
+      "control_region_start": 1001502,
+      "ctrl_1500_first_tag": 1002526,
+      "ctrl_1500_last_tag": 1004025,
+      "ctrl_2048_first_tag": 1004026,
+      "ctrl_2048_last_tag": 1006073,
+      "distinct_goal_tag_count": 3550,
+      "duplicate_control_tags": 0,
+      "total_wqe_count": 3552
+    }
+  },
+  "fatal_guards": [
+    "G1_preregistration_lineage_and_hashes",
+    "G2_core4_baseline_and_default_off_preservation",
+    "G3_preflight_immutability_on_rejected_manifests_and_graphs",
+    "G4_ring_remainder_exact_wire_byte_conservation",
+    "G5_global_goal_tag_uniqueness_across_collective_and_control",
+    "G6_host_wall_and_memory_envelope"
+  ],
+  "input_dependencies_sha256": {
+    "examples/core4_runtime/RESULTS.md": "047bd4432dfaa1f95f808e41480863b11fbc68e38a73141b52ce7c75d83e4298",
+    "examples/core4_runtime/expectations.md": "8a4c049f489a831d1d21de450d08fd090a662f8f5a80409dcc4f57f7130556a6",
+    "examples/core4_runtime/run_study.py": "0b51108741cc7cb2724c2029e4e1f3ab6431f59aae7f961ab0fd8d43b24a7f2c"
+  },
+  "limits": {
+    "max_current_rss_bytes": 4294967296,
+    "wall_seconds": 120
+  },
+  "refusal_controls": [
+    "R1_default_profile_rejects_non_8x8_without_manifests",
+    "R2_default_off_path_rejects_zero_subrank_and_nondivisible_ring_payloads",
+    "R3_default_off_path_rejects_control_fanout_above_1024_and_collective_tag_overlap",
+    "R4_manifest_profile_rejects_missing_half_or_rank_set_mismatch",
+    "R5_manifest_profile_rejects_host_disagreement_or_unserved_nic",
+    "R6_runtime_preflight_rejects_unmapped_graph_rank_without_state_mutation",
+    "R7_wide_goal_tags_reject_uint32_tag_overflow_before_state_mutation",
+    "R8_manifest_profile_rejects_inconsistent_explicit_width_knobs"
+  ],
+  "schema": "simllm-coarse-profile-and-expansion-expectations-v1",
+  "tasks": [
+    "CORE-14",
+    "CORE-16"
+  ]
+}

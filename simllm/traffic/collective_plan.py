@@ -19,7 +19,11 @@ from simllm.core.execution_io import (
     collective_plan_integrity_sha256,
     validate_execution_graph,
 )
-from simllm.core.runtime import DEFAULT_GOAL_BASE_TAG, collective_goal_tags
+from simllm.core.runtime import (
+    DEFAULT_GOAL_BASE_TAG,
+    collective_goal_tags,
+    ring_shard_bytes,
+)
 from simllm.goal import (
     GoalDependencyKind,
     GoalDependencyProvenance,
@@ -126,6 +130,8 @@ def _ring_plan(
     operation_id: str,
     work: CollectiveWork,
     tags: tuple[int, ...],
+    *,
+    exact_remainder: bool = False,
 ) -> CollectivePlan:
     world = len(work.ranks)
     if world < 2 or work.payload_bytes == 0:
@@ -134,7 +140,6 @@ def _ring_plan(
     if len(tags) != expected_rounds:
         raise ValueError("ring tag count disagrees with its round count")
     channel = work.channel_hint or "default"
-    chunk_bytes = max(1, work.payload_bytes // world)
     rounds = tuple(
         CollectivePlanRound(
             round_index=round_index,
@@ -144,66 +149,136 @@ def _ring_plan(
         for round_index, tag in enumerate(tags)
     )
 
+    if not exact_remainder:
+        chunk_bytes = max(1, work.payload_bytes // world)
+        actions = []
+        extents = []
+        for round_index in range(expected_rounds):
+            for source_index, source_rank in enumerate(work.ranks):
+                destination_rank = work.ranks[(source_index + 1) % world]
+                extent_id = _extent_id(operation_id, round_index, source_index)
+                extents.append(
+                    CollectivePlanExtent(
+                        extent_id=extent_id,
+                        round_index=round_index,
+                        source_rank=source_rank,
+                        destination_rank=destination_rank,
+                        payload_bytes=chunk_bytes,
+                        send_action_id=_action_id(
+                            operation_id,
+                            round_index,
+                            source_rank,
+                            "send",
+                        ),
+                        receive_action_id=_action_id(
+                            operation_id,
+                            round_index,
+                            destination_rank,
+                            "receive",
+                        ),
+                    )
+                )
+            for rank_index, rank in enumerate(work.ranks):
+                successor_extent = extents[-world + rank_index]
+                predecessor_extent = extents[-world + ((rank_index - 1) % world)]
+                dependencies = (
+                    ()
+                    if round_index == 0
+                    else (
+                        _action_id(
+                            operation_id,
+                            round_index - 1,
+                            rank,
+                            "receive",
+                        ),
+                    )
+                )
+                actions.extend(
+                    (
+                        CollectivePlanAction(
+                            action_id=successor_extent.send_action_id,
+                            rank=rank,
+                            kind=CollectivePlanActionKind.SEND,
+                            extent_id=successor_extent.extent_id,
+                            depends_on=dependencies,
+                        ),
+                        CollectivePlanAction(
+                            action_id=predecessor_extent.receive_action_id,
+                            rank=rank,
+                            kind=CollectivePlanActionKind.RECEIVE,
+                            extent_id=predecessor_extent.extent_id,
+                            depends_on=dependencies,
+                        ),
+                    )
+                )
+        return _finish_plan(
+            operation_id=operation_id,
+            work=work,
+            rounds=rounds,
+            actions=tuple(actions),
+            extents=tuple(extents),
+        )
+
     actions = []
     extents = []
+    prior_frontier: dict[int, tuple[str, ...]] = {rank: () for rank in work.ranks}
     for round_index in range(expected_rounds):
+        send_extents_by_rank: dict[int, CollectivePlanExtent] = {}
+        recv_extents_by_rank: dict[int, CollectivePlanExtent] = {}
         for source_index, source_rank in enumerate(work.ranks):
+            shard_bytes = ring_shard_bytes(
+                work.payload_bytes, world, source_index, round_index
+            )
+            if shard_bytes == 0:
+                continue
             destination_rank = work.ranks[(source_index + 1) % world]
             extent_id = _extent_id(operation_id, round_index, source_index)
-            extents.append(
-                CollectivePlanExtent(
-                    extent_id=extent_id,
-                    round_index=round_index,
-                    source_rank=source_rank,
-                    destination_rank=destination_rank,
-                    payload_bytes=chunk_bytes,
-                    send_action_id=_action_id(
-                        operation_id,
-                        round_index,
-                        source_rank,
-                        "send",
-                    ),
-                    receive_action_id=_action_id(
-                        operation_id,
-                        round_index,
-                        destination_rank,
-                        "receive",
-                    ),
-                )
+            ext = CollectivePlanExtent(
+                extent_id=extent_id,
+                round_index=round_index,
+                source_rank=source_rank,
+                destination_rank=destination_rank,
+                payload_bytes=shard_bytes,
+                send_action_id=_action_id(
+                    operation_id, round_index, source_rank, "send"
+                ),
+                receive_action_id=_action_id(
+                    operation_id, round_index, destination_rank, "receive"
+                ),
             )
-        for rank_index, rank in enumerate(work.ranks):
-            successor_extent = extents[-world + rank_index]
-            predecessor_extent = extents[-world + ((rank_index - 1) % world)]
-            dependencies = (
-                ()
-                if round_index == 0
-                else (
-                    _action_id(
-                        operation_id,
-                        round_index - 1,
-                        rank,
-                        "receive",
-                    ),
-                )
-            )
-            actions.extend(
-                (
+            extents.append(ext)
+            send_extents_by_rank[source_rank] = ext
+            recv_extents_by_rank[destination_rank] = ext
+        next_frontier = dict(prior_frontier)
+        for rank in work.ranks:
+            deps = prior_frontier[rank]
+            s_ext = send_extents_by_rank.get(rank)
+            r_ext = recv_extents_by_rank.get(rank)
+            if s_ext is not None:
+                actions.append(
                     CollectivePlanAction(
-                        action_id=successor_extent.send_action_id,
+                        action_id=s_ext.send_action_id,
                         rank=rank,
                         kind=CollectivePlanActionKind.SEND,
-                        extent_id=successor_extent.extent_id,
-                        depends_on=dependencies,
-                    ),
+                        extent_id=s_ext.extent_id,
+                        depends_on=deps,
+                    )
+                )
+            if r_ext is not None:
+                actions.append(
                     CollectivePlanAction(
-                        action_id=predecessor_extent.receive_action_id,
+                        action_id=r_ext.receive_action_id,
                         rank=rank,
                         kind=CollectivePlanActionKind.RECEIVE,
-                        extent_id=predecessor_extent.extent_id,
-                        depends_on=dependencies,
-                    ),
+                        extent_id=r_ext.extent_id,
+                        depends_on=deps,
+                    )
                 )
-            )
+            if r_ext is not None:
+                next_frontier[rank] = (r_ext.receive_action_id,)
+            elif s_ext is not None:
+                next_frontier[rank] = (s_ext.send_action_id,)
+        prior_frontier = next_frontier
     return _finish_plan(
         operation_id=operation_id,
         work=work,
@@ -544,6 +619,8 @@ def plan_execution_graph_collectives(
     graph: ExecutionGraph,
     *,
     base_tag: int = DEFAULT_COLLECTIVE_PLAN_BASE_TAG,
+    allow_ring_remainder_chunking: bool = False,
+    allow_wide_goal_tags: bool = False,
 ) -> ExecutionGraph:
     """Attach one complete traffic-owned physical plan to ``graph``.
 
@@ -556,10 +633,18 @@ def plan_execution_graph_collectives(
     the same allocator reads the tags back out of it.
     """
 
+    if type(allow_ring_remainder_chunking) is not bool:
+        raise TypeError("allow_ring_remainder_chunking must be a bool")
+    if type(allow_wide_goal_tags) is not bool:
+        raise TypeError("allow_wide_goal_tags must be a bool")
     validate_execution_graph(graph)
     if graph.collective_plans:
         return graph
-    tags = collective_goal_tags(graph, base_tag=base_tag)
+    tags = collective_goal_tags(
+        graph,
+        base_tag=base_tag,
+        allow_wide_goal_tags=allow_wide_goal_tags,
+    )
     plans = []
     for operation in graph.operations:
         work = operation.work
@@ -567,7 +652,12 @@ def plan_execution_graph_collectives(
             continue
         operation_tags = tags[operation.operation_id]
         if work.collective == "all-reduce" and work.algorithm_hint == "ring":
-            plan = _ring_plan(operation.operation_id, work, operation_tags)
+            plan = _ring_plan(
+                operation.operation_id,
+                work,
+                operation_tags,
+                exact_remainder=allow_ring_remainder_chunking,
+            )
         elif work.collective == "all-gather" and work.algorithm_hint == "ring":
             plan = _ring_all_gather_plan(
                 operation.operation_id, work, operation_tags

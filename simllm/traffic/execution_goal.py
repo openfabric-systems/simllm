@@ -159,6 +159,8 @@ def render_serial_execution_graph_goal(
     base_tag: int = 1000,
     *,
     collective_tags: Mapping[str, tuple[int, ...]] | None = None,
+    allow_ring_remainder_chunking: bool = False,
+    allow_wide_goal_tags: bool = False,
 ) -> GoalTrace:
     """Render the validated serial compatibility subset of an execution graph.
 
@@ -199,8 +201,16 @@ def render_serial_execution_graph_goal(
     needed_frontiers = {edge.predecessor_id for edge in graph_edges}
     plan_by_operation = collective_plan_by_operation(graph)
 
+    if type(allow_ring_remainder_chunking) is not bool:
+        raise TypeError("allow_ring_remainder_chunking must be a bool")
+    if type(allow_wide_goal_tags) is not bool:
+        raise TypeError("allow_wide_goal_tags must be a bool")
     used_ranks: set[int] = set()
-    expected_tags = collective_goal_tags(graph, base_tag=base_tag)
+    expected_tags = collective_goal_tags(
+        graph,
+        base_tag=base_tag,
+        allow_wide_goal_tags=allow_wide_goal_tags,
+    )
     if collective_tags is None:
         selected_tags = expected_tags
     else:
@@ -324,6 +334,7 @@ def render_serial_execution_graph_goal(
                 operation_id=operation.operation_id,
                 after_provenance=after_provenance,
                 exact_frontier=operation.operation_id in needed_frontiers,
+                exact_remainder=allow_ring_remainder_chunking,
             )
         elif isinstance(work, CollectiveWork) and _is_pairwise(work):
             after, after_provenance = _collective_entry_gates(
@@ -747,6 +758,9 @@ def project_execution_graph_goal(
     graph: ExecutionGraph,
     num_goal_ranks: int | None = None,
     base_tag: int = 1000,
+    *,
+    allow_ring_remainder_chunking: bool = False,
+    allow_wide_goal_tags: bool = False,
 ) -> ExecutionGoalProjection:
     """Project a graph into quiescent-backend causal-level artifacts.
 
@@ -767,7 +781,11 @@ def project_execution_graph_goal(
     }
     operation_groups = _causal_level_operation_groups(graph, edges)
 
-    global_collective_tags = collective_goal_tags(graph, base_tag=base_tag)
+    global_collective_tags = collective_goal_tags(
+        graph,
+        base_tag=base_tag,
+        allow_wide_goal_tags=allow_wide_goal_tags,
+    )
     minimum_goal_ranks = max(
         (
             rank
@@ -798,6 +816,8 @@ def project_execution_graph_goal(
                     for operation in operations
                     if isinstance(operation.work, CollectiveWork)
                 },
+                allow_ring_remainder_chunking=allow_ring_remainder_chunking,
+                allow_wide_goal_tags=allow_wide_goal_tags,
             ),
         )
         for operations in operation_groups
@@ -831,7 +851,12 @@ def project_execution_graph_goal(
         boundaries,
         serialized_edges,
     )
-    verify_execution_goal_projection(graph, projection)
+    verify_execution_goal_projection(
+        graph,
+        projection,
+        allow_ring_remainder_chunking=allow_ring_remainder_chunking,
+        allow_wide_goal_tags=allow_wide_goal_tags,
+    )
     return projection
 
 
@@ -848,6 +873,9 @@ def _edge_tuple(edge: GoalGraphEdge) -> tuple[str, str, str, str, int | None]:
 def verify_execution_goal_projection(
     graph: ExecutionGraph,
     projection: ExecutionGoalProjection,
+    *,
+    allow_ring_remainder_chunking: bool = False,
+    allow_wide_goal_tags: bool = False,
 ) -> None:
     """Reject any lost, invented or unattributed GOAL ordering relation."""
 
@@ -904,6 +932,7 @@ def verify_execution_goal_projection(
     global_collective_tags = collective_goal_tags(
         graph,
         base_tag=projection.base_tag,
+        allow_wide_goal_tags=allow_wide_goal_tags,
     )
     noncanonical_artifacts = []
 
@@ -965,6 +994,8 @@ def verify_execution_goal_projection(
                 for operation in groups[artifact_index]
                 if isinstance(operation.work, CollectiveWork)
             },
+            allow_ring_remainder_chunking=allow_ring_remainder_chunking,
+            allow_wide_goal_tags=allow_wide_goal_tags,
         )
         if _trace_inventory(artifact.trace) != _trace_inventory(canonical):
             noncanonical_artifacts.append(artifact_index)
