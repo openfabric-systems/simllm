@@ -551,10 +551,17 @@ class HtsimCosimBackend:
         )
 
         # Reduce full StepResult with exact request TTFT/TPOT and conserved attribution.
-        total_fabric_bytes = sum(
-            m.payload_bytes for snap in snapshots for m in snap.messages
+        fg_snapshots = snapshots[:fg_count]
+        fg_projections = projection.artifacts[:fg_count]
+        fg_compute_ps = sum(
+            local_phase_ps[idx]
+            for idx in range(fg_count)
+            if local_phase_medium[idx] == GPU_COMPUTE_MEDIUM
         )
-        total_fabric_segments = sum(len(snap.messages) for snap in snapshots)
+        total_fabric_bytes = sum(
+            m.payload_bytes for snap in fg_snapshots for m in snap.messages
+        )
+        total_fabric_segments = sum(len(snap.messages) for snap in fg_snapshots)
         locality = StepLocalityOutcome(
             step_index=record.step_index,
             authority=NATIVE_COSIM_AUTHORITY,
@@ -564,21 +571,21 @@ class HtsimCosimBackend:
             nvlink_directed_bytes=0,
             fabric_segments=total_fabric_segments,
             nvlink_segments=0,
-            phase_count=len(snapshots),
-            backend_runs=sum(1 for snap in snapshots if snap.messages),
-            compute_service_ps=compute_total_ps,
+            phase_count=len(fg_snapshots),
+            backend_runs=sum(1 for snap in fg_snapshots if snap.messages),
+            compute_service_ps=fg_compute_ps,
             nvlink_service_ps=0,
             nvlink_bandwidth_bytes_per_second=DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND,
-            fabric_phase_service_ps=tuple(fabric_phase_ps),
-            composed_phase_service_ps=tuple(composed_phase_ps),
-            local_phase_service_ps=tuple(local_phase_ps),
-            base_phase_latency_ps=tuple(base_phase_ps),
-            local_phase_medium=tuple(local_phase_medium),
+            fabric_phase_service_ps=tuple(fabric_phase_ps[:fg_count]),
+            composed_phase_service_ps=tuple(composed_phase_ps[:fg_count]),
+            local_phase_service_ps=tuple(local_phase_ps[:fg_count]),
+            base_phase_latency_ps=tuple(base_phase_ps[:fg_count]),
+            local_phase_medium=tuple(local_phase_medium[:fg_count]),
             graph_execution_id=graph.execution_id,
             effective_dependency_edge_count=len(effective_dependency_edges(graph)),
-            artifact_count=len(snapshots),
+            artifact_count=len(fg_snapshots),
             graph_artifact_count=len(projection.artifacts),
-            artifact_operation_ids=tuple(art.operation_ids for art in projection.artifacts),
+            artifact_operation_ids=tuple(art.operation_ids for art in fg_projections),
         )
         base_step = StepResult(
             step_index=record.step_index,

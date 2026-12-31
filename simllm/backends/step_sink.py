@@ -2767,6 +2767,21 @@ class HtsimStepSink:
             represented_bound=plan.represented_bound,
         )
         locality = plan.locality
+        fg_artifacts = plan.artifacts[:comp_count]
+        fg_fabric_phase_ps = fabric_phase_service_ps[:comp_count]
+        fg_composed_phase_ps = composed_phase_service_ps[:comp_count]
+        fg_local_services = tuple(local_services[:comp_count])
+        fg_compute_service_ps = (
+            plan.compute_service_ps
+            if plan.completion_artifact_count is None or not plan.compute_in_artifacts
+            else sum(
+                local_service
+                for artifact, local_service in zip(
+                    fg_artifacts, fg_local_services, strict=True
+                )
+                if artifact.collective_operation_id is None
+            )
+        )
         locality_outcome = StepLocalityOutcome(
             step_index=plan.step_index,
             authority=locality.authority,
@@ -2778,31 +2793,33 @@ class HtsimStepSink:
             nvlink_segments=locality.nvlink_segments,
             phase_count=len(locality.phases),
             backend_runs=backend_runs,
-            compute_service_ps=plan.compute_service_ps,
+            compute_service_ps=fg_compute_service_ps,
             nvlink_service_ps=sum(
                 local_service
-                for artifact, local_service in zip(plan.artifacts, local_services, strict=True)
+                for artifact, local_service in zip(
+                    fg_artifacts, fg_local_services, strict=True
+                )
                 if artifact.collective_operation_id is not None
             ),
             nvlink_bandwidth_bytes_per_second=(
                 locality.nvlink_bandwidth_bytes_per_second
             ),
-            fabric_phase_service_ps=fabric_phase_service_ps,
-            composed_phase_service_ps=composed_phase_service_ps,
-            local_phase_service_ps=tuple(local_services),
+            fabric_phase_service_ps=fg_fabric_phase_ps,
+            composed_phase_service_ps=fg_composed_phase_ps,
+            local_phase_service_ps=fg_local_services,
             base_phase_latency_ps=tuple(
-                artifact.collective_base_latency_ps for artifact in plan.artifacts
+                artifact.collective_base_latency_ps for artifact in fg_artifacts
             ),
             collective_floor_phase_ps=(
                 tuple(
                     artifact.aggregate_collective_floor_ps
-                    for artifact in plan.artifacts
+                    for artifact in fg_artifacts
                 )
                 if plan.collective_floor_calibration is not None
                 else ()
             ),
             registration_phase_cost_ps=(
-                tuple(artifact.registration_cost_ps for artifact in plan.artifacts)
+                tuple(artifact.registration_cost_ps for artifact in fg_artifacts)
                 if plan.collective_registration is not None
                 else ()
             ),
@@ -2810,19 +2827,19 @@ class HtsimStepSink:
                 NVLINK_MEDIUM
                 if artifact.collective_operation_id is not None
                 else GPU_COMPUTE_MEDIUM
-                for artifact in plan.artifacts
+                for artifact in fg_artifacts
             ),
             ordering_authority="execution-graph",
             graph_execution_id=locality.graph_execution_id,
             effective_dependency_edge_count=(
                 plan.effective_dependency_edge_count
             ),
-            artifact_count=len(plan.artifacts),
+            artifact_count=len(fg_artifacts),
             graph_artifact_count=plan.graph_artifact_count,
             boundary_edge_count=plan.boundary_edge_count,
             serialized_edge_count=plan.serialized_edge_count,
             artifact_operation_ids=tuple(
-                artifact.operation_ids for artifact in plan.artifacts
+                artifact.operation_ids for artifact in fg_artifacts
             ),
         )
         collective_timing_outcome = None
@@ -3022,7 +3039,11 @@ class HtsimStepSink:
         peer_evidence = None
         if self._peer_runtime is not None:
             assert plan.peer_graph is not None
-            peer_evidence = self._peer_runtime.step_evidence(plan.peer_graph, tuple(peer_boundaries))
+            peer_evidence = self._peer_runtime.step_evidence(
+                plan.peer_graph,
+                tuple(peer_boundaries),
+                completion_artifact_count=plan.completion_artifact_count,
+            )
             peer_evidence.validate_result(result)
         packet_breakdown = None
         if plan.emit_packet_breakdown:
