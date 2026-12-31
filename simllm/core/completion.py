@@ -6,6 +6,11 @@ from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from itertools import pairwise
 
+from simllm.core.admission_control import (
+    FirstTokenStepObservation,
+    RequestQueueBreakdown,
+    project_request_queue_breakdowns,
+)
 from simllm.core.authority import check_completion_event_projection
 from simllm.core.bookkeeping import (
     BookkeepingLedger,
@@ -51,6 +56,10 @@ class _RequestMetricState:
         default_factory=AdditiveVisitTotals
     )
     latest_metric: RequestMetric | None = None
+    first_scheduled_at_ps: int | None = None
+    first_token_preemption_queue_ps: int = 0
+    first_token_device_queue_ps: int = 0
+    first_token_metric: RequestMetric | None = None
 
 
 def sampled_request_ids(record: StepRecord) -> set[str]:
@@ -245,6 +254,25 @@ class CompletionReducer:
             for state in self._requests.values()
             if state.latest_metric is not None
         )
+
+    def first_token_queue_breakdowns(
+        self,
+        bookkeeping: BookkeepingLedger,
+    ) -> tuple[RequestQueueBreakdown, ...]:
+        """Project validated three-stage first-token queue breakdowns against ``bookkeeping``."""
+
+        observations: dict[str, FirstTokenStepObservation] = {}
+        for req_id, state in self._requests.items():
+            if state.first_scheduled_at_ps is None:
+                continue
+            observations[req_id] = FirstTokenStepObservation(
+                request_id=req_id,
+                first_scheduled_at_ps=state.first_scheduled_at_ps,
+                preemption_scheduler_queue_ps=state.first_token_preemption_queue_ps,
+                device_critical_queue_ps=state.first_token_device_queue_ps,
+                first_token_metric=state.first_token_metric,
+            )
+        return project_request_queue_breakdowns(bookkeeping, observations)
 
     _sampled_request_ids = staticmethod(sampled_request_ids)
 
@@ -598,6 +626,7 @@ class CompletionReducer:
             )
             endpoint_at_ps = by_id[endpoint_id].completed_at_ps
             state = states.get(scheduled.request_id)
+            is_first_schedule = state is None
             if state is None:
                 first_observed_at_ps = record.virtual_time_ps
                 if self._request_arrivals is not None:
@@ -607,6 +636,7 @@ class CompletionReducer:
                 state = _RequestMetricState(
                     first_observed_at_ps=first_observed_at_ps,
                     accounted_through_ps=first_observed_at_ps,
+                    first_scheduled_at_ps=graph.released_at_ps,
                 )
                 states[scheduled.request_id] = state
             if graph.released_at_ps < state.accounted_through_ps:
@@ -618,6 +648,10 @@ class CompletionReducer:
                 bottleneck_intervals[scheduled.request_id] = combine(*(bottleneck_segments[k] for k in chain))
                 bottleneck_origins[scheduled.request_id] = state.first_observed_at_ps
             scheduler_gap_ps = graph.released_at_ps - state.accounted_through_ps
+            if state.first_token_at_ps is None:
+                if not is_first_schedule:
+                    state.first_token_preemption_queue_ps += scheduler_gap_ps
+                state.first_token_device_queue_ps += graph_attribution.queue_ps
             interval_attribution = (
                 state.pending_attribution
                 + LatencyAttribution(queue_ps=scheduler_gap_ps)
@@ -668,6 +702,8 @@ class CompletionReducer:
                 additive_visit_totals=interval_additive,
             )
             state.latest_metric = metric
+            if state.token_count == 1:
+                state.first_token_metric = metric
             state.pending_attribution = LatencyAttribution()
             state.pending_additive = AdditiveVisitTotals()
             metrics.append(metric)

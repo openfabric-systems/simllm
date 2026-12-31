@@ -35,6 +35,7 @@ class ProcessingStage(enum.Enum):
     """Stable request-processing stages shared by all producers."""
 
     REQUEST = "request"
+    ADMISSION_CONTROL = "admission-control"
     SCHEDULER = "scheduler"
     FRAMEWORK_MEMORY = "framework-memory"
     EXECUTION = "execution"
@@ -44,10 +45,11 @@ class ProcessingStage(enum.Enum):
 
 
 class StagePhase(enum.Enum):
-    """Whether a request entered or completed a semantic stage."""
+    """Whether a request entered, completed, or was rejected at a semantic stage."""
 
     ENTERED = "entered"
     COMPLETED = "completed"
+    REJECTED = "rejected"
 
 
 class CreatedObjectKind(enum.Enum):
