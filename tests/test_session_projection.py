@@ -20,6 +20,7 @@ from simllm.core import (
     EventPhase,
     ExecutionGraph,
     ExecutionOperation,
+    OperationCorrelation,
     RequestPhase,
     ScheduledRequest,
     StepRecord,
@@ -27,6 +28,7 @@ from simllm.core import (
 )
 from simllm.core.execution_io import execution_result_to_json
 from simllm.core.step_io import step_result_to_json
+from simllm.placement import declared_manifest, declared_shared_nic_fabric
 from simllm.traffic import project_execution_graph_goal
 
 
@@ -206,6 +208,53 @@ def test_sink_retains_one_session_and_returns_request_metrics(monkeypatch, tmp_p
     for evidence, result in zip(sink.session_evidence, (first, second), strict=True):
         evidence.validate_result(result)
         assert len(evidence.graph.operations) == 8 and len(evidence.artifacts) == 6
+
+
+@pytest.mark.parametrize("gpus_per_node", [1, 2])
+def test_an_early_boundary_waits_for_every_round_before_it(monkeypatch, tmp_path, gpus_per_node):
+    """A shared-NIC session runs a ring round by round, so one graph artifact becomes six."""
+
+    fake_child(monkeypatch, tmp_path)
+    placement = declared_manifest(tp=4, gpus_per_node=gpus_per_node)
+    kernels = tuple(
+        ExecutionOperation(
+            f"kernel-{rank}", rank, f"cpu:{rank}", ComputeWork("gemm", nominal_duration_ps=3_000)
+        )
+        for rank in range(4)
+    )
+    ring = ExecutionOperation(
+        "ring",
+        0,
+        "nccl",
+        CollectiveWork("all-reduce", (0, 1, 2, 3), 8_192, "ring", channel_hint="attention"),
+        depends_on=tuple(kernel.operation_id for kernel in kernels),
+        correlation=OperationCorrelation(layer=0),
+    )
+    late = ExecutionOperation(
+        "late", 0, "cpu:0", ComputeWork("gemm", nominal_duration_ps=5_000), depends_on=("ring",)
+    )
+
+    def run(name, operations, completion):
+        sink = HtsimStepSink(config(
+            tmp_path / name,
+            tp_ranks=(0, 1, 2, 3),
+            num_goal_ranks=None,
+            placement_manifest=placement,
+            fabric_manifest=declared_shared_nic_fabric(placement, gpus_per_nic=gpus_per_node),
+            goal_rank_mapping="unique-nic",
+            unique_nic_seams=("flow_session",),
+            flow_session=FlowSessionConfig(
+                "rnic-nn", 4 // gpus_per_node, 400_000_000_000, "0" * 64, 9001
+            ),
+        ))
+        result = sink.consume_graph(record(), ExecutionGraph("early", 0, 0, operations, completion))
+        sink.session_evidence[-1].validate_result(result)
+        return result.step_latency_ps
+
+    alone_ps = run("alone", (*kernels, ring), ("ring",))
+    assert alone_ps == 3_000 + 6 * ObservedSession().durations
+    assert run("early", (*kernels, ring, late), ("ring",)) == alone_ps
+    assert run("all", (*kernels, ring, late), ("late",)) == alone_ps + 5_000
 
 
 def test_prepared_sessions_publish_proofs_and_metrics_only_when_consumed(monkeypatch, tmp_path):
