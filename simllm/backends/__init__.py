@@ -65,6 +65,7 @@ from simllm.backends.flow_session import (
     FlowSessionError,
     FlowSessionUpdate,
 )
+from simllm.backends.graph_schedule import StepGraphSchedule
 from simllm.backends.htsim import HtsimUecConfig, build_htsim_uec_command
 from simllm.backends.htsim_dcqcn import (
     HtsimDcqcnConfig,
@@ -468,6 +469,7 @@ __all__ = [
     "StepCrossingReport",
     "StepFabricJoinOutcome",
     "StepGoalBlock",
+    "StepGraphSchedule",
     "StepLocalityOutcome",
     "StepNetworkOutcome",
     "StepOwnershipFlipComparison",

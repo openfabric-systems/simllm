@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -33,6 +34,20 @@ from simllm.traffic.collective_plan import (
 )
 from simllm.traffic.patterns import pairwise_all_to_allv, ring_allreduce
 from simllm.traffic.request_fidelity import compare_goal_request_attribution
+
+#: How the artifacts of a graph wait for each other. ``causal-levels`` runs the levels
+#: of the graph one after the other and refuses a graph that has another order.
+#: ``dependencies`` gives every operation of such a graph an artifact of its own.
+ARTIFACT_ORDERS = ("causal-levels", "dependencies")
+
+_FORWARD_DEPENDENCY = (
+    "graph cannot be represented by ordered GOAL artifacts: "
+    "forward or non-monotone dependencies are unsupported"
+)
+
+
+class ArtifactOrderError(ValueError):
+    """The causal levels of a graph would order operations that it leaves independent."""
 
 
 def _is_ring(work: CollectiveWork) -> bool:
@@ -446,6 +461,10 @@ class ExecutionGoalProjection:
     ``artifacts[:completion_artifact_count]`` realize logical framework
     completion while ``artifacts[completion_artifact_count:]`` drain trailing
     background physical work.
+
+    ``artifact_predecessors`` is set where operations overlap. It names, for every
+    artifact, the earlier ones it waits for. Without it, each artifact waits for the
+    one before.
     """
 
     execution_id: str
@@ -455,6 +474,7 @@ class ExecutionGoalProjection:
     boundaries: tuple[ExecutionGoalArtifactBoundary, ...]
     serialized_edges: tuple[GoalGraphEdge, ...] = ()
     completion_artifact_count: int | None = None
+    artifact_predecessors: tuple[tuple[int, ...], ...] | None = None
 
     @property
     def resolved_completion_artifact_count(self) -> int:
@@ -569,10 +589,7 @@ def _resolve_completion_artifact_count(
                 for predecessor_rank in predecessor_ranks:
                     predecessor = (edge.predecessor_id, predecessor_rank)
                     if predecessor not in ancestors:
-                        raise ValueError(
-                            "graph cannot be represented by ordered GOAL artifacts: "
-                            "forward or non-monotone dependencies are unsupported"
-                        )
+                        raise ArtifactOrderError(_FORWARD_DEPENDENCY)
                     fragment_ancestors.add(predecessor)
                     fragment_ancestors.update(ancestors[predecessor])
             ancestors[fragment] = fragment_ancestors
@@ -610,7 +627,7 @@ def _resolve_completion_artifact_count(
         for operation in group
     }
     if prefix_op_ids != foreground_op_ids:
-        raise ValueError(
+        raise ArtifactOrderError(
             "graph completion boundary is not full terminal quiescence; "
             "the GOAL projection cannot represent an early completion subset "
             "that shares an artifact stage with background work"
@@ -651,10 +668,7 @@ def _logical_completion_ancestors(
         operation_ancestors: set[str] = set()
         for predecessor_id in direct_predecessors[operation.operation_id]:
             if predecessor_id not in ancestors:
-                raise ValueError(
-                    "graph cannot be represented by ordered GOAL artifacts: "
-                    "forward or non-monotone dependencies are unsupported"
-                )
+                raise ArtifactOrderError(_FORWARD_DEPENDENCY)
             operation_ancestors.add(predecessor_id)
             operation_ancestors.update(ancestors[predecessor_id])
         ancestors[operation.operation_id] = operation_ancestors
@@ -739,10 +753,7 @@ def _validate_artifact_ordering(
     }
     for edge in edges:
         if operation_index[edge.predecessor_id] >= operation_index[edge.operation_id]:
-            raise ValueError(
-                "graph cannot be represented by ordered GOAL artifacts: "
-                "forward or non-monotone dependencies are unsupported"
-            )
+            raise ArtifactOrderError(_FORWARD_DEPENDENCY)
     direct_predecessors: dict[str, set[str]] = {
         operation.operation_id: set() for operation in graph.operations
     }
@@ -776,7 +787,7 @@ def _validate_artifact_ordering(
                         ranks_by_id=ranks_by_id,
                     )
                 ):
-                    raise ValueError(
+                    raise ArtifactOrderError(
                         "graph cannot be represented by ordered GOAL artifacts: "
                         f"{operation.operation_id!r} does not depend on "
                         f"{predecessor.operation_id!r}"
@@ -796,15 +807,15 @@ def _causal_level_operation_groups(
     stage_by_operation: dict[str, int] = {}
     previous_stage = 0
     for operation in graph.operations:
+        incoming = incoming_edges.get(operation.operation_id, ())
+        if any(edge.predecessor_id not in stage_by_operation for edge in incoming):
+            raise ArtifactOrderError(_FORWARD_DEPENDENCY)
         stage = max(
-            (
-                stage_by_operation[edge.predecessor_id] + 1
-                for edge in incoming_edges.get(operation.operation_id, ())
-            ),
+            (stage_by_operation[edge.predecessor_id] + 1 for edge in incoming),
             default=previous_stage,
         )
         if stage < previous_stage:
-            raise ValueError(
+            raise ArtifactOrderError(
                 "graph dependencies do not form monotone causal-level artifacts"
             )
         stage_by_operation[operation.operation_id] = stage
@@ -824,6 +835,103 @@ def _causal_level_operation_groups(
     return operation_groups
 
 
+@dataclass(frozen=True)
+class _ArtifactPlan:
+    """Which operations share an artifact, and what every artifact waits for."""
+
+    groups: tuple[tuple[ExecutionOperation, ...], ...]
+    completion_artifact_count: int | None
+    predecessors: tuple[tuple[int, ...], ...] | None = None
+
+
+def _plan_causal_levels(
+    graph: ExecutionGraph,
+    edges: tuple[EffectiveDependencyEdge, ...],
+) -> _ArtifactPlan:
+    groups = _causal_level_operation_groups(graph, edges)
+    return _ArtifactPlan(groups, _resolve_completion_artifact_count(graph, edges, groups))
+
+
+def _plan_dependencies(
+    graph: ExecutionGraph,
+    edges: tuple[EffectiveDependencyEdge, ...],
+) -> _ArtifactPlan:
+    """Give each operation an artifact that waits for its own predecessors only.
+
+    Predecessors come first, and what the step waits for comes before background work.
+    Otherwise the artifacts keep the order in which the graph lists its operations.
+    """
+
+    index_of = {
+        operation.operation_id: index for index, operation in enumerate(graph.operations)
+    }
+    predecessors: dict[str, set[str]] = {name: set() for name in index_of}
+    successors: dict[str, set[str]] = {name: set() for name in index_of}
+    for edge in edges:
+        predecessors[edge.operation_id].add(edge.predecessor_id)
+        successors[edge.predecessor_id].add(edge.operation_id)
+    awaited = set(graph.completion_operation_ids or index_of)
+    unexplored = list(awaited)
+    while unexplored:
+        earlier = predecessors[unexplored.pop()] - awaited
+        awaited |= earlier
+        unexplored.extend(earlier)
+
+    missing = {name: len(earlier) for name, earlier in predecessors.items()}
+    ready = [
+        (name not in awaited, index_of[name]) for name, count in missing.items() if not count
+    ]
+    heapq.heapify(ready)
+    ordered: list[ExecutionOperation] = []
+    while ready:
+        operation = graph.operations[heapq.heappop(ready)[1]]
+        ordered.append(operation)
+        for name in successors[operation.operation_id]:
+            missing[name] -= 1
+            if not missing[name]:
+                heapq.heappush(ready, (name not in awaited, index_of[name]))
+
+    position = {operation.operation_id: index for index, operation in enumerate(ordered)}
+    groups = tuple((operation,) for operation in ordered)
+    return _ArtifactPlan(
+        groups,
+        _resolve_completion_artifact_count(
+            replace(graph, operations=tuple(ordered)), edges, groups
+        ),
+        tuple(
+            tuple(sorted(position[name] for name in predecessors[operation.operation_id]))
+            for operation in ordered
+        ),
+    )
+
+
+def _runs_as_one_artifact(group: tuple[ExecutionOperation, ...]) -> bool:
+    """Whether a level is one operation, or one computation on each of several ranks."""
+
+    return len(group) == 1 or (
+        all(isinstance(operation.work, ComputeWork) for operation in group)
+        and len({operation.rank for operation in group}) == len(group)
+    )
+
+
+def _plan_artifacts(
+    graph: ExecutionGraph,
+    edges: tuple[EffectiveDependencyEdge, ...],
+    artifact_order: str,
+) -> _ArtifactPlan:
+    """Keep the causal levels wherever they are exact."""
+
+    if artifact_order == "causal-levels":
+        return _plan_causal_levels(graph, edges)
+    try:
+        plan = _plan_causal_levels(graph, edges)
+    except ArtifactOrderError:
+        return _plan_dependencies(graph, edges)
+    if all(_runs_as_one_artifact(group) for group in plan.groups):
+        return plan
+    return _plan_dependencies(graph, edges)
+
+
 def _trace_inventory(trace: GoalTrace) -> tuple[object, ...]:
     return (
         trace.num_ranks,
@@ -841,6 +949,7 @@ def project_execution_graph_goal(
     *,
     allow_ring_remainder_chunking: bool = False,
     allow_wide_goal_tags: bool = False,
+    artifact_order: str = "causal-levels",
 ) -> ExecutionGoalProjection:
     """Project a graph into quiescent-backend causal-level artifacts.
 
@@ -851,17 +960,21 @@ def project_execution_graph_goal(
     all other cross-artifact edges retain their graph scope in the serialized
     inventory. The ancestry check rejects a partition that would serialize
     unrelated operations.
+
+    ``artifact_order="dependencies"`` takes those graphs as well. Each of their
+    operations becomes one artifact, and ``artifact_predecessors`` names the artifacts
+    it waits for. A graph is projected as before when its levels are exact and each of
+    them holds one operation, or one computation on each of several ranks.
     """
 
+    if artifact_order not in ARTIFACT_ORDERS:
+        raise ValueError(f"artifact_order must be one of {ARTIFACT_ORDERS}")
     validate_execution_graph(graph)
     edges = effective_dependency_edges(graph)
     operation_by_id = {
         operation.operation_id: operation for operation in graph.operations
     }
-    operation_groups = _causal_level_operation_groups(graph, edges)
-    completion_artifact_count = _resolve_completion_artifact_count(
-        graph, edges, operation_groups
-    )
+    plan = _plan_artifacts(graph, edges, artifact_order)
 
     global_collective_tags = collective_goal_tags(
         graph,
@@ -902,7 +1015,7 @@ def project_execution_graph_goal(
                 allow_wide_goal_tags=allow_wide_goal_tags,
             ),
         )
-        for operations in operation_groups
+        for operations in plan.groups
     )
     artifact_by_operation = {
         operation_id: artifact_index
@@ -932,7 +1045,8 @@ def project_execution_graph_goal(
         artifacts,
         boundaries,
         serialized_edges,
-        completion_artifact_count=completion_artifact_count,
+        completion_artifact_count=plan.completion_artifact_count,
+        artifact_predecessors=plan.predecessors,
     )
     verify_execution_goal_projection(
         graph,
@@ -951,6 +1065,38 @@ def _edge_tuple(edge: GoalGraphEdge) -> tuple[str, str, str, str, int | None]:
         edge.origin,
         edge.participant_rank,
     )
+
+
+def _verify_artifact_predecessors(
+    graph: ExecutionGraph,
+    edges: tuple[EffectiveDependencyEdge, ...],
+    groups: tuple[tuple[ExecutionOperation, ...], ...],
+    predecessors: tuple[tuple[int, ...], ...],
+) -> _ArtifactPlan:
+    """Reject overlapping artifacts that wait for more or for less than the graph says."""
+
+    if any(len(group) != 1 for group in groups):
+        raise ValueError("overlapping projection artifacts hold one operation each")
+    position = {group[0].operation_id: index for index, group in enumerate(groups)}
+    if not len(position) == len(groups) == len(graph.operations):
+        raise ValueError("projection artifacts do not cover every graph operation once")
+    expected: list[set[int]] = [set() for _ in groups]
+    for edge in edges:
+        expected[position[edge.operation_id]].add(position[edge.predecessor_id])
+    if predecessors != tuple(tuple(sorted(earlier)) for earlier in expected):
+        raise ValueError(
+            "projection artifacts do not wait for exactly their direct graph predecessors"
+        )
+    if any(earlier >= index for index, row in enumerate(predecessors) for earlier in row):
+        raise ValueError("a projection artifact comes before one of its predecessors")
+    plan = _plan_artifacts(graph, edges, "dependencies")
+    if plan.predecessors is None:
+        raise ValueError(
+            "the causal levels of this graph are exact; its projection must keep them"
+        )
+    if groups != plan.groups:
+        raise ValueError("projection artifacts are not in the canonical dependency order")
+    return plan
 
 
 def verify_execution_goal_projection(
@@ -996,19 +1142,22 @@ def verify_execution_goal_projection(
         except KeyError as exc:
             raise ValueError("projection artifact cites an unknown graph operation") from exc
     groups = tuple(operation_groups)
-    _validate_artifact_ordering(graph, groups, edges)
-    expected_groups = _causal_level_operation_groups(graph, edges)
-    if groups != expected_groups:
-        raise ValueError(
-            "projection artifacts are not the canonical causal-level partition"
+    if projection.artifact_predecessors is None:
+        _validate_artifact_ordering(graph, groups, edges)
+        expected_groups = _causal_level_operation_groups(graph, edges)
+        if groups != expected_groups:
+            raise ValueError(
+                "projection artifacts are not the canonical causal-level partition"
+            )
+        expected_completion_count = _resolve_completion_artifact_count(
+            graph, edges, expected_groups
         )
-    expected_completion_count = _resolve_completion_artifact_count(
-        graph, edges, expected_groups
-    )
+    else:
+        expected_completion_count = _verify_artifact_predecessors(
+            graph, edges, groups, projection.artifact_predecessors
+        ).completion_artifact_count
     expected_resolved_count = (
-        len(expected_groups)
-        if expected_completion_count is None
-        else expected_completion_count
+        len(groups) if expected_completion_count is None else expected_completion_count
     )
     if projection.resolved_completion_artifact_count != expected_resolved_count:
         raise ValueError(

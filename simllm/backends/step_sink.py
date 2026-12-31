@@ -86,6 +86,13 @@ H200 fit. An out-of-range estimate is also refused before it reaches a
 ``StepResult`` unless ``acknowledge_collective_floor_transfer=True`` is set;
 an accepted transfer is stamped in its timing outcome.
 
+``artifact_order="dependencies"`` also runs graphs whose operations overlap: a shared
+expert beside the exchange of the routed experts, or a rank that computes longer than
+the tensor-parallel group beside it. Each operation then starts when its own
+predecessors have ended, and ``graph_schedules`` says when, and which chain of
+operations decided the step. The locality outcome and the request attribution follow
+that chain. Two transfers that overlap on a port need ``flow_session``.
+
 The provider object, profile string and placement-manifest presence remain the
 operational selectors. ``HtsimStepSinkConfig`` reports the levels they select
 in ``selected_precision_levels``, and an explicit ``precision`` surface that
@@ -128,6 +135,11 @@ from simllm.backends.dependency_cross_check import (
     plan_dependency_cross_check,
 )
 from simllm.backends.flow_session import FlowSession, FlowSessionConfig
+from simllm.backends.graph_schedule import (
+    StepGraphSchedule,
+    build_graph_schedule,
+    planned_predecessors,
+)
 from simllm.backends.htsim_rnic import (
     RNIC_PROFILES,
     FlowCompletion,
@@ -166,6 +178,7 @@ from simllm.goal import to_binary
 from simllm.placement import FabricTopologyManifest, PlacementManifest, RankMapper
 from simllm.placement.mapper import GOAL_RANK_MAPPINGS
 from simllm.traffic import (
+    ARTIFACT_ORDERS,
     COLLECTIVE_EVIDENCE_CLASSES,
     COLLECTIVE_FIXED_COST_ARMS,
     COLLECTIVE_FLOOR_TRANSFERRED,
@@ -204,7 +217,7 @@ from simllm.traffic import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from simllm.backends.goal_session import GoalTraceSnapshot
+    from simllm.backends.goal_session import GoalArtifactResult, GoalTraceSnapshot
     from simllm.backends.packet_breakdown import PacketStepBreakdown
     from simllm.backends.peer_step import PeerPacketConfig, PeerStepEvidence
     from simllm.backends.session_projection import SessionStepEvidence
@@ -385,6 +398,9 @@ class HtsimStepSinkConfig:
     #: declared expert exchange and sequence parallelism; None infers a reducing
     #: all-to-all from ``ep_ranks``
     collective_form: StepCollectiveForm | None = field(default=None, kw_only=True)
+    #: one of ``ARTIFACT_ORDERS``; ``dependencies`` also runs graphs whose operations
+    #: overlap, each of them as soon as its own predecessors have ended
+    artifact_order: str = field(default="causal-levels", kw_only=True)
     #: immutable collective-floor authority resolved during validation, never set by a caller
     resolved_collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
@@ -756,6 +772,7 @@ class HtsimStepSinkConfig:
                 else self.resolved_collective_latency_profile.evidence_class
             )
         self._validate_fixed_cost_accounting()
+        self._validate_artifact_order()
         if (
             self.resolved_collective_floor_calibration is not None
             and self.resolved_collective_latency_profile is not None
@@ -848,6 +865,29 @@ class HtsimStepSinkConfig:
             network=network_level_for_profile(self.profile),
             selection_source="HtsimStepSinkConfig",
         )
+
+    def _validate_artifact_order(self) -> None:
+        """Refuse the options that add up a step from one sequence of artifacts."""
+
+        if self.artifact_order not in ARTIFACT_ORDERS:
+            raise ValueError(f"artifact_order must be one of {ARTIFACT_ORDERS}")
+        if self.artifact_order == "causal-levels":
+            return
+        one_sequence = {
+            "peer_packet": self.peer_packet is not None,
+            "dependency_cross_check": self.dependency_cross_check is not None,
+            "collective_registration": self.resolved_collective_registration is not None,
+            "emit_packet_breakdown": self.emit_packet_breakdown,
+            "emit_bottleneck_report": self.emit_bottleneck_report,
+            "goal_rank_mapping='unique-nic'": self.goal_rank_mapping != "gpu-rank",
+        }
+        selected = [name for name, active in one_sequence.items() if active]
+        if selected:
+            raise ValueError(
+                f"artifact_order={self.artifact_order!r} does not support "
+                f"{', '.join(selected)}: it adds up a step from one sequence of "
+                "artifacts (TRAF-101)"
+            )
 
     def _validate_fixed_cost_accounting(self) -> None:
         """Check who sets the endpoint rate, and how the propagation is counted."""
@@ -1005,7 +1045,8 @@ class StepLocalityOutcome:
     graph_execution_id: str | None = None
     #: complete canonical graph-edge inventory size
     effective_dependency_edge_count: int = 0
-    #: number of GOAL or analytic artifacts executed in order
+    #: number of GOAL or analytic artifacts executed in order; where operations
+    #: overlap, those on the longest chain, which every tuple by artifact follows
     artifact_count: int = 0
     #: exact graph barrier stages before any collective subphase expansion
     graph_artifact_count: int = 0
@@ -1839,6 +1880,9 @@ class _PlannedStep:
     collective_endpoint_rate: str = "profile"
     #: rounds of each collective on the fabric; None books the propagation once
     collective_fabric_rounds: dict[str, int] | None = None
+    artifact_order: str = "causal-levels"
+    #: what each artifact waits for, where operations overlap; None is one sequence
+    artifact_predecessors: tuple[tuple[int, ...], ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -1866,6 +1910,13 @@ class _UniqueNicSimulatedStep(_SimulatedStep):
     """
 
     fabric_join_outcome: StepFabricJoinOutcome | None = None
+
+
+@dataclass(frozen=True)
+class _ScheduledStep(_UniqueNicSimulatedStep):
+    """A step result that also says when each of its artifacts ran."""
+
+    graph_schedule: StepGraphSchedule | None = None
 
 
 @dataclass(frozen=True)
@@ -1971,6 +2022,28 @@ def _join_fabric_completions(
     )
 
 
+def _session_run(
+    plan: _PlannedStep,
+    artifact: _PlannedExecutionArtifact,
+    executed: GoalArtifactResult,
+) -> RnicRunResult | None:
+    """The transfers of one session artifact, on a clock that starts with its release."""
+
+    duration = executed.completed_at_ps - executed.released_at_ps
+    if artifact.goal_path is None:
+        if duration != artifact.local_service_ps:
+            raise ValueError("analytic GOAL actions disagree with the planned compute service")
+        return None
+    flows = []
+    for row in executed.completion_rows:
+        values = {name: row[name] for name in FlowCompletion.__dataclass_fields__
+                  if name in row and name not in {"profile", "flow_id"}}
+        values["start_time_ps"] -= executed.released_at_ps
+        values["completion_time_ps"] -= executed.released_at_ps
+        flows.append(FlowCompletion(plan.profile, row["native_flow_id"], **values))
+    return RnicRunResult(flows, [], False, duration)
+
+
 class HtsimStepSink:
     """Step sink that simulates each step's TP traffic on ``htsim_rnic``."""
 
@@ -2020,6 +2093,8 @@ class HtsimStepSink:
         self.locality_outcomes: list[StepLocalityOutcome] = []
         #: unique-nic completion rows joined to semantic segments, in call order
         self.fabric_join_outcomes: list[StepFabricJoinOutcome] = []
+        #: artifact times of the steps run with ``artifact_order="dependencies"``
+        self.graph_schedules: list[StepGraphSchedule] = []
         #: selected visits, events and runtime reports; published only on consumption
         self.packet_breakdowns: list[PacketStepBreakdown] = []
         self.bottleneck_reports = []
@@ -2173,6 +2248,7 @@ class HtsimStepSink:
                 local_experts_by_rank=cfg.local_experts_by_rank,
                 uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
                 collective_form=cfg.collective_form,
+                allow_overlapping_operations=cfg.artifact_order == "dependencies",
             )
         )
 
@@ -2525,6 +2601,7 @@ class HtsimStepSink:
                 cfg.num_goal_ranks if cfg.goal_rank_mapping == "gpu-rank" else None
             ),
             base_tag=cfg.base_tag,
+            artifact_order=cfg.artifact_order,
         )
         session_snapshots = ()
         unique_nic_session = (
@@ -3156,6 +3233,12 @@ class HtsimStepSink:
             completion_artifact_count=completion_artifact_count,
             collective_endpoint_rate=cfg.collective_endpoint_rate,
             collective_fabric_rounds=collective_fabric_rounds,
+            artifact_order=cfg.artifact_order,
+            artifact_predecessors=(
+                None
+                if projection.artifact_predecessors is None
+                else planned_predecessors(projection.artifact_predecessors, first_planned)
+            ),
         )
 
     def _run_goal(
@@ -3326,7 +3409,27 @@ class HtsimStepSink:
             if plan.completion_artifact_count is None
             else plan.completion_artifact_count
         )
-        makespan_ps = represented_compute_ps + sum(composed_services[:comp_count])
+        #: the artifacts whose services add up to the step: all that it waits for, or
+        #: the longest chain of them where they overlap
+        reported = tuple(range(comp_count))
+        schedule = None
+        if plan.artifact_order == "dependencies":
+            schedule = build_graph_schedule(
+                plan, local_services, fabric_services, composed_services
+            )
+            if plan.artifact_predecessors is not None:
+                reported = schedule.longest_chain
+            if session_evidence is not None and [
+                (artifact.released_at_ps, artifact.completed_at_ps)
+                for artifact in session_evidence.artifacts
+            ] != [
+                (plan.virtual_time_ps + started, plan.virtual_time_ps + completed)
+                for started, completed in zip(
+                    schedule.started_at_ps, schedule.completed_at_ps, strict=True
+                )
+            ]:
+                raise ValueError("the native session disagrees with the schedule of its graph")
+        makespan_ps = represented_compute_ps + sum(composed_services[i] for i in reported)
         if session_evidence is not None:
             backend_runs = 1
             quiescent = True
@@ -3398,13 +3501,14 @@ class HtsimStepSink:
             represented_bound=plan.represented_bound,
         )
         locality = plan.locality
-        fg_artifacts = plan.artifacts[:comp_count]
-        fg_fabric_phase_ps = fabric_phase_service_ps[:comp_count]
-        fg_composed_phase_ps = composed_phase_service_ps[:comp_count]
-        fg_local_services = tuple(local_services[:comp_count])
+        fg_artifacts = tuple(plan.artifacts[i] for i in reported)
+        fg_fabric_phase_ps = tuple(fabric_phase_service_ps[i] for i in reported)
+        fg_composed_phase_ps = tuple(composed_phase_service_ps[i] for i in reported)
+        fg_local_services = tuple(local_services[i] for i in reported)
         fg_compute_service_ps = (
             plan.compute_service_ps
-            if plan.completion_artifact_count is None or not plan.compute_in_artifacts
+            if plan.artifact_predecessors is None
+            and (plan.completion_artifact_count is None or not plan.compute_in_artifacts)
             else sum(
                 local_service
                 for artifact, local_service in zip(
@@ -3724,21 +3828,26 @@ class HtsimStepSink:
             peer_evidence=peer_evidence,
         )
         if (
-            plan.goal_rank_mapping == "gpu-rank"
-            and not plan.enforce_fabric_completion_join
+            plan.goal_rank_mapping != "gpu-rank"
+            or plan.enforce_fabric_completion_join
         ):
-            return simulated
-        return _UniqueNicSimulatedStep(
-            **{item.name: getattr(simulated, item.name) for item in fields(_SimulatedStep)},
-            fabric_join_outcome=StepFabricJoinOutcome(
-                step_index=plan.step_index,
-                goal_rank_mapping=plan.goal_rank_mapping,
-                tag_multiplier=(
-                    1 if plan.fabric_projection is None
-                    else plan.fabric_projection.tag_multiplier
+            simulated = _UniqueNicSimulatedStep(
+                **{item.name: getattr(simulated, item.name) for item in fields(_SimulatedStep)},
+                fabric_join_outcome=StepFabricJoinOutcome(
+                    step_index=plan.step_index,
+                    goal_rank_mapping=plan.goal_rank_mapping,
+                    tag_multiplier=(
+                        1 if plan.fabric_projection is None
+                        else plan.fabric_projection.tag_multiplier
+                    ),
+                    segments=tuple(joined_segments),
                 ),
-                segments=tuple(joined_segments),
-            ),
+            )
+        if schedule is None:
+            return simulated
+        return _ScheduledStep(
+            **{item.name: getattr(simulated, item.name) for item in fields(simulated)},
+            graph_schedule=schedule,
         )
 
     def _run_session_artifacts(self, plan: _PlannedStep):
@@ -3775,9 +3884,19 @@ class HtsimStepSink:
         predecessors = ()
         with session:
             executor = GoalSessionExecutor(session, plan.session_graph.execution_id)
-            for art_index, (artifact, snapshot) in enumerate(
-                zip(plan.artifacts, snapshots, strict=True)
-            ):
+            sequence = ()
+            if plan.artifact_predecessors is None:
+                sequence = enumerate(zip(plan.artifacts, snapshots, strict=True))
+            else:
+                actions.extend(executor.run_graph(
+                    snapshots, [artifact.artifact_id for artifact in plan.artifacts],
+                    plan.virtual_time_ps, plan.artifact_predecessors,
+                ))
+                for artifact, action_result in zip(plan.artifacts, actions, strict=True):
+                    run = _session_run(plan, artifact, action_result)
+                    if run is not None:
+                        runs[artifact.artifact_id] = run
+            for art_index, (artifact, snapshot) in sequence:
                 fixed = (artifact.registration_cost_ps + artifact.collective_base_latency_ps
                          + artifact.aggregate_collective_floor_ps)
                 release = plan.virtual_time_ps + offset + fixed
@@ -3785,22 +3904,11 @@ class HtsimStepSink:
                                              predecessor_sequences=predecessors)
                 actions.append(action_result)
                 predecessors = tuple(sorted(set(predecessors) | set(action_result.accepted_sequences)))
-                duration = action_result.completed_at_ps - release
-                if artifact.goal_path is None:
-                    if duration != artifact.local_service_ps:
-                        raise ValueError("analytic GOAL actions disagree with the planned compute service")
-                    service = artifact.local_service_ps
-                else:
-                    flows = []
-                    for row in action_result.completion_rows:
-                        fields = {name: row[name] for name in FlowCompletion.__dataclass_fields__
-                                  if name in row and name not in {"profile", "flow_id"}}
-                        fields["start_time_ps"] -= release
-                        fields["completion_time_ps"] -= release
-                        flows.append(FlowCompletion(plan.profile, row["native_flow_id"], **fields))
-                    run = RnicRunResult(flows, [], False, duration)
+                service = artifact.local_service_ps
+                run = _session_run(plan, artifact, action_result)
+                if run is not None:
                     runs[artifact.artifact_id] = run
-                    service = max(artifact.local_service_ps, run.job_completion_time_ps())
+                    service = max(service, run.job_completion_time_ps())
                 offset += fixed + service
                 if art_index < comp_count:
                     logical_offset = offset
@@ -3816,8 +3924,13 @@ class HtsimStepSink:
                 artifact_operation_ids=tuple(
                     artifact.operation_ids for artifact in plan.artifacts
                 ),
+                artifact_predecessors=plan.artifact_predecessors,
             )
-            if evidence.execution_result.completed_at_ps != plan.virtual_time_ps + logical_offset:
+            if (
+                plan.artifact_predecessors is None
+                and evidence.execution_result.completed_at_ps
+                != plan.virtual_time_ps + logical_offset
+            ):
                 raise ValueError("session graph completion disagrees with artifact composition")
         for artifact in plan.artifacts:
             if artifact.goal_path is None:
@@ -3930,6 +4043,9 @@ class HtsimStepSink:
         fabric_join_outcome = getattr(simulation, "fabric_join_outcome", None)
         if fabric_join_outcome is not None:
             self.fabric_join_outcomes.append(fabric_join_outcome)
+        graph_schedule = getattr(simulation, "graph_schedule", None)
+        if graph_schedule is not None:
+            self.graph_schedules.append(graph_schedule)
         if simulation.collective_timing_outcome is not None:
             self.collective_timing_outcomes.append(
                 simulation.collective_timing_outcome
@@ -3951,8 +4067,18 @@ class HtsimStepSink:
     def __call__(self, record: StepRecord) -> StepResult | None:
         return self._publish(self._simulate_step(record), record)
 
+    def _reject_overlap_in_engines(self) -> None:
+        """Independent engines advance one sequence of artifacts."""
+
+        if self.config.artifact_order != "causal-levels":
+            raise NotImplementedError(
+                "independent engines do not support "
+                f"artifact_order={self.config.artifact_order!r} (TRAF-101)"
+            )
+
     def validate_deferred_mode(self) -> None:
         """Admit isolated local service before a native scheduler reserves work."""
+        self._reject_overlap_in_engines()
         cfg = self.config
         if (type(self) is not HtsimStepSink or cfg.profile != "rnic-nn-fluid"
                 or cfg.placement_manifest is None or self._rank_mapper is None
@@ -4089,6 +4215,7 @@ class HtsimStepSink:
         )
         from simllm.core.engine_steps import IndependentCompositionPolicy
 
+        self._reject_overlap_in_engines()
         if composition is None:
             if (
                 shared_fabric is not None
