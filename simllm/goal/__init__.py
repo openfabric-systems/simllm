@@ -1,5 +1,6 @@
 """GOAL (Group Operation Assembly Language) trace emission and conversion."""
 
+from simllm.goal.compose import GoalSegment, JoinedGoalTrace, join_goal_traces
 from simllm.goal.emitter import (
     GoalDependency,
     GoalDependencyKind,
@@ -18,7 +19,10 @@ __all__ = [
     "GoalGraphEdge",
     "GoalMessage",
     "GoalOperation",
+    "GoalSegment",
     "GoalTrace",
+    "JoinedGoalTrace",
     "find_txt2bin",
+    "join_goal_traces",
     "to_binary",
 ]

@@ -45,6 +45,7 @@ simllm = "simllm.adapters.sglang.plugin:register"
 [project.entry-points."vllm.general_plugins"]
 simllm_collective_timing = "simllm.adapters.vllm.collective_capture:register_collective_timing_hooks"
 simllm_oracle = "simllm.adapters.vllm.oracle:register_oracle_hooks"
+simllm_virtual_stats = "simllm.adapters.vllm.virtual_stats:register_virtual_stats"
 
 [tool.setuptools.packages.find]
 include = ["simllm*"]

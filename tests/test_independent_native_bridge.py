@@ -24,6 +24,7 @@ from simllm.backends import HtsimStepSink, HtsimStepSinkConfig
 from simllm.compute import GPU_ENVELOPES, HostInitiationModel, ModelDims, RooflineProvider
 from simllm.core import RequestPhase, ScheduledRequest, StepRecord, VirtualClock
 from simllm.core.engine_steps import EngineStepRuntime
+from simllm.core.step_io import StepResultStream, step_results_from_jsonl
 from simllm.placement import declared_manifest
 
 
@@ -229,14 +230,18 @@ def bridge_fixture(tmp_path, monkeypatch):
               free=free, checkpoints=checkpoints, struct=Struct)
 
 
-def test_native_submission_reserves_cache_and_only_due_processing_publishes(bridge_fixture):
+def test_native_submission_reserves_cache_and_only_due_processing_publishes(
+    bridge_fixture, tmp_path
+):
     f = bridge_fixture
     outputs = []
+    stream = f.executor._runtime.result_stream = StepResultStream(tmp_path / "results.jsonl")
     receipt = f.bridge.submit(lambda result, record: outputs.append((result, record, f.runtime.clock.now_ps)))
     assert [row[0] for row in f.calls] == ["schedule", "grammar"]
     assert f.block.ref_cnt == 1 and f.free == [] and f.request.output_token_ids == []
     assert f.visible.detokenizer.output_token_ids == []
     assert len(f.executor.step_records) == 1 and f.executor.step_results == [] and f.sink.outcomes == []
+    assert step_results_from_jsonl(stream.path) == []
     f.runtime.advance_to(receipt.completed_at_ps - 1)
     assert f.runtime.complete_due() == () and outputs == []
     f.runtime.advance_to(receipt.completed_at_ps)
@@ -246,6 +251,7 @@ def test_native_submission_reserves_cache_and_only_due_processing_publishes(brid
     assert f.calls[1][1] is f.calls[7][1]
     assert outputs[0][0][0].outputs[0].token_ids == [128] and outputs[0][2] == receipt.completed_at_ps
     assert f.block.ref_cnt == 0 and f.free == [f.block] and len(f.executor.step_results) == 1
+    assert step_results_from_jsonl(stream.path) == f.executor.step_results
     assert [row[0] for row in f.checkpoints] == ["before-submit", "submitted", "before-retire", "retired"]
     f.bridge.close()
     assert f.bridge.core.step_fn == f.bridge.core.step

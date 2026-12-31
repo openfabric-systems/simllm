@@ -282,6 +282,51 @@ def step_result_from_json(value: Any) -> StepResult:
     return result
 
 
+class StepResultStream:
+    """Append step results to a JSONL path the moment each step completes.
+
+    This is the companion of :class:`~simllm.core.step.StepRecordStream`. A
+    producer appends a step's record first and its result second, so a reader
+    that has taken ``n`` results finds the ``n`` records they belong to. The
+    file is emptied when the stream is created and not at the first append:
+    a reader in another process may look before the first step completes, and it
+    must not take the results of an earlier run for this one's.
+    """
+
+    def __init__(self, path: str | Path) -> None:
+        self._path = Path(path)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text("", encoding="utf-8")
+
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def append(self, result: StepResult) -> None:
+        line = json.dumps(step_result_to_json(result)) + "\n"
+        with open(self._path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(line)
+
+
+def step_results_from_jsonl(path: str | Path) -> list[StepResult]:
+    """Load a newline-delimited step-result dump.
+
+    Every non-blank line must be one schema-tagged result; a bad line names its
+    line number.
+    """
+
+    results: list[StepResult] = []
+    with open(Path(path), encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                results.append(step_result_from_json(json.loads(line)))
+            except (TypeError, ValueError, KeyError) as exc:
+                raise ValueError(f"{path}:{line_number}: {exc}") from exc
+    return results
+
+
 _RESULT_V3_FIELDS = _RESULT_FIELDS | {"run_provenance_ref"}
 
 
@@ -503,6 +548,7 @@ def decode_provenance_step_transaction(
 
 
 __all__ = [
+    "StepResultStream",
     "decode_provenance_step_transaction",
     "encode_provenance_step_transaction",
     "step_result_from_json",
@@ -510,4 +556,5 @@ __all__ = [
     "step_result_v3_from_json",
     "step_result_v3_to_bytes",
     "step_result_v3_to_json",
+    "step_results_from_jsonl",
 ]
