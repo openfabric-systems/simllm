@@ -1680,6 +1680,131 @@ int runRnicSessionRecordChecks() {
             "effective-hardware JSON omits Disabled peer_route and separates "
             "active route hashes");
     }
+    {
+        simllm::rnic::testing::FakeV2NetworkConfig port_cfg;
+        port_cfg.link_bps = UINT64_C(200000000000);
+        auto make_rx_record = [&port_cfg](
+                                  bool rx_enabled,
+                                  simllm::rnic::RnicRxServiceMode mode,
+                                  std::uint64_t beat_bytes,
+                                  simllm::rnic::Picoseconds period_ps,
+                                  simllm::rnic::Picoseconds phase_ps,
+                                  std::uint64_t token_cap,
+                                  std::uint64_t drain_bps,
+                                  std::uint64_t ingress_bytes) {
+            simllm::rnic::testing::FakeV2NetworkPort port(port_cfg);
+            RnicDeviceConfig cfg;
+            cfg.network.enabled = true;
+            cfg.network.abi_version = simllm::rnic::kNetworkPortAbiVersionV2;
+            cfg.network.packetization.enabled = true;
+            cfg.network.receive.enabled = rx_enabled;
+            cfg.network.receive.ingress_bytes = ingress_bytes;
+            cfg.network.receive.drain_bps = drain_bps;
+            cfg.network.receive.service.mode = mode;
+            if (mode == simllm::rnic::RnicRxServiceMode::SerializedPacketBeats) {
+                cfg.network.receive.service.beat_bytes = beat_bytes;
+                cfg.network.receive.service.period_ps = period_ps;
+                cfg.network.receive.service.phase_ps = phase_ps;
+                cfg.network.receive.service.token_capacity_bytes = token_cap;
+            }
+            RnicDeviceAttachments att;
+            att.network_port = &port;
+            RnicDevice nic(cfg, att);
+            return makeStructuralSessionConfigRecord(
+                "rx-service-check", "rnic-nn", nic);
+        };
+        const auto no_rx = make_rx_record(
+            false,
+            simllm::rnic::RnicRxServiceMode::Fluid,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0);
+        const auto fluid_rx = make_rx_record(
+            true,
+            simllm::rnic::RnicRxServiceMode::Fluid,
+            0,
+            0,
+            0,
+            0,
+            UINT64_C(160000000000),
+            262016);
+        const auto ser_base = make_rx_record(
+            true,
+            simllm::rnic::RnicRxServiceMode::SerializedPacketBeats,
+            64,
+            5000,
+            2500,
+            4224,
+            UINT64_C(160000000000),
+            262016);
+        const auto ser_w128 = make_rx_record(
+            true,
+            simllm::rnic::RnicRxServiceMode::SerializedPacketBeats,
+            128,
+            5000,
+            2500,
+            4224,
+            UINT64_C(160000000000),
+            262016);
+        test.check(
+            no_rx.effective_hardware_json == fluid_rx.effective_hardware_json
+                && no_rx.hardware_config_sha256
+                    == fluid_rx.hardware_config_sha256
+                && fluid_rx.effective_hardware_json->find("receive_service")
+                    == std::string::npos
+                && ser_base.effective_hardware_json->find(
+                    "\"receive_service\":{")
+                    != std::string::npos
+                && ser_base.hardware_config_sha256
+                    != fluid_rx.hardware_config_sha256
+                && ser_base.hardware_config_sha256
+                    != ser_w128.hardware_config_sha256,
+            "declared receive_service omits Fluid and separates active "
+            "geometry hashes");
+
+        auto expect_rejected_rx_json = [&test, &ser_base](
+                                           std::string_view needle,
+                                           std::string_view replacement,
+                                           const char* label) {
+            std::string mutated = *ser_base.effective_hardware_json;
+            const std::size_t pos = mutated.find(needle);
+            if (pos == std::string::npos) {
+                test.check(false, label);
+                return;
+            }
+            mutated.replace(pos, needle.size(), replacement);
+            RnicSessionConfigRecord bad = ser_base;
+            bad.effective_hardware_json = mutated;
+            bad.hardware_config_sha256 = simllm::rnic::rnicSha256Hex(mutated);
+            bool rejected = false;
+            try {
+                simllm::rnic::validateRnicSessionConfigRecord(bad);
+            } catch (const std::invalid_argument&) {
+                rejected = true;
+            }
+            test.check(rejected, label);
+        };
+        expect_rejected_rx_json(
+            "\"ready_semantics\":\"continuously_ready\"",
+            "\"ready_semantics\":\"backpressured\"",
+            "unsupported receive_service ready_semantics rejected");
+        expect_rejected_rx_json(
+            "\"mode\":\"serialized_packet_beats\"",
+            "\"mode\":\"fluid\"",
+            "fluid receive_service mode inside network.receive_service "
+            "rejected");
+        expect_rejected_rx_json(
+            "\"phase_ps\":2500",
+            "\"phase_ps\":5000",
+            "phase_ps equal to period_ps rejected");
+        expect_rejected_rx_json(
+            "\"token_capacity_bytes\":4224",
+            "\"token_capacity_bytes\":32",
+            "token_capacity_bytes below beat_bytes rejected");
+    }
     return test.failures();
 }
 

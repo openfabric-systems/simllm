@@ -14,6 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from simllm.backends.rnic_records import (
+    DeclaredRxServiceConfig,
+    rnic_session_config_from_json,
+)
 from simllm.core.packet_port import (
     PacketPortContext,
     PacketPortError,
@@ -26,13 +30,16 @@ from simllm.core.runtime import (
 )
 
 NATIVE_AUTHORITY = "SimllmNativeRnicSession"
-COMPOSED_CELL_FAMILIES = ("scalar", "dma")
+COMPOSED_CELL_FAMILIES = ("scalar", "dma", "rx_serialized")
 DMA_OBSERVATION_ARMS = ("host_bounce", "gpu_direct", "gpu_p2p_direct", "host_dma")
 DMA_PAYLOAD_COMPLETER_KINDS = ("host", "gpu")
+RX_SERVICE_MODES = ("serialized_packet_beats", "fluid")
+RX_READY_SEMANTICS = ("continuously_ready",)
 TIER_A_EXPECTATION_SCHEMA = "simllm-rnic-tier-a-expectations-v1"
 TIER_A_OBSERVATION_SCHEMA = "simllm-rnic-tier-a-observations-v1"
 TIER_A_OBSERVATION_SCHEMA_V2 = "simllm-rnic-tier-a-observations-v2"
 TIER_A_DMA_OBSERVATION_SCHEMA = "simllm-rnic-dma-observations-v1"
+TIER_A_RX_SERVICE_OBSERVATION_SCHEMA = "simllm-rnic-rx-service-observations-v1"
 
 
 class ComposedRnicObservationError(ValueError):
@@ -241,6 +248,135 @@ class ComposedDmaEvidence:
 
 
 @dataclass(frozen=True)
+class ComposedRxWqeTimeline:
+    """Per-WQE responder receive-service milestones distinct from transport and CQE."""
+
+    ordinal: int
+    wqe_id: int
+    first_rx_at_ps: int
+    last_rx_at_ps: int
+    first_service_debit_ps: int
+    last_service_debit_ps: int
+    rx_service_drain_span_ps: int
+    service_beat_events: int
+
+    def __post_init__(self) -> None:
+        _require(self.ordinal >= 0, "composed RX WQE ordinal must be nonnegative")
+        _require(self.wqe_id > 0, "composed RX WQE ID must be positive")
+        _require(
+            0 <= self.first_rx_at_ps <= self.last_rx_at_ps,
+            "composed RX arrival timestamps are not monotonic",
+        )
+        _require(
+            self.first_rx_at_ps
+            <= self.first_service_debit_ps
+            <= self.last_service_debit_ps,
+            "composed RX service debit timestamps are not monotonic",
+        )
+        _require(
+            self.rx_service_drain_span_ps
+            == self.last_service_debit_ps - self.first_rx_at_ps,
+            "composed RX drain span disagrees with last_service_debit_ps - first_rx_at_ps",
+        )
+        _require(
+            self.service_beat_events >= 0,
+            "composed RX service beat events must be nonnegative",
+        )
+
+
+@dataclass(frozen=True)
+class ComposedRxServiceEvidence:
+    """Validated declared receive-service config and responder drain evidence."""
+
+    cell_id: str
+    mode: str
+    effective_hardware_sha256: str
+    session_config: dict[str, Any]
+    declared_service: DeclaredRxServiceConfig | None
+    mtu_bytes: int
+    one_way_wire_ps: int
+    cqe_write_service_ps: int
+    total_service_beat_events: int
+    responder_packets_admitted: int
+    responder_wire_bytes_admitted: int
+    responder_high_watermark_bytes: int
+    responder_final_occupancy_bytes: int
+    responder_has_pending_service: bool
+    wqe_timelines: tuple[ComposedRxWqeTimeline, ...]
+
+    def __post_init__(self) -> None:
+        _require(
+            isinstance(self.cell_id, str) and bool(self.cell_id.strip()),
+            "composed RX cell_id must be nonblank",
+        )
+        _require(
+            self.mode in RX_SERVICE_MODES,
+            f"composed RX mode {self.mode!r} is unsupported",
+        )
+        _require(self.mtu_bytes > 0, "composed RX mtu_bytes must be positive")
+        _require(
+            self.one_way_wire_ps >= 0 and self.cqe_write_service_ps >= 0,
+            "composed RX wire and CQE write latencies must be nonnegative",
+        )
+        _require(
+            self.responder_final_occupancy_bytes == 0
+            and self.responder_has_pending_service is False,
+            "composed RX responder did not drain and quiesce cleanly",
+        )
+        _require(
+            self.responder_packets_admitted > 0
+            and self.responder_wire_bytes_admitted > 0,
+            "composed RX responder recorded no admitted packets",
+        )
+        try:
+            parsed_cfg = rnic_session_config_from_json(self.session_config)
+        except (TypeError, ValueError) as exc:
+            raise ComposedRnicObservationError(
+                f"composed RX session_config failed validation: {exc}"
+            ) from exc
+        _require(
+            parsed_cfg.hardware_config_sha256 == self.effective_hardware_sha256,
+            "composed RX effective_hardware_sha256 disagrees with session_config",
+        )
+        assert parsed_cfg.effective_hardware is not None
+        network_cfg = parsed_cfg.effective_hardware["network"]
+        if self.mode == "serialized_packet_beats":
+            _require(
+                isinstance(self.declared_service, DeclaredRxServiceConfig),
+                "serialized RX evidence requires DeclaredRxServiceConfig",
+            )
+            assert self.declared_service is not None
+            _require(
+                "receive_service" in network_cfg
+                and dict(network_cfg["receive_service"])
+                == self.declared_service.to_effective_hardware_dict(),
+                "composed RX declared_service disagrees with effective_hardware.network",
+            )
+            _require(
+                self.total_service_beat_events > 0
+                and self.responder_high_watermark_bytes > 0,
+                "serialized RX cell must record positive beat events and occupancy",
+            )
+            _require(
+                all(row.service_beat_events > 0 for row in self.wqe_timelines)
+                and sum(row.service_beat_events for row in self.wqe_timelines)
+                == self.total_service_beat_events,
+                "serialized RX per-WQE beat counts do not sum to total beat events",
+            )
+        else:
+            _require(
+                self.declared_service is None
+                and "receive_service" not in network_cfg,
+                "fluid RX control must omit receive_service",
+            )
+            _require(
+                self.total_service_beat_events == 0
+                and all(row.service_beat_events == 0 for row in self.wqe_timelines),
+                "fluid RX control cannot record serialized beat events",
+            )
+
+
+@dataclass(frozen=True)
 class ComposedRnicCell:
     """One exact structural fixture cell emitted by the composed producer."""
 
@@ -252,6 +388,7 @@ class ComposedRnicCell:
     network_abi_version: int = 1
     cell_family: str = "scalar"
     dma_evidence: ComposedDmaEvidence | None = None
+    rx_service_evidence: ComposedRxServiceEvidence | None = None
 
     def __post_init__(self) -> None:
         _require(self.payload_bytes > 0, "composed payload must be positive")
@@ -275,8 +412,8 @@ class ComposedRnicCell:
         )
         if self.cell_family == "scalar":
             _require(
-                self.dma_evidence is None,
-                "scalar composed cell cannot carry DMA fabric evidence",
+                self.dma_evidence is None and self.rx_service_evidence is None,
+                "scalar composed cell cannot carry DMA or RX-service evidence",
             )
             _require(
                 all(
@@ -285,7 +422,56 @@ class ComposedRnicCell:
                 ),
                 "composed WQE eligibility disagrees with doorbell service",
             )
+        elif self.cell_family == "rx_serialized":
+            _require(
+                self.dma_evidence is None,
+                "rx_serialized composed cell cannot carry DMA evidence",
+            )
+            _require(
+                self.network_abi_version == 2,
+                "rx_serialized composed cell requires NetworkPort ABI v2",
+            )
+            _require(
+                all(
+                    wqe.eligible_at_ps == self.doorbell_service_ps
+                    for wqe in self.wqes
+                ),
+                "rx_serialized WQE eligibility disagrees with doorbell service",
+            )
+            if self.rx_service_evidence is not None:
+                _require(
+                    isinstance(self.rx_service_evidence, ComposedRxServiceEvidence),
+                    "rx_service_evidence must be a ComposedRxServiceEvidence instance",
+                )
+                _require(
+                    len(self.rx_service_evidence.wqe_timelines) == len(self.wqes),
+                    "rx_service_evidence WQE timeline count disagrees with WQEs",
+                )
+                for obs_wqe, rx_wqe in zip(
+                    self.wqes, self.rx_service_evidence.wqe_timelines
+                ):
+                    _require(
+                        rx_wqe.ordinal == obs_wqe.ordinal
+                        and rx_wqe.wqe_id == obs_wqe.native_wqe_id,
+                        "rx_service_evidence WQE identity disagrees with WQE row",
+                    )
+                    if self.rx_service_evidence.mode == "serialized_packet_beats":
+                        _require(
+                            rx_wqe.first_rx_at_ps > 0
+                            and rx_wqe.first_service_debit_ps > rx_wqe.first_rx_at_ps
+                            and 0
+                            < rx_wqe.rx_service_drain_span_ps
+                            < rx_wqe.last_service_debit_ps
+                            < obs_wqe.network_finished_at_ps
+                            < obs_wqe.completed_at_ps,
+                            "serialized RX cell conflates component drain with "
+                            "transport delivery or request completion",
+                        )
         else:
+            _require(
+                self.rx_service_evidence is None,
+                "DMA composed cell cannot carry RX-service evidence",
+            )
             _require(
                 self.doorbell_service_ps == 0,
                 "composed DMA cell must carry zero scalar doorbell service",
@@ -593,6 +779,8 @@ def _parse_cell(
     }
     if cell_family == "dma":
         expected_keys |= {"cell_family", "dma_evidence"}
+    elif cell_family == "rx_serialized":
+        expected_keys |= {"cell_family", "rx_service_evidence"}
     _exact_keys(
         cell,
         expected_keys,
@@ -602,6 +790,11 @@ def _parse_cell(
         _require(
             cell["cell_family"] == "dma",
             f"{name}.cell_family must be 'dma'",
+        )
+    elif cell_family == "rx_serialized":
+        _require(
+            cell["cell_family"] == "rx_serialized",
+            f"{name}.cell_family must be 'rx_serialized'",
         )
     payload = _integer(cell["payload_bytes"], f"{name}.payload_bytes")
     rate = _integer(cell["link_rate_gbps"], f"{name}.link_rate_gbps")
@@ -698,10 +891,22 @@ def _parse_cell(
         f"{name} CQE order disagrees with native WQE order",
     )
     dma_evidence = None
+    rx_service_evidence = None
     if cell_family == "scalar":
         _require(
             all(wqe.eligible_at_ps == doorbell for wqe in wqes),
             f"{name} doorbell completion disagrees with D",
+        )
+    elif cell_family == "rx_serialized":
+        _require(
+            all(wqe.eligible_at_ps == doorbell for wqe in wqes),
+            f"{name} doorbell completion disagrees with D",
+        )
+        rx_service_evidence = _parse_rx_service_evidence(
+            cell["rx_service_evidence"],
+            f"{name}.rx_service_evidence",
+            raw_wqes=raw_wqes,
+            wqes=wqes,
         )
     else:
         _require(
@@ -727,6 +932,7 @@ def _parse_cell(
         network_abi_version,
         cell_family=cell_family,
         dma_evidence=dma_evidence,
+        rx_service_evidence=rx_service_evidence,
     )
 
 
@@ -906,6 +1112,227 @@ class ComposedRnicDmaObservations:
         except (OSError, json.JSONDecodeError) as error:
             raise ComposedRnicObservationError(
                 f"cannot read composed DMA observations {source}: {error}"
+            ) from error
+        return cls.from_json(value)
+
+
+def _parse_rx_service_evidence(
+    value: Any,
+    name: str,
+    *,
+    raw_wqes: list[Any],
+    wqes: tuple[ComposedWqeObservation, ...],
+) -> ComposedRxServiceEvidence:
+    row = _object(value, name)
+    _exact_keys(
+        row,
+        {
+            "cell_id",
+            "mode",
+            "effective_hardware_sha256",
+            "session_config",
+            "declared_service",
+            "mtu_bytes",
+            "one_way_wire_ps",
+            "cqe_write_service_ps",
+            "total_service_beat_events",
+            "responder_packets_admitted",
+            "responder_wire_bytes_admitted",
+            "responder_high_watermark_bytes",
+            "responder_final_occupancy_bytes",
+            "responder_has_pending_service",
+            "wqe_timelines",
+        },
+        name,
+    )
+    cell_id = row["cell_id"]
+    mode = row["mode"]
+    sha = row["effective_hardware_sha256"]
+    _require(isinstance(cell_id, str), f"{name}.cell_id must be a string")
+    _require(isinstance(mode, str), f"{name}.mode must be a string")
+    _require(isinstance(sha, str), f"{name}.effective_hardware_sha256 must be a string")
+    session_cfg = _object(row["session_config"], f"{name}.session_config")
+    raw_declared = row["declared_service"]
+    declared_service: DeclaredRxServiceConfig | None = None
+    if raw_declared is not None:
+        try:
+            declared_service = DeclaredRxServiceConfig.from_effective_hardware_dict(
+                raw_declared, f"{name}.declared_service"
+            )
+        except (TypeError, ValueError) as exc:
+            raise ComposedRnicObservationError(
+                f"{name}.declared_service failed validation: {exc}"
+            ) from exc
+    has_pending = row["responder_has_pending_service"]
+    _require(
+        isinstance(has_pending, bool),
+        f"{name}.responder_has_pending_service must be boolean",
+    )
+    raw_timelines = _array(row["wqe_timelines"], f"{name}.wqe_timelines")
+    _require(
+        len(raw_timelines) == len(wqes),
+        f"{name}.wqe_timelines count disagrees with cell WQEs",
+    )
+    timelines: list[ComposedRxWqeTimeline] = []
+    for index, (raw_tl, raw_wqe) in enumerate(zip(raw_timelines, raw_wqes)):
+        tl_name = f"{name}.wqe_timelines[{index}]"
+        tl = _object(raw_tl, tl_name)
+        _exact_keys(
+            tl,
+            {
+                "ordinal",
+                "wqe_id",
+                "first_rx_at_ps",
+                "last_rx_at_ps",
+                "first_service_debit_ps",
+                "last_service_debit_ps",
+                "rx_service_drain_span_ps",
+                "service_beat_events",
+            },
+            tl_name,
+        )
+        first_rx = _integer(tl["first_rx_at_ps"], f"{tl_name}.first_rx_at_ps")
+        last_rx = _integer(tl["last_rx_at_ps"], f"{tl_name}.last_rx_at_ps")
+        _require(
+            first_rx == raw_wqe["first_rx_at_ps"]
+            and last_rx == raw_wqe["last_rx_at_ps"],
+            f"{tl_name} RX boundaries disagree with WQE observation row",
+        )
+        timelines.append(
+            ComposedRxWqeTimeline(
+                ordinal=_integer(tl["ordinal"], f"{tl_name}.ordinal"),
+                wqe_id=_integer(tl["wqe_id"], f"{tl_name}.wqe_id"),
+                first_rx_at_ps=first_rx,
+                last_rx_at_ps=last_rx,
+                first_service_debit_ps=_integer(
+                    tl["first_service_debit_ps"],
+                    f"{tl_name}.first_service_debit_ps",
+                ),
+                last_service_debit_ps=_integer(
+                    tl["last_service_debit_ps"],
+                    f"{tl_name}.last_service_debit_ps",
+                ),
+                rx_service_drain_span_ps=_integer(
+                    tl["rx_service_drain_span_ps"],
+                    f"{tl_name}.rx_service_drain_span_ps",
+                ),
+                service_beat_events=_integer(
+                    tl["service_beat_events"],
+                    f"{tl_name}.service_beat_events",
+                ),
+            )
+        )
+    return ComposedRxServiceEvidence(
+        cell_id=cell_id,
+        mode=mode,
+        effective_hardware_sha256=sha,
+        session_config=session_cfg,
+        declared_service=declared_service,
+        mtu_bytes=_integer(row["mtu_bytes"], f"{name}.mtu_bytes"),
+        one_way_wire_ps=_integer(row["one_way_wire_ps"], f"{name}.one_way_wire_ps"),
+        cqe_write_service_ps=_integer(
+            row["cqe_write_service_ps"], f"{name}.cqe_write_service_ps"
+        ),
+        total_service_beat_events=_integer(
+            row["total_service_beat_events"],
+            f"{name}.total_service_beat_events",
+        ),
+        responder_packets_admitted=_integer(
+            row["responder_packets_admitted"],
+            f"{name}.responder_packets_admitted",
+        ),
+        responder_wire_bytes_admitted=_integer(
+            row["responder_wire_bytes_admitted"],
+            f"{name}.responder_wire_bytes_admitted",
+        ),
+        responder_high_watermark_bytes=_integer(
+            row["responder_high_watermark_bytes"],
+            f"{name}.responder_high_watermark_bytes",
+        ),
+        responder_final_occupancy_bytes=_integer(
+            row["responder_final_occupancy_bytes"],
+            f"{name}.responder_final_occupancy_bytes",
+        ),
+        responder_has_pending_service=has_pending,
+        wqe_timelines=tuple(timelines),
+    )
+
+
+@dataclass(frozen=True)
+class ComposedRnicRxServiceObservations:
+    """Validated lookup over coupled native declared-receive-service cells."""
+
+    cells: dict[str, ComposedRnicCell]
+    hash_records: dict[str, dict[str, Any]]
+    network_abi_version: int = 2
+
+    @classmethod
+    def from_json(cls, value: Any) -> ComposedRnicRxServiceObservations:
+        root = _object(value, "composed RX service observations")
+        _exact_keys(
+            root,
+            {"schema", "factory", "network_abi_version", "cells", "hash_records"},
+            "composed RX service observations",
+        )
+        if root.get("schema") != TIER_A_RX_SERVICE_OBSERVATION_SCHEMA:
+            raise ComposedRnicObservationError(
+                "composed RX service observations use the wrong schema"
+            )
+        _require(root.get("factory") == "htsim", "composed factory is not htsim")
+        abi_version = _integer(
+            root.get("network_abi_version"), "network_abi_version"
+        )
+        _require(
+            abi_version == 2,
+            "composed RX service observations require NetworkPort ABI v2",
+        )
+        raw_cells = _array(root.get("cells"), "cells")
+        _require(bool(raw_cells), "composed RX service observations have no cells")
+        cells: dict[str, ComposedRnicCell] = {}
+        for index, raw in enumerate(raw_cells):
+            row_obj = _object(raw, f"cells[{index}]")
+            raw_wqes = _array(row_obj.get("wqes"), f"cells[{index}].wqes")
+            _require(
+                len(raw_wqes) in {1, 2},
+                f"cells[{index}] must contain 1 or 2 WQEs",
+            )
+            cell = _parse_cell(
+                row_obj,
+                f"cells[{index}]",
+                len(raw_wqes),
+                abi_version,
+                cell_family="rx_serialized",
+            )
+            assert cell.rx_service_evidence is not None
+            cid = cell.rx_service_evidence.cell_id
+            _require(cid not in cells, f"cells repeats cell_id {cid!r}")
+            cells[cid] = cell
+        raw_hashes = _object(root.get("hash_records"), "hash_records")
+        hash_records: dict[str, dict[str, Any]] = {}
+        for key, raw_rec in raw_hashes.items():
+            rec_obj = _object(raw_rec, f"hash_records.{key}")
+            try:
+                parsed = rnic_session_config_from_json(rec_obj)
+            except (TypeError, ValueError) as exc:
+                raise ComposedRnicObservationError(
+                    f"hash_records.{key} failed session config validation: {exc}"
+                ) from exc
+            assert parsed.hardware_config_sha256 is not None
+            hash_records[key] = rec_obj
+        return cls(
+            cells=cells,
+            hash_records=hash_records,
+            network_abi_version=abi_version,
+        )
+
+    @classmethod
+    def read(cls, path: str | Path) -> ComposedRnicRxServiceObservations:
+        source = Path(path)
+        try:
+            value = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise ComposedRnicObservationError(
+                f"cannot read composed RX service observations {source}: {error}"
             ) from error
         return cls.from_json(value)
 
@@ -1132,12 +1559,17 @@ __all__ = [
     "COMPOSED_CELL_FAMILIES",
     "NATIVE_AUTHORITY",
     "TIER_A_DMA_OBSERVATION_SCHEMA",
+    "TIER_A_RX_SERVICE_OBSERVATION_SCHEMA",
     "ComposedDmaEvidence",
     "ComposedRnicCell",
     "ComposedRnicDmaObservations",
     "ComposedRnicObservationError",
     "ComposedRnicObservations",
+    "ComposedRnicRxServiceObservations",
     "ComposedRnicSession",
+    "ComposedRxServiceEvidence",
+    "ComposedRxWqeTimeline",
     "ComposedWqeObservation",
+    "DeclaredRxServiceConfig",
     "invoke_composed_tier_a_producer",
 ]

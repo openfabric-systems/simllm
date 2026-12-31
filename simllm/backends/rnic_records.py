@@ -255,6 +255,54 @@ class RnicWqeAuthority(enum.Enum):
 
 
 @dataclass(frozen=True)
+class DeclaredRxServiceConfig:
+    """Explicit declared receive-serializer geometry for strict RNIC sessions."""
+
+    beat_bytes: int
+    period_ps: int
+    phase_ps: int
+    token_capacity_bytes: int
+    drain_bps: int
+    ingress_bytes: int = 0
+    ready_semantics: str = "continuously_ready"
+    mode: str = "serialized_packet_beats"
+
+    def __post_init__(self) -> None:
+        _receive_service_dict(
+            {
+                "beat_bytes": self.beat_bytes,
+                "drain_bps": self.drain_bps,
+                "ingress_bytes": self.ingress_bytes,
+                "mode": self.mode,
+                "period_ps": self.period_ps,
+                "phase_ps": self.phase_ps,
+                "ready_semantics": self.ready_semantics,
+                "token_capacity_bytes": self.token_capacity_bytes,
+            },
+            "DeclaredRxServiceConfig",
+        )
+
+    def to_effective_hardware_dict(self) -> dict[str, Any]:
+        return {
+            "beat_bytes": self.beat_bytes,
+            "drain_bps": self.drain_bps,
+            "ingress_bytes": self.ingress_bytes,
+            "mode": self.mode,
+            "period_ps": self.period_ps,
+            "phase_ps": self.phase_ps,
+            "ready_semantics": self.ready_semantics,
+            "token_capacity_bytes": self.token_capacity_bytes,
+        }
+
+    @classmethod
+    def from_effective_hardware_dict(
+        cls, value: Any, path: str = "network.receive_service"
+    ) -> DeclaredRxServiceConfig:
+        parsed = _receive_service_dict(value, path)
+        return cls(**parsed)
+
+
+@dataclass(frozen=True)
 class RnicSessionConfigRecord:
     session_id: str
     hardware_mode: RnicHardwareMode
@@ -907,17 +955,16 @@ def _effective_hardware_v1(value: Any, path: str) -> dict[str, Any]:
         _fields(dma, f"{path}.dma", required={"enabled"})
         dma_value = {"enabled": False}
 
-    module_values: dict[str, dict[str, bool]] = {}
-    for name in ("network", "qpc"):
-        module = _object(obj[name], f"{path}.{name}")
-        _fields(module, f"{path}.{name}", required={"enabled"})
-        module_values[name] = {
-            "enabled": _boolean(module["enabled"], f"{path}.{name}.enabled")
-        }
+    network_value = _network_module(obj["network"], f"{path}.network")
+    qpc_module = _object(obj["qpc"], f"{path}.qpc")
+    _fields(qpc_module, f"{path}.qpc", required={"enabled"})
+    qpc_value = {
+        "enabled": _boolean(qpc_module["enabled"], f"{path}.qpc.enabled")
+    }
 
     work_queue = _object(obj["work_queue"], f"{path}.work_queue")
     queue_fields = {"cq_depth", "scheduler_service_ps", "sq_depth"}
-    if module_values["qpc"]["enabled"]:
+    if qpc_value["enabled"]:
         queue_fields.add("qpc_lookup_service_ps")
     if not dma_enabled:
         queue_fields.update(
@@ -940,11 +987,99 @@ def _effective_hardware_v1(value: Any, path: str) -> dict[str, Any]:
             )
     return {
         "dma": dma_value,
-        "network": module_values["network"],
-        "qpc": module_values["qpc"],
+        "network": network_value,
+        "qpc": qpc_value,
         "schema": schema,
         "work_queue": queue_value,
     }
+
+
+_RX_BYTE_CREDIT_DENOMINATOR = 8_000_000_000_000
+
+
+def _receive_service_dict(value: Any, path: str) -> dict[str, Any]:
+    svc = _object(value, path)
+    _fields(
+        svc,
+        path,
+        required={
+            "beat_bytes",
+            "drain_bps",
+            "ingress_bytes",
+            "mode",
+            "period_ps",
+            "phase_ps",
+            "ready_semantics",
+            "token_capacity_bytes",
+        },
+    )
+    mode = _string(svc["mode"], f"{path}.mode")
+    _validate_native_json_string(mode, f"{path}.mode")
+    if mode != "serialized_packet_beats":
+        raise ValueError(
+            f"{path}.mode: expected 'serialized_packet_beats', got {mode!r}"
+        )
+    ready = _string(svc["ready_semantics"], f"{path}.ready_semantics")
+    _validate_native_json_string(ready, f"{path}.ready_semantics")
+    if ready != "continuously_ready":
+        raise ValueError(
+            f"{path}.ready_semantics: unsupported ready semantics {ready!r}"
+        )
+    beat_bytes = _native_uint(svc["beat_bytes"], f"{path}.beat_bytes", minimum=1)
+    drain_bps = _native_uint(svc["drain_bps"], f"{path}.drain_bps", minimum=1)
+    ingress_bytes = _native_uint(
+        svc["ingress_bytes"], f"{path}.ingress_bytes", minimum=0
+    )
+    period_ps = _native_uint(
+        svc["period_ps"], f"{path}.period_ps", minimum=1, maximum=_INT64_MAX
+    )
+    phase_ps = _native_uint(
+        svc["phase_ps"], f"{path}.phase_ps", minimum=0, maximum=_INT64_MAX
+    )
+    if phase_ps >= period_ps:
+        raise ValueError(f"{path}.phase_ps: must be strictly below period_ps")
+    token_capacity_bytes = _native_uint(
+        svc["token_capacity_bytes"], f"{path}.token_capacity_bytes", minimum=0
+    )
+    if token_capacity_bytes < beat_bytes:
+        raise ValueError(
+            f"{path}.token_capacity_bytes: must hold at least one beat"
+        )
+    if token_capacity_bytes > _UINT64_MAX // _RX_BYTE_CREDIT_DENOMINATOR:
+        raise ValueError(
+            f"{path}.token_capacity_bytes: overflows 64-bit credit domain"
+        )
+    cap = token_capacity_bytes * _RX_BYTE_CREDIT_DENOMINATOR
+    if drain_bps > (_UINT64_MAX - cap) // period_ps:
+        raise ValueError(
+            f"{path}.drain_bps: overflows 64-bit per-period credit refill"
+        )
+    return {
+        "beat_bytes": beat_bytes,
+        "drain_bps": drain_bps,
+        "ingress_bytes": ingress_bytes,
+        "mode": mode,
+        "period_ps": period_ps,
+        "phase_ps": phase_ps,
+        "ready_semantics": ready,
+        "token_capacity_bytes": token_capacity_bytes,
+    }
+
+
+def _network_module(value: Any, path: str) -> dict[str, Any]:
+    module = _object(value, path)
+    _fields(module, path, required={"enabled"}, optional={"receive_service"})
+    enabled = _boolean(module["enabled"], f"{path}.enabled")
+    result: dict[str, Any] = {"enabled": enabled}
+    if "receive_service" in module:
+        if not enabled:
+            raise ValueError(
+                f"{path}.receive_service: requires network.enabled to be true"
+            )
+        result["receive_service"] = _receive_service_dict(
+            module["receive_service"], f"{path}.receive_service"
+        )
+    return result
 
 
 def _native_module(value: Any, path: str) -> dict[str, bool]:
@@ -1656,7 +1791,7 @@ def _effective_hardware_v2_v3(value: Any, path: str) -> dict[str, Any]:
     if submission_schema:
         root_fields.add("submission")
     _fields(obj, path, required=root_fields)
-    network = _native_module(obj["network"], f"{path}.network")
+    network = _network_module(obj["network"], f"{path}.network")
     qpc = _native_module(obj["qpc"], f"{path}.qpc")
     submission = (
         _submission(obj["submission"], f"{path}.submission")
@@ -1789,6 +1924,17 @@ def _effective_hardware(value: Any, path: str) -> dict[str, Any]:
     ):
         return _effective_hardware_v2_v3(value, path)
     return _effective_hardware_v1(value, path)
+
+
+def validate_effective_hardware_config(
+    value: Any,
+) -> tuple[Mapping[str, Any], str]:
+    """Validate canonical effective-hardware JSON and return frozen dict + SHA-256."""
+
+    _validate_native_json_value(value, "effective_hardware")
+    parsed = _effective_hardware(value, "effective_hardware")
+    digest = hashlib.sha256(_canonical_json(parsed)).hexdigest()
+    return _freeze_json(parsed), digest
 
 
 def _config_identity(

@@ -1,0 +1,454 @@
+{
+  "schema": "simllm-rnic-rx-service-projection-results-v1",
+  "study": "rnic_rx_service_projection_v1",
+  "tasks": [
+    "BACK-76"
+  ],
+  "verdict": "PASS",
+  "void": false,
+  "calibration_claim": false,
+  "freeze_commit": "1648e456e01eefcecadc9c509c376f42aa454613",
+  "evaluated_commit": "2c0d66cfd722371432c910e1b22f925c1e9e39e4",
+  "expectations_sha256": "2b3a1559a0c5b50dabca29df3693a2410ded84dd60abbbdbe7a9165aa1abf7d9",
+  "expectations_md_sha256": "d03366e4a61b213ccd28666e0143b8b31dd79c492c7a43b927d38ad3d336e8c1",
+  "observations_sha256": "4833ce3cfcefd9982fc32d47cd1255dbfed255179d20096972c945f6999f1d42",
+  "native_ctest": {
+    "release": {
+      "passed": 17,
+      "failed": 0,
+      "total": 17
+    },
+    "debug": {
+      "passed": 17,
+      "failed": 0,
+      "total": 17
+    }
+  },
+  "summary": {
+    "fatal_guards_held": "6/6",
+    "exact_oracles_passed": "5/5",
+    "prospective_behavioral_passed": "4/4",
+    "refusal_controls_passed": "8/8"
+  },
+  "fatal_guards": {
+    "G1_pre_registration_integrity_and_external_output": true,
+    "G2_native_werror_build_and_ctest_pass": true,
+    "G3_locked_files_and_absent_selection_compatibility": true,
+    "G4_cpp_python_effective_hardware_schema_and_hash_parity": true,
+    "G5_sole_native_authority_and_endpoint_quiescence": true,
+    "G6_component_drain_distinct_from_transport_and_request_completion": true
+  },
+  "exact_oracles": {
+    "E1_absent_selection_byte_identity": true,
+    "E2_effective_hardware_hash_sensitivity": true,
+    "E3_single_85b_wire_packet_closed_form": true,
+    "E4_token_capacity_binding_separation": true,
+    "E5_two_wqe_fifo_decomposition_and_hol_queuing": true
+  },
+  "prospective_behavioral": {
+    "B1_width_by_rate_16pkt_request_sweep": true,
+    "B2_period_by_width_16pkt_request_sweep": true,
+    "B3_sub_period_phase_sweep": true,
+    "B4_multi_request_mixed_prefill_decode_session": true
+  },
+  "refusal_controls": {
+    "R1_unsupported_ready_semantics_rejected": true,
+    "R2_invalid_mode_or_disabled_network_receive_service_rejected": true,
+    "R3_invalid_geometry_and_credit_overflow_rejected": true,
+    "R4_native_device_abi1_or_unpacketized_receive_service_rejected": true,
+    "R5_conflated_component_drain_or_hash_mismatch_observation_rejected": true,
+    "R6_non_native_authority_or_unquiesced_endpoint_rejected": true,
+    "R7_session_wqe_count_or_payload_mismatch_aborted_without_commit": true,
+    "R8_malformed_canonical_json_fields_rejected": true
+  },
+  "measurements": {
+    "E1_absent_selection": {
+      "disabled_rx_sha256": "ac1891fff47ddc117195c5ea34e4b52a3ee8fdaedd61c6422fd85c5ce6c62de2",
+      "fluid_rx_sha256": "ac1891fff47ddc117195c5ea34e4b52a3ee8fdaedd61c6422fd85c5ce6c62de2",
+      "max_metric_delta_ps": 0
+    },
+    "E2_hashes": {
+      "baseline": "e606b1208fee1c1ef37dda357796c703908a55dc9a25854ead0b3d59d4445c1d",
+      "beat_bytes_128": "97180df81a1951666435716410a11d1a081e4f8f2aa14b57ac561b9fe6cc7f7d",
+      "disabled_rx": "ac1891fff47ddc117195c5ea34e4b52a3ee8fdaedd61c6422fd85c5ce6c62de2",
+      "drain_bps_96p6g": "893d1d7caa62aab2b8d5e82b4e4dc31eb5ff461cd7d91b354c8a17b311efde9a",
+      "fluid_rx": "ac1891fff47ddc117195c5ea34e4b52a3ee8fdaedd61c6422fd85c5ce6c62de2",
+      "ingress_bytes_16384": "b1bcb472ecc52080fc777706b22306e92b8ac851c75cc30ccdded4fd19dd7f20",
+      "period_ps_10000": "212a7ebd5d02b49d2bfb06b6cbe06b659db2b2147d1086108cd88dc16c2871b7",
+      "phase_ps_1250": "cf91773182c298dfcbaa4396a323fd101e4671fe2da1c3404975e4c250c58074",
+      "token_capacity_bytes_128": "503149a2de8774370b422731778333ab23fe162b61fa06d9055b30216d0bac11"
+    },
+    "E3_single_packet_grid": [
+      {
+        "beat_bytes": 64,
+        "drain_bps": 40000000000,
+        "service_beat_events": 2,
+        "first_rx_at_ps": 6200,
+        "first_service_debit_ps": 17500,
+        "last_service_debit_ps": 22500,
+        "rx_service_drain_span_ps": 16300,
+        "terminal_at_ps": 24300,
+        "completed_at_ps": 25300,
+        "ttft_ps": 25300,
+        "tpot_ps": 25300,
+        "token_completion_times_ps": [
+          32300,
+          57600,
+          82900
+        ]
+      },
+      {
+        "beat_bytes": 64,
+        "drain_bps": 96600000000,
+        "service_beat_events": 2,
+        "first_rx_at_ps": 6200,
+        "first_service_debit_ps": 12500,
+        "last_service_debit_ps": 17500,
+        "rx_service_drain_span_ps": 11300,
+        "terminal_at_ps": 19300,
+        "completed_at_ps": 20300,
+        "ttft_ps": 20300,
+        "tpot_ps": 20300,
+        "token_completion_times_ps": [
+          27300,
+          47600,
+          67900
+        ]
+      },
+      {
+        "beat_bytes": 64,
+        "drain_bps": 160000000000,
+        "service_beat_events": 2,
+        "first_rx_at_ps": 6200,
+        "first_service_debit_ps": 7500,
+        "last_service_debit_ps": 12500,
+        "rx_service_drain_span_ps": 6300,
+        "terminal_at_ps": 14300,
+        "completed_at_ps": 15300,
+        "ttft_ps": 15300,
+        "tpot_ps": 15300,
+        "token_completion_times_ps": [
+          22300,
+          37600,
+          52900
+        ]
+      },
+      {
+        "beat_bytes": 128,
+        "drain_bps": 40000000000,
+        "service_beat_events": 1,
+        "first_rx_at_ps": 6200,
+        "first_service_debit_ps": 22500,
+        "last_service_debit_ps": 22500,
+        "rx_service_drain_span_ps": 16300,
+        "terminal_at_ps": 24300,
+        "completed_at_ps": 25300,
+        "ttft_ps": 25300,
+        "tpot_ps": 25300,
+        "token_completion_times_ps": [
+          32300,
+          57600,
+          82900
+        ]
+      },
+      {
+        "beat_bytes": 128,
+        "drain_bps": 96600000000,
+        "service_beat_events": 1,
+        "first_rx_at_ps": 6200,
+        "first_service_debit_ps": 12500,
+        "last_service_debit_ps": 12500,
+        "rx_service_drain_span_ps": 6300,
+        "terminal_at_ps": 14300,
+        "completed_at_ps": 15300,
+        "ttft_ps": 15300,
+        "tpot_ps": 15300,
+        "token_completion_times_ps": [
+          22300,
+          37600,
+          52900
+        ]
+      },
+      {
+        "beat_bytes": 128,
+        "drain_bps": 160000000000,
+        "service_beat_events": 1,
+        "first_rx_at_ps": 6200,
+        "first_service_debit_ps": 7500,
+        "last_service_debit_ps": 7500,
+        "rx_service_drain_span_ps": 1300,
+        "terminal_at_ps": 9300,
+        "completed_at_ps": 10300,
+        "ttft_ps": 10300,
+        "tpot_ps": 10300,
+        "token_completion_times_ps": [
+          17300,
+          27600,
+          37900
+        ]
+      }
+    ],
+    "E4_token_capacity": {
+      "wide_token_capacity": {
+        "token_capacity_bytes": 4224,
+        "service_beat_events": 32,
+        "first_rx_at_ps": 166640,
+        "first_service_debit_ps": 172500,
+        "last_service_debit_ps": 367500,
+        "rx_service_drain_span_ps": 200860,
+        "terminal_at_ps": 369300,
+        "completed_at_ps": 370300,
+        "ttft_ps": 370300,
+        "tpot_ps": 370300
+      },
+      "binding_token_capacity": {
+        "token_capacity_bytes": 128,
+        "service_beat_events": 32,
+        "first_rx_at_ps": 166640,
+        "first_service_debit_ps": 172500,
+        "last_service_debit_ps": 482500,
+        "rx_service_drain_span_ps": 315860,
+        "terminal_at_ps": 484300,
+        "completed_at_ps": 485300,
+        "ttft_ps": 485300,
+        "tpot_ps": 485300
+      },
+      "ttft_delta_ps": 115000,
+      "tpot_delta_ps": 115000
+    },
+    "E5_two_wqe_fifo": {
+      "w128": {
+        "beat_bytes": 128,
+        "total_beat_events": 32,
+        "wqes": [
+          {
+            "ordinal": 0,
+            "first_rx_at_ps": 6200,
+            "last_rx_at_ps": 57200,
+            "first_service_debit_ps": 7500,
+            "last_service_debit_ps": 82500,
+            "rx_service_drain_span_ps": 76300,
+            "terminal_at_ps": 84300,
+            "completed_at_ps": 85300
+          },
+          {
+            "ordinal": 1,
+            "first_rx_at_ps": 60600,
+            "last_rx_at_ps": 111600,
+            "first_service_debit_ps": 87500,
+            "last_service_debit_ps": 162500,
+            "rx_service_drain_span_ps": 101900,
+            "terminal_at_ps": 164300,
+            "completed_at_ps": 165300
+          }
+        ]
+      },
+      "w64": {
+        "beat_bytes": 64,
+        "total_beat_events": 64,
+        "wqes": [
+          {
+            "ordinal": 0,
+            "first_rx_at_ps": 6200,
+            "last_rx_at_ps": 57200,
+            "first_service_debit_ps": 7500,
+            "last_service_debit_ps": 162500,
+            "rx_service_drain_span_ps": 156300,
+            "terminal_at_ps": 164300,
+            "completed_at_ps": 165300
+          },
+          {
+            "ordinal": 1,
+            "first_rx_at_ps": 60600,
+            "last_rx_at_ps": 111600,
+            "first_service_debit_ps": 167500,
+            "last_service_debit_ps": 322500,
+            "rx_service_drain_span_ps": 261900,
+            "terminal_at_ps": 324300,
+            "completed_at_ps": 325300
+          }
+        ]
+      }
+    },
+    "B1_width_by_rate_16pkt": [
+      {
+        "beat_bytes": 64,
+        "drain_bps": 40000000000,
+        "service_beat_events": 32,
+        "rx_service_drain_span_ps": 271300,
+        "terminal_at_ps": 279300,
+        "completed_at_ps": 280300,
+        "ttft_ps": 280300,
+        "tpot_ps": 280300
+      },
+      {
+        "beat_bytes": 64,
+        "drain_bps": 96600000000,
+        "service_beat_events": 32,
+        "rx_service_drain_span_ps": 161300,
+        "terminal_at_ps": 169300,
+        "completed_at_ps": 170300,
+        "ttft_ps": 170300,
+        "tpot_ps": 170300
+      },
+      {
+        "beat_bytes": 64,
+        "drain_bps": 160000000000,
+        "service_beat_events": 32,
+        "rx_service_drain_span_ps": 156300,
+        "terminal_at_ps": 164300,
+        "completed_at_ps": 165300,
+        "ttft_ps": 165300,
+        "tpot_ps": 165300
+      },
+      {
+        "beat_bytes": 128,
+        "drain_bps": 40000000000,
+        "service_beat_events": 16,
+        "rx_service_drain_span_ps": 271300,
+        "terminal_at_ps": 279300,
+        "completed_at_ps": 280300,
+        "ttft_ps": 280300,
+        "tpot_ps": 280300
+      },
+      {
+        "beat_bytes": 128,
+        "drain_bps": 96600000000,
+        "service_beat_events": 16,
+        "rx_service_drain_span_ps": 111300,
+        "terminal_at_ps": 119300,
+        "completed_at_ps": 120300,
+        "ttft_ps": 120300,
+        "tpot_ps": 120300
+      },
+      {
+        "beat_bytes": 128,
+        "drain_bps": 160000000000,
+        "service_beat_events": 16,
+        "rx_service_drain_span_ps": 76300,
+        "terminal_at_ps": 84300,
+        "completed_at_ps": 85300,
+        "ttft_ps": 85300,
+        "tpot_ps": 85300
+      }
+    ],
+    "B2_period_by_width_16pkt": [
+      {
+        "period_ps": 5000,
+        "beat_bytes": 64,
+        "service_beat_events": 32,
+        "rx_service_drain_span_ps": 156300,
+        "terminal_at_ps": 164300,
+        "completed_at_ps": 165300,
+        "ttft_ps": 165300,
+        "tpot_ps": 165300
+      },
+      {
+        "period_ps": 5000,
+        "beat_bytes": 128,
+        "service_beat_events": 16,
+        "rx_service_drain_span_ps": 76300,
+        "terminal_at_ps": 84300,
+        "completed_at_ps": 85300,
+        "ttft_ps": 85300,
+        "tpot_ps": 85300
+      },
+      {
+        "period_ps": 10000,
+        "beat_bytes": 64,
+        "service_beat_events": 32,
+        "rx_service_drain_span_ps": 316300,
+        "terminal_at_ps": 324300,
+        "completed_at_ps": 325300,
+        "ttft_ps": 325300,
+        "tpot_ps": 325300
+      },
+      {
+        "period_ps": 10000,
+        "beat_bytes": 128,
+        "service_beat_events": 16,
+        "rx_service_drain_span_ps": 156300,
+        "terminal_at_ps": 164300,
+        "completed_at_ps": 165300,
+        "ttft_ps": 165300,
+        "tpot_ps": 165300
+      }
+    ],
+    "B3_phase_sweep": [
+      {
+        "phase_ps": 1250,
+        "last_service_debit_ps": 6250,
+        "rx_service_drain_span_ps": 50,
+        "terminal_at_ps": 8050,
+        "completed_at_ps": 9050,
+        "ttft_ps": 9050,
+        "tpot_ps": 9050
+      },
+      {
+        "phase_ps": 2500,
+        "last_service_debit_ps": 7500,
+        "rx_service_drain_span_ps": 1300,
+        "terminal_at_ps": 9300,
+        "completed_at_ps": 10300,
+        "ttft_ps": 10300,
+        "tpot_ps": 10300
+      },
+      {
+        "phase_ps": 3750,
+        "last_service_debit_ps": 8750,
+        "rx_service_drain_span_ps": 2550,
+        "terminal_at_ps": 10550,
+        "completed_at_ps": 11550,
+        "ttft_ps": 11550,
+        "tpot_ps": 11550
+      },
+      {
+        "phase_ps": 0,
+        "last_service_debit_ps": 10000,
+        "rx_service_drain_span_ps": 3800,
+        "terminal_at_ps": 11800,
+        "completed_at_ps": 12800,
+        "ttft_ps": 12800,
+        "tpot_ps": 12800
+      }
+    ],
+    "B4_multi_request_session": {
+      "fluid_absent": {
+        "step_latencies_ps": [
+          134400,
+          137400,
+          122400,
+          122400
+        ],
+        "req_a_ttft_ps": 134400,
+        "req_a_tpot_ps": 127400,
+        "req_b_ttft_ps": 137400,
+        "req_b_tpot_ps": 122400
+      },
+      "serialized_w128_160g": {
+        "step_latencies_ps": [
+          185300,
+          188300,
+          173300,
+          173300
+        ],
+        "req_a_ttft_ps": 185300,
+        "req_a_tpot_ps": 178300,
+        "req_b_ttft_ps": 188300,
+        "req_b_tpot_ps": 173300
+      },
+      "serialized_w64_160g": {
+        "step_latencies_ps": [
+          345300,
+          348300,
+          333300,
+          333300
+        ],
+        "req_a_ttft_ps": 345300,
+        "req_a_tpot_ps": 338300,
+        "req_b_ttft_ps": 348300,
+        "req_b_tpot_ps": 333300
+      }
+    }
+  }
+}

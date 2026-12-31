@@ -102,12 +102,18 @@ backend submodules.
   unattributed single-device records stay byte-identical (BACK-50). The
   reusable bypass checker guards the full reference input tuple and compares
   the four frozen behavioral artifact classes byte for byte.
-- `RnicRxServiceConfig` and additive `rnic_cm_create_with_rx_service` select
-  original fluid ingress or declared packet-aligned service. Immutable public
-  width, clock period/phase and token capacity select one occupancy/admission
-  authority. Only continuously ready service is accepted. Original facade ABI1
-  layouts and default CX5 semantics remain unchanged. Framework configuration
-  and request metric propagation are BACK-76.
+- `RnicRxServiceConfig`, additive `rnic_cm_create_with_rx_service`,
+  `DeclaredRxServiceConfig`, and `ComposedRnicRxServiceObservations` select
+  original fluid ingress or declared packet-aligned service and carry selected
+  native receive events into `StepResult`, TTFT and TPOT (BACK-76,
+  [rnic_rx_service_projection_v1](../../examples/rnic_rx_service_projection_v1/RESULTS.md)).
+  Immutable public width, clock period and phase, token capacity, drain rate and
+  ingress bound are projected into `effective_hardware.network.receive_service`
+  only when `SerializedPacketBeats` is selected, preserving all fluid and
+  disabled-receive configuration hashes, traces and request metrics byte for
+  byte. Only continuously ready service is accepted, and component drain time
+  remains strictly distinct from transport delivery and request completion.
+  Original facade ABI1 layouts and default CX5 semantics remain unchanged.
 - `simllm/rnic/scheduled_collective_cmodel.h` exposes an additive `extern "C"`
   and C++17 cycle-level model for schedule-driven packetized collectives,
   bit-8-striped dual-endpoint PCIe DMA bridges, full-duplex PCIe BAR
@@ -1017,15 +1023,16 @@ arithmetic controls preserve public occupancy after partial service failures.
 Original facade ABI1 layouts, receive results/counters and packetized transmit
 results/replay traces are identical across the older vendor pin, upstream base
 and the optional-service checkpoint. This is component evidence with declared
-geometry; it does not replace measured CX5 fluid calibration. BACK-76 owns
-framework selection and request TTFT/TPOT propagation.
+geometry; it does not replace measured CX5 fluid calibration.
 The [atomic-successor study](../../examples/rnic_rx_atomic_successor_v1/RESULTS.md)
 qualifies earned-credit transfer only on actual same-timestamp admission and
 clears it over every positive empty interval. Native and facade controls
 preserve service-before-admission, strict later-clock eligibility, monotone
 off-grid timestamps, finite-horizon errors and original Fluid ABI/trace results.
-This is native receive-service component evidence; framework selection and
-request-level metrics remain BACK-76.
+The [receive-service framework projection study](../../examples/rnic_rx_service_projection_v1/RESULTS.md)
+exposes that geometry through strict effective-hardware and session records and
+projects coupled native responder drain events into `StepResult`, TTFT and TPOT
+(closing BACK-76).
 
 
 The [live peer packet study](../../examples/local_peer_packet_runtime_v1/RESULTS.md) establishes the shared packet vocabulary and
@@ -1664,6 +1671,26 @@ functions, `17` flat structs, `74` named counters) expose `roce_slow_restart`,
 (timer + transmitted wire-byte) recovery (`5.23` and `8.76 ms` first `30%` cut
 and `445.0 ms` `95%` recovery within `[437, 457] ms`).
 
+BACK-76 closed via
+[rnic_rx_service_projection_v1](../../examples/rnic_rx_service_projection_v1/RESULTS.md).
+Native `renderEffectiveHardwareConfigJson` and `validateEffectiveHardwareJson`
+and Python `DeclaredRxServiceConfig`, `validate_effective_hardware_config` and
+`rnic_session_config_from_json` project shape-dependent
+`effective_hardware.network.receive_service` (`beat_bytes`, `drain_bps`,
+`ingress_bytes`, `mode="serialized_packet_beats"`, `period_ps`, `phase_ps`,
+`ready_semantics="continuously_ready"`, `token_capacity_bytes`) across `v1`,
+`v2` and `v3` schemas with exact 1-to-1 C++ and Python SHA-256 parity while
+omitting `receive_service` whenever `Fluid` or disabled receive is selected so
+every accepted configuration hash, packet trace and request metric stays
+byte-identical (`0 ps` delta). Coupled native requester and responder
+`RnicDevice` endpoints under sole `SimllmNativeRnicSession` structural authority
+project responder beat-drain completion through `ComposedRnicRxServiceObservations`
+and `ComposedRnicSession` into `CoarseDeviceRuntime` and `CompletionReducer`
+(`StepResult`, TTFT and TPOT) across width, drain-rate, period, phase,
+token-capacity and multi-request mixed prefill-decode sweeps while enforcing
+strict separation between component drain (`rx_service_drain_span_ps`),
+transport delivery (`terminal_at_ps`), and request completion (`completed_at_ps`).
+
 ## Open tasks
 
 Every task is labeled `(Category; priority; difficulty)`. P0 is a correctness,
@@ -1793,17 +1820,6 @@ created" statement stands and refers to different, never-registered work.
 
 ### Completeness
 
-- BACK-76 (Completeness; P2; M): expose declared receive service geometry
-  through the framework's strict effective-hardware/session configuration and
-  carry selected native receive events into `StepResult`, TTFT and TPOT. The
-  native serializer and additive C facade are qualified by the 36-row component
-  study; framework selection is absent. Acceptance: select width, period, phase,
-  token capacity and supported ready semantics explicitly with one retained
-  native authority, reject unsupported combinations, and vary width and rate in
-  a request-level study with independently derived service directions. Absent
-  selection preserves original configuration hashes, traces and request metrics
-  byte for byte. Component drain time remains distinct from transport delivery
-  and request completion.
 - BACK-74 (Completeness; P1; L): extend the native NVSwitch model from
   crossbar grants to switch queue and credit ownership through the existing
   `NvlinkCausalEngine`, `NvlinkPhysicalBinding` and neutral packet-port

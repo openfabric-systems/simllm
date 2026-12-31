@@ -803,6 +803,85 @@ void validateModule(
         effectiveField(module, "enabled"), field));
 }
 
+void validateNetworkModule(const EffectiveJsonValue& value) {
+    constexpr std::uint64_t kRxByteCreditDenominator =
+        UINT64_C(8000000000000);
+    const EffectiveJsonObject& module = effectiveObject(value, "network");
+    requireEffectiveFields(module, {"enabled"}, {"receive_service"});
+    const bool enabled = effectiveBoolean(
+        effectiveField(module, "enabled"), "network enabled");
+    const auto service_it = module.find("receive_service");
+    if (service_it == module.end()) {
+        return;
+    }
+    if (!enabled) {
+        invalidEffectiveHardware(
+            "network.receive_service requires network.enabled");
+    }
+    const EffectiveJsonObject& service = effectiveObject(
+        service_it->second, "network.receive_service");
+    requireEffectiveFields(
+        service,
+        {"beat_bytes", "drain_bps", "ingress_bytes", "mode",
+         "period_ps", "phase_ps", "ready_semantics",
+         "token_capacity_bytes"});
+    const std::string& mode = effectiveString(
+        effectiveField(service, "mode"), "network.receive_service.mode");
+    if (mode != "serialized_packet_beats") {
+        invalidEffectiveHardware(
+            "network.receive_service.mode must be serialized_packet_beats");
+    }
+    const std::string& ready = effectiveString(
+        effectiveField(service, "ready_semantics"),
+        "network.receive_service.ready_semantics");
+    if (ready != "continuously_ready") {
+        invalidEffectiveHardware(
+            "network.receive_service.ready_semantics is unsupported");
+    }
+    const std::uint64_t beat_bytes = effectiveInteger(
+        effectiveField(service, "beat_bytes"),
+        "network.receive_service.beat_bytes");
+    requirePositive(beat_bytes, "network.receive_service.beat_bytes");
+    const std::uint64_t drain_bps = effectiveInteger(
+        effectiveField(service, "drain_bps"),
+        "network.receive_service.drain_bps");
+    requirePositive(drain_bps, "network.receive_service.drain_bps");
+    static_cast<void>(effectiveInteger(
+        effectiveField(service, "ingress_bytes"),
+        "network.receive_service.ingress_bytes"));
+    const std::uint64_t period_ps = effectiveInteger(
+        effectiveField(service, "period_ps"),
+        "network.receive_service.period_ps");
+    requirePositive(period_ps, "network.receive_service.period_ps");
+    requireTimestamp(period_ps, "network.receive_service.period_ps");
+    const std::uint64_t phase_ps = effectiveInteger(
+        effectiveField(service, "phase_ps"),
+        "network.receive_service.phase_ps");
+    requireTimestamp(phase_ps, "network.receive_service.phase_ps");
+    if (phase_ps >= period_ps) {
+        invalidEffectiveHardware(
+            "network.receive_service.phase_ps must be below period_ps");
+    }
+    const std::uint64_t token_capacity_bytes = effectiveInteger(
+        effectiveField(service, "token_capacity_bytes"),
+        "network.receive_service.token_capacity_bytes");
+    if (token_capacity_bytes < beat_bytes) {
+        invalidEffectiveHardware(
+            "network.receive_service.token_capacity_bytes must hold one beat");
+    }
+    const std::uint64_t max_u64 = std::numeric_limits<std::uint64_t>::max();
+    if (token_capacity_bytes > max_u64 / kRxByteCreditDenominator) {
+        invalidEffectiveHardware(
+            "network.receive_service.token_capacity_bytes overflows credits");
+    }
+    const std::uint64_t cap =
+        token_capacity_bytes * kRxByteCreditDenominator;
+    if (drain_bps > (max_u64 - cap) / period_ps) {
+        invalidEffectiveHardware(
+            "network.receive_service.drain_bps overflows clock refill");
+    }
+}
+
 struct ValidatedSubmission {
     std::string producer_shape;
     std::string queue_endpoint;
@@ -1451,7 +1530,7 @@ void validateEffectiveHardwareJson(std::string_view bytes) {
             hardware,
             {"dma", "network", "qpc", "schema", "work_queue"});
     }
-    validateModule(effectiveField(hardware, "network"), "network");
+    validateNetworkModule(effectiveField(hardware, "network"));
     validateModule(effectiveField(hardware, "qpc"), "qpc");
     const EffectiveJsonObject& qpc = effectiveObject(
         effectiveField(hardware, "qpc"), "qpc");
@@ -2369,9 +2448,35 @@ std::string renderEffectiveHardwareConfigJson(const RnicDevice& device) {
         }
         dma.emplace_back("work_queue", pcieBindingJson(*binding));
     }
+    JsonFields network_fields{
+        {"enabled", jsonBoolean(config.network.enabled)}};
+    if (config.network.enabled && config.network.receive.enabled
+        && config.network.receive.service.mode
+            == RnicRxServiceMode::SerializedPacketBeats) {
+        const RnicRxPipelineConfig& rx = config.network.receive;
+        const RnicRxServiceConfig& svc = rx.service;
+        if (svc.ready != RnicRxReadySemantics::ContinuouslyReady) {
+            throw std::logic_error(
+                "constructed RNIC device has unsupported receive ready "
+                "semantics");
+        }
+        network_fields.emplace_back(
+            "receive_service",
+            jsonObject({
+                {"beat_bytes", jsonInteger(svc.beat_bytes)},
+                {"drain_bps", jsonInteger(rx.drain_bps)},
+                {"ingress_bytes", jsonInteger(rx.ingress_bytes)},
+                {"mode", jsonString("serialized_packet_beats")},
+                {"period_ps", jsonInteger(svc.period_ps)},
+                {"phase_ps", jsonInteger(svc.phase_ps)},
+                {"ready_semantics", jsonString("continuously_ready")},
+                {"token_capacity_bytes",
+                 jsonInteger(svc.token_capacity_bytes)},
+            }));
+    }
     JsonFields hardware{
         {"dma", jsonObject(std::move(dma))},
-        {"network", jsonObject({{"enabled", jsonBoolean(config.network.enabled)}})},
+        {"network", jsonObject(std::move(network_fields))},
         {"qpc", jsonObject({{"enabled", jsonBoolean(config.qpc.enabled)}})},
         {"work_queue", workQueueHardwareJson(config)},
     };

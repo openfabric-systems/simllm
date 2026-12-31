@@ -154,7 +154,11 @@ negative controls, and unchanged default-fluid results across three revisions.
 The [atomic-successor study](../../examples/rnic_rx_atomic_successor_v1/RESULTS.md)
 checks this boundary through native and C facade controls, exact width/rate
 relations, compiled negative copies and default-fluid ABI/trace identity.
-Framework hardware records and request metric propagation remain BACK-76.
+The [framework projection study](../../examples/rnic_rx_service_projection_v1/RESULTS.md)
+exposes declared receive service geometry through strict effective-hardware and
+session configuration and carries selected native receive events into
+`StepResult`, TTFT and TPOT while keeping component drain distinct from
+transport delivery and request completion (closing BACK-76).
 
 ### Profile
 
