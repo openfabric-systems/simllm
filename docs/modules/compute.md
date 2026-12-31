@@ -82,6 +82,19 @@ full-attention layers only. `attention_output_gate` and
 an always-active shared expert. With none of them, `hybrid_step_kernel` and
 `hybrid_step_kernels` equal the plain step exactly; the plain `step_kernel`
 itself is unchanged (its source is pinned by `decode_hbm_crossover_v1`).
+
+`simllm.compute.mixed.MixedModelDims` is the per-rank geometry of a mixture whose
+layers differ. `moe_layers` names the routed layers and the others are dense, with
+`intermediate_size`; `shared_expert_intermediate_size` is the width of what every token
+passes in a routed layer beside its `top_k` experts. The kernels, the exact work and
+the providers price it like any other geometry. `routed_layers`,
+`shared_expert_width`, `layers_are_alike` and `reads_as_plain` answer for the plain
+class too, and code that knows one kind of layer refuses the others with them
+(COMP-94). `with_routed_layers` keeps dims plain that need neither field, so that
+their outputs keep their bytes. `layer_work` and `layer_durations_ps` divide a step
+over its layers by the work of each kind
+([results](../../examples/mixed_moe_layers_v1/RESULTS.md)).
+
 `simllm.compute.quant` names weight and KV storage formats by their element
 bits and per-group side data (`q4_k` 4.5 bits, `iq4_xs` and `mxfp4` 4.25,
 `nvfp4` 4.5, `int4-g128` 4.156, `q8_0` 8.5, `fp8-e4m3` 8 and others), exact as
@@ -2687,9 +2700,32 @@ semantic comparison remains DEPLOY-12's scope.
   whose step lies between the longer kernel and the sum of both and moves with
   their shared demand, no change where computations do not overlap, and today's
   durations as the explicit off path, byte for byte.
+- COMP-95 (Precision; P2; M): price each kind of layer on its own roof.
+  `RooflineProvider` prices a step as one kernel and takes the longer of its two
+  roofs, so a layer that the arithmetic binds hides behind one that the weight read
+  binds. In a mixture the dense layers reach the arithmetic roof at far fewer tokens
+  than the routed ones, whose weights are mostly not used. Between the two points the
+  step is too short. On the shipped `h100` envelope at 0.7 that is between about 320
+  and 2,700 prompt tokens, by up to 1.7 percent for GLM-4.5-Air and 3.0 percent for
+  ERNIE-4.5-21B-A3B, which have one dense layer, and by up to 30 percent for a
+  Qwen3-30B shape with every second layer dense. Decode steps and longer prompts do
+  not change.
+  Acceptance needs a step that is the sum of its layers, each on its longer roof,
+  against those figures, no change for stacks with one kind of layer, and today's
+  price as the explicit off path, byte for byte.
 
 ### Completeness
 
+- COMP-94 (Completeness; P2; M): teach the two facts of `MixedModelDims` to the code
+  that knows one kind of layer. Three places refuse a stack with a dense layer or a
+  shared expert: `RoutedComputeConfig`, which gives every layer an attention, an
+  exchange with priced experts and an output; the Granite schedule of the vLLM
+  adapter, whose microbatches meet at an exchange in every layer; and the checkpoint
+  identity of the extraction, whose `ModelGeometry` has no field for either.
+  Acceptance needs mixed stacks whose stages add up to the FLOPs and bytes of
+  `layer_work`, a group for the shared expert to run in, an identity that keeps both
+  facts, and byte-identical results for dims with one kind of layer. The refusal is
+  the path to preserve until then.
 - COMP-82 (Completeness; P2; L): import additional external system, backend or
   database-version identities through separately frozen slices and mapping
   tables. The shipped reader accepts exactly H200 SXM, TensorRT-LLM 1.3.0rc10

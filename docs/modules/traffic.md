@@ -126,13 +126,20 @@ projection without charging the analytic local duration again.
   order. A form that contradicts the model or the rank groups is refused, and so
   is every input that is not modeled for a step with gathers (TRAF-96). Engines
   with different token counts are TRAF-95.
-- Shared experts are the documented exception, all-reduced over the TP group
-  even on the reducing all-to-all path
-  (`model_executor/layers/fused_moe/runner/moe_runner.py:416-433`); both
-  frontend readers refuse shared-expert geometries rather than dropping that
-  reduction, and VLLM-25 and SGL-18 own supporting them. TRAF-34 owns mixed
-  dense and routed layer schedules and TRAF-35 owns `moe_tp` above 1; neither
-  is expressible in `ModelDims` and neither is guessed.
+- [`MixedModelDims`](compute.md) names the routed layers of a stack and the width
+  of their shared expert
+  ([results](../../examples/mixed_moe_layers_v1/RESULTS.md)).
+  - A dense layer keeps both allreduce sites and exchanges nothing.
+    `layer_tp_allreduce_sites` needs the `layer` where a stack has both kinds.
+  - A shared expert is all-reduced over the TP group even on the reducing
+    all-to-all path (`model_executor/layers/fused_moe/runner/moe_runner.py:416-433`),
+    so its layer keeps the mlp site, after the combine. With the all-gather
+    exchange its partial sums join those of the routed experts, and one reduction
+    carries both.
+  - With `decoder-layer`, only routed layers split their tokens. The layer after
+    a split one gathers the hidden states, and the residual too if it is dense.
+  - A captured routing names the routed layers and no others.
+- `moe_tp` above 1 is not expressible in the dims and not guessed (TRAF-35).
 - `step_moe_alltoalls`: the same record plus MoE
   `ModelDims` plus an expert-parallel group of W GOAL ranks maps to the
   step's MoE traffic: per MoE layer, a dispatch pairwise all-to-allv then
@@ -174,7 +181,8 @@ projection without charging the analytic local duration again.
   `split-with-shared-overlap` pins concurrent shared-expert GOAL work to
   `cpu 1` in parallel with `dispatch -> routed-expert (cpu 0) -> combine`. In the
   closed loop, `HtsimStepSink` runs the shared expert beside the exchange with
-  `artifact_order="dependencies"` and refuses it otherwise.
+  `artifact_order="dependencies"` and refuses it otherwise. A stack with a dense
+  layer is refused (TRAF-102).
 - `step_moe_message_sequences` is the explicit
   `captured-message-sequence` precision level. It retains request identity and
   every contributing `(token_index, top_k_index)` position while emitting
@@ -1511,6 +1519,16 @@ uneven experts one after the other would overstate the step 1.059 to 1.215 times
 The family that fails left out the slot clock that all ports of the packet network
 share in a flow session.
 
+The [mixed layers study](../../examples/mixed_moe_layers_v1/RESULTS.md) closes
+TRAF-34 and VLLM-25 and extends SGLang's reader (SGL-18). Its first scored run passes
+`4/4` fatal guards, `19/21` families, `3/3` directions and `6/6` refusal controls
+(`calibration_claim: false`), and one check fails in each of two families. The step
+sink takes its frozen time at `0 ps` in 456 steps of six dense and routed layers,
+with and without a shared expert, over six forms of the exchange. With the shapes of
+GLM-4.5-Air, a stack that counts as routed throughout and without a shared expert
+takes 1.07 to 1.58 times as long, and one that counts as dense is 2.3 to 5.3 times
+too short.
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): TRAF-3 into TRAF-61 (the disaggregated
@@ -2629,18 +2647,14 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   node network. Each of them needs a definition for groups that run side by side.
   Until it has one, the refusal is the path to preserve. The refusal of sequence
   parallelism beside a reducing all-to-all names this entry too; TRAF-98 owns it.
-- TRAF-34 (Completeness; P2; M): render mixed dense and routed layer
-  schedules. `ModelDims` carries one whole-model mixture geometry, so
-  `num_experts > 0` means every layer is routed and both the allreduce-site
-  rule and the MoE all-to-all inventory apply uniformly over
-  `range(num_layers)`. A model with a dense prefix or a periodic dense layer
-  (`first_k_dense_replace`, `num_dense_layers`) cannot be expressed, and the
-  SGLang reader currently refuses those sentinel fields outright rather than
-  pricing them as routed; SGL-18 owns the reader half. Acceptance needs a
-  per-layer routed schedule carried on or beside the dims, a rendered
-  inventory giving each dense layer two allreduce sites and no all-to-all,
-  and byte-identical whole-model dense and whole-model routed renders as the
-  explicit off path.
+- TRAF-102 (Completeness; P2; S): split the compute around the exchange in a stack
+  with dense layers. `MoeLayerComputeSplit` gives every layer the four stages of a
+  routed one, so the direct rendering and the step lowerer refuse it for such dims.
+  A dense layer needs one duration of its own, before its two reductions. A shared
+  expert is no obstacle, because the split has a stage for it and the dims keep its
+  reduction. Acceptance needs mixed stacks whose steps equal the sum of the stages
+  and the rounds of each layer in all three orderings, and byte-identical results
+  for stacks that are routed throughout.
 - TRAF-35 (Completeness; P2; M): represent an expert-parallel group that
   still tensor-shards the expert weights, i.e. `moe_tp` above 1. `ModelDims`
   has no field for that width, so a declared expert-parallel group is taken to

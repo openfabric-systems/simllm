@@ -198,12 +198,16 @@ are scheduler-side index bookkeeping and stay real, so radix hit rates and
 vRAM pressure respond to the workload exactly as in production.
 
 The geometry reader accepts strict single-GPU routed-MoE projections for
-Granite MoE, Mixtral, and all-layer Qwen3 MoE. It maps global routed experts,
-top-k, per-expert width, and resident experts into `ModelDims`; the shared
-compute provider then uses top-k for active FLOPs and resident experts for
-weight bytes. Any MoE sentinel on an unknown family, shared experts, a mixed
-dense/routed schedule, MLA, next-token-predict layers, or TP/EP/MoE-DP greater
-than one fails before a dense estimate can be produced. Quantized MoE weights
+Granite MoE, Mixtral, Qwen3 MoE, Qwen2 MoE, GLM-4.5 and ERNIE 4.5. It maps global
+routed experts, top-k, per-expert width, and resident experts into `ModelDims`; the
+shared compute provider then uses top-k for active FLOPs and resident experts for
+weight bytes. The last three have a shared expert, and the last two dense layers, so
+they get [`MixedModelDims`](compute.md) by the rule of their own class
+([results](../../examples/mixed_moe_layers_v1/RESULTS.md)). SGLang's Qwen classes
+route every layer whatever the configuration says, and a configuration that asks for
+dense ones is refused. Any MoE sentinel on an unknown family, a mechanism that the
+class does not read, MLA, or TP/EP/MoE-DP greater than one fails before a dense
+estimate can be produced (SGL-18). Quantized MoE weights
 also fail until their element width is sourced explicitly. Dense geometry and
 its loud fallback behavior are unchanged. Separately,
 `moe_activation_precision_from_sglang` resolves directional MoE all-to-all
@@ -819,24 +823,24 @@ SGLang's own per-step launch count remains registered as SGL-24.
   inference. When the producer is disabled or absent, preserve the accepted
   worker records, event sidecar, sink calls, timestamps, tokens, and completion
   order exactly.
-- SGL-18 (Completeness; P2; L): extend the strict single-GPU routed-MoE
-  geometry reader to SGLang's distributed, redundant-copy, and unsupported
-  single-GPU MoE families, including DBRX and QuantMixtral. Source per-rank
-  expert ownership and expert tensor sharding from the active `moe_ep_size`,
-  `moe_dp_size`, and `moe_tp_size`; represent shared experts, redundant
-  physical copies, mixed dense/routed layer schedules, MLA, DBRX's nested
-  `ffn_config`, multimodal wrapper compute, and quantized MoE weight widths
-  before enabling families that require them. The single-GPU Granite,
-  Mixtral, and Qwen3 MoE path remains the explicit supported baseline. Every
-  unsupported sentinel combination must keep failing before it can be priced
-  as dense. Acceptance requires exact per-rank active FLOPs and resident
-  bytes, a supported end-to-end TTFT/TPOT change, and byte-identical dense and
-  single-GPU baselines. The declared what-if counterpart of this extracted
-  ownership already exists: PLACE-13 closed with `declared_sglang_manifest`,
-  whose `ep`, `moe_tp` and `moe_dp` groups and contiguous expert blocks follow
-  the same pinned commit
+- SGL-18 (Completeness; P2; L) (remaining half): the MoE geometries that SGLang's
+  reader still refuses. Shared experts and dense layers beside routed ones are done
+  for one GPU, with the live scheduler as the check
+  ([results](../../examples/mixed_moe_layers_v1/RESULTS.md)). What remains is every
+  model on more than one rank, with per-rank expert ownership and expert tensor
+  sharding from the active `moe_ep_size`, `moe_dp_size` and `moe_tp_size`; redundant
+  physical copies; MLA; DBRX's nested `ffn_config`; QuantMixtral and quantized MoE
+  weight widths; and multimodal wrapper compute. The single-GPU path of the six
+  families is the explicit supported baseline. Every unsupported sentinel combination
+  must keep failing before it can be priced as dense. Acceptance requires exact
+  per-rank active FLOPs and resident bytes, a supported end-to-end TTFT/TPOT change,
+  and byte-identical dense and single-GPU baselines. The declared what-if counterpart
+  of this extracted ownership already exists: PLACE-13 closed with
+  `declared_sglang_manifest`, whose `ep`, `moe_tp` and `moe_dp` groups and contiguous
+  expert blocks follow the same pinned commit
   ([study](../../examples/sglang_declared_layout_v1/RESULTS.md)), so a declared
   geometry can be stated for a family this reader still refuses.
+
 
 - SGL-3 (Completeness; P2; M): RadixCache-aware studies: prefix-hit rate and
   re-prefill traffic vs shared-prefix workload structure.

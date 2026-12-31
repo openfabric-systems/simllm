@@ -1,0 +1,508 @@
+{
+  "after_the_freeze": {
+    "I1": {
+      "checks": {
+        "bytes on the busier side of a port": true
+      },
+      "passed": true
+    },
+    "N2": {
+      "checks": {
+        "whole nanoseconds": true
+      },
+      "passed": true
+    }
+  },
+  "behavioral_relations": {
+    "B1": {
+      "checks": {
+        "alternate < tail < prefix = middle": true
+      },
+      "passed": true,
+      "whole_decoder_layers_do_too": false
+    },
+    "B2": {
+      "checks": {
+        "default": true,
+        "exchange that returns sums": true
+      },
+      "passed": true
+    },
+    "B3": {
+      "checks": {
+        "64 tokens": true,
+        "one token": true
+      },
+      "passed": true
+    }
+  },
+  "calibration_claim": false,
+  "families": {
+    "C1": {
+      "checks": {
+        "ernie-4.5-21b-a3b decode breakdown": true,
+        "ernie-4.5-21b-a3b decode whole": true,
+        "ernie-4.5-21b-a3b prefill-256 breakdown": true,
+        "ernie-4.5-21b-a3b prefill-256 whole": true,
+        "ernie-4.5-21b-a3b prefill-4096 breakdown": true,
+        "ernie-4.5-21b-a3b prefill-4096 whole": true,
+        "qwen3-every-second-layer decode breakdown": true,
+        "qwen3-every-second-layer decode whole": true,
+        "qwen3-every-second-layer prefill-256 breakdown": true,
+        "qwen3-every-second-layer prefill-256 whole": true,
+        "qwen3-every-second-layer prefill-4096 breakdown": true,
+        "qwen3-every-second-layer prefill-4096 whole": true
+      },
+      "passed": true
+    },
+    "E1": {
+      "checks": {
+        "sglang ernie-4.5-21b-a3b": true,
+        "sglang glm-4.5-air": true,
+        "sglang qwen1.5-moe-a2.7b": true,
+        "sglang qwen3-30b-a3b": true,
+        "vllm ernie-4.5-21b-a3b": true,
+        "vllm glm-4.5-air": true,
+        "vllm qwen1.5-moe-a2.7b": true,
+        "vllm qwen3-30b-a3b": true,
+        "vllm qwen3-every-second-layer": true
+      },
+      "passed": true
+    },
+    "E2": {
+      "checks": {
+        "ernie-4.5-21b-a3b layers": true,
+        "ernie-4.5-21b-a3b left out": true,
+        "ernie-4.5-21b-a3b whole model": true,
+        "glm-4.5-air layers": true,
+        "glm-4.5-air left out": true,
+        "glm-4.5-air whole model": true,
+        "qwen1.5-moe-a2.7b layers": true,
+        "qwen1.5-moe-a2.7b left out": true,
+        "qwen1.5-moe-a2.7b whole model": true,
+        "qwen3-30b-a3b layers": true,
+        "qwen3-30b-a3b left out": true,
+        "qwen3-30b-a3b whole model": true,
+        "qwen3-every-second-layer layers": true,
+        "qwen3-every-second-layer left out": true,
+        "qwen3-every-second-layer whole model": true
+      },
+      "passed": true
+    },
+    "E3": {
+      "checks": {
+        "ernie-4.5-21b-a3b": true,
+        "glm-4.5-air": true,
+        "qwen1.5-moe-a2.7b": true,
+        "qwen3-30b-a3b": true,
+        "qwen3-every-second-layer": true
+      },
+      "passed": true
+    },
+    "I1": {
+      "cells": {
+        "all-gather": 54,
+        "all-to-all": 60
+      },
+      "checks": {
+        "bytes that a rank sends, all-gather": true,
+        "bytes that a rank sends, all-to-all": false,
+        "collectives": true
+      },
+      "passed": false
+    },
+    "I2": {
+      "checks": {
+        "communication phases": true,
+        "sequenced rendering": true,
+        "serial graph": true
+      },
+      "passed": true
+    },
+    "L1": {
+      "checks": {
+        "ernie-4.5-21b-a3b b200": true,
+        "ernie-4.5-21b-a3b h100": true,
+        "glm-4.5-air b200": true,
+        "glm-4.5-air h100": true,
+        "qwen1.5-moe-a2.7b b200": true,
+        "qwen1.5-moe-a2.7b h100": true,
+        "qwen3-30b-a3b b200": true,
+        "qwen3-30b-a3b h100": true,
+        "qwen3-every-second-layer b200": true,
+        "qwen3-every-second-layer h100": true
+      },
+      "passed": true
+    },
+    "L2": {
+      "checks": {
+        "ernie-4.5-21b-a3b b200": true,
+        "ernie-4.5-21b-a3b h100": true,
+        "glm-4.5-air b200": true,
+        "glm-4.5-air h100": true,
+        "qwen1.5-moe-a2.7b b200": true,
+        "qwen1.5-moe-a2.7b h100": true,
+        "qwen3-30b-a3b b200": true,
+        "qwen3-30b-a3b h100": true
+      },
+      "passed": true
+    },
+    "L3": {
+      "checks": {
+        "ernie-4.5-21b-a3b": true,
+        "glm-4.5-air": true,
+        "qwen1.5-moe-a2.7b": true,
+        "qwen3-30b-a3b": true,
+        "qwen3-every-second-layer": true
+      },
+      "passed": true
+    },
+    "L4": {
+      "checks": {
+        "ernie-4.5-21b-a3b every_layer_dense": true,
+        "ernie-4.5-21b-a3b every_layer_routed_no_shared_expert": true,
+        "glm-4.5-air every_layer_dense": true,
+        "glm-4.5-air every_layer_routed_no_shared_expert": true
+      },
+      "passed": true
+    },
+    "N1": {
+      "checks": {
+        "rnic-nn 100": true,
+        "rnic-nn 400": true,
+        "rnic-nn-fluid 100": true,
+        "rnic-nn-fluid 400": true
+      },
+      "passed": true
+    },
+    "N2": {
+      "all_to_all_on_rnic_nn": [
+        -0.0776,
+        0.06508
+      ],
+      "checks": {
+        "steps that end with a collective": true,
+        "steps that end with a computation": false
+      },
+      "largest_difference_ps": 928,
+      "passed": false,
+      "steps": [
+        328,
+        8
+      ]
+    },
+    "N3": {
+      "checks": {
+        "all-gather-shared alternate": true,
+        "all-gather-shared prefix": true,
+        "reducing-shared alternate": true,
+        "reducing-shared prefix": true
+      },
+      "passed": true,
+      "too_long_and_too_short": {
+        "all-gather-shared alternate": [
+          1.565,
+          2.297
+        ],
+        "all-gather-shared prefix": [
+          1.137,
+          3.162
+        ],
+        "reducing-shared alternate": [
+          1.584,
+          3.603
+        ],
+        "reducing-shared prefix": [
+          1.069,
+          5.338
+        ]
+      }
+    },
+    "O1": {
+      "checks": {
+        "graphs": true,
+        "steps": true,
+        "streams": true,
+        "texts": true
+      },
+      "files": 468,
+      "passed": true
+    },
+    "O2": {
+      "checks": {
+        "graphs": true,
+        "steps": true,
+        "texts": true
+      },
+      "files": 388,
+      "passed": true
+    },
+    "O3": {
+      "checks": {
+        "graphs": true,
+        "steps": true,
+        "texts": true
+      },
+      "files": 48,
+      "passed": true
+    },
+    "O4": {
+      "checks": {
+        "sglang granite": true,
+        "sglang llama": true,
+        "sglang mixtral": true,
+        "sglang qwen3": true,
+        "vllm granite": true,
+        "vllm llama": true,
+        "vllm mixtral": true
+      },
+      "passed": true
+    },
+    "V1": {
+      "checks": {
+        "ernie-4.5-21b-a3b allgather_reducescatter rnic-nn": true,
+        "ernie-4.5-21b-a3b allgather_reducescatter rnic-nn-fluid": true,
+        "ernie-4.5-21b-a3b deepep_high_throughput rnic-nn": true,
+        "ernie-4.5-21b-a3b deepep_high_throughput rnic-nn-fluid": true,
+        "glm-4.5-air allgather_reducescatter rnic-nn": true,
+        "glm-4.5-air allgather_reducescatter rnic-nn-fluid": true,
+        "glm-4.5-air deepep_high_throughput rnic-nn": true,
+        "glm-4.5-air deepep_high_throughput rnic-nn-fluid": true
+      },
+      "passed": true
+    },
+    "W1": {
+      "checks": {
+        "ernie-4.5-21b-a3b": true,
+        "ernie-4.5-21b-a3b {\"moe_layer_interval\": 2}": true,
+        "ernie-4.5-21b-a3b {\"moe_layer_interval\": 3, \"moe_layer_start_index\": 3, \"moe_layer_end_index\": 20}": true,
+        "glm-4.5-air": true,
+        "glm-4.5-air {\"first_k_dense_replace\": 0}": true,
+        "glm-4.5-air {\"first_k_dense_replace\": 3}": true,
+        "qwen1.5-moe-a2.7b": true,
+        "qwen1.5-moe-a2.7b {\"decoder_sparse_step\": 2}": true,
+        "qwen1.5-moe-a2.7b {\"mlp_only_layers\": [0, 5]}": true,
+        "qwen3-30b-a3b": true,
+        "qwen3-30b-a3b {\"decoder_sparse_step\": 2, \"mlp_only_layers\": [5]}": true
+      },
+      "passed": true
+    },
+    "W2": {
+      "checks": {
+        "ernie-4.5-21b-a3b": true,
+        "ernie-4.5-21b-a3b {\"moe_layer_interval\": 2}": true,
+        "ernie-4.5-21b-a3b {\"moe_layer_interval\": 3, \"moe_layer_start_index\": 3, \"moe_layer_end_index\": 20}": true,
+        "glm-4.5-air": true,
+        "glm-4.5-air {\"first_k_dense_replace\": 0}": true,
+        "glm-4.5-air {\"first_k_dense_replace\": 3}": true,
+        "qwen1.5-moe-a2.7b": true,
+        "qwen1.5-moe-a2.7b {\"decoder_sparse_step\": 2}": true,
+        "qwen1.5-moe-a2.7b {\"mlp_only_layers\": [0, 5]}": true,
+        "qwen3-30b-a3b": true,
+        "qwen3-30b-a3b {\"decoder_sparse_step\": 2, \"mlp_only_layers\": [5]}": true
+      },
+      "passed": true
+    },
+    "W3": {
+      "checks": {
+        "all-gather ddr inventory": true,
+        "all-gather ddr vLLM": true,
+        "all-gather drr inventory": true,
+        "all-gather drr vLLM": true,
+        "all-gather rdr inventory": true,
+        "all-gather rdr vLLM": true,
+        "all-gather rrd inventory": true,
+        "all-gather rrd vLLM": true,
+        "all-gather-shared ddr inventory": true,
+        "all-gather-shared ddr vLLM": true,
+        "all-gather-shared drr inventory": true,
+        "all-gather-shared drr vLLM": true,
+        "all-gather-shared rdr inventory": true,
+        "all-gather-shared rdr vLLM": true,
+        "all-gather-shared rrd inventory": true,
+        "all-gather-shared rrd vLLM": true,
+        "decoder-layer ddr inventory": true,
+        "decoder-layer ddr vLLM": true,
+        "decoder-layer drr inventory": true,
+        "decoder-layer drr vLLM": true,
+        "decoder-layer rdr inventory": true,
+        "decoder-layer rdr vLLM": true,
+        "decoder-layer rrd inventory": true,
+        "decoder-layer rrd vLLM": true,
+        "expert-block ddr inventory": true,
+        "expert-block ddr vLLM": true,
+        "expert-block drr inventory": true,
+        "expert-block drr vLLM": true,
+        "expert-block rdr inventory": true,
+        "expert-block rdr vLLM": true,
+        "expert-block rrd inventory": true,
+        "expert-block rrd vLLM": true,
+        "reducing ddr inventory": true,
+        "reducing ddr vLLM": true,
+        "reducing drr inventory": true,
+        "reducing drr vLLM": true,
+        "reducing rdr inventory": true,
+        "reducing rdr vLLM": true,
+        "reducing rrd inventory": true,
+        "reducing rrd vLLM": true,
+        "reducing-shared ddr inventory": true,
+        "reducing-shared ddr vLLM": true,
+        "reducing-shared drr inventory": true,
+        "reducing-shared drr vLLM": true,
+        "reducing-shared rdr inventory": true,
+        "reducing-shared rdr vLLM": true,
+        "reducing-shared rrd inventory": true,
+        "reducing-shared rrd vLLM": true
+      },
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "clean_tree": true,
+        "expectations_only": true,
+        "strict_ancestor": true,
+        "unchanged_since": true
+      },
+      "files_in_the_freeze": [
+        "examples/mixed_moe_layers_v1/expectations.json",
+        "examples/mixed_moe_layers_v1/expectations.md"
+      ],
+      "freeze_commit": "e64d8237693473345847044eaf3c127f2f4e47a0",
+      "freeze_lf_sha256": {
+        "expectations.json": "01366fbb905cc4b8ef37b951ae3b01da78a1cb73dad8236209e19024ac9d1880",
+        "expectations.md": "b23a7389d995056db7d56de83c7206d5a65360cbe75520f1d8af8e3fc1404bfa"
+      },
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "simllm/backends/htsim_rnic.py": true,
+        "simllm/compute/exact_work.py": true,
+        "simllm/compute/host.py": true,
+        "simllm/compute/provider.py": true,
+        "simllm/compute/transformer.py": true,
+        "simllm/core/execution.py": true,
+        "simllm/core/step.py": true,
+        "simllm/goal/compose.py": true,
+        "simllm/goal/emitter.py": true,
+        "simllm/placement/declared.py": true,
+        "simllm/placement/mapper.py": true,
+        "simllm/traffic/collective_plan.py": true,
+        "simllm/traffic/locality.py": true,
+        "simllm/traffic/patterns.py": true
+      },
+      "passed": true
+    },
+    "G3": {
+      "checks": {
+        "htsim_rnic_built_from_the_pin": true,
+        "txt2bin_built_from_the_pin": true
+      },
+      "htsim_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+      "passed": true
+    },
+    "G4": {
+      "checks": {
+        "sglang": true,
+        "vllm": true
+      },
+      "passed": true,
+      "versions": {
+        "sglang": "0.5.19.dev345+gbfeae4e79",
+        "vllm": "0.27.1"
+      }
+    }
+  },
+  "provenance": {
+    "native_sha256": {
+      "htsim_rnic": "e33fcf89cfe8957cf51385d692a1c833da3ef1ba8a5acef4908a5d70fa7e4b61",
+      "txt2bin": "d8d5a594cdc1a3f5acbcc66e7792c34f7ef966f39867778024ef386b589de333"
+    },
+    "python": "3.12.12"
+  },
+  "refusal_controls": {
+    "R1": {
+      "checks": {
+        "a-layer-that-is-not-there": true,
+        "a-layer-twice": true,
+        "a-negative-shared-width": true,
+        "layers-out-of-order": true,
+        "no-schedule-at-all": true,
+        "routed-layers-without-experts": true
+      },
+      "passed": true
+    },
+    "R2": {
+      "checks": {
+        "a-dense-layer": true
+      },
+      "passed": true
+    },
+    "R3": {
+      "checks": {
+        "a-dense-layer": true,
+        "a-shared-expert": true
+      },
+      "passed": true
+    },
+    "R4": {
+      "checks": {
+        "routing-of-other-layers": true
+      },
+      "passed": true
+    },
+    "R5": {
+      "checks": {
+        "DeepseekV2ForCausalLM": true,
+        "GraniteMoeSharedForCausalLM": true,
+        "JambaForCausalLM": true,
+        "granite-with-a-dense-prefix": true,
+        "granite-with-a-shared-width": true,
+        "qwen3-shared-expert-with-split-tokens": true
+      },
+      "passed": true
+    },
+    "R6": {
+      "checks": {
+        "dbrx": true,
+        "deepseek_v3": true,
+        "ernie-on-two-tensor-ranks": true,
+        "glm-on-two-expert-ranks": true,
+        "quant_mixtral": true,
+        "qwen2-every-second-layer": true,
+        "qwen2-with-a-listed-dense-layer": true,
+        "qwen3-every-second-layer": true,
+        "qwen3-with-a-listed-dense-layer": true,
+        "qwen3-with-a-shared-width": true
+      },
+      "passed": true
+    }
+  },
+  "sanity_bounds": {
+    "floor-and-ceiling": {
+      "checks": {
+        "no step outside": true
+      },
+      "passed": true,
+      "steps": 776
+    }
+  },
+  "schema": "simllm-mixed-moe-layers-results-v1",
+  "status": "PASS except one check each of I1 and N2",
+  "study_id": "mixed_moe_layers_v1",
+  "summary": {
+    "after_the_freeze": "2/2",
+    "behavioral_relations": "3/3",
+    "families": "19/21",
+    "fatal_guards": "4/4",
+    "refusal_controls": "6/6",
+    "sanity_bounds": "1/1"
+  },
+  "tasks": [
+    "TRAF-34",
+    "VLLM-25",
+    "SGL-18"
+  ]
+}
