@@ -1,0 +1,236 @@
+{
+  "behavioral_instances": [
+    {
+      "description": "Three-axis sweep over egress_buffer_bytes in {5200000, 2600000}, size_bytes in {65536, 1048576}, and senders in {2, 3} (all 8 slice-D incast cells at 4 QPs per sender on cx5_100g, plus the 99.4 Gb/s campaign-drain anchor): packet_seq_err > 0 and packets_lost / packet_seq_err >= 2.0 in all 8 incast cells, packets_lost / packet_seq_err lies within a factor of 3 of 73.0 ([24.3333, 219.0]) in the primary campaign configuration cell (5.2 MB, 1 MiB, 2 senders) and in the 99.4 Gb/s campaign-drain cell, and requester recovery behavior (completions, wire_bytes, recovery_episodes, roce_adp_retrans) is unchanged.",
+      "expected": {
+        "all_eight_cells_min_burst_ratio": 2.0,
+        "campaign_cell_ratio_band": [
+          24.3333,
+          219.0
+        ],
+        "egress_buffers_bytes": [
+          5200000,
+          2600000
+        ],
+        "message_sizes_bytes": [
+          65536,
+          1048576
+        ],
+        "recovery_behavior_diff_count": 0,
+        "sender_counts": [
+          2,
+          3
+        ]
+      },
+      "id": "B1_slice_d_incast_loss_burst_ratios_and_recovery_invariance"
+    },
+    {
+      "description": "Two-axis sweep over responder ACK coalescing run bound K in {1, 2, 4, 8} and inter-packet arrival gap in {250000, 3000000} ps at ack_hold_ps = 2000000 ps over 64 in-order 1-packet RC requests: at sub-hold gap (250000 ps < 2000000 ps), emitted wire ACKs equal 64 / K ({64, 32, 16, 8}) while final reply_psn == 63 and reply_msn == 64 stay invariant; at super-hold gap (3000000 ps > 2000000 ps), every ACK departs before the next packet arrives so emitted wire ACKs equal 64 across all K.",
+      "expected": {
+        "coalesce_windows": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "final_reply_msn": 64,
+        "final_reply_psn": 63,
+        "inter_packet_gaps_ps": [
+          250000,
+          3000000
+        ],
+        "sub_hold_emitted_acks": [
+          64,
+          32,
+          16,
+          8
+        ],
+        "super_hold_emitted_acks": [
+          64,
+          64,
+          64,
+          64
+        ]
+      },
+      "id": "B2_ack_coalescing_window_and_inter_arrival_spacing_sweep"
+    },
+    {
+      "description": "Two-axis sweep over posted responder RQ credits in {0, 4, 8, 16} and RDMA_WRITE message share in {0, 50, 100} percent across 16-message RC batches (retry on RNR disabled to count first-attempt verdicts): delivered messages equal write_messages + min(send_messages, posted_rq_credits), RNR NAK replies equal max(0, send_messages - posted_rq_credits), rx_write_requests == write_messages, out_of_sequence == 0, and 100 percent RDMA_WRITE batches incur 0 RNR NAKs even at 0 posted RQ credits.",
+      "expected": {
+        "out_of_sequence": 0,
+        "posted_rq_credits": [
+          0,
+          4,
+          8,
+          16
+        ],
+        "write_only_batch_rnr_naks_at_zero_rq": 0,
+        "write_shares_percent": [
+          0,
+          50,
+          100
+        ]
+      },
+      "id": "B3_responder_rq_credit_and_opcode_mix_sweep"
+    },
+    {
+      "description": "Two-axis sweep over alpha_init_ppm in {350000, 500000} and dcqcn_byte_reset in {1048576, 2097152, 16777216} B on contended cx5_100g staged dual-gated DCQCN dynamics (T_gate = 5 ms, host additive recovery slope ~0.104 Gb/s per ms, R_HAI = 0): at 1 MiB and 2 MiB byte gates (timer-dominated at active rates), the first >= 30 percent rate cut occurs inside [3.0, 39.0] ms after congestion onset and recovery to >= 95 percent of pre-congestion rate occurs inside [437.0, 457.0] ms (447 +/- 10 ms) after the last cut, whereas raising dcqcn_byte_reset to 16 MiB binds the byte gate and strictly lengthens recovery time.",
+      "expected": {
+        "alpha_init_candidates_ppm": [
+          350000,
+          500000
+        ],
+        "byte_gate_binding_lengthens_recovery": true,
+        "byte_reset_candidates_bytes": [
+          1048576,
+          2097152,
+          16777216
+        ],
+        "first_cut30_band_ms": [
+          3.0,
+          39.0
+        ],
+        "recovery95_band_ms": [
+          437.0,
+          457.0
+        ]
+      },
+      "id": "B4_staged_dcqcn_campaign_transient_and_byte_gate_binding_sweep"
+    }
+  ],
+  "calibration_claim": false,
+  "exact_oracles": [
+    {
+      "description": "Under requester loss-burst sequence-error counting (quiet threshold 512 packets, max burst span 2560 PSNs): Burst 1 drops 8 contiguous data packets (PSN 10..17) plus 1 retransmission packet (PSN 12) during Go-Back-N recovery (9 lost packets across >= 2 recovery episodes), followed by 512 clean in-order deliveries closing the burst, followed by Burst 2 dropping 5 contiguous packets (PSN 600..604), yielding exact packet_seq_err == 2 while tx_recovery_episodes >= 3; and periodic single-packet drops spaced every 200 packets (< 512) across 3000 PSNs roll over at PSN >= burst_start + 2560 to yield exact packet_seq_err == 2.",
+      "expected": {
+        "min_two_burst_recovery_episodes": 3,
+        "span_rollover_packet_seq_err": 2,
+        "two_burst_lost_packets": 14,
+        "two_burst_packet_seq_err": 2
+      },
+      "id": "E1_loss_burst_two_burst_and_span_rollover_oracle"
+    },
+    {
+      "description": "Delivering 3 RC SEND (1 pkt), 2 RC SEND_WITH_IMM (1 pkt), 4 RC RDMA_WRITE (2 pkts each), 3 RC RDMA_WRITE_WITH_IMM (2 pkts each), and 2 UD_SEND (1 pkt) messages (14 completed messages, 21 packets total): with RNIC_CM_RX_REFINE_WRITE_ONLY_COUNTER enabled, rx_write_requests == 7 (4 RDMA_WRITE + 3 RDMA_WRITE_WITH_IMM completions only, +0 on non-last packets and SEND/UD_SEND); with receive_refinements == 0, rx_write_requests == 14.",
+      "expected": {
+        "legacy_rx_write_requests": 14,
+        "refined_rx_write_requests": 7,
+        "total_packets_delivered": 21
+      },
+      "id": "E2_rx_write_requests_opcode_filtering_oracle"
+    },
+    {
+      "description": "With RNIC_CM_RX_REFINE_ACK_MSN enabled on RC responder QP, delivering a 3-packet message (PSN 0, 1, 2), a 2-packet message (PSN 3, 4), a duplicate packet (PSN 2), an out-of-sequence packet (PSN 7 at expected_psn 5), and an in-order 1-packet recovery message (PSN 5) yields exact (reply_psn, reply_msn) pairs [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (4, 2), (5, 2), (5, 3)] across C and DPI-C.",
+      "expected": {
+        "reply_psn_msn_pairs": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            2
+          ],
+          [
+            4,
+            2
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            5,
+            3
+          ]
+        ]
+      },
+      "id": "E3_ack_msn_aeth_progression_oracle"
+    },
+    {
+      "description": "With responder ACK coalescing (K = 4, H = 2000000 ps) plus ACK MSN enabled: 4 in-order 1-packet messages at t = {0, 500000, 1000000, 1500000} ps suppress replies on packets 0..2 and emit 1 merged ACK on packet 3 at t = 1500000 ps (reply_psn = 3, reply_msn = 4, tx_packets_phy = 1); 2 trailing in-order 1-packet messages at t = {2000000, 2500000} ps merge in place, advertise rnic_cm_next_event_ps == 4000000 ps, and flush 1 merged ACK (reply_psn = 5, reply_msn = 6, tx_packets_phy = 2, tx_bytes_phy = 128) on progress(4000000).",
+      "expected": {
+        "first_merged_reply_msn": 4,
+        "first_merged_reply_psn": 3,
+        "flush_timestamp_ps": 4000000,
+        "second_merged_reply_msn": 6,
+        "second_merged_reply_psn": 5,
+        "total_tx_bytes_phy": 128,
+        "total_tx_packets_phy": 2
+      },
+      "id": "E4_ack_coalescing_in_place_merge_and_timer_flush_oracle"
+    },
+    {
+      "description": "With RNIC_CM_RX_REFINE_RQ_RNR | WRITE_ONLY_COUNTER | ACK_MSN enabled and 2 posted RQ credits: 2 RDMA_WRITE messages (PSN 0, 1) consume 0 RQ credits (rq_available == 2, rx_write_requests == 2); a 2-packet SEND (PSN 2, 3) and a 1-packet SEND_WITH_IMM (PSN 4) consume the 2 credits (rq_available == 0, msn == 4); the next SEND (PSN 5) returns RNIC_CM_RX_DISCARDED_RNR with RNIC_CM_PACKET_RNR_NAK (reply_psn == 5, reply_msn == 4, out_of_sequence == 0); posting 1 RQ credit and retrying PSN 5 delivers cleanly (ACK psn=5, msn=5, rq_available == 0).",
+      "expected": {
+        "final_msn": 5,
+        "final_rq_available": 0,
+        "final_rx_write_requests": 2,
+        "out_of_sequence": 0,
+        "rnr_reply_msn": 4,
+        "rnr_reply_psn": 5
+      },
+      "id": "E5_send_rq_consumption_and_rnr_nak_oracle"
+    },
+    {
+      "description": "With staged_dcqcn=1 (starting R_C = 80e9 bps, alpha_init = 1000000, alpha_gain = 1000000, T_gate = 1e9 ps, B_gate = 8320 B, R_AI = 1e9 bps, R_HAI = 2e9 bps): 1 CNP sets rp_target_rate_bps == 80e9, rp_current_rate_bps == 40e9, rp_recovery_stage == 0, roce_slow_restart == 1, roce_slow_restart_trans == 1; timer-only (1 pkt = 4160 B < 8320 B) and byte-only (+0.5 ms < 1 ms) probes hold stage unchanged; 5 dual-gated fast-recovery rounds yield exact R_C = [60e9, 70e9, 75e9, 77.5e9, 78.75e9] (stages 1..5); additive rounds 6..10 (stage 6) reach R_T == 85e9; hyper rounds 11..12 (stage 7) reach R_T == [87e9, 91e9]; and DPI-C trace replay verifies all 74 counters with first_diff_line == 0.",
+      "expected": {
+        "fast_recovery_rates_bps": [
+          60000000000,
+          70000000000,
+          75000000000,
+          77500000000,
+          78750000000
+        ],
+        "first_diff_line": 0,
+        "hyper_round11_target_bps": 87000000000,
+        "hyper_round12_target_bps": 91000000000,
+        "post_cut_current_bps": 40000000000,
+        "post_cut_target_bps": 80000000000,
+        "round10_additive_target_bps": 85000000000,
+        "slow_restart_count": 1,
+        "slow_restart_trans_count": 1,
+        "total_named_counters": 74
+      },
+      "id": "E6_staged_dcqcn_dual_gate_and_74_counter_dpi_replay_oracle"
+    }
+  ],
+  "fatal_guards": [
+    "G1_expectations_sha256_freeze_ancestry_and_external_clean_worktree",
+    "G2_native_rnic_ctest_including_pure_c11_dpi_driver_clean",
+    "G3_svh_and_c_header_dpi_signature_and_struct_layout_bijection",
+    "G4_locked_rnic_files_preset_hashes_and_slice_c_identity_off_preserved",
+    "G5_zero_late_releases_inert_counters_and_monotonicity_across_all_cells",
+    "G6_design_doc_external_event_token_table_and_anomaly_projection_intact"
+  ],
+  "pre_registered": true,
+  "refusal_controls": [
+    "R1_set_rx_refinements_refused_without_receive_pipeline",
+    "R2_set_rx_refinements_invalid_flags_or_zero_coalesce_window_rejected",
+    "R3_post_recv_refused_without_receive_or_zero_qpn_or_zero_count",
+    "R4_rx_packet_opcode_invalid_opcode_rejected_without_state_mutation",
+    "R5_create_with_staged_dcqcn_without_congestion_control_or_invalid_flag_refused",
+    "R6_create_with_receive_refinements_without_receive_or_invalid_bits_refused",
+    "R7_unknown_or_null_named_counter_rejected_on_c_and_dpi",
+    "R8_external_event_port_mismatch_duplicate_token_and_ecn_mark_refused"
+  ],
+  "schema": "simllm-study-expectations-v1",
+  "study_id": "rnic_cmodel_loss_rx_dcqcn_v1",
+  "task_ids": [
+    "BACK-62",
+    "BACK-64",
+    "BACK-66"
+  ]
+}
