@@ -51,6 +51,14 @@ from simllm.core import (
 from simllm.deploy._accel import load_loop_accel, native_loop_accel_available
 from simllm.deploy.estimator import EstimateStamp, EstimatorClass
 from simllm.deploy.frontier import PointClass
+from simllm.deploy.loop_extensions import (
+    SurrogateCacheIdentityConfig,
+    SurrogatePriorityExtension,
+    SurrogatePriorityExtensionKind,
+    SurrogateWallTimedAdmissionConfig,
+    WallTimedAdmissionObservation,
+    compute_pinned_extent_hashes,
+)
 from simllm.workload import AdmissionMode, RequestAdmissionGate
 
 SURROGATE_LOOP_SCHEMA = "simllm-surrogate-loop-v1"
@@ -162,6 +170,9 @@ class SurrogateRequest:
     max_output_tokens: int
     priority: int = 0
     stop_policy: SurrogateStopPolicy = field(default_factory=SurrogateStopPolicy)
+    cache_salt: str | None = None
+    deadline_ps: int | None = None
+    wall_arrival_offset_ns: int | None = None
 
     def __post_init__(self) -> None:
         _nonblank("request.request_id", self.request_id)
@@ -173,6 +184,14 @@ class SurrogateRequest:
         _signed_integer("request.priority", self.priority)
         if not isinstance(self.stop_policy, SurrogateStopPolicy):
             raise TypeError("request.stop_policy must be a SurrogateStopPolicy")
+        if self.cache_salt is not None:
+            _nonblank("request.cache_salt", self.cache_salt)
+        if self.deadline_ps is not None:
+            _integer("request.deadline_ps", self.deadline_ps)
+            if self.deadline_ps < self.arrived_at_ps:
+                raise ValueError("request.deadline_ps cannot precede arrived_at_ps")
+        if self.wall_arrival_offset_ns is not None:
+            _integer("request.wall_arrival_offset_ns", self.wall_arrival_offset_ns)
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +209,9 @@ class SurrogateLoopConfig:
     reserve_mode: SurrogateReserveMode
     watermark: float
     enable_prefix_caching: bool = True
+    priority_extension: SurrogatePriorityExtension | None = None
+    cache_identity: SurrogateCacheIdentityConfig | None = None
+    wall_timed_admission: SurrogateWallTimedAdmissionConfig | None = None
 
     def __post_init__(self) -> None:
         _integer(
@@ -229,6 +251,32 @@ class SurrogateLoopConfig:
             raise ValueError("config.watermark must be finite and nonnegative")
         if not isinstance(self.enable_prefix_caching, bool):
             raise TypeError("config.enable_prefix_caching must be a boolean")
+        if self.priority_extension is not None and not isinstance(
+            self.priority_extension, SurrogatePriorityExtension
+        ):
+            raise TypeError(
+                "config.priority_extension must be a SurrogatePriorityExtension or None"
+            )
+        if self.cache_identity is not None and not isinstance(
+            self.cache_identity, SurrogateCacheIdentityConfig
+        ):
+            raise TypeError(
+                "config.cache_identity must be a SurrogateCacheIdentityConfig or None"
+            )
+        if self.wall_timed_admission is not None and not isinstance(
+            self.wall_timed_admission, SurrogateWallTimedAdmissionConfig
+        ):
+            raise TypeError(
+                "config.wall_timed_admission must be a SurrogateWallTimedAdmissionConfig or None"
+            )
+
+    @property
+    def has_extensions(self) -> bool:
+        return (
+            self.priority_extension is not None
+            or self.cache_identity is not None
+            or self.wall_timed_admission is not None
+        )
 
     @property
     def watermark_blocks(self) -> int:
@@ -243,7 +291,7 @@ class SurrogateLoopConfig:
     def causal_tuple(self) -> tuple[tuple[str, str | int | float | bool], ...]:
         """Return the ordered, record-ready causal tuple."""
 
-        return (
+        base: tuple[tuple[str, str | int | float | bool], ...] = (
             (
                 "resolved_max_num_scheduled_tokens",
                 self.resolved_max_num_scheduled_tokens,
@@ -259,6 +307,16 @@ class SurrogateLoopConfig:
             ("reserve_mode", self.reserve_mode.value),
             ("watermark", self.watermark),
         )
+        if not self.has_extensions:
+            return base
+        extra: list[tuple[str, str | int | float | bool]] = []
+        if self.priority_extension is not None:
+            extra.extend(self.priority_extension.causal_entries())
+        if self.cache_identity is not None:
+            extra.extend(self.cache_identity.causal_entries())
+        if self.wall_timed_admission is not None:
+            extra.extend(self.wall_timed_admission.causal_entries())
+        return base + tuple(extra)
 
 
 def surrogate_loop_stamp(pricing_stamp: EstimateStamp) -> EstimateStamp:
@@ -446,6 +504,7 @@ class SurrogateLoopResult:
         "request_results",
         "schema",
         "stamp",
+        "wall_admission_observations",
     )
 
     def __init__(
@@ -460,6 +519,7 @@ class SurrogateLoopResult:
         final_virtual_time_ps: int = 0,
         bookkeeping: BookkeepingLedger | None = None,
         *,
+        wall_admission_observations: tuple[WallTimedAdmissionObservation, ...] = (),
         _records: tuple[StepRecord, ...] | None = None,
         _results: tuple[StepResult, ...] | None = None,
         _emissions_loader: Callable[[], tuple[SurrogateStepEmission, ...]] | None = None,
@@ -480,6 +540,9 @@ class SurrogateLoopResult:
         object.__setattr__(self, "final_virtual_time_ps", final_virtual_time_ps)
         object.__setattr__(self, "_bookkeeping", bookkeeping)
         object.__setattr__(self, "_bookkeeping_loader", _bookkeeping_loader)
+        object.__setattr__(
+            self, "wall_admission_observations", tuple(wall_admission_observations)
+        )
         object.__setattr__(self, "_records", _records)
         object.__setattr__(self, "_results", _results)
         object.__setattr__(self, "_kv_operations", None)
@@ -665,6 +728,22 @@ class _WaitingQueue:
             return self._fcfs.popleft()
         return heapq.heappop(self._priority)[1]
 
+    def items_snapshot(self) -> tuple[_RequestState, ...]:
+        if self.policy is SurrogateQueuePolicy.FCFS:
+            return tuple(self._fcfs)
+        return tuple(request for _, request in sorted(self._priority))
+
+    def remove_specific(self, target: _RequestState) -> None:
+        if self.policy is SurrogateQueuePolicy.FCFS:
+            self._fcfs.remove(target)
+            return
+        for index, (_, req) in enumerate(self._priority):
+            if req is target:
+                self._priority.pop(index)
+                heapq.heapify(self._priority)
+                return
+        raise ValueError(f"waiting queue does not contain {target.request_id!r}")
+
     @property
     def request_ids(self) -> tuple[str, ...]:
         if self.policy is SurrogateQueuePolicy.FCFS:
@@ -725,6 +804,14 @@ class _KvBlockPool:
         deliberately separate residual modes; equality decisions within this
         model are content-exact.
         """
+
+        if self.config.cache_identity is not None:
+            return compute_pinned_extent_hashes(
+                request.all_token_ids,
+                self.config.scheduler_block_size,
+                self.config.cache_identity,
+                request_cache_salt=request.spec.cache_salt,
+            )
 
         tokens = request.all_token_ids
         block_size = self.config.scheduler_block_size
@@ -1049,6 +1136,29 @@ class SurrogateServingLoop:
             raise ValueError("workload request IDs must be unique")
         if any(len(request.prompt_token_ids) > config.max_model_len for request in requests):
             raise ValueError("workload prompt exceeds config.max_model_len")
+        if config.cache_identity is None and any(
+            request.cache_salt is not None for request in requests
+        ):
+            raise ValueError(
+                "request.cache_salt requires config.cache_identity to be configured"
+            )
+        edf_active = (
+            config.priority_extension is not None
+            and config.priority_extension.kind
+            is SurrogatePriorityExtensionKind.EARLIEST_DEADLINE_FIRST
+        )
+        if not edf_active and any(
+            request.deadline_ps is not None for request in requests
+        ):
+            raise ValueError(
+                "request.deadline_ps requires priority_extension='earliest-deadline-first'"
+            )
+        if config.wall_timed_admission is None and any(
+            request.wall_arrival_offset_ns is not None for request in requests
+        ):
+            raise ValueError(
+                "request.wall_arrival_offset_ns requires config.wall_timed_admission"
+            )
         if clock is not None and not isinstance(clock, VirtualClock):
             raise TypeError("clock must be a VirtualClock or None")
 
@@ -1106,7 +1216,23 @@ class SurrogateServingLoop:
         ) = None
         self._native_fin_ord_bytes: bytes | None = None
         self._native_free_q_bytes: bytes | None = None
-        self._precompute_native_tables()
+        self._wall_origin_ns: int | None = None
+        self._last_wall_reading_ns: int | None = None
+        self._wall_pending: list[_RequestState] = []
+        self._wall_admitted_ids: list[str] = []
+        self._wall_observations: list[WallTimedAdmissionObservation] = []
+        if config.wall_timed_admission is not None:
+            self._wall_pending = sorted(
+                (self._states[r.request_id] for r in requests),
+                key=lambda rs: (
+                    rs.spec.wall_arrival_offset_ns
+                    if rs.spec.wall_arrival_offset_ns is not None
+                    else rs.arrived_at_ps // 1_000,
+                    rs.sequence,
+                ),
+            )
+        if not config.has_extensions:
+            self._precompute_native_tables()
 
     def _precompute_native_tables(self) -> None:
         requests = self.workload
@@ -1311,12 +1437,74 @@ class SurrogateServingLoop:
 
     @property
     def has_work(self) -> bool:
+        pending = (
+            bool(self._wall_pending)
+            if self.config.wall_timed_admission is not None
+            else self.admission_gate.has_pending
+        )
         return bool(
-            self.admission_gate.has_pending
+            pending
             or self.waiting
             or self.running
             or self._pending_finished
         )
+
+    def _wall_target_ns(self, request: _RequestState) -> int:
+        if request.spec.wall_arrival_offset_ns is not None:
+            return request.spec.wall_arrival_offset_ns
+        return request.arrived_at_ps // 1_000
+
+    def _poll_wall_elapsed_ns(self) -> int:
+        wcfg = self.config.wall_timed_admission
+        assert wcfg is not None
+        reading = wcfg.clock_fn()()
+        if isinstance(reading, bool) or not isinstance(reading, int):
+            raise TypeError("wall_clock_ns callable must return an integer")
+        if self._wall_origin_ns is None:
+            self._wall_origin_ns = reading
+            self._last_wall_reading_ns = reading
+            return 0
+        assert self._last_wall_reading_ns is not None
+        if reading < self._last_wall_reading_ns:
+            raise ValueError(
+                f"non-monotonic wall clock reading {reading} < {self._last_wall_reading_ns}"
+            )
+        self._last_wall_reading_ns = reading
+        return reading - self._wall_origin_ns
+
+    def _admit_wall_ready(self, elapsed_ns: int) -> None:
+        while self._wall_pending and self._wall_target_ns(self._wall_pending[0]) <= elapsed_ns:
+            req = self._wall_pending.pop(0)
+            req.status = _RequestStatus.WAITING
+            self.waiting.add(req)
+            self._wall_admitted_ids.append(req.request_id)
+            self._wall_observations.append(
+                WallTimedAdmissionObservation(
+                    request_id=req.request_id,
+                    admitted_step_index=self._step_index,
+                    wall_target_ns=self._wall_target_ns(req),
+                    wall_elapsed_ns=elapsed_ns,
+                    virtual_admitted_at_ps=self.clock.now_ps,
+                )
+            )
+            self._bookkeeper.append(
+                StageRecord(
+                    stage=ProcessingStage.SCHEDULER,
+                    phase=StagePhase.ENTERED,
+                    timestamp_ps=self.clock.now_ps,
+                    scope=BookkeepingScope(
+                        correlation=OperationCorrelation(
+                            request_ids=(req.request_id,)
+                        )
+                    ),
+                    object_refs=(
+                        CreatedObjectRef(
+                            CreatedObjectKind.FRAMEWORK_REQUEST,
+                            f"surrogate-request:{req.request_id}",
+                        ),
+                    ),
+                )
+            )
 
     def _admit(self, arrival: object) -> None:
         request_id = getattr(arrival, "request_id", None)
@@ -1329,6 +1517,21 @@ class SurrogateServingLoop:
         self.waiting.add(request)
 
     def _admit_or_advance(self) -> None:
+        if self.config.wall_timed_admission is not None:
+            elapsed_ns = self._poll_wall_elapsed_ns()
+            self._admit_wall_ready(elapsed_ns)
+            while not (self.waiting or self.running):
+                if not self._wall_pending:
+                    return
+                next_req = self._wall_pending[0]
+                # Advance virtual clock strictly to virtual arrived_at_ps, never wall ns.
+                self.clock.advance_to(max(self.clock.now_ps, next_req.arrived_at_ps))
+                target_ns = max(elapsed_ns, self._wall_target_ns(next_req))
+                self._admit_wall_ready(target_ns)
+                if self.waiting:
+                    return
+            return
+
         # Evidence: ``simllm/workload/admission.py:21-93`` and the one-step
         # harness loop in ``examples/arrival_admission_v1/run_study.py:429-439``.
         # Live vLLM steps only while waiting or running is non-empty, carrying
@@ -1410,6 +1613,34 @@ class SurrogateServingLoop:
         return min(num_new_tokens, token_budget)
 
     def _preemption_victim(self) -> _RequestState:
+        ext = self.config.priority_extension
+        if ext is not None:
+            now_ps = self.clock.now_ps
+            if ext.kind is SurrogatePriorityExtensionKind.SHORTEST_REMAINING_PROMPT:
+                return max(
+                    self.running,
+                    key=lambda r: (
+                        r.priority,
+                        r.num_tokens - r.computed_tokens,
+                        r.arrived_at_ps,
+                    ),
+                )
+            if ext.kind is SurrogatePriorityExtensionKind.AGING_PRIORITY:
+                return max(
+                    self.running,
+                    key=lambda r: (
+                        ext.effective_priority(r.priority, r.arrived_at_ps, now_ps),
+                        r.arrived_at_ps,
+                    ),
+                )
+            return max(
+                self.running,
+                key=lambda r: (
+                    ext.effective_deadline_ps(r.arrived_at_ps, r.spec.deadline_ps),
+                    r.priority,
+                    r.arrived_at_ps,
+                ),
+            )
         # Evidence: ``v1/core/sched/scheduler.py:574-603``.
         if self.config.queue_policy is SurrogateQueuePolicy.FCFS:
             return self.running[-1]
@@ -1505,6 +1736,73 @@ class SurrogateServingLoop:
         token_budget: int,
         append: Callable[..., None],
     ) -> int:
+        ext = self.config.priority_extension
+        if ext is not None:
+            now_ps = self.clock.now_ps
+            while self.waiting and token_budget > 0:
+                if len(self.running) >= self.config.max_num_seqs:
+                    break
+                # Mandatory readiness & capacity checks run BEFORE extension reordering:
+                feasible: list[tuple[_RequestState, list[int], int, int]] = []
+                for candidate in self.waiting.items_snapshot():
+                    if (
+                        self.config.wall_timed_admission is None
+                        and candidate.arrived_at_ps > now_ps
+                    ):
+                        continue
+                    p_blocks, p_tokens = self._kv.prefix_hit(candidate)
+                    n_new = self._waiting_new_tokens(candidate, p_tokens, token_budget)
+                    if n_new is None or n_new <= 0:
+                        continue
+                    if not self._kv.can_allocate(
+                        candidate,
+                        target_tokens=p_tokens + n_new,
+                        prefix_blocks=p_blocks,
+                        full_sequence_must_fit=(
+                            self.config.reserve_mode is SurrogateReserveMode.FULL_ISL
+                        ),
+                        has_scheduled_reqs=bool(self.running),
+                    ):
+                        continue
+                    feasible.append((candidate, p_blocks, p_tokens, n_new))
+                if not feasible:
+                    break
+
+                def sort_key(
+                    item: tuple[_RequestState, list[int], int, int],
+                ) -> tuple[int, ... | str]:
+                    req, _pb, p_toks, _nn = item
+                    if ext.kind is SurrogatePriorityExtensionKind.SHORTEST_REMAINING_PROMPT:
+                        rem_prompt = max(0, req.prompt_length - p_toks)
+                        return (rem_prompt, req.priority, req.arrived_at_ps, req.request_id)
+                    if ext.kind is SurrogatePriorityExtensionKind.AGING_PRIORITY:
+                        eff = ext.effective_priority(req.priority, req.arrived_at_ps, now_ps)
+                        return (eff, req.arrived_at_ps, req.request_id)
+                    dl = ext.effective_deadline_ps(req.arrived_at_ps, req.spec.deadline_ps)
+                    return (dl, req.priority, req.arrived_at_ps, req.request_id)
+
+                request, prefix_blocks, prefix_tokens, num_new_tokens = min(
+                    feasible, key=sort_key
+                )
+                self.waiting.remove_specific(request)
+                target_tokens = prefix_tokens + num_new_tokens
+                self._kv.allocate(
+                    request,
+                    target_tokens=target_tokens,
+                    prefix_blocks=prefix_blocks,
+                    prefix_tokens=prefix_tokens,
+                    append=append,
+                )
+                request.computed_tokens = prefix_tokens
+                request.cached_tokens = prefix_tokens
+                request.status = _RequestStatus.RUNNING
+                self.running.append(request)
+                decisions.append(
+                    _ScheduledDecision(request, prefix_tokens, num_new_tokens)
+                )
+                token_budget -= num_new_tokens
+            return token_budget
+
         # No waiting request is considered after a same-step preemption. This is
         # the guard at ``v1/core/sched/scheduler.py:665-669``.
         while self.waiting and token_budget > 0:
@@ -1739,7 +2037,11 @@ class SurrogateServingLoop:
     ) -> SurrogateLoopResult:
         """Drain the workload and return immutable scheduler projections."""
 
-        accel = load_loop_accel() if (_use_native_accel and self._step_index == 0) else None
+        accel = (
+            load_loop_accel()
+            if (_use_native_accel and self._step_index == 0 and not self.config.has_extensions)
+            else None
+        )
         if accel is not None and self.has_work:
             if (step_sink is None) == (observation_step_sink is None):
                 raise ValueError(
@@ -1852,16 +2154,22 @@ class SurrogateServingLoop:
                     num_preemptions=request.num_preemptions,
                 )
             )
+        admission_order = (
+            tuple(self._wall_admitted_ids)
+            if self.config.wall_timed_admission is not None
+            else self.admission_gate.admitted_request_ids
+        )
         return SurrogateLoopResult(
             schema=SURROGATE_LOOP_SCHEMA,
             causal_tuple=self.config.causal_tuple,
             stamp=self.stamp,
             point_class=self.point_class,
             emissions=tuple(self._emissions),
-            admission_order=self.admission_gate.admitted_request_ids,
+            admission_order=admission_order,
             request_results=tuple(request_results),
             final_virtual_time_ps=self.clock.now_ps,
             bookkeeping=self.bookkeeper.snapshot(),
+            wall_admission_observations=tuple(self._wall_observations),
         )
 
 
