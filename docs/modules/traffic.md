@@ -2675,6 +2675,17 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   crossing collectives, a ledger entry that says which of them was charged, and
   a mixed-placement study with a closed form for every arm pair. The off path is
   the single envelope of today, byte for byte.
+- TRAF-103 (Completeness; P2; M): carry KV transfers through the packet network.
+  `CoarseDeviceRuntime` sends the blocks of a `TRANSFER` through the network card of
+  their rank at a flat rate. `render_serial_execution_graph_goal`, and with it
+  `HtsimStepSink` and the co-simulation, refuses a graph with any KV operation, so a
+  transfer cannot meet the collectives of a step in a switch. The packet handoff between
+  prefill and decode nodes has a path of its own. Acceptance needs one message for
+  each transfer to another node, with its bytes and its place in the dependency
+  order, a transfer alone that takes the time of an all-to-all with this one pair, a
+  transfer and a collective that share a port, a stated rule for the KV operations
+  that stay on the GPU or the host, and byte-identical GOAL for graphs without KV
+  operations. The refusal is the path to preserve until then.
 - TRAF-101 (Completeness; P2; L): let the remaining options of the step sink take
   artifacts that overlap. With `artifact_order="dependencies"` the sink refuses
   retained peer packets, the dependency cross-check, the registration charge, the

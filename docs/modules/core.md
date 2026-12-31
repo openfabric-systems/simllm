@@ -499,7 +499,7 @@ dictionary:
 | Payload | Semantic owner | Runtime lowering |
 |---|---|---|
 | `ComputeWork` | Model runner plus `ComputeProvider` | launch queue, CUDA stream, GPU work queue, hardware scheduler and HBM |
-| `KvCacheWork` | Real framework KV/prefix-cache manager | `KvLifecycleLedger` accounting in preflight, then the rank's HBM queue for a byte-carrying action; refused before authority mutation when no pool is declared |
+| `KvCacheWork` | Real framework KV/prefix-cache manager | `KvLifecycleLedger` accounting in preflight; then the rank's HBM queue for a byte-carrying read or write, and a copy engine, the NVLink port or the network card for a byte-carrying swap or transfer; refused before authority mutation when no pool is declared |
 | `DmaWork` | Data-mover planner | DMA descriptor, directional copy engine, source/destination memory queues |
 | `CollectiveWork` | Framework/NCCL observation plus traffic planner | NCCL channels, DMA/HBM work, WQEs and network flows |
 | `ControlWork` | Framework or runtime controller | synchronous or asynchronous labeled local/fabric control path; priority only under an opted-in policy |
@@ -920,12 +920,32 @@ mechanism, split so a hit is never counted twice.
 
 `CoarseDeviceRuntime` consumes that accounting during preflight, before any
 resource is scheduled, on a clone that is adopted only when the whole graph is
-legal. A byte-carrying action is then served from the rank's HBM queue at the
+legal. A byte-carrying read or write is then served from the rank's HBM queue at the
 profile's `hbm_rate_bps` and attributed to `kv_ps`, so KV bytes reach
 `RequestMetric`, TTFT and TPOT. Both off paths are exact: with no pool declared
-a byte-carrying read or write is still refused before authority mutation, and
+a byte-carrying action is refused before authority mutation, and
 with a pool declared a zero-byte observation preserves every timestamp and
 completion event.
+
+A byte-carrying `SWAP` or `TRANSFER` takes the link between two places
+([results](../../examples/kv_movement_v1/RESULTS.md)). The ledger knows where the blocks
+are, and `cause` names where they go, in the words of a `DmaWork` endpoint: `host`,
+`device`, or another GPU such as `gpu:1`.
+
+| From | To | Service | Attributed to |
+|---|---|---|---|
+| GPU memory | host memory, or back | a copy engine of that GPU | `dma_ps` |
+| GPU memory | the same GPU | a copy engine of that GPU | `dma_ps` |
+| GPU memory | another GPU of the node | the NVLink port of the GPU that sends | `collective_ps` |
+| GPU or host memory | a GPU of another node | the network card of the rank that sends | `nic_ps` |
+
+A swap takes blocks out of the pool's memory. They keep their names and their slots, and no
+kernel can read or write them until a swap brings them back, also if the swaps carry no
+bytes. A transfer is a copy, and the pool that receives it declares its own `ALLOCATE` and
+`WRITE`, without bytes. The runtime refuses two places without a service between them, and a
+swap that would leave tokens behind. After a movement come operations without bytes that
+wait for it, such as a release. Each of them ends at its launch or with the last operation
+that it waits for, whichever is later, and `CompletionReducer` refuses any other time.
 
 A pool that declares `num_layers` takes its reads and writes layer by layer
 (`simllm/core/kv_layers.py`). A `WRITE` without a layer then says only that the
@@ -946,7 +966,7 @@ constraint threshold leave TTFT bit-identical. All 16 pre-registered scored
 instances and all four post-specified family B regression checks pass, all 17
 entailed relations hold and none of the 56 fatal guards is violated. CORE-3
 stays open for the case matrix, the remaining sweep axes, the remaining
-reporting surface and the `SWAP`, `TRANSFER` and `RECOMPUTE` lowering gap.
+reporting surface and the lowering of `RECOMPUTE`.
 
 CORE-5 is complete for the supported core path. `CompletionReducer` consumes
 the required graph boundary and the runtime's corrected critical-path
@@ -1704,14 +1724,11 @@ capture exists.
   streams must come from the live engines rather than from the study's own
   vLLM-policy fixture: `SIMLLM_VLLM_KV_SERVICE=per-layer` gives them for vLLM, and
   SGL-9 owns the SGLang half. Acceptance keeps the frozen
-  cells of the landed study bit-identical. One further lowering divergence
-  remains under this ID: `SWAP` and `TRANSFER` are byte-carrying and currently
-  served only from the rank's HBM queue by `_schedule_kv_traffic`, while
-  `RECOMPUTE` is accounted as tokens and is not lowered at all. Complete the
-  architecture contract by lowering swap and remote movement to DMA plus
-  network work, and recompute to compute plus a KV write. `CompletionReducer` also
-  refuses a step in which a KV operation without bytes waits for another operation
-  that takes time, although the runtime executes it. Acceptance must
+  cells of the landed study bit-identical. One lowering also remains under this
+  ID: `RECOMPUTE` is accounted as tokens and is not lowered at all. Complete the
+  architecture contract by lowering it to compute plus a KV write. Swaps and
+  transfers already take the copy engines and the network; see
+  [the movement study](../../examples/kv_movement_v1/RESULTS.md). Acceptance must
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.

@@ -2736,6 +2736,14 @@ semantic comparison remains DEPLOY-12's scope.
   `layer_work`, a group for the shared expert to run in, an identity that keeps both
   facts, and byte-identical results for dims with one kind of layer. The refusal is
   the path to preserve until then.
+- COMP-97 (Completeness; P2; S): name the destination of a KV movement in the template
+  identity of a graph. `simllm-execution-graph-template-v1` gives a KV operation its
+  action alone. A swap to host memory and one back to the GPU, or transfers to a GPU of
+  the node and to another node, therefore share one template, although a `DmaWork`
+  keeps the roles of both ends. The template groups structures for held-out splits and
+  never selects a service. Acceptance needs a destination role in the words of the DMA
+  roles, or a refusal of KV movements with bytes, and unchanged template IDs for graphs
+  without them.
 - COMP-82 (Completeness; P2; L): import additional external system, backend or
   database-version identities through separately frozen slices and mapping
   tables. The shipped reader accepts exactly H200 SXM, TensorRT-LLM 1.3.0rc10

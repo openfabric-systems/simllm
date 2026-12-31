@@ -157,11 +157,20 @@ class RnicAuthorityMode(str, enum.Enum):
 
 @dataclass(frozen=True)
 class _PendingKvAccounting:
-    """One preflight's KV accounting, held until the whole graph is legal."""
+    """One preflight's KV accounting, held until the whole graph is legal.
+
+    The bytes of an operation are in one of the three mappings, the one of the
+    service that moves them.
+    """
 
     ledger: KvLifecycleLedger
     demands: tuple[KvServiceDemand, ...]
+    #: reads and writes, which the memory of the GPU serves
     bytes_by_operation: Mapping[str, int]
+    #: swaps and transfers that a copy engine of the GPU serves
+    copies: Mapping[str, DmaWork]
+    #: transfers to another GPU, with the rank that receives them
+    sends: Mapping[str, int]
 
 
 @dataclass(frozen=True)
@@ -172,8 +181,8 @@ class CoarseDeviceProfile:
     rnics_per_node: int | None = DEFAULT_RNICS_PER_NODE
     rnic_rate_bps: int = DEFAULT_RNIC_RATE_BPS
     nvlink_rate_bps: int = DEFAULT_NVLINK_RATE_BPS
-    #: per-GPU HBM rate that serves byte-carrying KV work; zero keeps that
-    #: lowering off and leaves every KV operation a timing-neutral marker
+    #: per-GPU HBM rate that serves the reads and writes of KV blocks; zero
+    #: keeps that lowering off and leaves them timing-neutral markers
     hbm_rate_bps: int = 0
     launch_service_ps: int = 0
     control_service_ps: int = 0
@@ -1371,9 +1380,14 @@ class _SemanticSendSchedule:
 _DEVICE_ENDPOINT_RE = re.compile(r"^(?:gpu|cuda|rank):(\d+)(?::|$)", re.IGNORECASE)
 
 
+def _is_host_memory(value: str) -> bool:
+    lowered = value.strip().lower()
+    return lowered == "host" or lowered.startswith("host:")
+
+
 def _dma_endpoint(value: str, local_rank: int) -> tuple[str, int | None]:
     lowered = value.strip().lower()
-    if lowered == "host" or lowered.startswith("host:"):
+    if _is_host_memory(lowered):
         return "host", None
     match = _DEVICE_ENDPOINT_RE.match(lowered)
     if match is not None:
@@ -1525,6 +1539,17 @@ def collective_goal_tags(
     return result
 
 
+def _control_send_count(operation: ExecutionOperation) -> int:
+    """Return how many sends of an operation take their GOAL tag from its control block."""
+
+    work = operation.work
+    if isinstance(work, ControlWork):
+        return len(work.destination_ranks)
+    if isinstance(work, KvCacheWork):
+        return int(work.action is KvCacheAction.TRANSFER and work.byte_count > 0)
+    return 0
+
+
 def control_goal_tag_bases(
     graph: ExecutionGraph,
     *,
@@ -1532,7 +1557,10 @@ def control_goal_tag_bases(
     collective_tags: Mapping[str, tuple[int, ...]] | None = None,
     allow_wide_goal_tags: bool = False,
 ) -> tuple[int, ...]:
-    """Return per-operation control GOAL tag base offsets without tag collision."""
+    """Return per-operation control GOAL tag base offsets without tag collision.
+
+    A KV transfer to another GPU takes its one tag from the same block.
+    """
 
     validate_execution_graph(graph)
     _require_int("base_tag", base_tag)
@@ -1555,17 +1583,16 @@ def control_goal_tag_bases(
         bases: list[int] = []
         for index, operation in enumerate(graph.operations):
             op_base = region_start + index * CONTROL_GOAL_TAG_STRIDE
-            if isinstance(operation.work, ControlWork):
-                dest_count = len(operation.work.destination_ranks)
-                if dest_count > CONTROL_GOAL_TAG_STRIDE:
-                    raise ValueError(
-                        "control work supports at most 1024 destinations per "
-                        "reserved GOAL-tag block; CORE-16 owns wider allocation"
-                    )
-                if dest_count > 0 and op_base + dest_count - 1 > MAX_GOAL_TAG:
-                    raise ValueError(
-                        f"control GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
-                    )
+            send_count = _control_send_count(operation)
+            if send_count > CONTROL_GOAL_TAG_STRIDE:
+                raise ValueError(
+                    "control work supports at most 1024 destinations per "
+                    "reserved GOAL-tag block; CORE-16 owns wider allocation"
+                )
+            if send_count > 0 and op_base + send_count - 1 > MAX_GOAL_TAG:
+                raise ValueError(
+                    f"control GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+                )
             bases.append(op_base)
         return tuple(bases)
 
@@ -1574,16 +1601,12 @@ def control_goal_tag_bases(
     bases = []
     for operation in graph.operations:
         bases.append(cursor)
-        if isinstance(operation.work, ControlWork):
-            dest_count = len(operation.work.destination_ranks)
-            if dest_count > 0 and cursor + dest_count - 1 > MAX_GOAL_TAG:
-                raise ValueError(
-                    f"control GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
-                )
-            stride = max(CONTROL_GOAL_TAG_STRIDE, dest_count)
-        else:
-            stride = CONTROL_GOAL_TAG_STRIDE
-        cursor += stride
+        send_count = _control_send_count(operation)
+        if send_count > 0 and cursor + send_count - 1 > MAX_GOAL_TAG:
+            raise ValueError(
+                f"control GOAL tags exceed 32-bit unsigned tag limit {MAX_GOAL_TAG}"
+            )
+        cursor += max(CONTROL_GOAL_TAG_STRIDE, send_count)
     return tuple(bases)
 
 
@@ -2834,20 +2857,9 @@ class CoarseDeviceRuntime:
                         "duration or a mapped concurrent kernel service"
                     )
             elif isinstance(work, DmaWork):
-                direction = _dma_direction(work, operation.rank)
-                for endpoint_kind, endpoint_rank in _dma_endpoints(
-                    work,
-                    operation.rank,
-                ):
-                    if endpoint_kind == "device":
-                        assert endpoint_rank is not None
-                        self.profile.node_gpu(endpoint_rank)
-                candidates = self._copy_candidates(direction)
-                if not candidates:
-                    raise ValueError(
-                        f"DMA operation {operation.operation_id!r} has no copy engine "
-                        f"supporting {direction.value}"
-                    )
+                self._require_copy_engine(
+                    f"DMA operation {operation.operation_id!r}", work, operation.rank
+                )
             elif isinstance(work, CollectiveWork):
                 for rank in work.ranks:
                     self.profile.node_gpu(rank)
@@ -2900,14 +2912,10 @@ class CoarseDeviceRuntime:
                 for rank in work.destination_ranks:
                     self.profile.node_gpu(rank)
             elif isinstance(work, KvCacheWork):
-                if (
-                    self._kv_ledger is None
-                    and work.action in {KvCacheAction.READ, KvCacheAction.WRITE}
-                    and work.byte_count > 0
-                ):
+                if self._kv_ledger is None and work.byte_count > 0:
                     raise ValueError(
-                        "byte-carrying KV READ/WRITE requires a declared KV pool; "
-                        "construct the runtime with kv_pools"
+                        f"byte-carrying KV {work.action.name} requires a declared KV "
+                        "pool; construct the runtime with kv_pools"
                     )
             else:
                 raise TypeError(f"unsupported work payload {type(work).__name__}")
@@ -2919,45 +2927,124 @@ class CoarseDeviceRuntime:
 
         The accounting runs on a clone, so a graph refused here leaves the pool
         exactly as the previous execution left it. Nothing in this method looks
-        at a queue: it answers what the cache did and how many bytes that
-        implies, and the scheduler decides only when those bytes move.
+        at a queue: it answers what the cache did, how many bytes that implies
+        and which service moves them, and the scheduler decides only when those
+        bytes move.
         """
 
         if self._kv_ledger is None:
             return None
-        pending = self._kv_ledger.clone()
-        demands = pending.consume(
-            (operation.operation_id, operation.work)
+        operations = tuple(
+            operation
             for operation in graph.operations
             if isinstance(operation.work, KvCacheWork)
         )
-        if self.profile.hbm_rate_bps == 0:
-            for demand in demands:
-                if demand.byte_count:
-                    raise ValueError(
-                        f"KV operation {demand.operation_id!r} moves "
-                        f"{demand.byte_count} bytes but the profile declares no HBM "
-                        "rate; set hbm_rate_bps to serve it"
-                    )
+        pending = self._kv_ledger.clone()
+        demands = pending.consume(
+            (operation.operation_id, operation.work) for operation in operations
+        )
+        bytes_by_operation: dict[str, int] = {}
+        copies: dict[str, DmaWork] = {}
+        sends: dict[str, int] = {}
+        for operation, demand in zip(operations, demands, strict=True):
+            if not demand.byte_count:
+                continue
+            if demand.source is not None:
+                movement = self._kv_movement(operation, demand)
+                if isinstance(movement, DmaWork):
+                    copies[demand.operation_id] = movement
+                else:
+                    sends[demand.operation_id] = movement
+                continue
+            if _is_host_memory(demand.tier):
+                raise ValueError(
+                    f"KV {demand.action.value} {demand.operation_id!r} names blocks in "
+                    "host memory, which no kernel of this runtime reaches"
+                )
+            if self.profile.hbm_rate_bps == 0:
+                raise ValueError(
+                    f"KV operation {demand.operation_id!r} moves "
+                    f"{demand.byte_count} bytes but the profile declares no HBM "
+                    "rate; set hbm_rate_bps to serve it"
+                )
+            bytes_by_operation[demand.operation_id] = demand.byte_count
         return _PendingKvAccounting(
             ledger=pending,
             demands=demands,
-            bytes_by_operation={
-                demand.operation_id: demand.byte_count
-                for demand in demands
-                if demand.byte_count
-            },
+            bytes_by_operation=bytes_by_operation,
+            copies=copies,
+            sends=sends,
         )
 
-    def _kv_demand_bytes(
+    def _kv_movement(
         self,
-        operation_id: str,
-        pending_kv: _PendingKvAccounting | None = None,
-    ) -> int:
-        active_kv = pending_kv if pending_kv is not None else self._pending_kv
-        if active_kv is None:
-            return 0
-        return active_kv.bytes_by_operation.get(operation_id, 0)
+        operation: ExecutionOperation,
+        demand: KvServiceDemand,
+    ) -> DmaWork | int:
+        """Choose the service that moves the bytes of a swap or a transfer.
+
+        The place that the bytes leave and the place that they go to decide it.
+        Within a GPU, and between it and host memory, a copy engine of that GPU
+        moves them, and the result is the descriptor it would get from a DMA
+        operation. To another GPU it is a send, and the result is the rank that
+        receives. Every other pair of places has no service here.
+        """
+
+        assert demand.source is not None and demand.destination is not None
+        rank = operation.rank
+        name = f"KV {demand.action.value} {demand.operation_id!r}"
+        try:
+            source, source_rank = _dma_endpoint(demand.source, rank)
+            destination, destination_rank = _dma_endpoint(demand.destination, rank)
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from error
+        if source_rank not in (None, rank):
+            raise ValueError(
+                f"{name} belongs to rank {rank}, but its blocks are on GPU {source_rank}"
+            )
+        if source == destination == "host":
+            raise ValueError(
+                f"{name} goes from host memory to host memory, which no copy engine "
+                "of a GPU and no send moves"
+            )
+        if destination_rank not in (None, rank):
+            assert destination_rank is not None
+            if demand.action is KvCacheAction.SWAP:
+                raise ValueError(
+                    f"{name} goes to GPU {destination_rank}; a swap moves blocks between "
+                    "its own GPU and host memory, and a transfer to another GPU"
+                )
+            node, _ = self.profile.node_gpu(rank)
+            destination_node, _ = self.profile.node_gpu(destination_rank)
+            if source == "host" and node == destination_node:
+                raise ValueError(
+                    f"{name} goes from host memory to GPU {destination_rank} of the same "
+                    "node, which has to load the blocks with a copy engine of its own"
+                )
+            return destination_rank
+        if demand.action is KvCacheAction.SWAP and source == destination:
+            raise ValueError(
+                f"{name} names the memory of GPU {rank}, where its blocks already are"
+            )
+        work = DmaWork(
+            descriptor_id=demand.operation_id,
+            source=demand.source,
+            destination=demand.destination,
+            byte_count=demand.byte_count,
+        )
+        self._require_copy_engine(name, work, rank)
+        return work
+
+    def _require_copy_engine(self, name: str, work: DmaWork, rank: int) -> None:
+        """Refuse a copy whose ends or whose direction no copy engine serves."""
+
+        direction = _dma_direction(work, rank)
+        for endpoint_kind, endpoint_rank in _dma_endpoints(work, rank):
+            if endpoint_kind == "device":
+                assert endpoint_rank is not None
+                self.profile.node_gpu(endpoint_rank)
+        if not self._copy_candidates(direction):
+            raise ValueError(f"{name} has no copy engine supporting {direction.value}")
 
     def _schedule_launches(
         self,
@@ -3361,7 +3448,13 @@ class CoarseDeviceRuntime:
         *,
         pending_kv: _PendingKvAccounting | None = None,
     ) -> _ScheduledOperation:
+        kv = pending_kv if pending_kv is not None else self._pending_kv
+        copy_work: DmaWork | None = None
         if isinstance(operation.work, DmaWork):
+            copy_work = operation.work
+        elif isinstance(operation.work, KvCacheWork) and kv is not None:
+            copy_work = kv.copies.get(operation.operation_id)
+        if copy_work is not None:
             causal_witness = _completion_causal_witness(
                 by_rank,
                 causal_witnesses,
@@ -3369,13 +3462,29 @@ class CoarseDeviceRuntime:
             return self._schedule_dma(
                 graph,
                 operation,
+                copy_work,
                 max(by_rank.values()),
                 causal_witness,
                 launch,
                 state,
             )
         if isinstance(operation.work, KvCacheWork):
-            demand_bytes = self._kv_demand_bytes(operation.operation_id, pending_kv)
+            demand_bytes = 0
+            if kv is not None:
+                destination_rank = kv.sends.get(operation.operation_id)
+                if destination_rank is not None:
+                    return self._schedule_kv_send(
+                        graph,
+                        operation,
+                        destination_rank,
+                        by_rank,
+                        causal_witnesses,
+                        launch,
+                        state,
+                        wqe_authority,
+                        control_base_tag,
+                    )
+                demand_bytes = kv.bytes_by_operation.get(operation.operation_id, 0)
             if demand_bytes:
                 return self._schedule_kv_traffic(
                     graph,
@@ -3446,7 +3555,7 @@ class CoarseDeviceRuntime:
         state: _RuntimeState,
         demand_bytes: int,
     ) -> _ScheduledOperation:
-        """Serve one byte-carrying KV operation from the rank's HBM queue.
+        """Serve one KV read or write from the rank's HBM queue.
 
         The byte count is the graph's declared ``KvCacheWork.byte_count``,
         validated by the KV lifecycle ledger and projected into
@@ -3499,19 +3608,83 @@ class CoarseDeviceRuntime:
             ),
         )
 
+    def _schedule_kv_send(
+        self,
+        graph: ExecutionGraph,
+        operation: ExecutionOperation,
+        destination_rank: int,
+        readiness: dict[int, int],
+        causal_witnesses: dict[int, _CausalWitness | None],
+        launch: QueueVisit,
+        state: _RuntimeState,
+        wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
+        goal_tag: int,
+    ) -> _ScheduledOperation:
+        """Send the blocks of one KV transfer to another GPU.
+
+        It is the send that a collective or a control message uses: the NVLink
+        port of this GPU inside a node, one WQE of its rank to another node. It
+        starts when both ranks are ready, and both have the blocks at its end.
+        """
+
+        work = operation.work
+        assert isinstance(work, KvCacheWork)
+        eligible_at_ps = max(readiness.values())
+        transfer = self._schedule_semantic_send(
+            graph=graph,
+            operation=operation,
+            source_rank=operation.rank,
+            destination_rank=destination_rank,
+            payload_bytes=work.byte_count,
+            goal_tag=goal_tag,
+            extent_index=0,
+            channel_id="kv:transfer",
+            submitted_at_ps=launch.completed_at_ps,
+            eligible_at_ps=eligible_at_ps,
+            nccl_command_id=None,
+            state=state,
+            wqe_authority=wqe_authority,
+        )
+        completed_at_ps = transfer.completed_at_ps
+        causal_witness = _completion_causal_witness(readiness, causal_witnesses)
+        path = [launch, *transfer.visits]
+        return _ScheduledOperation(
+            operation=operation,
+            logical_completed_at_ps=completed_at_ps,
+            physical_completed_at_ps=completed_at_ps,
+            participant_completed_at_ps=dict.fromkeys(readiness, completed_at_ps),
+            participant_paths={rank: list(path) for rank in readiness},
+            participant_causal_witnesses=dict.fromkeys(readiness, causal_witness),
+            visits=path,
+            logical_paths=[path],
+            eligible_at_ps=eligible_at_ps,
+            critical_predecessor_id=(
+                None if causal_witness is None else causal_witness.predecessor_id
+            ),
+            critical_predecessor_completed_at_ps=(
+                None if causal_witness is None else causal_witness.completed_at_ps
+            ),
+            wqes=[] if transfer.projection is None else [transfer.projection],
+        )
+
     def _schedule_dma(
         self,
         graph: ExecutionGraph,
         operation: ExecutionOperation,
+        work: DmaWork,
         eligible_at_ps: int,
         causal_witness: _CausalWitness | None,
         launch: QueueVisit,
         state: _RuntimeState,
     ) -> _ScheduledOperation:
+        """Move bytes with a copy engine of the operation's GPU.
+
+        ``work`` is the operation's own descriptor, or the one of a KV swap or
+        transfer that a copy engine serves.
+        """
+
         from simllm.compute import CopyTransfer
 
-        work = operation.work
-        assert isinstance(work, DmaWork)
         direction = _dma_direction(work, operation.rank)
         candidates = self._copy_candidates(direction)
         transfer = None

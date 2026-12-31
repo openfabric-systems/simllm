@@ -1,0 +1,754 @@
+{
+  "calibration_claim": false,
+  "controls": {
+    "K1": {
+      "checks": {
+        "every movement takes the memory time": true,
+        "none takes the predicted time": true
+      },
+      "movements": 48,
+      "passed": true
+    },
+    "K2": {
+      "checks": {
+        "a swap without a pool takes no time": true,
+        "the reducer refuses the known defect": true
+      },
+      "messages": {
+        "0": "operation 'write' logical completion event names ResourceRef(kind=<ResourceKind.HOST_LAUNCH_QUEUE: 'host-launch-queue'>, resource_id='node-0:framework-launch'), which is not a visit of that operation completing at 1000 ps",
+        "7": "operation 'write' logical completion event names ResourceRef(kind=<ResourceKind.HOST_LAUNCH_QUEUE: 'host-launch-queue'>, resource_id='node-0:framework-launch'), which is not a visit of that operation completing at 1014 ps"
+      },
+      "passed": true
+    }
+  },
+  "families": {
+    "M1": {
+      "checks": {
+        "a100-1024": true,
+        "a100-1024-overheads": true,
+        "a100-16": true,
+        "a100-65536": true,
+        "a100-8192": true,
+        "gh200-1024": true,
+        "gh200-1024-overheads": true,
+        "gh200-16": true,
+        "gh200-65536": true,
+        "gh200-8192": true,
+        "h100-1024": true,
+        "h100-1024-overheads": true,
+        "h100-16": true,
+        "h100-65536": true,
+        "h100-8192": true
+      },
+      "passed": true
+    },
+    "M10": {
+      "checks": {
+        "a pool without swaps and transfers": true,
+        "and so does the code of its own commit": true,
+        "kv_cache_strategies writes its published file": true,
+        "reads and writes": true,
+        "swaps and transfers without bytes": true
+      },
+      "passed": true
+    },
+    "M2": {
+      "checks": {
+        "both-ends-ready": true,
+        "copy-within": true,
+        "from-host-memory": true,
+        "kernel-and-copy": true,
+        "kernel-without-memory": true,
+        "one-engine": true,
+        "out-and-in": true,
+        "send-beside-kernels": true,
+        "two-engines": true,
+        "two-far-senders": true,
+        "two-far-senders-one-receiver": true,
+        "two-far-sends": true,
+        "two-senders": true,
+        "two-sends": true
+      },
+      "passed": true
+    },
+    "M3": {
+      "checks": {
+        "far": true,
+        "near": true
+      },
+      "passed": true
+    },
+    "M4": {
+      "checks": {
+        "a100-1024: kept and computed again as before": true,
+        "a100-1024: the faster link wins": true,
+        "a100-1024: the first token": true,
+        "a100-1024: the next token": true,
+        "a100-1024: the slower link loses": true,
+        "a100-1024: the swap out": true,
+        "a100-65536: kept and computed again as before": true,
+        "a100-65536: the faster link wins": true,
+        "a100-65536: the first token": true,
+        "a100-65536: the next token": true,
+        "a100-65536: the slower link loses": true,
+        "a100-65536: the swap out": true,
+        "a100-8192: kept and computed again as before": true,
+        "a100-8192: the faster link wins": true,
+        "a100-8192: the first token": true,
+        "a100-8192: the next token": true,
+        "a100-8192: the slower link loses": true,
+        "a100-8192: the swap out": true,
+        "h100-1024: kept and computed again as before": true,
+        "h100-1024: the faster link wins": true,
+        "h100-1024: the first token": true,
+        "h100-1024: the next token": true,
+        "h100-1024: the slower link loses": true,
+        "h100-1024: the swap out": true,
+        "h100-65536: kept and computed again as before": true,
+        "h100-65536: the faster link wins": true,
+        "h100-65536: the first token": true,
+        "h100-65536: the next token": true,
+        "h100-65536: the slower link loses": true,
+        "h100-65536: the swap out": true,
+        "h100-8192: kept and computed again as before": true,
+        "h100-8192: the faster link wins": true,
+        "h100-8192: the first token": true,
+        "h100-8192: the next token": true,
+        "h100-8192: the slower link loses": true,
+        "h100-8192: the swap out": true
+      },
+      "passed": true
+    },
+    "M5": {
+      "checks": {
+        "a and b fill four blocks each": true,
+        "a ends": true,
+        "a takes two of them and fills them": true,
+        "b finds two blocks, loads the other two and reads all": true,
+        "b is stored and gives its blocks back": true
+      },
+      "passed": true
+    },
+    "M6": {
+      "bytes": 243777142784,
+      "checks": {
+        "one link carries all bytes, and the completion event has them": true,
+        "the ledger counts the same bytes": true
+      },
+      "movements": 136,
+      "passed": true
+    },
+    "M7": {
+      "checks": {
+        "copy: movement a100-1024": true,
+        "copy: movement a100-1024-overheads": true,
+        "copy: movement a100-16": true,
+        "copy: movement a100-65536": true,
+        "copy: movement a100-8192": true,
+        "copy: movement gh200-1024": true,
+        "copy: movement gh200-1024-overheads": true,
+        "copy: movement gh200-16": true,
+        "copy: movement gh200-65536": true,
+        "copy: movement gh200-8192": true,
+        "copy: movement h100-1024": true,
+        "copy: movement h100-1024-overheads": true,
+        "copy: movement h100-16": true,
+        "copy: movement h100-65536": true,
+        "copy: movement h100-8192": true,
+        "copy: offload": true,
+        "copy: sharing both-ends-ready": true,
+        "copy: sharing copy-within": true,
+        "copy: sharing from-host-memory": true,
+        "copy: sharing kernel-and-copy": true,
+        "copy: sharing kernel-without-memory": true,
+        "copy: sharing one-engine": true,
+        "copy: sharing out-and-in": true,
+        "copy: sharing send-beside-kernels": true,
+        "copy: sharing two-engines": true,
+        "copy: sharing two-far-senders": true,
+        "copy: sharing two-far-senders-one-receiver": true,
+        "copy: sharing two-far-sends": true,
+        "copy: sharing two-senders": true,
+        "copy: sharing two-sends": true,
+        "send: movement a100-1024 to-gpu-in-node": true,
+        "send: movement a100-1024 to-gpu-in-other-node": true,
+        "send: movement a100-1024-overheads to-gpu-in-node": true,
+        "send: movement a100-1024-overheads to-gpu-in-other-node": true,
+        "send: movement a100-16 to-gpu-in-node": true,
+        "send: movement a100-16 to-gpu-in-other-node": true,
+        "send: movement a100-65536 to-gpu-in-node": true,
+        "send: movement a100-65536 to-gpu-in-other-node": true,
+        "send: movement a100-8192 to-gpu-in-node": true,
+        "send: movement a100-8192 to-gpu-in-other-node": true,
+        "send: movement gh200-1024 to-gpu-in-node": true,
+        "send: movement gh200-1024 to-gpu-in-other-node": true,
+        "send: movement gh200-1024-overheads to-gpu-in-node": true,
+        "send: movement gh200-1024-overheads to-gpu-in-other-node": true,
+        "send: movement gh200-16 to-gpu-in-node": true,
+        "send: movement gh200-16 to-gpu-in-other-node": true,
+        "send: movement gh200-65536 to-gpu-in-node": true,
+        "send: movement gh200-65536 to-gpu-in-other-node": true,
+        "send: movement gh200-8192 to-gpu-in-node": true,
+        "send: movement gh200-8192 to-gpu-in-other-node": true,
+        "send: movement h100-1024 to-gpu-in-node": true,
+        "send: movement h100-1024 to-gpu-in-other-node": true,
+        "send: movement h100-1024-overheads to-gpu-in-node": true,
+        "send: movement h100-1024-overheads to-gpu-in-other-node": true,
+        "send: movement h100-16 to-gpu-in-node": true,
+        "send: movement h100-16 to-gpu-in-other-node": true,
+        "send: movement h100-65536 to-gpu-in-node": true,
+        "send: movement h100-65536 to-gpu-in-other-node": true,
+        "send: movement h100-8192 to-gpu-in-node": true,
+        "send: movement h100-8192 to-gpu-in-other-node": true,
+        "send: sharing both-ends-ready a-send": true,
+        "send: sharing from-host-memory c-send": true,
+        "send: sharing send-beside-kernels a-send": true,
+        "send: sharing two-far-senders a-send": true,
+        "send: sharing two-far-senders d-send": true,
+        "send: sharing two-far-senders-one-receiver a-send": true,
+        "send: sharing two-far-senders-one-receiver d-send": true,
+        "send: sharing two-far-sends a-send": true,
+        "send: sharing two-far-sends b-send": true,
+        "send: sharing two-senders a-send": true,
+        "send: sharing two-senders d-send": true,
+        "send: sharing two-sends a-send": true,
+        "send: sharing two-sends b-send": true
+      },
+      "passed": true
+    },
+    "M8": {
+      "checks": {
+        "a layer writes into blocks that are in host memory": true,
+        "a read of blocks that are in host memory": true,
+        "a swap that moves less than its blocks hold": true,
+        "a swap to a place that no copy engine reaches": true,
+        "a swap to another GPU": true,
+        "a swap without a KV pool": true,
+        "a swap without a copy engine for its direction": true,
+        "a transfer from host memory to another GPU of the node": true,
+        "a transfer from host memory to host memory": true,
+        "a transfer that does not say where to": true,
+        "a transfer without a KV pool": true,
+        "one transfer of blocks that are in two places": true
+      },
+      "messages": {
+        "a layer writes into blocks that are in host memory": [
+          "write names block 'x', which is in 'host' and not in the pool's 'device'; a swap has to bring it back first"
+        ],
+        "a read of blocks that are in host memory": [
+          "KV read 'refused' names blocks in host memory, which no kernel of this runtime reaches",
+          "read names block 'x', which is in 'host' and not in the pool's 'device'; a swap has to bring it back first"
+        ],
+        "a swap that moves less than its blocks hold": [
+          "swap moves 3145728 bytes, but the blocks it names hold 4194304; what stays behind would be lost"
+        ],
+        "a swap to a place that no copy engine reaches": [
+          "KV swap 'refused': DMA endpoint 'disk' must identify host or a gpu/cuda/rank endpoint"
+        ],
+        "a swap to another GPU": [
+          "KV swap 'refused' goes to GPU 1; a swap moves blocks between its own GPU and host memory, and a transfer to another GPU",
+          "KV swap 'refused' goes to GPU 8; a swap moves blocks between its own GPU and host memory, and a transfer to another GPU"
+        ],
+        "a swap without a KV pool": [
+          "byte-carrying KV SWAP requires a declared KV pool; construct the runtime with kv_pools"
+        ],
+        "a swap without a copy engine for its direction": [
+          "KV swap 'refused' has no copy engine supporting device_to_host",
+          "KV swap 'refused' has no copy engine supporting device_to_host",
+          "KV swap 'refused' has no copy engine supporting device_to_host"
+        ],
+        "a transfer from host memory to another GPU of the node": [
+          "KV transfer 'refused' goes from host memory to GPU 1 of the same node, which has to load the blocks with a copy engine of its own",
+          "KV transfer 'refused' goes from host memory to GPU 7 of the same node, which has to load the blocks with a copy engine of its own"
+        ],
+        "a transfer from host memory to host memory": [
+          "KV transfer 'refused' goes from host memory to host memory, which no copy engine of a GPU and no send moves",
+          "KV transfer 'refused' goes from host memory to host memory, which no copy engine of a GPU and no send moves"
+        ],
+        "a transfer that does not say where to": [
+          "transfer requires a cause naming where its bytes go"
+        ],
+        "a transfer without a KV pool": [
+          "byte-carrying KV TRANSFER requires a declared KV pool; construct the runtime with kv_pools",
+          "byte-carrying KV TRANSFER requires a declared KV pool; construct the runtime with kv_pools"
+        ],
+        "one transfer of blocks that are in two places": [
+          "transfer moves blocks that are in different tiers (device, host); each tier needs its own operation"
+        ]
+      },
+      "passed": true
+    },
+    "M9": {
+      "checks": {
+        "a waiting operation and its record end one picosecond late": true,
+        "a waiting operation ends on a resource that it never used": true,
+        "a waiting operation ends one picosecond early": true,
+        "a waiting operation ends one picosecond late": true,
+        "a write with bytes ends at its launch": true,
+        "every step of the handoff and of the second turn": true,
+        "the graph of the known defect": true
+      },
+      "messages": {
+        "a waiting operation and its record end one picosecond late": {
+          "its check of completion times": "operation 'write' moves no bytes and completes at 1015 ps, but its launch and the operations it waits for complete at 1014 ps",
+          "reducer": "operation 'write' completion is not a participant critical-segment completion"
+        },
+        "a waiting operation ends on a resource that it never used": {
+          "its check of completion times": "operation 'write' logical completion event names ResourceRef(kind=<ResourceKind.HBM_QUEUE: 'hbm-queue'>, resource_id='node-0:gpu-0:hbm'), which is not a visit of that operation completing at 1014 ps",
+          "reducer": "operation 'write' logical completion event names ResourceRef(kind=<ResourceKind.HBM_QUEUE: 'hbm-queue'>, resource_id='node-0:gpu-0:hbm'), which is not a visit of that operation completing at 1014 ps"
+        },
+        "a waiting operation ends one picosecond early": {
+          "its check of completion times": "operation 'write' logical completion event at 1013 ps disagrees with the runtime record's 1014 ps",
+          "reducer": "operation 'write' logical completion event at 1013 ps disagrees with the runtime record's 1014 ps"
+        },
+        "a waiting operation ends one picosecond late": {
+          "its check of completion times": "operation 'write' logical completion event at 1015 ps disagrees with the runtime record's 1014 ps",
+          "reducer": "completion event occurs after physical quiescence"
+        },
+        "a write with bytes ends at its launch": {
+          "its check of completion times": null,
+          "reducer": "operation 'write' completion is not a participant critical-segment completion"
+        }
+      },
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "clean_tree": true,
+        "expectations_only": true,
+        "strict_ancestor": true,
+        "unchanged_since": true
+      },
+      "freeze_commit": "0d421e508ec37ccdfd6c7d2c2808c03dc9f029f8",
+      "freeze_lf_sha256": {
+        "expectations.json": "f9e54396e1ab54cde81f60499a7aae87aaabef5493584e725ba7f0dc77de6b5c",
+        "expectations.md": "c3999bb8b0932233e42d6f83c766cbb596af64d3806cb3acbc01a85816707f3f",
+        "predict.py": "8ae0ec3242126330d6e177d0fa472971d0a60a41871f8d400d88f936cc69a375"
+      },
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "simllm/compute/exact_work.py": true,
+        "simllm/compute/gpu_model.py": true,
+        "simllm/compute/host.py": true,
+        "simllm/compute/mixed.py": true,
+        "simllm/compute/provider.py": true,
+        "simllm/compute/transformer.py": true
+      },
+      "passed": true
+    },
+    "G3": {
+      "baseline_commit": "400c107d49e7296a5986ffcdb410fe2db699451b",
+      "checks": {
+        "before_the_freeze": true,
+        "without_the_feature": true
+      },
+      "passed": true
+    }
+  },
+  "observed": {
+    "handoff": {
+      "far": {
+        "attribution_of_the_second_step_ps": {
+          "kernel_ps": 6000000000,
+          "kv_ps": 320519948,
+          "nic_ps": 21474836480
+        },
+        "tpot_ps": "27795356428",
+        "ttft_after_the_first_step_ps": 180000000000,
+        "ttft_ps": 180000000000
+      },
+      "near": {
+        "attribution_of_the_second_step_ps": {
+          "collective_ps": 2386092943,
+          "kernel_ps": 6000000000,
+          "kv_ps": 320519948
+        },
+        "tpot_ps": "8706612891",
+        "ttft_after_the_first_step_ps": 180000000000,
+        "ttft_ps": 180000000000
+      }
+    },
+    "movement_before_ps": {
+      "a100-1024": 65825272,
+      "a100-16": 1028520,
+      "a100-65536": 4212817358,
+      "a100-8192": 526602170,
+      "gh200-1024": 33554432,
+      "gh200-16": 524288,
+      "gh200-65536": 2147483648,
+      "gh200-8192": 268435456,
+      "h100-1024": 40064994,
+      "h100-16": 626016,
+      "h100-65536": 2564159580,
+      "h100-8192": 320519948
+    },
+    "movement_ps": {
+      "a100-1024": {
+        "from-host": 4194304000,
+        "to-gpu-in-node": 447392427,
+        "to-gpu-in-other-node": 5368709120,
+        "to-host": 4194304000
+      },
+      "a100-16": {
+        "from-host": 65536000,
+        "to-gpu-in-node": 6990507,
+        "to-gpu-in-other-node": 83886080,
+        "to-host": 65536000
+      },
+      "a100-65536": {
+        "from-host": 268435456000,
+        "to-gpu-in-node": 28633115307,
+        "to-gpu-in-other-node": 343597383680,
+        "to-host": 268435456000
+      },
+      "a100-8192": {
+        "from-host": 33554432000,
+        "to-gpu-in-node": 3579139414,
+        "to-gpu-in-other-node": 42949672960,
+        "to-host": 33554432000
+      },
+      "gh200-1024": {
+        "from-host": 298261618,
+        "to-gpu-in-node": 298261618,
+        "to-gpu-in-other-node": 2684354560,
+        "to-host": 298261618
+      },
+      "gh200-16": {
+        "from-host": 4660338,
+        "to-gpu-in-node": 4660338,
+        "to-gpu-in-other-node": 41943040,
+        "to-host": 4660338
+      },
+      "gh200-65536": {
+        "from-host": 19088743538,
+        "to-gpu-in-node": 19088743538,
+        "to-gpu-in-other-node": 171798691840,
+        "to-host": 19088743538
+      },
+      "gh200-8192": {
+        "from-host": 2386092943,
+        "to-gpu-in-node": 2386092943,
+        "to-gpu-in-other-node": 21474836480,
+        "to-host": 2386092943
+      },
+      "h100-1024": {
+        "from-host": 2097152000,
+        "to-gpu-in-node": 298261618,
+        "to-gpu-in-other-node": 2684354560,
+        "to-host": 2097152000
+      },
+      "h100-16": {
+        "from-host": 32768000,
+        "to-gpu-in-node": 4660338,
+        "to-gpu-in-other-node": 41943040,
+        "to-host": 32768000
+      },
+      "h100-65536": {
+        "from-host": 134217728000,
+        "to-gpu-in-node": 19088743538,
+        "to-gpu-in-other-node": 171798691840,
+        "to-host": 134217728000
+      },
+      "h100-8192": {
+        "from-host": 16777216000,
+        "to-gpu-in-node": 2386092943,
+        "to-gpu-in-other-node": 21474836480,
+        "to-host": 16777216000
+      }
+    },
+    "offload": [
+      {
+        "after": "a and b fill four blocks each",
+        "device": [
+          8,
+          0,
+          0
+        ],
+        "device_transfer_bytes": 0,
+        "host": [
+          0,
+          0,
+          16
+        ],
+        "host_transfer_bytes": 0,
+        "takes_ps": 5008126
+      },
+      {
+        "after": "b is stored and gives its blocks back",
+        "device": [
+          4,
+          4,
+          0
+        ],
+        "device_transfer_bytes": 8388608,
+        "host": [
+          4,
+          0,
+          12
+        ],
+        "host_transfer_bytes": 0,
+        "takes_ps": 131072000
+      },
+      {
+        "after": "a takes two of them and fills them",
+        "device": [
+          6,
+          2,
+          0
+        ],
+        "device_transfer_bytes": 8388608,
+        "host": [
+          4,
+          0,
+          12
+        ],
+        "host_transfer_bytes": 0,
+        "takes_ps": 1252032
+      },
+      {
+        "after": "a ends",
+        "device": [
+          0,
+          8,
+          0
+        ],
+        "device_transfer_bytes": 8388608,
+        "host": [
+          4,
+          0,
+          12
+        ],
+        "host_transfer_bytes": 0,
+        "takes_ps": 0
+      },
+      {
+        "after": "b finds two blocks, loads the other two and reads all",
+        "device": [
+          4,
+          4,
+          0
+        ],
+        "device_transfer_bytes": 8388608,
+        "host": [
+          0,
+          4,
+          12
+        ],
+        "host_transfer_bytes": 4194304,
+        "takes_ps": 68040063
+      }
+    ],
+    "restore": {
+      "a100-1024": {
+        "again": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "10621851840",
+          "ttft_ps": 75331518624
+        },
+        "faster_link": {
+          "step_before_ps": 64057524834,
+          "steps": 5,
+          "tpot_ps": "10621851840",
+          "ttft_ps": 74690943362
+        },
+        "kept": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "10621851840",
+          "ttft_ps": 10633418528
+        },
+        "slower_link": {
+          "step_before_ps": 65351616287,
+          "steps": 5,
+          "tpot_ps": "10621851840",
+          "ttft_ps": 75985034815
+        },
+        "swapped": {
+          "step_before_ps": 4194304000,
+          "steps": 5,
+          "tpot_ps": "10621851840",
+          "ttft_ps": 14827722528
+        }
+      },
+      "a100-65536": {
+        "again": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "16546107840",
+          "ttft_ps": 9378208081024
+        },
+        "faster_link": {
+          "step_before_ps": 9257280601108,
+          "steps": 5,
+          "tpot_ps": "16546107840",
+          "ttft_ps": 9285635267636
+        },
+        "kept": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "16546107840",
+          "ttft_ps": 28354666528
+        },
+        "slower_link": {
+          "step_before_ps": 9444296384090,
+          "steps": 5,
+          "tpot_ps": "16546107840",
+          "ttft_ps": 9472651050618
+        },
+        "swapped": {
+          "step_before_ps": 268435456000,
+          "steps": 5,
+          "tpot_ps": "16546107840",
+          "ttft_ps": 296790122528
+        }
+      },
+      "a100-8192": {
+        "again": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "11280091840",
+          "ttft_ps": 615613867328
+        },
+        "faster_link": {
+          "step_before_ps": 598338820580,
+          "steps": 5,
+          "tpot_ps": "11280091840",
+          "ttft_ps": 609630479108
+        },
+        "kept": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "11280091840",
+          "ttft_ps": 11291658528
+        },
+        "slower_link": {
+          "step_before_ps": 610426473737,
+          "steps": 5,
+          "tpot_ps": "11280091840",
+          "ttft_ps": 621718132265
+        },
+        "swapped": {
+          "step_before_ps": 33554432000,
+          "steps": 5,
+          "tpot_ps": "11280091840",
+          "ttft_ps": 44846090528
+        }
+      },
+      "h100-1024": {
+        "again": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "6465047904",
+          "ttft_ps": 23783846176
+        },
+        "faster_link": {
+          "step_before_ps": 17140360109,
+          "steps": 5,
+          "tpot_ps": "6465047904",
+          "ttft_ps": 23612442573
+        },
+        "kept": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "6465047904",
+          "ttft_ps": 6472082464
+        },
+        "slower_link": {
+          "step_before_ps": 17486630014,
+          "steps": 5,
+          "tpot_ps": "6465047904",
+          "ttft_ps": 23958712478
+        },
+        "swapped": {
+          "step_before_ps": 2097152000,
+          "steps": 5,
+          "tpot_ps": "6465047904",
+          "ttft_ps": 8569234464
+        }
+      },
+      "h100-65536": {
+        "again": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "10070903904",
+          "ttft_ps": 2958818815584
+        },
+        "faster_link": {
+          "step_before_ps": 2919545422515,
+          "steps": 5,
+          "tpot_ps": "10070903904",
+          "ttft_ps": 2929623360979
+        },
+        "kept": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "10070903904",
+          "ttft_ps": 10077938464
+        },
+        "slower_link": {
+          "step_before_ps": 2978526139113,
+          "steps": 5,
+          "tpot_ps": "10070903904",
+          "ttft_ps": 2988604077577
+        },
+        "swapped": {
+          "step_before_ps": 134217728000,
+          "steps": 5,
+          "tpot_ps": "10070903904",
+          "ttft_ps": 144295666464
+        }
+      },
+      "h100-8192": {
+        "again": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "6865687904",
+          "ttft_ps": 194333808128
+        },
+        "faster_link": {
+          "step_before_ps": 185605003600,
+          "steps": 5,
+          "tpot_ps": "6865687904",
+          "ttft_ps": 192477758064
+        },
+        "kept": {
+          "step_before_ps": 0,
+          "steps": 5,
+          "tpot_ps": "6865687904",
+          "ttft_ps": 6872754464
+        },
+        "slower_link": {
+          "step_before_ps": 189354599694,
+          "steps": 5,
+          "tpot_ps": "6865687904",
+          "ttft_ps": 196227354158
+        },
+        "swapped": {
+          "step_before_ps": 16777216000,
+          "steps": 5,
+          "tpot_ps": "6865687904",
+          "ttft_ps": 23649970464
+        }
+      }
+    }
+  },
+  "provenance": {
+    "python": "3.12.12"
+  },
+  "schema": "simllm-kv-movement-results-v1",
+  "status": "PASS",
+  "study_id": "kv_movement_v1",
+  "summary": {
+    "controls": "2/2",
+    "families": "10/10",
+    "fatal_guards": "3/3"
+  },
+  "tasks": [
+    "CORE-3"
+  ]
+}

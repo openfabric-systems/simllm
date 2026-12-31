@@ -64,8 +64,15 @@ relative to the installed ``vllm`` package root.
     ``prepend_n(blocks_without_hash)`` half of ``free_blocks`` and
     ``reset_prefix_cache`` (``block_pool.py:761-785``).
 ``SWAP`` and ``TRANSFER``
-    Tier movement and cross-pool movement.  vLLM v1 never swaps to recover
-    memory: preemption is recompute-only
+    Tier movement and cross-pool movement.  ``cause`` names the place the
+    bytes go to, in the words of a ``DmaWork`` endpoint: ``host``, ``device``
+    or, for a transfer, another GPU such as ``gpu:1``.  A swapped block keeps
+    its name and its slot and changes its tier, and no kernel can read or
+    write it until it is back.  A transfer is a copy: the blocks it names stay
+    where they are, and the receiving pool declares the arrival with an
+    ``ALLOCATE`` and a ``WRITE`` without bytes.  That pair of pools is also how
+    an engine gets slots back, since it can then release the blocks it stored.
+    vLLM v1 never swaps to recover memory: preemption is recompute-only
     (``vllm/v1/core/sched/scheduler.py:1212-1233``, and ``PreemptionMode`` no
     longer exists), so these are exercised only by the opt-in offload
     connector under ``vllm/v1/kv_offload/``.
@@ -133,6 +140,8 @@ class KvPoolSpec:
     (``vllm/v1/core/block_pool.py:175``); it never grows at run time.
     ``block_bytes`` is the pool-wide cost of one block across every layer the
     pool serves, i.e. ``num_layers`` times the per-layer page size.
+    ``tier`` is where the blocks are, ``device`` for the memory of the GPU and
+    ``host`` for a pool in host memory.
 
     A pool that declares ``num_layers`` takes its reads and writes layer by
     layer: each must name its layer and carry that layer's bytes, and a step
@@ -193,7 +202,8 @@ class KvServiceDemand:
 
     ``byte_count`` is zero for a pure lifecycle observation.  The runtime is
     free to lower a zero-byte demand as a timing-neutral marker, which is what
-    keeps metadata-only bookkeeping free of invented cost.
+    keeps metadata-only bookkeeping free of invented cost.  ``tier`` is where
+    the blocks are after the operation.
     """
 
     operation_id: str
@@ -203,6 +213,10 @@ class KvServiceDemand:
     tier: str
     request_id: str | None = None
     block_count: int = 0
+    #: the two ends of a swap or a transfer with bytes, which choose its service;
+    #: left out of the printed form, which published studies compare
+    source: str | None = field(default=None, repr=False)
+    destination: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -353,6 +367,8 @@ class _PoolState:
     transfer_bytes: int = 0
     recomputed_tokens: int = 0
     eviction_causes: dict[str, int] = field(default_factory=dict)
+    #: the blocks that a swap has put into another tier than the pool's own
+    away: set[str] = field(default_factory=set)
     #: the blocks that no copy shares with this state
     _unshared: set[str] = field(default_factory=set)
 
@@ -367,6 +383,7 @@ class _PoolState:
             reservations=dict(self.reservations),
             layers=None if self.layers is None else self.layers.clone(),
             eviction_causes=dict(self.eviction_causes),
+            away=set(self.away),
         )
         for name in _COUNTERS:
             setattr(copy, name, getattr(self, name))
@@ -400,7 +417,17 @@ class _PoolState:
 
         if self.blocks.pop(block_id).content:
             self.reclaimable_count -= 1
+        self.away.discard(block_id)
         self._unshared.discard(block_id)
+
+    def move(self, block_id: str, tier: str) -> None:
+        """Put a block into another tier."""
+
+        self.writable(block_id).tier = tier
+        if tier == self.spec.tier:
+            self.away.discard(block_id)
+        else:
+            self.away.add(block_id)
 
     def add_owner(self, block_id: str, request_id: str) -> None:
         block = self.writable(block_id)
@@ -547,7 +574,7 @@ class KvLifecycleLedger:
         self._check_bytes(pool, work, tokens)
 
         handler = getattr(self, _HANDLER_NAMES[work.action])
-        handler(pool, work, tokens)
+        source = handler(pool, work, tokens)
 
         self._check_reference_count(pool, work)
         self._check_conservation(pool)
@@ -561,6 +588,8 @@ class KvLifecycleLedger:
             tier=self._demand_tier(pool, work),
             request_id=work.request_id,
             block_count=len(work.block_ids),
+            source=source,
+            destination=None if source is None else work.cause,
         )
 
     # -- validation helpers ------------------------------------------------
@@ -683,7 +712,40 @@ class KvLifecycleLedger:
                 return block.tier
         return pool.spec.tier
 
+    @staticmethod
+    def _require_in_place(pool: _PoolState, work: KvCacheWork) -> None:
+        """Refuse that a kernel reads or writes blocks that a swap took away."""
+
+        if not pool.away or not work.byte_count:
+            return
+        for block_id in work.block_ids:
+            if block_id in pool.away:
+                raise ValueError(
+                    f"{work.action.value} names block {block_id!r}, which is in "
+                    f"{pool.blocks[block_id].tier!r} and not in the pool's "
+                    f"{pool.spec.tier!r}; a swap has to bring it back first"
+                )
+
+    @staticmethod
+    def _source_tier(work: KvCacheWork, blocks: Sequence[_Block]) -> str | None:
+        """Return the one tier that the bytes of a swap or a transfer leave."""
+
+        if not work.byte_count:
+            return None
+        if work.cause is None:
+            raise ValueError(
+                f"{work.action.value} requires a cause naming where its bytes go"
+            )
+        tiers = {block.tier for block in blocks}
+        if len(tiers) > 1:
+            raise ValueError(
+                f"{work.action.value} moves blocks that are in different tiers "
+                f"({', '.join(sorted(tiers))}); each tier needs its own operation"
+            )
+        return tiers.pop()
+
     # -- action handlers ---------------------------------------------------
+    # A swap or a transfer with bytes returns the tier that they leave.
 
     def _observe_reserve(
         self,
@@ -799,12 +861,14 @@ class KvLifecycleLedger:
         pool: _PoolState,
         work: KvCacheWork,
         tokens: int | None,
-    ) -> None:
+    ) -> str | None:
         request_id = self._require_request(work)
+        if work.action is not KvCacheAction.TRANSFER:
+            self._require_in_place(pool, work)
         layers = pool.layers
         if self._is_of_one_layer(pool, work):
             self._observe_layer(pool, layers, work, tokens)
-            return
+            return None
         block_ids = self._require_blocks(work)
         if layers is not None and work.action is not KvCacheAction.TRANSFER:
             self._require_new_tokens(work, tokens)
@@ -813,6 +877,7 @@ class KvLifecycleLedger:
             for block_id in block_ids
         ]
         moved_tokens = self._moved_tokens(pool, work, tokens)
+        source = None
         if work.action is KvCacheAction.WRITE:
             if layers is not None:
                 resident = sum(block.filled_tokens for block in blocks)
@@ -833,7 +898,15 @@ class KvLifecycleLedger:
                 )
             pool.read_bytes += work.byte_count
         else:
+            source = self._source_tier(work, blocks)
+            resident = sum(block.filled_tokens for block in blocks)
+            if source is not None and tokens is not None and tokens > resident:
+                raise ValueError(
+                    f"transfer of {tokens} tokens exceeds the {resident} tokens "
+                    "resident in the blocks it names"
+                )
             pool.transfer_bytes += work.byte_count
+        return source
 
     @staticmethod
     def _is_of_one_layer(pool: _PoolState, work: KvCacheWork) -> bool:
@@ -988,10 +1061,11 @@ class KvLifecycleLedger:
         pool: _PoolState,
         work: KvCacheWork,
         tokens: int | None,
-    ) -> None:
+    ) -> str | None:
         block_ids = self._require_blocks(work)
         if work.cause is None:
             raise ValueError("swap requires a cause naming the destination tier")
+        blocks: list[_Block] = []
         for block_id in block_ids:
             block = pool.blocks.get(block_id)
             if block is None:
@@ -1000,8 +1074,19 @@ class KvLifecycleLedger:
                 raise ValueError(
                     f"swap moves block {block_id!r} to the tier it already occupies"
                 )
-            pool.writable(block_id).tier = work.cause
+            blocks.append(block)
+        source = self._source_tier(work, blocks)
+        if source is not None:
+            held = sum(block.filled_tokens for block in blocks) * pool.spec.bytes_per_token
+            if work.byte_count < held:
+                raise ValueError(
+                    f"swap moves {work.byte_count} bytes, but the blocks it names hold "
+                    f"{held}; what stays behind would be lost"
+                )
+        for block_id in block_ids:
+            pool.move(block_id, work.cause)
         pool.swap_bytes += work.byte_count
+        return source
 
     def _observe_recompute(
         self,

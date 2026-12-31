@@ -215,8 +215,9 @@ Typed payloads preserve replaceable fidelity boundaries:
   SASS table or trace-driven GPU service model can price the same node.
 - `KvCacheWork` carries explicit allocation, prefix, access, retention,
   eviction, movement and recompute decisions made by the real framework.
-  Physical KV reads/writes lower to HBM operations; swap and remote movement
-  lower to DMA plus network work; recompute lowers to compute plus a KV write.
+  Physical KV reads/writes lower to HBM operations. Swap and remote movement
+  lower to a copy engine, the NVLink port or the network card, whichever joins
+  the two places. Recompute lowers to compute plus a KV write (CORE-3, open).
 - `DmaWork` is a data-mover descriptor independent of a particular copy
   engine. The runtime selects and contends engines.
 - `CollectiveWork` is semantic. The traffic/NCCL planner selects algorithms,
@@ -279,8 +280,9 @@ references do not impose their original transient scope on later users.
   and graph-only replay, the coarse `DeviceRuntime` including the frozen
   Tier B structural fixture, and completion reduction with seven-component
   attribution. Explicit KV lifecycle accounting and its HBM metric path are
-  implemented. CORE-3 still owns the remaining case matrix, sweeps, reporting
-  surface and the `SWAP`, `TRANSFER` and `RECOMPUTE` lowering gap.
+  implemented, and `SWAP` and `TRANSFER` take the links that carry them. CORE-3
+  still owns the remaining case matrix, sweeps, reporting surface and the lowering
+  of `RECOMPUTE`.
   Dependency semantics are explicit per edge: `depends_on` waits for complete
   predecessor operations, while `participant_local_depends_on` lets
   distributed collective ranks arrive after their own predecessor frontiers.

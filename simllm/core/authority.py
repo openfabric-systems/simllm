@@ -42,6 +42,7 @@ from simllm.core.execution import (
     CompletionEvent,
     ComputeWork,
     ControlWork,
+    DependencyScope,
     DmaWork,
     EventPhase,
     ExecutionGraph,
@@ -54,12 +55,13 @@ from simllm.core.execution import (
     ResourceReference,
 )
 from simllm.core.execution_io import (
+    effective_dependency_edges,
     normalize_registered_device_registries,
     validate_registered_device_resource,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - import graph only
-    from simllm.core.runtime import RuntimeReport
+    from simllm.core.runtime import QueueVisit, RuntimeReport
 
 #: Identity an event projection is joined on, plus the values it must carry.
 _EventKey: TypeAlias = tuple[
@@ -317,6 +319,60 @@ def _check_receiver_visits(report: RuntimeReport) -> None:
         raise ValueError("receiver ingress visits disagree with their WQE authority")
 
 
+def _waiting_completions(
+    graph: ExecutionGraph,
+    report: RuntimeReport,
+) -> dict[str, tuple[ResourceReference, int]]:
+    """Return where and when each KV operation that only waits completes.
+
+    A KV operation without bytes occupies nothing but its launch. It completes
+    when that launch and everything it waits for have completed, and that can be
+    later than any visit of its own. So its completion is not looked up among
+    its visits; it is worked out here from what the report says of the others.
+    """
+
+    visits: dict[str, list[QueueVisit]] = {
+        operation.operation_id: []
+        for operation in graph.operations
+        if isinstance(operation.work, KvCacheWork) and not operation.work.byte_count
+    }
+    if not visits:
+        return {}
+    for visit in report.visits:
+        if visit.operation_id in visits:
+            visits[visit.operation_id].append(visit)
+    completed_at: dict[str, int] = {}
+    for name, found in visits.items():
+        if len(found) == 1 and (
+            isinstance(found[0].resource, ResourceRef)
+            and found[0].resource.kind is ResourceKind.HOST_LAUNCH_QUEUE
+        ):
+            completed_at[name] = found[0].completed_at_ps
+
+    records = {record.operation_id: record for record in report.operations}
+    for edge in effective_dependency_edges(graph):
+        if edge.operation_id not in completed_at:
+            continue
+        predecessor = records.get(edge.predecessor_id)
+        completed = None
+        if predecessor is not None:
+            completed = (
+                predecessor.completed_at_ps
+                if edge.scope is DependencyScope.WHOLE_OPERATION
+                else dict(predecessor.participant_completed_at_ps).get(edge.participant_rank)
+            )
+        if completed is None:
+            raise ValueError(
+                f"operation {edge.operation_id!r} waits for {edge.predecessor_id!r}, whose "
+                "completion the runtime report does not have"
+            )
+        completed_at[edge.operation_id] = max(completed_at[edge.operation_id], completed)
+    return {
+        name: (visits[name][0].resource, completed)
+        for name, completed in completed_at.items()
+    }
+
+
 def _logical_completion_keys(
     graph: ExecutionGraph,
     result: ExecutionResult,
@@ -328,10 +384,12 @@ def _logical_completion_keys(
     resource is read back from the emitted event, because the report does not
     say which of an operation's visits carried its logical path; the event's
     choice is then required to be a visit of that operation which completes
-    exactly at the authoritative completion.
+    exactly at the authoritative completion. A KV operation that only waits has
+    no such visit, and must complete on its launch queue when its wait ends.
     """
 
     by_id = {record.operation_id: record for record in report.operations}
+    waiting = _waiting_completions(graph, report)
     resources_at: dict[tuple[str, int], set[ResourceReference]] = {}
     for visit in report.visits:
         resources_at.setdefault(
@@ -370,7 +428,17 @@ def _logical_completion_keys(
                 f"operation {name!r} logical completion event carries "
                 f"{event.completed_bytes} bytes, the graph declares {declared_bytes}"
             )
-        candidates = resources_at.get((name, record.completed_at_ps), set())
+        if name in waiting:
+            launch_queue, completed_at_ps = waiting[name]
+            if record.completed_at_ps != completed_at_ps:
+                raise ValueError(
+                    f"operation {name!r} moves no bytes and completes at "
+                    f"{record.completed_at_ps} ps, but its launch and the operations "
+                    f"it waits for complete at {completed_at_ps} ps"
+                )
+            candidates = {launch_queue}
+        else:
+            candidates = resources_at.get((name, record.completed_at_ps), set())
         if event.resource not in candidates:
             raise ValueError(
                 f"operation {name!r} logical completion event names "
