@@ -508,7 +508,8 @@ E2Result runE2Oracle(GlobalHealthTracker& health) {
                     pkt.packet_count = spec.packets;
                     pkt.payload_bytes = 1024;
                     pkt.wire_bytes = 1088;
-                    pkt.last_of_message = (p + 1 == spec.packets) ? 1u : 0u;
+                    pkt.last_of_message =
+                        static_cast<std::uint8_t>((p + 1 == spec.packets) ? 1u : 0u);
                     rnic_cm_rx_result res{};
                     if (rnic_cm_rx_packet_opcode(
                             dev, &pkt, spec.opcode, now_ps, &res)
@@ -847,7 +848,8 @@ E5Result runE5Oracle(GlobalHealthTracker& health) {
         cp.packet_count = cnt;
         cp.payload_bytes = 512;
         cp.wire_bytes = 576;
-        cp.last_of_message = (idx + 1 == cnt) ? 1u : 0u;
+        cp.last_of_message =
+            static_cast<std::uint8_t>((idx + 1 == cnt) ? 1u : 0u);
         if (rnic_cm_rx_packet_opcode(cdev, &cp, op, ts, out_c) != RNIC_CM_OK) {
             throw std::runtime_error("E5 C rx_packet_opcode failed");
         }
@@ -1420,8 +1422,8 @@ B3Result runB3Sweep(GlobalHealthTracker& health) {
             for (std::uint32_t m = 0; m < 16; ++m) {
                 const bool is_write =
                     (share == 100) || (share == 50 && (m % 2 == 1));
-                const std::uint8_t opcode =
-                    is_write ? RNIC_CM_OPCODE_RDMA_WRITE : RNIC_CM_OPCODE_SEND;
+                const std::uint8_t opcode = static_cast<std::uint8_t>(
+                    is_write ? RNIC_CM_OPCODE_RDMA_WRITE : RNIC_CM_OPCODE_SEND);
                 if (is_write) {
                     ++write_msgs;
                 } else {
