@@ -1,0 +1,305 @@
+{
+  "authority": "simllm-server-admission-control-v1",
+  "behavioral_instances": {
+    "observations": {
+      "B1_cap_sweep_policy_sum_ps": {
+        "2": 3000000,
+        "3": 1000000,
+        "4": 0
+      },
+      "B1_cap_sweep_scheduler_sum_ps": {
+        "2": 0,
+        "3": 2000000,
+        "4": 3000000
+      },
+      "B1_offset_1250_r3": {
+        "arrival_gate_hold_ps": 750000,
+        "policy_queue_ps": 1000000,
+        "scheduler_queue_ps": 1000000,
+        "ttft_ps": 3750000
+      },
+      "B2_burst_zero_wait_counts": {
+        "1": 1,
+        "2": 2,
+        "4": 4
+      },
+      "B2_rate_slopes_ps": {
+        "1000000": 1000000,
+        "2000000": 500000,
+        "500000": 2000000
+      },
+      "B2_token_rate_waits_ps": {
+        "20": 2000000,
+        "40": 4000000,
+        "80": 8000000
+      },
+      "B3_deferral_cap_admitted_rejected": {
+        "0": [
+          1,
+          5
+        ],
+        "1": [
+          2,
+          4
+        ],
+        "2": [
+          3,
+          3
+        ],
+        "4": [
+          5,
+          1
+        ]
+      },
+      "B3_timeout_admitted_counts": {
+        "1500000": 2,
+        "3500000": 4,
+        "500000": 1
+      },
+      "B4_min_deferral_rows_ps": {
+        "0": [
+          0,
+          0,
+          0,
+          400000
+        ],
+        "1500000": [
+          0,
+          1500000,
+          0,
+          1900000
+        ],
+        "500000": [
+          0,
+          500000,
+          0,
+          900000
+        ]
+      },
+      "B4_priority_vs_fifo_p3_ttft_ps": {
+        "fifo_ps": 4000000,
+        "priority_ps": 1000000
+      },
+      "B4_regime_crossover_c1_policy_ps": {
+        "fast_rate_bound_ps": 1000000,
+        "slow_concurrency_bound_ps": 2500000
+      }
+    },
+    "score": {
+      "passed": 12,
+      "total": 12
+    },
+    "status": {
+      "B1.1_live_vllm_cap_sweep_shifts_scheduler_wait_into_policy_wait_at_invariant_ttft": true,
+      "B1.2_live_vllm_cap1_below_max_num_seqs_serializes_in_policy_queue": true,
+      "B1.3_live_vllm_arrival_offset_stagger_moves_gate_hold_separately": true,
+      "B2.1_request_rate_doubling_halves_post_burst_policy_wait_slope": true,
+      "B2.2_burst_size_sweep_grows_zero_wait_prefix_and_lowers_mean_wait": true,
+      "B2.3_token_rate_limit_scales_policy_wait_linearly_with_prompt_tokens": true,
+      "B3.1_rejected_over_limit_arrivals_leave_live_vllm_admitted_traffic_invariant": true,
+      "B3.2_deferral_queue_cap_sweep_trades_tail_drop_rejections_for_completions": true,
+      "B3.3_policy_wait_timeout_sweep_expands_bounded_admitted_completions": true,
+      "B4.1_explicit_min_deferral_shifts_policy_wait_and_ttft_one_for_one": true,
+      "B4.2_policy_priority_reordering_lowers_high_priority_tail_ttft_below_fifo": true,
+      "B4.3_composed_rate_and_concurrency_policy_switches_binding_regime": true
+    }
+  },
+  "calibration_claim": false,
+  "exact_oracles": {
+    "observations": {
+      "E1_disabled_policy_arrival_gated_baseline_identity": {
+        "bookkeeping_byte_identical": true,
+        "rows": {
+          "r0": {
+            "arrival_gate_hold_ps": 0,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 1000000
+          },
+          "r1": {
+            "arrival_gate_hold_ps": 250000,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 1250000
+          },
+          "r2": {
+            "arrival_gate_hold_ps": 250000,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 1000000,
+            "ttft_ps": 2250000
+          },
+          "r3": {
+            "arrival_gate_hold_ps": 250000,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 2000000,
+            "ttft_ps": 3250000
+          }
+        },
+        "step_stream_byte_identical": true
+      },
+      "E2_live_vllm_three_way_queue_separation_cap3": {
+        "rows": {
+          "r0": {
+            "arrival_gate_hold_ps": 0,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 1000000
+          },
+          "r1": {
+            "arrival_gate_hold_ps": 250000,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 1250000
+          },
+          "r2": {
+            "arrival_gate_hold_ps": 250000,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 1000000,
+            "ttft_ps": 2250000
+          },
+          "r3": {
+            "arrival_gate_hold_ps": 250000,
+            "policy_queue_ps": 1000000,
+            "scheduler_queue_ps": 1000000,
+            "ttft_ps": 3250000
+          }
+        }
+      },
+      "E3_exact_integer_request_token_bucket_pacing": {
+        "rows": {
+          "q0": {
+            "arrival_gate_hold_ps": 0,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 100000
+          },
+          "q1": {
+            "arrival_gate_hold_ps": 0,
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 100000,
+            "ttft_ps": 200000
+          },
+          "q2": {
+            "arrival_gate_hold_ps": 0,
+            "policy_queue_ps": 1000000,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 1100000
+          },
+          "q3": {
+            "arrival_gate_hold_ps": 0,
+            "policy_queue_ps": 2000000,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 2100000
+          }
+        }
+      },
+      "E4_prompt_token_bucket_and_immediate_plus_timeout_rejection": {
+        "outcomes": {
+          "t0": {
+            "decided_at_ps": 0,
+            "decision": "admitted",
+            "policy_queue_ps": 0,
+            "reason": null
+          },
+          "t1": {
+            "decided_at_ps": 2000000,
+            "decision": "admitted",
+            "policy_queue_ps": 2000000,
+            "reason": null
+          },
+          "t2": {
+            "decided_at_ps": 5000000,
+            "decision": "rejected",
+            "policy_queue_ps": 5000000,
+            "reason": "policy_wait_timeout"
+          },
+          "t_big": {
+            "decided_at_ps": 0,
+            "decision": "rejected",
+            "policy_queue_ps": 0,
+            "reason": "prompt_limit_exceeded"
+          },
+          "t_drop": {
+            "decided_at_ps": 0,
+            "decision": "rejected",
+            "policy_queue_ps": 0,
+            "reason": "deferral_queue_full"
+          }
+        }
+      },
+      "E5_policy_priority_and_explicit_deferral_window": {
+        "admitted_order": [
+          "high",
+          "low",
+          "held"
+        ],
+        "rows": {
+          "held": {
+            "policy_queue_ps": 3000000,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 4000000
+          },
+          "high": {
+            "policy_queue_ps": 0,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 1000000
+          },
+          "low": {
+            "policy_queue_ps": 1000000,
+            "scheduler_queue_ps": 0,
+            "ttft_ps": 2000000
+          }
+        }
+      }
+    },
+    "status": {
+      "E1_disabled_policy_arrival_gated_baseline_identity": true,
+      "E2_live_vllm_three_way_queue_separation_cap3": true,
+      "E3_exact_integer_request_token_bucket_pacing": true,
+      "E4_prompt_token_bucket_and_immediate_plus_timeout_rejection": true,
+      "E5_policy_priority_and_explicit_deferral_window": true
+    }
+  },
+  "fatal_guards": {
+    "G1_preregistration_lineage_and_hashes": true,
+    "G2_disabled_policy_and_baseline_identity": true,
+    "G3_live_vllm_scheduler_authority_no_duplication": true,
+    "G4_three_stage_queue_partition_zero_ps_conservation": true,
+    "G5_rejected_request_zero_resource_leakage": true,
+    "G6_transactional_no_mutation_on_refusal": true
+  },
+  "guard_diagnostics": {
+    "conservation_checked": 134,
+    "conservation_failures": 0,
+    "scheduler_authority_ok": true,
+    "transactional_refusal_ok": true,
+    "zero_leakage_ok": true
+  },
+  "provenance": {
+    "expectations_json_sha256": "e7acdb7a1d5db55556e060d2dcd5e3c937db9b035be7d7ff147e6adf9398358b",
+    "expectations_md_sha256": "286c62b99a86ff639b3d5aeb012664224deb0d7d32d6406b479d75f22927538f",
+    "freeze_commit": "c7081fa063401bcc32ca28468164cd271a3693bc",
+    "run_head_commit": "11e7901c42f0bd630e46ecc76045b83120c098ca",
+    "vllm_version": "0.27.1",
+    "wall_seconds": 9.247
+  },
+  "refusal_controls": {
+    "passed": 8,
+    "status": {
+      "R1_active_policy_with_all_at_once_mode_rejected": true,
+      "R2_invalid_rate_burst_or_cap_parameters_rejected": true,
+      "R3_missing_prompt_tokens_under_token_policy_rejected": true,
+      "R4_unknown_or_duplicate_request_completion_rejected": true,
+      "R5_defer_until_before_policy_entry_rejected": true,
+      "R6_failed_add_request_callback_rolls_back_tokens_and_slots": true,
+      "R7_tampered_bookkeeping_stage_order_rejected_by_queue_projection": true,
+      "R8_advance_while_policy_admissible_request_ready_rejected": true
+    },
+    "total": 8
+  },
+  "schema": "simllm-server-admission-control-results-v1",
+  "tasks": [
+    "CORE-32"
+  ],
+  "verdict": "PASS"
+}

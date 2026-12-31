@@ -12,9 +12,12 @@ synthetic token-ID sequences with controllable shared-prefix structure.
 - `TraceArrivals(path)`: replay absolute arrival times from a file.
 - `FixedLengths` / `LogNormalLengths(mean, sigma, seed)` / `TraceLengths`:
   request length samplers (token or byte counts), reproducible by seed.
-- `RequestAdmissionGate(clock, bookkeeper, mode)`: expose framework requests
+- `RequestAdmissionGate(clock, bookkeeper, mode, policy)`: expose framework requests
   in bookkeeping order. `ARRIVAL_GATED` withholds the next request until its
-  creation timestamp is eligible on the shared virtual clock;
+  creation timestamp is eligible on the shared virtual clock, and an optional
+  `ServerAdmissionPolicy` (CORE-32) evaluates post-arrival rejections, integer
+  picosecond request/token rate buckets, concurrency caps and policy deferral
+  while keeping `ServerAdmissionPolicy.disabled()` byte-identical to `policy=None`;
   `ALL_AT_ONCE` is the default identity mode and exposes every request without
   advancing time or mutating bookkeeping. The supplied framework callback
   remains the only handoff into `add_request`.
