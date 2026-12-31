@@ -172,7 +172,9 @@ projection without charging the analytic local duration again.
   zero `calc 0` join gates, supports per-rank skewed expert MLP durations and
   two-site `TP != EP` (`retain_mlp_tp_allreduce=True`) causal ordering, and
   `split-with-shared-overlap` pins concurrent shared-expert GOAL work to
-  `cpu 1` in parallel with `dispatch -> routed-expert (cpu 0) -> combine`.
+  `cpu 1` in parallel with `dispatch -> routed-expert (cpu 0) -> combine`. In the
+  closed loop, `HtsimStepSink` runs the shared expert beside the exchange with
+  `artifact_order="dependencies"` and refuses it otherwise.
 - `step_moe_message_sequences` is the explicit
   `captured-message-sequence` precision level. It retains request identity and
   every contributing `(token_index, top_k_index)` position while emitting
@@ -497,6 +499,13 @@ projection without charging the analytic local duration again.
   CORE-29). `verify_execution_goal_projection` independently
   checks the canonical partition and exact operation, edge, rank, message,
   payload, tag, request-partition and completion-boundary inventories.
+  `artifact_order="dependencies"` also takes the graphs that causal levels
+  cannot hold. Each of their operations becomes one artifact,
+  `artifact_predecessors` names the artifacts that it waits for, and nothing
+  orders independent operations. A graph is projected as before when its levels
+  are exact and each holds one operation, or one computation on each of several
+  ranks. The default, `causal-levels`, refuses the other graphs with an
+  `ArtifactOrderError`.
 
 Deliberately out of scope: exact TP weight-storage intervals (packed QKV,
 gate/up packing, quantization padding); group memberships plus activation
@@ -1490,6 +1499,17 @@ exposing hot-rank expert straggler delays (`+15.0 ms` prefill `TTFT` and
 incast relief (`-40,960 ps`), causal `TP=4 != EP=2` post-combine `mlp`
 all-reduce ordering, and `0 ps`-exact shared-expert stream overlap on `cpu 1`
 across fluid and packet `rnic-nn` sweeps.
+
+The [dependency DAG study](../../examples/dependency_dag_projection_v1/RESULTS.md)
+closes TRAF-15. Its first scored run passes `3/3` fatal guards, `19/20` families,
+`6/6` directions and `7/8` refusal controls (`calibration_claim: false`). The two
+that fail are each wrong for one graph. With `artifact_order="dependencies"` the
+step sink takes general dependency graphs. In 48 random graphs every operation
+starts and ends when a separate solver says. A layer with a shared expert beside
+the exchange takes the longer of the two, and running the levels of a graph with
+uneven experts one after the other would overstate the step 1.059 to 1.215 times.
+The family that fails left out the slot clock that all ports of the packet network
+share in a flow session.
 
 ## Open tasks
 
@@ -2641,6 +2661,15 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   crossing collectives, a ledger entry that says which of them was charged, and
   a mixed-placement study with a closed form for every arm pair. The off path is
   the single envelope of today, byte for byte.
+- TRAF-101 (Completeness; P2; L): let the remaining options of the step sink take
+  artifacts that overlap. With `artifact_order="dependencies"` the sink refuses
+  retained peer packets, the dependency cross-check, the registration charge, the
+  packet breakdown, the bottleneck report and one GOAL rank per network card, and
+  independent engines refuse such a sink. Each of them adds up a step from one
+  sequence of artifacts, which does not describe artifacts that run at the same
+  time. Acceptance takes each option on a graph with overlapping artifacts: its
+  parts add up to the longest chain at `0 ps`, `causal-levels` keeps today's bytes,
+  and every option that is not done stays refused.
 - TRAF-44 (Completeness; P1; M): add a selectable A100-scoped intra-node
   collective profile so an A100 study stops borrowing B200 numbers. The only
   calibrated local profile today is `b200-nccl-2.27-local-v1`, fitted from a
@@ -2689,13 +2718,6 @@ NVSwitch allocation; it does not qualify an eight-GPU switched board.
   compares group bytes, peak egress, incast fan-in, TTFT and TPOT against a
   multi-engine capture, while selecting the isolated mode preserves every
   accepted TRAF-25 byte, timestamp and completion order exactly.
-
-- TRAF-15 (Completeness; P2; M): project arbitrary legal forward, non-monotone
-  and general non-contiguous or fan-in DAGs through the step sink. The current
-  projector rejects unsupported order classes before writing an artifact.
-  Acceptance must preserve that explicit rejection as the off path, avoid
-  inventing order between independent operations and retain every supported
-  projection byte and timestamp exactly.
 
 - TRAF-54 (Completeness; P1; L): land the packetized NCCL and RCCL collective
   protocol layer over the GPU ports. The opt-in buffered Ring float32

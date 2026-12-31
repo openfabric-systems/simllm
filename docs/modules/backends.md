@@ -521,6 +521,16 @@ backend submodules.
   booked in every round ([traffic](traffic.md),
   [results](../../examples/fixed_cost_arm_isolation_v1/RESULTS.md)).
   Their defaults keep every output byte-identical.
+- `HtsimStepSinkConfig.artifact_order="dependencies"` runs each operation of a step
+  once its own predecessors have ended, where causal levels cannot hold the graph
+  ([traffic](traffic.md),
+  [results](../../examples/dependency_dag_projection_v1/RESULTS.md)).
+  `HtsimStepSink.graph_schedules` then names the predecessors, the start and the end
+  of every artifact and the longest chain (`StepGraphSchedule`). The chain decides
+  the step and its attribution. Transfers that overlap on a common port need a flow
+  session, in which `GoalSessionExecutor.run_graph` puts them on one network;
+  without one they are refused. The default, `causal-levels`, keeps every output
+  byte-identical.
 - `render_step_records_goal` + `StepRecordsGoal`: a recorded run of steps as one
   GOAL trace for a single network simulation. `SerialStepLowerer` prices every
   step and `render_step_goal` renders it; [goal](goal.md) says how the steps are
@@ -1835,6 +1845,17 @@ created" statement stands and refers to different, never-registered work.
   over a sweep of offered rates yields a queue-depth estimate that agrees with
   the 5.2 MB fill estimate within 25 percent, and the disagreement between the
   three estimators is reported rather than averaged away.
+- BACK-77 (Precision; P2; M): give the communicators of a flow session queue pairs
+  of their own. Every rank of a session has one queue pair for all its transfers,
+  which reports them in the order in which they were posted. So a transfer of one
+  communicator can wait for a longer one of another. NCCL opens the connections of
+  each communicator separately. With a queue pair for each collective, the packet
+  model of
+  [dependency_dag_projection_v1](../../examples/dependency_dag_projection_v1/RESULTS.md)
+  gives another step for 6 of 48 random graphs, between 1,248,000 ps shorter and
+  541,440 ps longer. Acceptance needs the start and the end of every transfer of
+  these graphs at the time of that model, no change where a rank has one transfer at
+  a time, and one queue pair for each rank as the explicit off path, byte for byte.
 
 ### Completeness
 

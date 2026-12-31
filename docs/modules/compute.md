@@ -2676,6 +2676,17 @@ semantic comparison remains DEPLOY-12's scope.
   `top_k` experts per token. Published results with a width above 1 under expert
   parallelism carry the present count, so it must stay selectable, and width 1
   must stay byte-identical.
+- COMP-93 (Precision; P2; M): charge two kernels that overlap on one GPU for what
+  they share. With `artifact_order="dependencies"` the step sink runs a shared
+  expert beside the routed experts, and other computations that a graph leaves
+  independent, each at its full speed. The record `graph_schedules` names the time
+  with two or more of them for each rank (`compute_overlap_ps`).
+  `CoarseDeviceRuntime` already prices such a group through
+  `SmSchedulerModel.estimate_concurrent`, so the step sink should take its
+  durations from there and not from a second scheduler. Acceptance needs a pair
+  whose step lies between the longer kernel and the sum of both and moves with
+  their shared demand, no change where computations do not overlap, and today's
+  durations as the explicit off path, byte for byte.
 
 ### Completeness
 
