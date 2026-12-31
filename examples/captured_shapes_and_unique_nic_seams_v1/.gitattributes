@@ -1,0 +1,5 @@
+expectations.json text eol=lf
+expectations.md text eol=lf
+results.json text eol=lf
+RESULTS.md text eol=lf
+run_study.py text eol=lf

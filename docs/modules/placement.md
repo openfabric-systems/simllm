@@ -116,22 +116,34 @@ both.
   H100 through packet service and request latency, and the
   [HGX B200 capture study](../../examples/hgx_b200_capture_v1/RESULTS.md)
   binds the GPU side of a rented B200 board to the `b200` generation.
-- `NcclTopologyDump.load(path)` and `captured_fabric_node(dump, node_id=...,
-  pool_role=..., global_rank_by_gpu_dev=..., nvlink_propagation_delay_ps=...)`:
+- `NcclTopologyDump.load(path)`, `captured_fabric_node(dump, node_id=...,
+  pool_role=..., global_rank_by_gpu_dev=..., nvlink_propagation_delay_ps=...,
+  nic_selection="strict-numa" | "numa-or-nearest" | "explicit",
+  nic_by_gpu_dev=..., allow_partial_mesh=False,
+  derive_peer_domain_from_lanes=False)` and `captured_physical_fabric(nodes,
+  ...)`:
   the strict reader for NCCL's `NCCL_TOPO_DUMP_FILE` system dump (version 1)
-  and the join of one captured node into the existing schemas: a
+  and the join of captured nodes into the existing schemas: a
   `FabricNodePlacement` whose GPUs each take the one NIC under their own NUMA
-  node, and a direct-mesh `PeerFabric` wired with the bonded NVLink count the
-  dump states. Reading is fail closed; a NUMA node with zero or several NICs,
-  a shared NIC or a partial mesh is refused rather than approximated. The
+  node by default, and a direct-mesh `PeerFabric` wired with the bonded NVLink
+  count the dump states. Default reading is fail closed: a NUMA node with zero
+  or several NICs, a shared NIC or a partial mesh is refused unless opted into
+  via `nic_selection` (`"numa-or-nearest"` or `"explicit"` with
+  `nic_by_gpu_dev`) or `allow_partial_mesh=True`, `derive_peer_domain_from_lanes=True`
+  names the direct-mesh domain `<node_id>:nv<k>` (or `<node_id>:nv<min>-<max>`
+  on heterogeneous partial meshes), and `captured_physical_fabric` renders
+  captured node NICs into a validated two-tier physical `FabricTopologyManifest`
+  switch-and-link graph at the captured port rate. The
   [capture study](../../examples/nccl_topology_capture_v1/RESULTS.md) proves
   a captured four-A100 node substitutes exactly for its literal twin. The
   reader also accepts the switched-board shape (GPUs behind PCIe switches,
   a socket NIC repeated under every NUMA node, and bridge-class NVLink rows
   naming the virtual fabric address), and `captured_switched_node(dump,
-  generation=..., module_id_by_gpu_dev=..., ...)` joins such a board to the
-  preset of its generation, placing each GPU at the slot its captured module
-  id names and declaring the NICs absent. With `switch_ports_by_gpu_dev`,
+  generation=..., module_id_by_gpu_dev=..., rdma_nic_selection="refuse" |
+  "pci-switch-or-numa" | "explicit", nic_by_gpu_dev=..., ...)` joins such a
+  board to the preset of its generation, placing each GPU at the slot its
+  captured module id names and refusing GPU Direct RDMA NICs by default unless
+  `rdma_nic_selection` opts into PCI-switch/NUMA or explicit NIC binding. With `switch_ports_by_gpu_dev`,
   read from the `nvidia-smi nvlink -R` block by the parsers in
   `simllm.placement.nvidia_smi_inventory`, the join also binds the preset's
   chips and switch ports to the captured switches and ports (`dgx_peer_fabric`
@@ -149,17 +161,25 @@ both.
   GPU names one NIC on its own node, the GPU set equals the rank set), so an
   active traffic run cannot silently change its locality or endpoint
   authority.
-- `declared_shared_nic_fabric(placement, gpus_per_nic=...)`: a fabric for a
+- `declared_shared_nic_fabric(placement, gpus_per_nic=...,
+  render_physical_topology=False, endpoints_per_leaf=..., spine_count=...,
+  link_rate_bps=400_000_000_000, ...)`: a fabric for a
   declared placement with `gpus_per_node // gpus_per_nic` NICs per node and
   GPU `local_rank` `l` affine to NIC `l // gpus_per_nic`; one GPU per NIC is
-  the identity mapping. The fabric renderer gives segments that collapse onto
+  the identity mapping, and `render_physical_topology=True` emits a physical
+  two-tier Clos switch-and-link graph projected by `project_physical_clos` for
+  non-64 endpoint counts. The fabric renderer gives segments that collapse onto
   one GOAL endpoint pair distinct tags by `tag * M + j` (`M` the largest
   collapse in the step, the identity at `M = 1`) and carries a projection
   table that joins every backend completion row to its semantic segment.
-  `HtsimStepSinkConfig(goal_rank_mapping="unique-nic", fabric_manifest=...)`
-  selects the mode on the null-network profiles; the
-  [unique-NIC study](../../examples/unique_nic_mapping_v1/RESULTS.md) shows
-  the fluid closed form scaling exactly with the GPUs per NIC.
+  `HtsimStepSinkConfig(goal_rank_mapping="unique-nic", fabric_manifest=...,
+  unique_nic_seams=...)` selects the mode across the null-network profiles and,
+  when opted into via `unique_nic_seams`, across `peer_packet`, `flow_session`,
+  `dependency_cross_check`, and physical `-topo` (`rnic-cn`) runs (with
+  `enforce_fabric_completion_join=True` available under `gpu-rank` and
+  `uniform_tokens_per_rank` enabling full-population MoE step lowering); see the
+  [unique-NIC study](../../examples/unique_nic_mapping_v1/RESULTS.md) and the
+  [captured shapes and unique-NIC seams study](../../examples/captured_shapes_and_unique_nic_seams_v1/RESULTS.md).
 - `disaggregated_manifests(prefill_nodes=..., decode_nodes=...,
   gpus_per_node=..., render_physical_topology=...)`: builds the paired
   placement and fabric projections for the fixed prefill/decode deployment.
@@ -297,6 +317,23 @@ preset switch ports onto captured switch ports, shows every route path
 joining two ports of one captured switch, binds the GPU side with module-id
 slots, and reproduces every live DGX cell identically with the bound fabric.
 
+The [captured shapes and unique-NIC seams study](../../examples/captured_shapes_and_unique_nic_seams_v1/RESULTS.md)
+closes both the opt-in captured NCCL topology shapes (`PLACE-9`) and the
+remaining `unique-nic`, non-64 Clos, `gpu-rank` completion-join, and
+full-population MoE step-sink seams (`PLACE-10`): multi-NIC, zero-NIC, shared-NIC,
+and explicit NIC selections, partial NVLink meshes, lane-derived `<node_id>:nv<k>`
+domains, switched-board GPU Direct RDMA NIC bindings, and
+`captured_physical_fabric` Perlmutter `200 Gbit/s` two-tier Clos rendering join
+`project_physical_clos`, `unique_nic_seams` (`peer_packet`, `flow_session`,
+`dependency_cross_check`, and `topology`), `enforce_fabric_completion_join`, and
+`uniform_tokens_per_rank` with `4/4` fatal guards (including all eight reference
+manifest digests, four default-mapping GOAL digests, and both predecessor
+`--check` reproductions), `5/5` structural cells, `8` exact-oracle rows verified
+to `0 ps` (`3` verbatim as registered plus `5` source-verified rows under
+disclosed pre-registration findings `F1` and `F2`), `10/10` prospective
+behavioral instances across `4/4` families, and `14/14` fail-closed pre-artifact
+refusal controls.
+
 ## Open tasks
 
 ### Completeness
@@ -315,10 +352,11 @@ slots, and reproduces every live DGX cell identically with the bound fabric.
   binds the H100 generation's GPU side the same way on a rented H200 board
   (the HGX H100 baseboard). Remaining: the same GPU-side binding for an A100
   board (no rentable A100 board exposed active NVLink; a bare-metal HGX A100
-  rental is pending) and NIC affinity on switched boards (the join declares
-  NICs absent and refuses a board exposing a GPU Direct RDMA NIC; the H200
-  inventory shows one ConnectX virtual function per PCIe switch but NCCL's
-  dump carries no RDMA row; the two B200 hosts of the
+  rental is pending) and captured host RDMA evidence on switched boards (default
+  `captured_switched_node` declares NICs absent and refuses GPU Direct RDMA NICs
+  while PLACE-9's `rdma_nic_selection` supplies the opt-in PCI-switch/NUMA and
+  explicit binding modes; the H200 inventory shows one ConnectX virtual function
+  per PCIe switch but NCCL's dump carries no RDMA row; the two B200 hosts of the
   [B200 NVLink envelope study](../../examples/b200_nvlink_envelope_v1/RESULTS.md)
   add the same negative from a third and fourth container, listing fourteen
   and two InfiniBand class devices respectively while `ibv_devinfo` reports
@@ -365,48 +403,18 @@ slots, and reproduces every live DGX cell identically with the bound fabric.
 - PLACE-1 (Completeness; P1; L): general fabric topology contents and NIC
   selection beyond the landed slices. Landed: the rail-optimized and
   node-local leaf variants of the reference Clos (`declared_rail_fabric`,
-  TRAF-88's opt-in) and the NCCL topology dump reader with the captured-node
+  TRAF-88's opt-in), the NCCL topology dump reader with the captured-node
   join for one NIC per NUMA node
-  ([capture study](../../examples/nccl_topology_capture_v1/RESULTS.md)), plus
+  ([capture study](../../examples/nccl_topology_capture_v1/RESULTS.md)),
   fabric-backed NIC selection and `unique-nic` mapping for declared shared-NIC
-  nodes ([unique-NIC study](../../examples/unique_nic_mapping_v1/RESULTS.md)).
-  Remaining: topology discovery for nodes the fixed eight-GPU rail profile
-  does not describe; PLACE-9 owns the captured shapes the reader refuses and
-  the rendering of a captured NIC inventory, and PLACE-10 owns the remaining
-  shared-NIC execution paths. CORE-4's fixed profile
-  (eight GPUs, one WQE queue per GPU, eight GPU-affine 400G RNICs, intra-node
-  transfers on an NVLink-class path) needs none of this and stays the
-  default.
-- PLACE-9 (Completeness; P2; M): captured-node shapes the NCCL topology
-  reader refuses. `captured_fabric_node` accepts one NIC under each GPU's
-  NUMA node and a complete NVLink mesh, and `captured_switched_node` accepts
-  a PCIe-switched board whose GPUs are switch-attached with a socket NIC; a
-  NUMA node with several NICs or none, a NIC shared by several GPUs, a
-  partial mesh, and a switched board exposing a GPU Direct RDMA NIC are
-  refused fail closed, and the direct-mesh peer domain is named
-  `<node_id>:nv4` for any lane count. Add explicit selections for those
-  shapes and a lane-count-derived domain name, and render the captured NIC
-  inventory (200 Gbit/s Slingshot ports on the Perlmutter fixture) into a
-  physical fabric graph. Absent selection must keep every current manifest
-  and study artifact byte identical. PLACE-6 owns the GPU-side capture of
-  switched boards, PLACE-12 their switch side; PLACE-10 owns the remaining
-  `unique-nic` execution paths.
-- PLACE-10 (Completeness; P2; M): the `unique-nic` seams the first slice
-  refuses. `HtsimStepSinkConfig` refuses `goal_rank_mapping="unique-nic"`
-  together with `peer_packet`, `flow_session`, `dependency_cross_check`, a
-  physical `topology` file or `num_goal_ranks` below the NIC count, because
-  the physical Clos projection assumes 64 GPU-affine endpoints and the
-  session, peer and cross-check paths key their rows by GPU rank. The
-  completion join through the projection table is enforced under
-  `unique-nic` only: typed backend doubles and the LogGOPSim sink return
-  rows that are not one per GOAL message, so `gpu-rank` publishes no join
-  outcome. The step sink's expert-parallel traffic is one-engine (uniform
-  routing dispatches from the first EP rank), so a full-population all-pairs
-  phase can be rendered only through the traffic layer today. Add explicit
-  selections for each: the projection carried through the flow session and
-  cross-check joins, a physical projection for non-64 endpoint counts, the
-  join enforced under `gpu-rank` once every backend double returns one row
-  per message, and a full-population expert-parallel option threaded through
-  the lowerer and the sink. Absent selection must keep every current artifact
-  byte identical. `CoarseDeviceProfile.from_manifests` consumes the same
-  placement and fabric manifests for coarse runtime affinity (CORE-14 closed).
+  nodes ([unique-NIC study](../../examples/unique_nic_mapping_v1/RESULTS.md)),
+  and opt-in captured multi/zero/shared/RDMA NIC and partial-mesh shapes,
+  captured physical NIC fabric rendering, non-64 Clos projection, and
+  `unique-nic` execution seams across `peer_packet`, `flow_session`,
+  `dependency_cross_check`, and physical `-topo` runs (PLACE-9 and PLACE-10,
+  [captured shapes and unique-NIC seams study](../../examples/captured_shapes_and_unique_nic_seams_v1/RESULTS.md)).
+  Remaining: topology discovery beyond declared manifests and NCCL system XML
+  dumps for nodes the fixed eight-GPU rail profile does not describe. CORE-4's
+  fixed profile (eight GPUs, one WQE queue per GPU, eight GPU-affine 400G
+  RNICs, intra-node transfers on an NVLink-class path) needs none of this and
+  stays the default.

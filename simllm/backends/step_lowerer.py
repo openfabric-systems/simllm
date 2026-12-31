@@ -83,6 +83,7 @@ class SerialStepLowererConfig:
         | None
     ) = None
     local_experts_by_rank: Mapping[int, int] | None = None
+    uniform_tokens_per_rank: int | None = None
 
     def __post_init__(self) -> None:
         tp_ranks = tuple(self.tp_ranks)
@@ -142,6 +143,19 @@ class SerialStepLowererConfig:
             self.routed_moe_supply, RoutedMoeSupply
         ):
             raise TypeError("routed_moe_supply must be RoutedMoeSupply or None")
+        if self.uniform_tokens_per_rank is not None:
+            if (
+                isinstance(self.uniform_tokens_per_rank, bool)
+                or type(self.uniform_tokens_per_rank) is not int
+                or self.uniform_tokens_per_rank < 1
+            ):
+                raise ValueError(
+                    "uniform_tokens_per_rank must be a positive integer or None"
+                )
+            if self.routed_moe_supply is not None:
+                raise ValueError(
+                    "uniform_tokens_per_rank and routed_moe_supply are mutually exclusive"
+                )
         if self.moe_activation_precision is not None and not isinstance(
             self.moe_activation_precision, MoeActivationPrecision
         ):
@@ -508,6 +522,7 @@ class SerialStepLowerer(ExecutionLowerer):
             cfg.dims,
             cfg.ep_ranks if cfg.ep_ranks is not None else (),
             routed_supply=cfg.routed_moe_supply,
+            uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
             activation_precision=cfg.moe_activation_precision,
         )
 
@@ -587,8 +602,12 @@ class SerialStepLowerer(ExecutionLowerer):
                             payload_bytes=moe_op.per_pair_bytes,
                             algorithm_hint="pairwise",
                             channel_hint=phase_name,
-                            pair_payload_bytes=moe_op.pair_payload_bytes,
-                            request_pair_payload_bytes=moe_op.request_pair_payload_bytes,
+                            pair_payload_bytes=tuple(
+                                sorted(moe_op.pair_payload_bytes)
+                            ),
+                            request_pair_payload_bytes=tuple(
+                                sorted(moe_op.request_pair_payload_bytes)
+                            ),
                         ),
                         correlation=corr,
                         placement_epoch=moe_op.placement_epoch,
@@ -819,8 +838,12 @@ class SerialStepLowerer(ExecutionLowerer):
                                 payload_bytes=moe_op.per_pair_bytes,
                                 algorithm_hint="pairwise",
                                 channel_hint=phase,
-                                pair_payload_bytes=moe_op.pair_payload_bytes,
-                                request_pair_payload_bytes=(moe_op.request_pair_payload_bytes),
+                                pair_payload_bytes=tuple(
+                                    sorted(moe_op.pair_payload_bytes)
+                                ),
+                                request_pair_payload_bytes=tuple(
+                                    sorted(moe_op.request_pair_payload_bytes)
+                                ),
                             ),
                             correlation=correlation,
                             placement_epoch=moe_op.placement_epoch,
