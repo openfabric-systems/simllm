@@ -199,8 +199,9 @@ class CollectiveWork:
 
     ``payload_bytes`` is algorithm-relative, and consumers must branch on
     ``(collective, algorithm_hint)``: a ring all-reduce carries the full
-    reduced payload, while a pairwise all-to-allv carries the bytes each
-    rank sends to each other rank (one uniform ordered-pair share).
+    reduced payload, a ring all-gather the bytes each rank contributes, a ring
+    reduce-scatter the bytes each rank keeps, and a pairwise all-to-allv the
+    bytes each rank sends to each other rank (one uniform ordered-pair share).
 
     ``pair_payload_bytes`` is the sparse variable-size form for pairwise
     all-to-allv. Each entry is ``(source_rank, destination_rank, bytes)``;
@@ -213,6 +214,12 @@ class CollectiveWork:
     ``(request_id, source_rank, destination_rank, bytes)``. It never replaces
     or changes the aggregate physical service demand; its sums must reproduce
     ``pair_payload_bytes`` exactly.
+
+    ``rank_groups`` lets several disjoint groups of the same size run one ring
+    collective side by side, such as the tensor-parallel blocks of all engines
+    of a data-parallel deployment. ``ranks`` then lists the groups one after
+    another and ``payload_bytes`` counts a single group. An empty tuple means
+    one group of all ranks and keeps the original wire encoding.
     """
 
     collective: str
@@ -222,6 +229,13 @@ class CollectiveWork:
     channel_hint: str | None = None
     pair_payload_bytes: tuple[tuple[int, int, int], ...] = ()
     request_pair_payload_bytes: tuple[tuple[str, int, int, int], ...] = ()
+    rank_groups: tuple[tuple[int, ...], ...] = ()
+
+    @property
+    def groups(self) -> tuple[tuple[int, ...], ...]:
+        """Every group that runs the collective: ``rank_groups``, or all ranks."""
+
+        return self.rank_groups or (self.ranks,)
 
 
 class CollectivePlanActionKind(str, enum.Enum):
@@ -294,6 +308,7 @@ class CollectivePlan:
     entry_action_ids: tuple[tuple[int, tuple[str, ...]], ...]
     terminal_action_ids: tuple[tuple[int, tuple[str, ...]], ...]
     integrity_sha256: str
+    rank_groups: tuple[tuple[int, ...], ...] = ()
 
 
 @dataclass(frozen=True)

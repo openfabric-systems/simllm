@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from simllm.compute import (
     GPU_ENVELOPES,
@@ -38,15 +39,19 @@ from simllm.core.execution_io import (
 )
 from simllm.core.step import StepRecord
 from simllm.traffic import (
-    MOE_A2A_PHASES,
     MOE_LAYER_ORDERING_SHARED_OVERLAP,
     MOE_LAYER_ORDERING_WHOLE_SERIAL,
-    TP_ALLREDUCE_SITES,
     MoeActivationPrecision,
+    MoeAllToAll,
     MoeLayerComputeSplit,
     RoutedMoeSupply,
+    StepCollective,
+    StepCollectiveForm,
+    TpAllReduce,
+    gathering_step_collectives,
     lower_step_observations,
     plan_execution_graph_collectives,
+    serial_step_collectives,
     step_moe_alltoalls,
     step_tp_allreduces,
 )
@@ -65,6 +70,10 @@ class SerialStepLowererConfig:
     traffic-owned ``CollectivePlan`` the physical authority of every lowered
     graph. Setting it False is the explicit compatibility bypass described on
     :class:`SerialStepLowerer`.
+
+    ``collective_form`` declares the expert exchange and sequence parallelism.
+    Without it, declared ``ep_ranks`` mean a reducing all-to-all. With a
+    reduction over the tensor-parallel group, ``ep_ranks`` may name that group.
     """
 
     dims: ModelDims
@@ -84,6 +93,7 @@ class SerialStepLowererConfig:
     ) = None
     local_experts_by_rank: Mapping[int, int] | None = None
     uniform_tokens_per_rank: int | None = None
+    collective_form: StepCollectiveForm | None = None
 
     def __post_init__(self) -> None:
         tp_ranks = tuple(self.tp_ranks)
@@ -164,6 +174,17 @@ class SerialStepLowererConfig:
             )
         if not isinstance(self.attach_collective_plan, bool):
             raise TypeError("attach_collective_plan must be a bool")
+        if self.collective_form is not None:
+            if not isinstance(self.collective_form, StepCollectiveForm):
+                raise TypeError("collective_form must be a StepCollectiveForm or None")
+            self.collective_form.check(self.dims, tp_ranks, ep_ranks)
+            self.collective_form.reject(
+                routed_moe_supply=self.routed_moe_supply,
+                uniform_tokens_per_rank=self.uniform_tokens_per_rank,
+                moe_layer_split=self.moe_layer_split,
+                routed_compute=self.routed_compute,
+                a_graph_without_its_collective_plan=not self.attach_collective_plan,
+            )
         if not isinstance(self.host_model, HostInitiationModel):
             raise TypeError("host_model must be a HostInitiationModel")
         self.host_model.validate_device(self.gpu)
@@ -205,6 +226,39 @@ class SerialStepLowererConfig:
             self.routed_compute.validate_gpu(self.gpu)
         object.__setattr__(self, "tp_ranks", tp_ranks)
         object.__setattr__(self, "ep_ranks", ep_ranks)
+
+    @property
+    def exchange_ranks(self) -> Sequence[int] | None:
+        """The expert group whose members exchange tokens."""
+
+        form = self.collective_form
+        return self.ep_ranks if form is None else form.exchange_ranks(self.ep_ranks)
+
+
+def adopt_expert_exchange(
+    config: Any, ep_ranks: Sequence[int], form: StepCollectiveForm, *, sink: object
+) -> Any:
+    """Return a sink's configuration with the adapter's expert group and form.
+
+    A sink that already declares both keeps them if they agree. It cannot adopt
+    others once it has executed a step.
+    """
+
+    if not isinstance(form, StepCollectiveForm):
+        raise TypeError("form must be a StepCollectiveForm")
+    ranks = tuple(ep_ranks)
+    declared = None if config.ep_ranks is None else tuple(config.ep_ranks)
+    if declared not in (None, ranks) or config.collective_form not in (None, form):
+        raise RuntimeError(
+            f"{type(sink).__name__} already declares the expert group {declared} and "
+            f"{config.collective_form}, which disagrees with the adapter-derived "
+            f"{ranks} and {form}"
+        )
+    if (declared, config.collective_form) == (ranks, form):
+        return config
+    if sink.outcomes:
+        raise RuntimeError("cannot bind an expert exchange after step execution")
+    return replace(config, ep_ranks=ranks, collective_form=form)
 
 
 @dataclass(frozen=True)
@@ -499,38 +553,50 @@ class SerialStepLowerer(ExecutionLowerer):
             raise TypeError(
                 "moe_layer_split callable must return a MoeLayerComputeSplit"
             )
+        ep_ranks = cfg.exchange_ranks
         resolved_split = (
-            active_split_spec.resolve_for_step(cfg.dims, cfg.ep_ranks)
+            active_split_spec.resolve_for_step(cfg.dims, ep_ranks)
             if active_split_spec is not None
             else None
         )
-        tp_ops = step_tp_allreduces(
-            record,
-            cfg.dims,
-            cfg.tp_ranks,
-            ep_ranks=cfg.ep_ranks,
-            routed_supply=cfg.routed_moe_supply,
-            retain_mlp_site=(
-                resolved_split.retain_mlp_tp_allreduce
-                if resolved_split is not None
-                else False
-            ),
-            activation_precision=cfg.moe_activation_precision,
-        )
-        moe_ops = step_moe_alltoalls(
-            record,
-            cfg.dims,
-            cfg.ep_ranks if cfg.ep_ranks is not None else (),
-            routed_supply=cfg.routed_moe_supply,
-            uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
-            activation_precision=cfg.moe_activation_precision,
-        )
+        tp_ops: list[TpAllReduce] = []
+        moe_ops: list[MoeAllToAll] = []
+        if cfg.collective_form is not None and cfg.collective_form.has_gathers:
+            collectives = gathering_step_collectives(
+                record,
+                cfg.dims,
+                cfg.tp_ranks,
+                ep_ranks,
+                cfg.collective_form,
+                cfg.moe_activation_precision,
+            )
+        else:
+            tp_ops = step_tp_allreduces(
+                record,
+                cfg.dims,
+                cfg.tp_ranks,
+                ep_ranks=ep_ranks,
+                routed_supply=cfg.routed_moe_supply,
+                retain_mlp_site=(
+                    resolved_split.retain_mlp_tp_allreduce
+                    if resolved_split is not None
+                    else False
+                ),
+                activation_precision=cfg.moe_activation_precision,
+            )
+            moe_ops = step_moe_alltoalls(
+                record,
+                cfg.dims,
+                ep_ranks if ep_ranks is not None else (),
+                routed_supply=cfg.routed_moe_supply,
+                uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
+                activation_precision=cfg.moe_activation_precision,
+            )
+            collectives = serial_step_collectives(tp_ops, moe_ops)
 
-        participants = list(cfg.tp_ranks)
-        if moe_ops:
-            for rank in moe_ops[0].ranks:
-                if rank not in participants:
-                    participants.append(rank)
+        participants = _unique(
+            (*cfg.tp_ranks, *(rank for item in collectives for rank in item.work.ranks))
+        )
 
         kernel = step_kernel(cfg.dims, record, num_sampled=timing.num_sampled)
         request_ids = tuple(request.request_id for request in record.scheduled)
@@ -755,12 +821,38 @@ class SerialStepLowerer(ExecutionLowerer):
                         int(rank_kernel.flops),
                         int(rank_kernel.bytes_moved),
                     )
+            stages: dict[tuple[int, bool], list[StepCollective]] = {}
+            for item in collectives:
+                stages.setdefault((item.layer, item.before_compute), []).append(item)
+
+            def _emit_collectives(
+                items: Sequence[StepCollective], corr: OperationCorrelation
+            ) -> None:
+                for item in items:
+                    op_id = f"{execution_id}:layer-{item.layer}:{item.name}"
+                    root = item.work.ranks[0]
+                    operations.append(
+                        ExecutionOperation(
+                            operation_id=op_id,
+                            rank=root,
+                            logical_queue=f"cuda:{root}:nccl:{item.name.split('-', 1)[0]}",
+                            work=item.work,
+                            correlation=corr,
+                            placement_epoch=item.placement_epoch,
+                            participant_local_depends_on=_unique(
+                                tuple(tails[rank] for rank in item.work.ranks)
+                            ),
+                        )
+                    )
+                    tails.update(dict.fromkeys(item.work.ranks, op_id))
+
             for layer in range(cfg.dims.num_layers):
                 correlation = OperationCorrelation(
                     request_ids=request_ids,
                     batch_id=execution_id,
                     layer=layer,
                 )
+                _emit_collectives(stages.get((layer, True), ()), correlation)
                 for rank in participants:
                     if per_rank_timing is None or per_rank_work is None:
                         per_layer_duration_ps = timing.layer_calc_ns[layer] * 1000
@@ -796,62 +888,7 @@ class SerialStepLowerer(ExecutionLowerer):
                     )
                     tails[rank] = operation_id
 
-                for site in TP_ALLREDUCE_SITES:
-                    tp_op = tp_by_key.get((layer, site))
-                    if tp_op is None:
-                        continue
-                    operation_id = f"{execution_id}:layer-{layer}:tp-{site}"
-                    dependencies = _unique(tuple(tails[rank] for rank in tp_op.ranks))
-                    operations.append(
-                        ExecutionOperation(
-                            operation_id=operation_id,
-                            rank=tp_op.ranks[0],
-                            logical_queue=f"cuda:{tp_op.ranks[0]}:nccl:tp",
-                            work=CollectiveWork(
-                                collective="all-reduce",
-                                ranks=tp_op.ranks,
-                                payload_bytes=tp_op.payload_bytes,
-                                algorithm_hint="ring",
-                                channel_hint=site,
-                            ),
-                            correlation=correlation,
-                            participant_local_depends_on=dependencies,
-                        )
-                    )
-                    for rank in tp_op.ranks:
-                        tails[rank] = operation_id
-
-                for phase in MOE_A2A_PHASES:
-                    moe_op = moe_by_key.get((layer, phase))
-                    if moe_op is None:
-                        continue
-                    operation_id = f"{execution_id}:layer-{layer}:ep-{phase}"
-                    dependencies = _unique(tuple(tails[rank] for rank in moe_op.ranks))
-                    operations.append(
-                        ExecutionOperation(
-                            operation_id=operation_id,
-                            rank=moe_op.ranks[0],
-                            logical_queue=f"cuda:{moe_op.ranks[0]}:nccl:ep",
-                            work=CollectiveWork(
-                                collective="all-to-allv",
-                                ranks=moe_op.ranks,
-                                payload_bytes=moe_op.per_pair_bytes,
-                                algorithm_hint="pairwise",
-                                channel_hint=phase,
-                                pair_payload_bytes=tuple(
-                                    sorted(moe_op.pair_payload_bytes)
-                                ),
-                                request_pair_payload_bytes=tuple(
-                                    sorted(moe_op.request_pair_payload_bytes)
-                                ),
-                            ),
-                            correlation=correlation,
-                            placement_epoch=moe_op.placement_epoch,
-                            participant_local_depends_on=dependencies,
-                        )
-                    )
-                    for rank in moe_op.ranks:
-                        tails[rank] = operation_id
+                _emit_collectives(stages.get((layer, False), ()), correlation)
 
         completion_ids = _unique(tuple(tails[rank] for rank in participants))
         graph = ExecutionGraph(
@@ -891,12 +928,14 @@ class ObservedStepLowerer(ExecutionLowerer):
         if observations is None:
             return self._serial.lower(record)
         cfg = self.config
+        if cfg.collective_form is not None:
+            cfg.collective_form.reject(an_observed_schedule=observations)
         return lower_step_observations(
             record,
             cfg.dims,
             cfg.tp_ranks,
             observations,
-            ep_ranks=cfg.ep_ranks,
+            ep_ranks=cfg.exchange_ranks,
             routed_supply=cfg.routed_moe_supply,
             activation_precision=cfg.moe_activation_precision,
             attach_collective_plan=cfg.attach_collective_plan,

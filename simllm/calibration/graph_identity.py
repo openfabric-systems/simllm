@@ -155,6 +155,11 @@ def _work_template(
             ),
         }
     if isinstance(work, CollectiveWork):
+        if work.rank_groups:
+            raise GraphIdentityError(
+                f"{path}: the template schema has no field for a collective that "
+                "runs in several groups at once"
+            )
         channel = work.channel_hint or "default"
         try:
             channel_ordinal = channels[channel]

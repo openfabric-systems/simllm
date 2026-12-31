@@ -132,6 +132,7 @@ from simllm.backends.htsim_rnic import (
 from simllm.backends.step_lowerer import (
     SerialStepLowerer,
     SerialStepLowererConfig,
+    adopt_expert_exchange,
 )
 from simllm.compute import (
     GPU_ENVELOPES,
@@ -171,10 +172,12 @@ from simllm.traffic import (
     CollectiveRegistrationEvent,
     CollectiveRegistrationLedger,
     CollectiveRegistrationModel,
+    ExpertExchange,
     FabricGoalProjection,
     MoeActivationPrecision,
     MoeLayerComputeSplit,
     RoutedMoeSupply,
+    StepCollectiveForm,
     StepLocalityPlan,
     critical_collective_endpoint_bytes,
     distribute_collective_serialization_ps,
@@ -360,6 +363,9 @@ class HtsimStepSinkConfig:
     enforce_fabric_completion_join: bool = field(default=False, kw_only=True)
     #: opt-in full-population uniform MoE token count per EP rank (PLACE-10)
     uniform_tokens_per_rank: int | None = field(default=None, kw_only=True)
+    #: declared expert exchange and sequence parallelism; None infers a reducing
+    #: all-to-all from ``ep_ranks``
+    collective_form: StepCollectiveForm | None = field(default=None, kw_only=True)
     #: immutable collective-floor authority resolved during validation, never set by a caller
     resolved_collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
@@ -562,7 +568,12 @@ class HtsimStepSinkConfig:
                     "moe_layer_split must be a MoeLayerComputeSplit, callable, or None"
                 )
             if isinstance(self.moe_layer_split, MoeLayerComputeSplit):
-                self.moe_layer_split.resolve_for_step(self.dims, self.ep_ranks)
+                self.moe_layer_split.resolve_for_step(
+                    self.dims,
+                    self.ep_ranks
+                    if self.collective_form is None
+                    else self.collective_form.exchange_ranks(self.ep_ranks),
+                )
         if self.moe_activation_precision is not None and not isinstance(
             self.moe_activation_precision, MoeActivationPrecision
         ):
@@ -583,6 +594,18 @@ class HtsimStepSinkConfig:
             )
             if self.local_experts_by_rank is not None:
                 self.local_experts_by_rank = dict(self.local_experts_by_rank)
+        if self.collective_form is not None:
+            SerialStepLowererConfig(
+                dims=self.dims,
+                tp_ranks=self.tp_ranks,
+                ep_ranks=self.ep_ranks,
+                gpu=self.gpu,
+                host_model=self.host_model,
+                routed_moe_supply=self.routed_moe_supply,
+                moe_layer_split=self.moe_layer_split,
+                uniform_tokens_per_rank=self.uniform_tokens_per_rank,
+                collective_form=self.collective_form,
+            )
         if type(self.unsafe_disable_child_lifetime_binding) is not bool:
             raise TypeError("unsafe_disable_child_lifetime_binding must be a boolean")
         if self.placement_manifest is not None and not isinstance(
@@ -764,6 +787,13 @@ class HtsimStepSinkConfig:
                 "the calibrated collective_latency_profile currently requires "
                 "profile='rnic-nn-fluid' so its propagation reference is explicit"
             )
+        if self.collective_form is not None:
+            self.collective_form.reject(
+                peer_packet=self.peer_packet,
+                collective_latency_profile=self.resolved_collective_latency_profile,
+                collective_floor_calibration=self.resolved_collective_floor_calibration,
+                collective_registration=self.resolved_collective_registration,
+            )
         if (
             self.dependency_cross_check is not None
             and self.dependency_cross_check not in DEPENDENCY_CROSS_CHECK_MODES
@@ -818,7 +848,8 @@ class StepNetworkOutcome:
     sample_count_exact: bool = False
     #: backend quiescence, vacuously true when no fabric backend run is needed
     quiescent: bool = False
-    #: realized MoE traffic mode: ``none``, ``uniform`` or ``captured``
+    #: realized MoE traffic mode: ``none``, ``uniform``, ``captured`` or, where
+    #: every rank receives every token, ``all-gather``
     routing_mode: str = "uniform"
     #: selected expert placement epoch, present only for captured traffic
     placement_epoch: int | None = None
@@ -1906,6 +1937,12 @@ class HtsimStepSink:
         ranks = tuple(ep_ranks)
         if not ranks:
             raise ValueError("ep_ranks must not be empty")
+        form = self.config.collective_form
+        if form is not None and form.expert_exchange is not ExpertExchange.ALL_TO_ALL:
+            raise RuntimeError(
+                f"HtsimStepSink declares {form}, and an expert group without a "
+                "form stands for a reducing all-to-all"
+            )
         current = self.config.ep_ranks
         if current is not None and tuple(current) != ranks:
             raise RuntimeError(
@@ -1918,6 +1955,13 @@ class HtsimStepSink:
         if self.outcomes:
             raise RuntimeError("cannot bind an expert group after step execution")
         self.config = replace(self.config, ep_ranks=ranks)
+
+    def bind_expert_exchange(
+        self, ep_ranks: Sequence[int], form: StepCollectiveForm
+    ) -> None:
+        """Adopt the adapter's expert group and collective form before any step."""
+
+        self.config = adopt_expert_exchange(self.config, ep_ranks, form, sink=self)
 
     def bind_moe_activation_precision(
         self,
@@ -2009,6 +2053,7 @@ class HtsimStepSink:
                 moe_activation_precision=cfg.moe_activation_precision,
                 local_experts_by_rank=cfg.local_experts_by_rank,
                 uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
+                collective_form=cfg.collective_form,
             )
         )
 
@@ -2299,7 +2344,12 @@ class HtsimStepSink:
             for operation in collectives
             if operation.work.collective == "all-to-allv"
         )
-        if not moe_operations:
+        if (
+            cfg.collective_form is not None
+            and cfg.collective_form.expert_exchange is ExpertExchange.ALL_GATHER
+        ):
+            routing_mode = "all-gather"
+        elif not moe_operations:
             routing_mode = "none"
         elif cfg.routed_moe_supply is not None:
             routing_mode = "captured"
@@ -2408,6 +2458,7 @@ class HtsimStepSink:
                 uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
                 moe_layer_split=active_split,
                 activation_precision=cfg.moe_activation_precision,
+                collective_form=cfg.collective_form,
                 num_goal_ranks=(
                     None if unique_nic_cross_check else cfg.num_goal_ranks
                 ),

@@ -39,6 +39,14 @@ def _is_ring(work: CollectiveWork) -> bool:
     return work.collective == "all-reduce" and work.algorithm_hint == "ring"
 
 
+def _needs_plan(work: CollectiveWork) -> bool:
+    """Whether only the collective plan says how to render the work."""
+
+    return work.algorithm_hint == "ring" and (
+        work.collective in ("all-gather", "reduce-scatter") or bool(work.rank_groups)
+    )
+
+
 def _is_pairwise(work: CollectiveWork) -> bool:
     return work.collective == "all-to-allv" and work.algorithm_hint == "pairwise"
 
@@ -244,7 +252,12 @@ def render_serial_execution_graph_goal(
                 f"{type(work).__name__} in the serial GOAL renderer"
             )
         used_ranks.update(work.ranks)
-        if _is_ring(work):
+        if _needs_plan(work):
+            if not plan_by_operation:
+                raise ValueError(
+                    f"operation {operation.operation_id!r} needs its collective plan"
+                )
+        elif _is_ring(work):
             pass
         elif _is_pairwise(work):
             if len(work.ranks) < 2:

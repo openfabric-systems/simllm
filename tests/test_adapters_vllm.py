@@ -1856,19 +1856,21 @@ def test_expert_group_binds_only_for_a_reducing_combine():
     # a backend we cannot place is refused rather than assumed either way
     unknown = fake_granite_vllm_config()
     unknown.parallel_config.all2all_backend = "pplx"
-    with pytest.raises(NotImplementedError, match="TRAF-40"):
+    with pytest.raises(NotImplementedError, match="cannot be classified"):
         expert_parallel_geometry(unknown)
 
 
 def test_non_reducing_all_to_all_binding_fails_closed():
-    """An unrendered allgather and reduce-scatter path is refused, not guessed.
+    """The allgather and reduce-scatter path is refused until it is declared.
 
     With that backend the framework both moves expert activations and
     all-reduces the fused output, so neither declaring nor omitting the group
-    describes it, and binding must raise rather than silently drop traffic.
+    describes it, and binding must raise rather than silently drop traffic. The
+    message names the setting that declares the other engines.
     """
     from simllm.adapters.vllm.executor import (
         SimExecutor,
+        SimExecutorConfig,
         expert_parallel_geometry,
     )
 
@@ -1882,13 +1884,14 @@ def test_non_reducing_all_to_all_binding_fails_closed():
     executor = SimExecutor.__new__(SimExecutor)
     executor.step_sink = _Sink()
     executor.ep_ranks = tuple(range(8))
+    executor.config = SimExecutorConfig()
 
     config = fake_granite_vllm_config()
     config.parallel_config.all2all_backend = "allgather_reducescatter"
     executor.expert_parallel = expert_parallel_geometry(config)
     with pytest.raises(NotImplementedError, match="allgather and a reduce-scatter"):
         executor._bind_expert_group()
-    with pytest.raises(NotImplementedError, match="TRAF-40"):
+    with pytest.raises(NotImplementedError, match="SIMLLM_VLLM_DP_PEERS"):
         executor._bind_expert_group()
     assert executor.step_sink.bound is None
 

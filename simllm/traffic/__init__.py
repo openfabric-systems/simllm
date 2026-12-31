@@ -7,8 +7,9 @@ renders:
    record per communication op, i.e.
    ``{step, layer, op, group_type, group_global_ranks, send_counts,
    element_bytes, hidden_size, placement_epoch, release_time_ns}``
-   with ``op`` in ALL_REDUCE / ALL_GATHER / REDUCE_SCATTER / ALL_TO_ALLV /
-   SEND_RECV (PP), plus KV-transfer records.
+   and optionally ``routing_bytes``, with ``op`` in ALL_REDUCE / ALL_GATHER /
+   REDUCE_SCATTER / ALL_TO_ALLV / SEND_RECV (PP), plus KV_TRANSFER.
+   :mod:`simllm.traffic.collective_trace` reads, writes and renders them.
 2. **Placement manifest**: resolves group members to nodes/GPUs; for MoE,
    ``expert_owners[layer][global_expert_id]`` turns routed tokens into
    all-to-allv destinations at the correct ``placement_epoch``.
@@ -19,8 +20,6 @@ Semantic collectives are then expanded into the algorithm actually used
 as chunked send/recv chains, so the network simulator sees real traffic
 patterns rather than abstract ops.
 """
-
-COLLECTIVE_TRACE_SCHEMA = "simllm-collective-trace-v1"
 
 from simllm.traffic.collective_floor import (
     COLLECTIVE_AUTHORITY_OFF,
@@ -53,6 +52,12 @@ from simllm.traffic.collective_floor import (
     fit_collective_floor_calibration,
     resolve_h200_collective_authority,
     source_elements_for_bytes,
+)
+from simllm.traffic.collective_form import (
+    ExpertExchange,
+    SequenceParallelism,
+    StepCollective,
+    StepCollectiveForm,
 )
 from simllm.traffic.collective_latency import (
     A100_NCCL_2_31_CROSS_NODE_SOCKET_DEDUP_PROFILE,
@@ -114,6 +119,15 @@ from simllm.traffic.collective_registration import (
     collective_buffer_id,
     collective_communicator_id,
     resolve_collective_registration,
+)
+from simllm.traffic.collective_trace import (
+    COLLECTIVE_TRACE_SCHEMA,
+    CollectiveTraceOp,
+    CollectiveTraceRecord,
+    read_collective_trace,
+    render_collective_trace,
+    step_trace_records,
+    write_collective_trace,
 )
 from simllm.traffic.execution_goal import (
     ExecutionGoalArtifact,
@@ -201,6 +215,7 @@ from simllm.traffic.step_comm import (
     RoutedMoeMessage,
     TpAllReduce,
     compare_request_moe_fidelity,
+    gathering_step_collectives,
     layer_tp_allreduce_sites,
     lower_step_observations,
     observed_routed_byte_evidence,
@@ -212,6 +227,7 @@ from simllm.traffic.step_comm import (
     render_step_goal,
     renders_expert_combine,
     routed_moe_conservation,
+    serial_step_collectives,
     step_communication_phases,
     step_moe_alltoalls,
     step_moe_message_sequences,
@@ -321,10 +337,13 @@ __all__ = [
     "CollectiveRegistrationProvenance",
     "CollectiveServiceFloorComparison",
     "CollectiveServiceFloorTransferError",
+    "CollectiveTraceOp",
+    "CollectiveTraceRecord",
     "DirectedCollectiveSegment",
     "ExecutionGoalArtifact",
     "ExecutionGoalArtifactBoundary",
     "ExecutionGoalProjection",
+    "ExpertExchange",
     "ExpertPlacementSnapshot",
     "FabricGoalProjection",
     "FabricSegmentProjection",
@@ -351,7 +370,10 @@ __all__ = [
     "RoutedMoeSupply",
     "RoutedPhaseTable",
     "RoutedTokenOwnership",
+    "SequenceParallelism",
     "SharedKvHandoffRuntime",
+    "StepCollective",
+    "StepCollectiveForm",
     "StepLocalityPlan",
     "TpAllReduce",
     "arm_ratio_envelope",
@@ -370,6 +392,7 @@ __all__ = [
     "distribute_collective_serialization_ps",
     "fit_collective_floor_calibration",
     "gather",
+    "gathering_step_collectives",
     "layer_tp_allreduce_sites",
     "lower_step_observations",
     "observed_routed_byte_evidence",
@@ -381,7 +404,9 @@ __all__ = [
     "plan_fabric_goal_projection",
     "plan_step_locality",
     "project_execution_graph_goal",
+    "read_collective_trace",
     "render_collective_plan",
+    "render_collective_trace",
     "render_fabric_phase_goal",
     "render_sequenced_step_goal",
     "render_serial_execution_graph_goal",
@@ -396,6 +421,7 @@ __all__ = [
     "routed_moe_conservation",
     "routed_moe_conservation_report",
     "scatter",
+    "serial_step_collectives",
     "source_elements_for_bytes",
     "step_communication_phases",
     "step_moe_alltoalls",
@@ -403,9 +429,11 @@ __all__ = [
     "step_pp_activations",
     "step_routed_moe_work",
     "step_tp_allreduces",
+    "step_trace_records",
     "validate_execution_graph_locality_projection",
     "validate_expert_placement_snapshot",
     "validate_request_moe_fidelity",
     "validate_routed_moe_supply",
     "verify_execution_goal_projection",
+    "write_collective_trace",
 ]

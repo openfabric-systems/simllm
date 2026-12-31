@@ -44,6 +44,9 @@ class HtsimClosProjection:
                 work = replace(
                     work,
                     ranks=tuple(mapping[rank] for rank in work.ranks),
+                    rank_groups=tuple(
+                        tuple(mapping[rank] for rank in group) for group in work.rank_groups
+                    ),
                     pair_payload_bytes=tuple(sorted(
                         (mapping[source], mapping[destination], size)
                         for source, destination, size in work.pair_payload_bytes

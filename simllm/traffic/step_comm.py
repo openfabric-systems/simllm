@@ -30,9 +30,8 @@ destination approximation.
 This is a deliberately first-order model of step traffic; each
 simplification is a numbered task in docs/modules/traffic.md:
 
-- no sequence parallelism (which would replace each allreduce with a
-  reduce-scatter plus allgather of 1/W the bytes framed around the
-  norm/dropout regions): TRAF-6;
+- without a declared :class:`~simllm.traffic.StepCollectiveForm` a step has no
+  sequence parallelism, and an expert group stands for a reducing all-to-all;
 - `render_step_goal` retains the strict serial compatibility schedule;
   `lower_step_observations` instead preserves adapter-observed queues and
   dependency edges; VLLM-22 supplies the accepted Granite MoE producer;
@@ -72,9 +71,19 @@ from simllm.core.execution_io import effective_dependency_edges
 from simllm.goal import GoalMessage, GoalTrace
 from simllm.placement import RankMapper
 from simllm.preplay.routing import RoutedToken
+from simllm.traffic.collective_form import (
+    ExpertExchange,
+    SequenceParallelism,
+    StepCollective,
+    StepCollectiveForm,
+    all_gather_collectives,
+    split_reductions,
+)
 from simllm.traffic.collective_plan import (
     collective_plan_by_operation,
+    collective_tag_count,
     plan_execution_graph_collectives,
+    render_collective,
 )
 from simllm.traffic.locality import (
     DEFAULT_NVLINK_BANDWIDTH_BYTES_PER_SECOND,
@@ -86,7 +95,6 @@ from simllm.traffic.locality import (
 )
 from simllm.traffic.patterns import (
     ordered_pairwise_messages,
-    pairwise_all_to_allv,
     pairwise_all_to_allv_frontiers,
     ring_allreduce,
 )
@@ -432,19 +440,18 @@ def layer_tp_allreduce_sites(
     all-reduces the fused output over the tensor-parallel group, and that
     shape is rendered by NOT declaring the group: two allreduce sites and no
     all-to-all. The vLLM producer classifies both conditions before binding a
-    group, and TRAF-40 owns making the mode an explicit declaration rather
-    than the presence or absence of the group.
+    group, and a :class:`StepCollectiveForm` states the exchange outright. The
+    allgather and reduce-scatter of the default backend, with or without
+    sequence parallelism, have their own inventory in
+    :func:`gathering_step_collectives`; this rule does not apply to them.
 
-    Two documented exceptions are refused rather than mis-rendered. A shared
+    One documented exception is refused rather than mis-rendered. A shared
     expert is all-reduced over the tensor-parallel group even on the reducing
     all-to-all path
     (``model_executor/layers/fused_moe/runner/moe_runner.py:416-433``), so a
     shared-expert model keeps an mlp-site reduction this rule would drop; both
     frontend readers refuse those geometries, and VLLM-25 and SGL-18 own
-    supporting them. Under sequence parallelism the framework skips the
-    tensor-parallel reduction entirely and the model performs its own
-    allgather, which this repository does not render at all; TRAF-6 owns
-    sequence parallelism.
+    supporting them.
 
     ``ModelDims`` carries one whole-model mixture geometry, so mixed dense and
     routed layer schedules are not expressible (TRAF-34), and an
@@ -1861,6 +1868,101 @@ def step_moe_alltoalls(
     ]
 
 
+def serial_step_collectives(
+    tp_ops: Iterable[TpAllReduce], moe_ops: Iterable[MoeAllToAll]
+) -> list[StepCollective]:
+    """Merge the all-reduces and all-to-alls of a step into their order.
+
+    A layer reduces first and exchanges afterwards (TRAF-9 owns this order).
+    """
+
+    collectives = [
+        StepCollective(
+            operation.layer,
+            f"tp-{operation.site}",
+            CollectiveWork(
+                collective="all-reduce",
+                ranks=operation.ranks,
+                payload_bytes=operation.payload_bytes,
+                algorithm_hint="ring",
+                channel_hint=operation.site,
+            ),
+        )
+        for operation in tp_ops
+    ]
+    collectives.extend(
+        StepCollective(
+            operation.layer,
+            f"ep-{operation.phase}",
+            CollectiveWork(
+                collective="all-to-allv",
+                ranks=operation.ranks,
+                payload_bytes=operation.per_pair_bytes,
+                algorithm_hint="pairwise",
+                channel_hint=operation.phase,
+                pair_payload_bytes=tuple(sorted(operation.pair_payload_bytes)),
+                request_pair_payload_bytes=tuple(
+                    sorted(operation.request_pair_payload_bytes)
+                ),
+            ),
+            placement_epoch=operation.placement_epoch,
+        )
+        for operation in moe_ops
+    )
+    return sorted(collectives, key=lambda item: item.layer)
+
+
+def gathering_step_collectives(
+    record: StepRecord,
+    dims: ModelDims,
+    tp_ranks: Sequence[int],
+    ep_ranks: Sequence[int] | None,
+    form: StepCollectiveForm,
+    activation_precision: MoeActivationPrecision | None = None,
+) -> list[StepCollective]:
+    """The collectives of a step whose form has gathers, in execution order.
+
+    ``form`` has passed :meth:`StepCollectiveForm.check`.
+    """
+
+    tokens = record.total_new_tokens
+    if tokens <= 0:
+        return []
+    if form.expert_exchange is ExpertExchange.ALL_GATHER:
+        precision = activation_precision or MoeActivationPrecision(
+            dims.dtype_bytes, dims.dtype_bytes
+        )
+        collectives = all_gather_collectives(
+            dims,
+            tp_ranks,
+            ep_ranks,
+            form,
+            tokens=tokens,
+            dispatch_bytes_per_element=precision.dispatch_bytes_per_element,
+            combine_bytes_per_element=precision.combine_bytes_per_element,
+        )
+    else:
+        group = form.exchange_ranks(ep_ranks) or ()
+        collectives = serial_step_collectives(
+            step_tp_allreduces(
+                record,
+                dims,
+                tp_ranks,
+                ep_ranks=group,
+                activation_precision=activation_precision,
+            ),
+            step_moe_alltoalls(
+                record, dims, group, activation_precision=activation_precision
+            ),
+        )
+    if form.sequence_parallelism is SequenceParallelism.NORM_REGION:
+        share = -(-tokens // len(tp_ranks))
+        collectives = split_reductions(
+            collectives, share * dims.hidden_size * dims.dtype_bytes
+        )
+    return collectives
+
+
 def _group_routed_messages(
     messages: tuple[RoutedMoeMessage, ...],
     grouping: MoeMessageGrouping,
@@ -2102,6 +2204,53 @@ def validate_request_moe_fidelity(
     ).require_match()
 
 
+def _render_serial_step(
+    trace: GoalTrace,
+    record: StepRecord,
+    collectives: Sequence[StepCollective],
+    layer_calc_ns: Sequence[int],
+    participants: Sequence[int],
+    base_tag: int,
+) -> None:
+    """Render the compute and the collectives of a step one after another."""
+
+    frontier: dict[int, str] = {}
+
+    def render(item: StepCollective, tag: int) -> None:
+        frontier.update(
+            render_collective(
+                trace,
+                item.work,
+                tag,
+                frontier,
+                operation_id=f"step-{record.step_index}:layer-{item.layer}:{item.name}",
+            )
+        )
+
+    # the rings take their tags in order, and the all-to-alls take the next ones
+    tags = {}
+    for ring in (True, False):
+        for index, item in enumerate(collectives):
+            if (item.work.algorithm_hint == "ring") is ring:
+                tags[index] = base_tag
+                base_tag += collective_tag_count(item.work)
+    stages: dict[tuple[int, bool], list[tuple[StepCollective, int]]] = {}
+    for index, item in enumerate(collectives):
+        stages.setdefault((item.layer, item.before_compute), []).append((item, tags[index]))
+    for layer, duration_ns in enumerate(layer_calc_ns):
+        for item, tag in stages.get((layer, True), ()):
+            render(item, tag)
+        for rank in participants:
+            calc = trace.rank(rank).calc(
+                duration_ns, operation_id=_compute_operation_id(record, layer, rank)
+            )
+            if rank in frontier:
+                trace.rank(rank).requires(calc, frontier[rank])
+            frontier[rank] = calc
+        for item, tag in stages.get((layer, False), ()):
+            render(item, tag)
+
+
 def render_step_goal(
     record: StepRecord,
     dims: ModelDims,
@@ -2113,6 +2262,7 @@ def render_step_goal(
     uniform_tokens_per_rank: int | None = None,
     activation_precision: MoeActivationPrecision | None = None,
     moe_layer_split: MoeLayerComputeSplit | None = None,
+    collective_form: StepCollectiveForm | None = None,
     num_goal_ranks: int | None = None,
     base_tag: int = 1000,
 ) -> GoalTrace:
@@ -2142,11 +2292,26 @@ def render_step_goal(
     ``layer * 2 + site index`` allocation exactly, and a step without MoE work
     renders byte-identically to the pre-MoE emitter (golden-tested).
 
+    ``collective_form`` declares the expert exchange and sequence parallelism
+    (:class:`~simllm.traffic.collective_form.StepCollectiveForm`). Without it, a
+    declared ``ep_ranks`` means a reducing all-to-all, as before. All-gathers
+    and reduce-scatters take one tag per round, like the all-reduces.
+
     Raises ``ValueError`` when the step has neither TP collectives nor MoE
     all-to-alls (callers decide what "no network work" means; the
     closed-loop sink returns None so the frontend's own compute estimate
     stands).
     """
+    gathers = False
+    if collective_form is not None:
+        collective_form.check(dims, tp_ranks, ep_ranks)
+        collective_form.reject(
+            routed_supply=routed_supply,
+            uniform_tokens_per_rank=uniform_tokens_per_rank,
+            moe_layer_split=moe_layer_split,
+        )
+        gathers = collective_form.has_gathers
+        ep_ranks = collective_form.exchange_ranks(ep_ranks)
     resolved_split: ResolvedMoeLayerComputeSplit | None = None
     if moe_layer_split is not None:
         if not isinstance(moe_layer_split, MoeLayerComputeSplit):
@@ -2154,28 +2319,36 @@ def render_step_goal(
                 "moe_layer_split must be a MoeLayerComputeSplit or None"
             )
         resolved_split = moe_layer_split.resolve_for_step(dims, ep_ranks)
-    tp_ops = step_tp_allreduces(
-        record,
-        dims,
-        tp_ranks,
-        ep_ranks=ep_ranks,
-        routed_supply=routed_supply,
-        retain_mlp_site=(
-            resolved_split.retain_mlp_tp_allreduce
-            if resolved_split is not None
-            else False
-        ),
-        activation_precision=activation_precision,
-    )
-    moe_ops = step_moe_alltoalls(
-        record,
-        dims,
-        ep_ranks if ep_ranks is not None else [],
-        routed_supply=routed_supply,
-        uniform_tokens_per_rank=uniform_tokens_per_rank,
-        activation_precision=activation_precision,
-    )
-    if not tp_ops and not moe_ops:
+    tp_ops: list[TpAllReduce] = []
+    moe_ops: list[MoeAllToAll] = []
+    if gathers:
+        collectives = gathering_step_collectives(
+            record, dims, tp_ranks, ep_ranks, collective_form, activation_precision
+        )
+    else:
+        tp_ops = step_tp_allreduces(
+            record,
+            dims,
+            tp_ranks,
+            ep_ranks=ep_ranks,
+            routed_supply=routed_supply,
+            retain_mlp_site=(
+                resolved_split.retain_mlp_tp_allreduce
+                if resolved_split is not None
+                else False
+            ),
+            activation_precision=activation_precision,
+        )
+        moe_ops = step_moe_alltoalls(
+            record,
+            dims,
+            ep_ranks if ep_ranks is not None else [],
+            routed_supply=routed_supply,
+            uniform_tokens_per_rank=uniform_tokens_per_rank,
+            activation_precision=activation_precision,
+        )
+        collectives = serial_step_collectives(tp_ops, moe_ops)
+    if not collectives:
         raise ValueError(
             "step has no tensor-parallel collectives and no MoE all-to-alls "
             "to render (TP world < 2 or zero new tokens, and no expert traffic)"
@@ -2191,11 +2364,9 @@ def render_step_goal(
     if any(value < 0 for value in layer_calc_ns):
         raise ValueError("layer calc values must be nonnegative")
     ranks = list(tp_ranks)
-    participants = list(ranks)
-    if moe_ops:
-        for rank in moe_ops[0].ranks:
-            if rank not in participants:
-                participants.append(rank)
+    participants = list(
+        dict.fromkeys((*ranks, *(rank for item in collectives for rank in item.work.ranks)))
+    )
     tag_stride = 2 * (len(ranks) - 1) if tp_ops else 0
     moe_base_tag = base_tag + len(tp_ops) * tag_stride
     tp_by_key = {
@@ -2373,61 +2544,9 @@ def render_step_goal(
                         trace.rank(rank).requires(p_calc, pred)
                     frontiers[rank] = (p_calc,)
     else:
-        previous: dict[int, str] = {}
-        for layer in range(dims.num_layers):
-            # start of a layer: the per-layer compute, chained to the previous
-            # layer's last collective
-            calc_done: dict[int, str] = {}
-            for rank in participants:
-                calc = trace.rank(rank).calc(
-                    layer_calc_ns[layer],
-                    operation_id=_compute_operation_id(record, layer, rank),
-                )
-                if rank in previous:
-                    trace.rank(rank).requires(calc, previous[rank])
-                calc_done[rank] = calc
-            previous = {**previous, **calc_done}
-            if tp_ops:
-                for site in TP_ALLREDUCE_SITES:
-                    entry = tp_by_key.get((layer, site))
-                    if entry is None:
-                        continue
-                    op_index, op = entry
-                    done = ring_allreduce(
-                        trace,
-                        ranks=list(op.ranks),
-                        size_bytes=op.payload_bytes,
-                        base_tag=base_tag + op_index * tag_stride,
-                        after=previous,
-                        operation_id=_tp_operation_id(record, op),
-                    )
-                    previous = {**previous, **done}
-            if moe_ops:
-                for phase_index in range(len(MOE_A2A_PHASES)):
-                    op = moe_by_key.get((layer, MOE_A2A_PHASES[phase_index]))
-                    if op is None:
-                        continue
-                    if op.pair_payload_bytes:
-                        send_bytes = {
-                            (source, destination): size
-                            for source, destination, size in op.pair_payload_bytes
-                        }
-                    else:
-                        send_bytes = {
-                            (s, d): op.per_pair_bytes for s in op.ranks for d in op.ranks if s != d
-                        }
-                    done = pairwise_all_to_allv(
-                        trace,
-                        ranks=list(op.ranks),
-                        send_bytes=send_bytes,
-                        tag=moe_tag_by_key[(op.layer, op.phase)],
-                        after=previous,
-                        operation_id=_moe_operation_id(record, op),
-                        request_send_bytes=(
-                            _request_partitions(op) if op.request_pair_payload_bytes else None
-                        ),
-                    )
-                    previous = {**previous, **done}
+        _render_serial_step(
+            trace, record, collectives, layer_calc_ns, participants, base_tag
+        )
 
     used = set(participants)
     for rank in range(num_goal_ranks):
@@ -2803,7 +2922,11 @@ def _execution_graph_communication_phases(
 
         if plan_by_operation:
             plan = plan_by_operation[operation.operation_id]
-            site = "tp" if plan.collective == "all-reduce" else "ep"
+            site = (
+                "tp"
+                if plan.algorithm == "ring" and channel not in MOE_A2A_PHASES
+                else "ep"
+            )
             extents_by_round: dict[int, list] = {}
             for extent in plan.extents:
                 extents_by_round.setdefault(extent.round_index, []).append(extent)
@@ -2837,6 +2960,11 @@ def _execution_graph_communication_phases(
             continue
 
         operation_tags = tags[operation.operation_id]
+        if work.rank_groups:
+            raise ValueError(
+                f"graph.operations[{index}] runs in several groups at once and "
+                "needs its collective plan"
+            )
         if work.collective == "all-reduce" and work.algorithm_hint == "ring":
             expected_rounds = 2 * (len(work.ranks) - 1)
             if len(operation_tags) != expected_rounds:
