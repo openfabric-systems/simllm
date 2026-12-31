@@ -1561,7 +1561,8 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
     bk_r8 = RequestBookkeeper()
     rt_r8.execute(g_e3, bookkeeping=bk_r8)
     snap_before = bk_r8.snapshot()
-    wqe_before = len(rt_r8.wqe_records)
+    rep_before = rt_r8.last_report
+    exec_ids_before = set(rt_r8._state.execution_ids)
     g_r8_bad = ExecutionGraph(
         "r8-unmapped-dest",
         1,
@@ -1589,7 +1590,9 @@ def run_campaign(output_dir: Path, rnic_bin: Path, txt2bin: Path) -> dict[str, A
         lambda: rt_r8.execute(g_r8_bad, bookkeeping=bk_r8),
     )
     r8_clean = (
-        bk_r8.snapshot() == snap_before and len(rt_r8.wqe_records) == wqe_before
+        bk_r8.snapshot() == snap_before
+        and rt_r8.last_report == rep_before
+        and set(rt_r8._state.execution_ids) == exec_ids_before
     )
     if not r8_clean:
         guards["transactional_refusal_ok"] = False
