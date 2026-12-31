@@ -217,7 +217,9 @@ Typed payloads preserve replaceable fidelity boundaries:
   eviction, movement and recompute decisions made by the real framework.
   Physical KV reads/writes lower to HBM operations. Swap and remote movement
   lower to a copy engine, the NVLink port or the network card, whichever joins
-  the two places. Recompute lowers to compute plus a KV write (CORE-3, open).
+  the two places. A recompute has no service of its own. The scheduler gives
+  the request its lost tokens once more, so later steps have their compute and
+  their KV writes, and the KV ledger says which written tokens had been lost.
 - `DmaWork` is a data-mover descriptor independent of a particular copy
   engine. The runtime selects and contends engines.
 - `CollectiveWork` is semantic. The traffic/NCCL planner selects algorithms,
@@ -280,9 +282,9 @@ references do not impose their original transient scope on later users.
   and graph-only replay, the coarse `DeviceRuntime` including the frozen
   Tier B structural fixture, and completion reduction with seven-component
   attribution. Explicit KV lifecycle accounting and its HBM metric path are
-  implemented, and `SWAP` and `TRANSFER` take the links that carry them. CORE-3
-  still owns the remaining case matrix, sweeps, reporting surface and the lowering
-  of `RECOMPUTE`.
+  implemented, `SWAP` and `TRANSFER` take the links that carry them, and
+  `KvStatistics` reports what a pool and its requests did over time. CORE-3 still
+  owns the cases of a live SGLang engine.
   Dependency semantics are explicit per edge: `depends_on` waits for complete
   predecessor operations, while `participant_local_depends_on` lets
   distributed collective ranks arrive after their own predecessor frontiers.

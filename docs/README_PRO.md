@@ -197,8 +197,9 @@ linked task IDs own the detail.
    wave and bypass graph is in
    [offline device calibration](design/offline-device-calibration.md).
 3. Explicit KV lifecycle: [CORE-3](modules/core.md#open-tasks) and
-   [SGL-9](modules/adapters-sglang.md#open-tasks). The live vLLM engine drives the KV
-   ledger, with the reads and writes of every layer.
+   [SGL-9](modules/adapters-sglang.md#open-tasks), both for a live SGLang engine. The live
+   vLLM engine drives the KV ledger, with the reads and writes of every layer, and
+   `KvStatistics` reports its KV cache over time.
 4. Resource queues and data movement: CORE-4, CORE-5, CORE-9, BACK-9,
    BACK-11, BACK-12 and the composed native RNIC chain landed.
    The next P1 transport workstream after correctness gates is one-node
@@ -788,6 +789,7 @@ Reproduce with
 | [mixed dense and routed layers](../examples/mixed_moe_layers_v1/RESULTS.md) | TRAF-34 and VLLM-25 closure and the single-GPU part of SGL-18: `MixedModelDims` names the routed layers of a stack and the width of their shared expert, the renderings and the lowered graph give each kind of layer its own collectives, and the readers of both engines follow the rule of each model class. Plain dims keep every output byte | PASS except one check each of families `I1` and `N2` (first scored run): `4/4` fatal guards, `19/21` families, `3/3` directions and `6/6` refusal controls; live vLLM and SGLang give the predicted times for ERNIE 4.5, Qwen1.5-MoE, GLM-4.5-Air and Qwen3-30B-A3B, where the earlier vLLM reader was between 6.5 and 9.0 times off for three of them |
 | [KV reads and writes of every vLLM layer](../examples/vllm_layer_kv_service_v1/RESULTS.md) | VLLM-46 and VLLM-11 closure: `SIMLLM_VLLM_KV_SERVICE=per-layer` reports what every layer of a live vLLM step writes to its KV cache and reads from it, with blocks, tokens and bytes, and gives the runtime's KV ledger the operations of the block pool as they happen. `kv_service_rate_bps` serves the bytes: the kernels lose the reads that they contained, and the writes make a step longer. Off by default, and every output then keeps its bytes | PASS (first scored run): `4/4` fatal guards, `15/15` families and `2/2` controls. On 17 cells all 104,820 accesses of the live engine, every time and the state of the block pool after every step are the frozen ones; for a prompt of 4,096 tokens on an H100 the writes add 0.1 ms to a first token of 82 ms, and with 64 requests of 2,048 tokens the KV cache takes 35 percent of a decode step |
 | [Moving a KV cache to host memory and to another GPU](../examples/kv_movement_v1/RESULTS.md) | CORE-3, one part: a `SWAP` or a `TRANSFER` with bytes takes the copy engine, the NVLink port or the network card between the two places, and not the memory of its GPU. The reducer accepts a step in which operations without bytes wait for such a copy, so `kv_cache_strategies` runs again | PASS (first scored run): `3/3` fatal guards, `10/10` families and `2/2` controls, every time at the predicted picosecond. 8,192 tokens of an 8B model on an H100 take 16.8 ms over PCIe, 2.4 ms over NVLink and 21.5 ms through a network card, where each took 0.3 ms before; a conversation that comes back from host memory has its first token 2.8 to 32 times earlier than one that is computed again |
+| [What a live vLLM engine does with its KV cache](../examples/vllm_kv_lifecycle_cases_v1/RESULTS.md) | CORE-3, the vLLM cases: tenants and conversations that compete for the cache, long prompts in pieces, mixed contexts, bursts, and sweeps over block size, arrival rate, length, sharing and concurrency. `KvStatistics` at the step sink reports the pool and the requests over time, and the KV ledger says which of the tokens that a preemption took are computed again | PASS (first scored run): `4/4` fatal guards, `19/19` families and `2/2` controls. In 45 cells with 20,989 steps every step, time and statistic of the live engine is the frozen one, and vLLM's own metrics agree; 92 preemptions take 106,663 tokens from their requests, of which the cache still has 82,928 and 23,735 are computed again; the statistics take 0.8 percent of the processor time of the step sink |
 
 ## Milestones
 
@@ -840,12 +842,12 @@ Reproduce with
   HTSIM-18, HTSIM-24, HTSIM-28 and BACK-38 while BRIDGE-1 supplies prepared
   reuse for finite recorded replays).
   Remaining:
-  adapter-fed KV lifecycle sweeps and
-  recompute lowering (CORE-3, SGL-9, atop the
+  the KV lifecycle cases of a live SGLang engine (CORE-3, SGL-9, atop the
   landed 13-event `KvLifecycleLedger` in
-  [kv_cache_strategies](../examples/kv_cache_strategies/RESULTS.md)
-  and the swaps and transfers of
-  [kv_movement_v1](../examples/kv_movement_v1/RESULTS.md)),
+  [kv_cache_strategies](../examples/kv_cache_strategies/RESULTS.md),
+  the swaps and transfers of
+  [kv_movement_v1](../examples/kv_movement_v1/RESULTS.md) and the vLLM cases of
+  [vllm_kv_lifecycle_cases_v1](../examples/vllm_kv_lifecycle_cases_v1/RESULTS.md)),
   and paced/transient calibration
   against real captures (VLLM-4, SGL-4, TRAF-51).
   The fabric manifest carries the fixed eight-GPU profile with one 400G
