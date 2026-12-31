@@ -229,7 +229,18 @@ backend submodules.
   stage iteration (`[Mkey, Mpt, Mtt]` vs `QueuePageList`) plus `MttMpt` and
   `QpcIcm` metadata transaction accounting
   ([facade extensions study](../../examples/rnic_cmodel_facade_extensions_v1/RESULTS.md),
-  closing BACK-63, BACK-65, and BACK-67).
+  closing BACK-63, BACK-65, and BACK-67), plus requester loss-burst
+  `packet_seq_err` counting under congestion-controlled fan-in (`41.46` and
+  `124.21` lost packets per sequence error on the primary and `99.4 Gb/s`
+  campaign cells with `0` recovery-behavior diffs), opt-in receive-side RTL
+  refinements (`WRITE`-only `rx_write_requests`, 24-bit AETH `reply_msn`,
+  in-place bounded responder ACK coalescing with timer flush, and `SEND`-to-`RQ`
+  credit consumption with `RNR NAK`), and reaction-point internal state counters
+  (`74` named counters across `40` DPI-C functions) with opt-in five-stage
+  dual-gated DCQCN recovery (`5.23` and `8.76 ms` first `30%` cut and `445.0 ms`
+  `95%` recovery)
+  ([loss-burst, RX refinements & staged DCQCN study](../../examples/rnic_cmodel_loss_rx_dcqcn_v1/RESULTS.md),
+  closing BACK-62, BACK-64, and BACK-66).
 - `RnicHwTxRxSession` (`simllm/rnic/rnic_hw_pipeline.h`,
   `simllm-rnic-hw-tx-rx-pipeline-results-v1`): the structural TX and RX hardware
   pipeline and three-boundary fault-injection session. Models WQE decode,
@@ -1631,6 +1642,28 @@ different `htsim` pin skip with an explicit named reason citing both pins rather
 than failing local runs after a submodule advance, while same-pin SHA-256
 mismatches continue to fail closed.
 
+BACK-62, BACK-64, and BACK-66 closed via
+[rnic_cmodel_loss_rx_dcqcn_v1](../../examples/rnic_cmodel_loss_rx_dcqcn_v1/RESULTS.md).
+Under congestion-controlled fan-in, requester `packet_seq_err` counts loss
+bursts (`512`-packet clean close, `2,560`-PSN span rollover) rather than
+cascading Go-Back-N recovery episodes (`packets_lost / packet_seq_err >= 37.72`
+across all `8` slice-D incast cells, `41.46` on the primary cell and `124.21`
+on the `99.4 Gb/s` campaign-drain cell, with `0` recovery-behavior differences
+and byte-identical `identity_off` slice-C rows). Behind opt-in
+`receive_refinements` (`rnic_cm_set_rx_refinements` / `rnic_dpi_set_rx_refinements`),
+`rx_write_requests` filters to `RDMA_WRITE` and `RDMA_WRITE_WITH_IMM`
+completions, responder replies populate 24-bit AETH `reply_msn`, in-order ACKs
+coalesce in place across bounded runs with scheduled hold-timer flushes, and
+inbound RC `SEND` / `SEND_WITH_IMM` / `RDMA_WRITE_WITH_IMM` requests consume
+posted `RQ` credits (`rnic_cm_post_recv` / `rnic_dpi_post_recv`) and emit
+`RNIC_CM_PACKET_RNR_NAK` on exhaustion, with the `11`-event external token table
+documented in `docs/design/rnic-cmodel.md`. Both C and DPI-C (`40` DPI
+functions, `17` flat structs, `74` named counters) expose `roce_slow_restart`,
+`roce_slow_restart_trans`, `rp_target_rate_bps`, `rp_recovery_stage`, and
+`rp_alpha_updates` alongside opt-in `staged_dcqcn` five-stage dual-gated
+(timer + transmitted wire-byte) recovery (`5.23` and `8.76 ms` first `30%` cut
+and `445.0 ms` `95%` recovery within `[437, 457] ms`).
+
 ## Open tasks
 
 Every task is labeled `(Category; priority; difficulty)`. P0 is a correctness,
@@ -1757,20 +1790,6 @@ created" statement stands and refers to different, never-registered work.
   over a sweep of offered rates yields a queue-depth estimate that agrees with
   the 5.2 MB fill estimate within 25 percent, and the disagreement between the
   three estimators is reported rather than averaged away.
-- BACK-66 (Precision; P2; M): expose the reaction point's internal state and
-  refine its recovery. The Ollanox reaction-point plan compares its DCQCN
-  state against the model, but the facade reports only the current rate,
-  minimum rate and alpha; the target rate, the stored stage, the alpha-update
-  count and the `roce_slow_restart` and `roce_slow_restart_trans` counters
-  are not visible, and the model's recovery is a single stage where the
-  measured device shows target capture on a notification, five recovery
-  rounds that halve the distance to the target, additive increase and hyper
-  increase, each round gated by both a timer and a byte counter. Acceptance:
-  the counters and fields above are read by name through `rnic_cm_counter`,
-  the staged recovery with the dual gate is behind the congestion-control
-  configuration so the slice-C rows do not move, and one test pins the first
-  cut (3 to 39 ms after congestion) and the recovery to 95 percent (447 plus
-  or minus 10 ms after the last cut) against the campaign values.
 
 ### Completeness
 
@@ -1994,34 +2013,6 @@ created" statement stands and refers to different, never-registered work.
   collapse to a 98.8 percent tax instead of the measured 26.9, while the same
   transport with headroom recovers correctly at 62 recovery episodes for 45
   losses.
-- BACK-62 (Completeness; P2; M): make the requester's sequence-error counter
-  count loss bursts rather than recovery episodes. The campaign measured
-  `packet_seq_err` moving 73 times less often than packets were lost, because
-  silicon raises one of them per loss burst. The model raises one per recovery
-  episode, and a replayed packet that is itself out of sequence opens a fresh
-  episode, so under fan-in the model's count runs from 1.2 to 6.7 times higher
-  than the number of packets lost rather than far lower. That inverts the
-  counter's meaning for any tool that reads it, which is the whole point of
-  spelling the counters the way the NIC spells them. The slice-D study reports
-  the ratio in all eight incast cells. Acceptance: the ratio of packets lost to
-  `packet_seq_err` is at least two in every incast cell and within a factor of
-  three of the measured 73 in the cell that matches the campaign's
-  configuration, without changing the requester's recovery behaviour, which the
-  slice-C rows pin byte for byte.
-- BACK-64 (Completeness; P2; M): receive-side refinements the RTL contracts
-  ask for. Four items, each behind the receive configuration so the calibrated
-  rows are untouched: `rx_write_requests` counts WRITE opcodes only rather
-  than every request; an acknowledgement event carries the message sequence
-  number the way AETH does on the wire; acknowledgements coalesce under the
-  responder's rule (one per bounded run of in-order packets, merged in place
-  when a later one arrives before the earlier one leaves); and SEND consumes a
-  receive queue whose exhaustion returns an RNR NAK, which the campaign saw
-  regularly whenever fan-in overflowed a receiver. Acceptance: one test per
-  item pins the counter or event against a hand-computed expectation, the
-  existing tests pass unchanged, and `docs/design/rnic-cmodel.md` lists the
-  external events with their token rules (extent events on the flow-extent
-  port, packet events on the packetized port, exactly one answer per reported
-  token), which the RTL bridge relies on and had to rediscover.
 
 ## Backend-repo follow-ups (tracked here, executed in their repos)
 
