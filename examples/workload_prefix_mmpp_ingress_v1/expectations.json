@@ -1,0 +1,101 @@
+{
+  "as_of_commit": "9cfb9d9ee8fb208c4b6685d0f16cc9034bfcd290",
+  "authority": {
+    "bookkeeping": "simllm-request-bookkeeping-v3",
+    "ingress_coordinator": "simllm-server-ingress-coordinator-v1",
+    "mmpp_arrivals": "simllm-mmpp-arrivals-v1",
+    "shared_prefix_prompts": "simllm-shared-prefix-prompts-v1",
+    "vllm_version": "0.27.1"
+  },
+  "behavioral_families": {
+    "B1_system_pool_and_multiturn_prefix_cache_scaling": 3,
+    "B2_mmpp_burstiness_idc_and_queue_congestion_amplification": 3,
+    "B3_server_ingress_coordinator_service_quantum_and_zero_sleep": 3
+  },
+  "behavioral_instance_total": 9,
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_zero_prefix_hashed_prompt_off_path_identity": {
+      "byte_identical_to_hashed_token_prompts": true,
+      "request_count": 16
+    },
+    "E2_live_vllm_system_pool_and_multiturn_block_cache_hits": {
+      "lcp_s0_t0_s0_t1": 48,
+      "lcp_s0_t0_s2_t0": 32,
+      "lcp_s0_t1_s0_t2": 64,
+      "scheduled_new_tokens": {
+        "s0_t0": 48,
+        "s0_t1": 16,
+        "s0_t2": 16,
+        "s1_t0": 48,
+        "s2_t0": 16
+      }
+    },
+    "E3_mmpp_closed_form_stationary_rate_and_asymptotic_idc": {
+      "bursty_asymptotic_idc": 21.0,
+      "bursty_stationary_rate_rps": 60.0,
+      "homogeneous_asymptotic_idc": 1.0,
+      "homogeneous_stationary_rate_rps": 60.0
+    },
+    "E4_server_ingress_identity_modes_preserve_baselines": {
+      "in_process_gate_bookkeeping_byte_identical": true,
+      "in_process_gate_step_stream_byte_identical": true,
+      "ungated_server_bookkeeping_byte_identical": true,
+      "ungated_server_order_preserved": true
+    },
+    "E5_live_vllm_simulated_server_coordinator_vs_scheduler_queue_split": {
+      "rows": {
+        "r0": {
+          "coordinator_queue_ps": 500000,
+          "framework_scheduler_queue_ps": 0,
+          "ttft_ps": 1500000
+        },
+        "r1": {
+          "coordinator_queue_ps": 500000,
+          "framework_scheduler_queue_ps": 0,
+          "ttft_ps": 1500000
+        },
+        "r2": {
+          "coordinator_queue_ps": 500000,
+          "framework_scheduler_queue_ps": 1000000,
+          "ttft_ps": 2500000
+        },
+        "r3": {
+          "coordinator_queue_ps": 1500000,
+          "framework_scheduler_queue_ps": 0,
+          "ttft_ps": 2500000
+        }
+      },
+      "wall_sleep_calls": 0
+    }
+  },
+  "fatal_guards": [
+    "G1_preregistration_lineage_and_hashes",
+    "G2_identity_modes_and_baseline_digests",
+    "G3_live_vllm_scheduler_and_prefix_cache_authority",
+    "G4_zero_wall_clock_sleep_in_simulated_server_ingress",
+    "G5_coordinator_plus_framework_queue_zero_ps_conservation",
+    "G6_transactional_no_mutation_on_refusal"
+  ],
+  "input_dependencies_sha256": {
+    "examples/arrival_admission_v1/RESULTS.md": "340c37f6b1c50bb3d439905fd85fca8c8904fd45fa5e8d5f33b14f71e039212e",
+    "examples/preplay_trace_v1/granite_length_cap.jsonl": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "examples/sglang_moe_workload_v1/RESULTS.md": "7dc9105fffb3bea4e4fe91031d3873a11b1b76feab8714636daaf5579fd48de5"
+  },
+  "refusal_controls": [
+    "R1_shared_prefix_exceeding_prompt_length_rejected",
+    "R2_invalid_shared_prefix_vocab_or_pool_parameters_rejected",
+    "R3_invalid_mmpp_rates_or_initial_state_rejected",
+    "R4_mmpp_combined_with_fixed_trace_precision_override_rejected",
+    "R5_invalid_server_ingress_mode_or_negative_service_rejected",
+    "R6_wall_clock_sleep_injection_in_server_ingress_rejected",
+    "R7_failed_ingress_handoff_callback_leaves_state_unmutated",
+    "R8_advance_while_ingress_dispatch_ready_rejected"
+  ],
+  "schema": "simllm-workload-prefix-mmpp-ingress-expectations-v1",
+  "tasks": [
+    "WORK-1",
+    "WORK-2",
+    "WORK-4"
+  ]
+}
