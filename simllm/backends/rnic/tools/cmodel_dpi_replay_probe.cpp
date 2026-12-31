@@ -791,7 +791,7 @@ int main(int argc, char** argv) {
             && sizeof(rnic_cm_cqe) == 72
             && sizeof(rnic_cm_packet) == 80
             && sizeof(rnic_cm_counter_set) == 216
-            && sizeof(rnic_cm_nic_counter_set) == 352
+            && sizeof(rnic_cm_nic_counter_set) == 392
             && sizeof(rnic_cm_profile) == 368;
 
         const fs::path g4_cm_trace = scratch / "g4_cm.trace";

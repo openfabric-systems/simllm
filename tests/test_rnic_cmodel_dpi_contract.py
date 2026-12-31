@@ -26,12 +26,12 @@ EXPECTED_STRUCT_BYTES: dict[str, int] = {
     "rnic_dpi_event_info": 24,
     "rnic_dpi_cqe": 72,
     "rnic_dpi_counter_set": 216,
-    "rnic_dpi_nic_counter_set": 352,
+    "rnic_dpi_nic_counter_set": 392,
     "rnic_dpi_memory_access_record": 96,
     "rnic_dpi_metadata_accounting_set": 64,
-    "rnic_dpi_replay_options": 72,
+    "rnic_dpi_replay_options": 80,
     "rnic_dpi_replay_report": 56,
-    "rnic_dpi_step_record": 592,
+    "rnic_dpi_step_record": 632,
 }
 
 C_SCALAR_WIDTH: dict[str, tuple[int, int]] = {
@@ -240,7 +240,7 @@ def test_dpi_svh_and_c_header_struct_layout_bijection() -> None:
 def test_dpi_svh_and_c_header_function_signature_bijection() -> None:
     c_funcs = _parse_c_dpi_functions(DPI_C_H.read_text(encoding="utf-8"))
     sv_imports = _parse_sv_dpi_imports(DPI_SVH.read_text(encoding="utf-8"))
-    assert len(c_funcs) == 35
+    assert len(c_funcs) == 40
     assert set(c_funcs) == set(sv_imports)
     sv_ret_to_c = {
         "void": "void",

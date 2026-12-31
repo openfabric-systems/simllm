@@ -1,4 +1,5 @@
 #include "simllm/rnic/rnic_device.h"
+#include "simllm/rnic/rnic_rx_extensions.h"
 
 #include <algorithm>
 #include <exception>
@@ -697,6 +698,9 @@ RnicDevice::~RnicDevice() {
     if (tx_pipeline_ != nullptr) {
         tx_pipeline_->setUpstreamPeek(nullptr);
     }
+    if (rx_pipeline_ != nullptr) {
+        clearRnicRxPipelineExtensions(*rx_pipeline_);
+    }
     work_queue_.reset();
     if (host_memory_registered_) {
         try {
@@ -932,6 +936,43 @@ RnicRxResult RnicDevice::onReceivedPacket(
     }
     advanceCallerTime(now_ps);
     return result;
+}
+
+RnicRxExtendedVerdict RnicDevice::onReceivedPacketExtended(
+    const RnicRxPacket& packet,
+    std::uint8_t roce_opcode,
+    std::uint32_t packet_index,
+    Picoseconds now_ps) {
+    requireHostMemoryLive();
+    if (!rx_pipeline_) {
+        throw std::logic_error("RNIC device has no receive pipeline");
+    }
+    validateCallerTime(now_ps);
+    if (config_.bus.enabled && !subsystem_bus_->isSealed()) {
+        throw std::logic_error(
+            "unsealed RNIC subsystem bus rejects onReceivedPacket");
+    }
+    RnicRxExtendedVerdict verdict = onRnicRxPipelinePacketExtended(
+        *rx_pipeline_, packet, roce_opcode, packet_index, now_ps);
+    if (config_.bus.enabled) {
+        if (verdict.base.has_cnp) {
+            subsystem_bus_->emitSignal(
+                now_ps,
+                bus_endpoints_.cca,
+                "rx_cnp_raised",
+                RnicBusPayload{
+                    verdict.base.cnp_qpn,
+                    0,
+                    0,
+                    packet.psn,
+                    16ULL,
+                    "rx_cnp"});
+        } else {
+            flushBusThrough(now_ps);
+        }
+    }
+    advanceCallerTime(now_ps);
+    return verdict;
 }
 
 void RnicDevice::onTransportPacket(

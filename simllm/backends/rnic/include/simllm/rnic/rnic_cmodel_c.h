@@ -81,7 +81,8 @@ enum {
     RNIC_CM_PACKET_ACK = 2,
     RNIC_CM_PACKET_NAK = 3,
     RNIC_CM_PACKET_CNP = 4,
-    RNIC_CM_PACKET_PFC = 5
+    RNIC_CM_PACKET_PFC = 5,
+    RNIC_CM_PACKET_RNR_NAK = 6
 };
 
 /* Transport service of a received packet. Reliable connections carry a
@@ -97,7 +98,18 @@ enum {
     RNIC_CM_RX_DELIVERED = 0,
     RNIC_CM_RX_DISCARDED_SILENTLY = 1,
     RNIC_CM_RX_DISCARDED_OUT_OF_SEQUENCE = 2,
-    RNIC_CM_RX_DISCARDED_DUPLICATE = 3
+    RNIC_CM_RX_DISCARDED_DUPLICATE = 3,
+    RNIC_CM_RX_DISCARDED_RNR = 4
+};
+
+/* Opt-in receive-side RTL refinement flags (BACK-64). */
+enum {
+    RNIC_CM_RX_REFINE_NONE = 0,
+    RNIC_CM_RX_REFINE_WRITE_ONLY_COUNTER = 1,
+    RNIC_CM_RX_REFINE_ACK_MSN = 2,
+    RNIC_CM_RX_REFINE_ACK_COALESCING = 4,
+    RNIC_CM_RX_REFINE_RQ_RNR = 8,
+    RNIC_CM_RX_REFINE_ALL = 15
 };
 
 /* Event kinds the caller may deliver. The packet kinds require an ABI v2
@@ -275,7 +287,14 @@ typedef struct rnic_cm_config {
      * A study that uses it says so. It comes out of the reserved block, so the
      * structure keeps every offset and its size. */
     uint8_t queue_pairs_per_port;
-    uint8_t reserved1[2];
+    /* Bitmask of RNIC_CM_RX_REFINE_* opt-in responder RTL refinements
+     * (BACK-64). Requires `receive == 1`; 0 keeps calibrated slice-C and
+     * slice-D behaviour unchanged. */
+    uint8_t receive_refinements;
+    /* 1 selects dual-gated 5-stage DCQCN recovery with target-rate capture and
+     * slow-restart tracking (BACK-66). Requires `congestion_control == 1`; 0
+     * keeps legacy linear additive recovery unchanged. */
+    uint8_t staged_dcqcn;
     /* 0 means the send queue itself is the bound. */
     uint64_t max_inflight_wqes;
     /* 0 means no byte bound. */
@@ -383,7 +402,9 @@ typedef struct rnic_cm_rx_result {
     uint32_t has_cnp;
     uint32_t cnp_source;
     uint32_t cnp_qpn;
-    uint32_t reserved0;
+    /* 24-bit RoCEv2 AETH Message Sequence Number when RNIC_CM_RX_REFINE_ACK_MSN
+     * is enabled; 0 otherwise (BACK-64). */
+    uint32_t reply_msn;
 } rnic_cm_rx_result;
 
 typedef struct rnic_cm_event_info {
@@ -518,6 +539,13 @@ typedef struct rnic_cm_nic_counter_set {
     uint64_t rp_alpha_ppm;
     uint64_t rp_rate_cuts;
     uint64_t rp_rate_increases;
+
+    /* Reaction-point internal state counters (BACK-66). */
+    uint64_t roce_slow_restart;
+    uint64_t roce_slow_restart_trans;
+    uint64_t rp_target_rate_bps;
+    uint64_t rp_recovery_stage;
+    uint64_t rp_alpha_updates;
 } rnic_cm_nic_counter_set;
 
 /* Read-only projection of one HostMemoryAccessRecord (BACK-67). */
@@ -591,6 +619,26 @@ int rnic_cm_set_inflight_limits(
     uint64_t max_inflight_bytes,
     uint64_t max_inflight_packets);
 
+/* Configures opt-in responder RTL refinements and ACK coalescing geometry on a
+ * receive-enabled endpoint (BACK-64). */
+int rnic_cm_set_rx_refinements(
+    rnic_cm_device* device,
+    uint8_t flags,
+    uint32_t ack_coalesce_max_packets,
+    uint64_t ack_hold_ps);
+
+/* Posts responder Receive Queue (RQ) credits for inbound RC SEND,
+ * SEND_WITH_IMM, and RDMA_WRITE_WITH_IMM requests (BACK-64). */
+int rnic_cm_post_recv(
+    rnic_cm_device* device,
+    uint32_t qpn,
+    uint64_t count);
+
+int rnic_cm_rq_available(
+    rnic_cm_device* device,
+    uint32_t qpn,
+    uint64_t* out_available);
+
 /* Shared per-NIC transmit pacer across the queue pairs of one endpoint. Each
  * attached QP must enable packetization, leave `queue_pairs_per_port` at 0 or
  * 1, and match the pacer's NIC wire and message-rate ceilings. */
@@ -639,6 +687,23 @@ int rnic_cm_rx_packet(
     const rnic_cm_packet* packet,
     uint64_t now_ps,
     rnic_cm_rx_result* out_result);
+
+/* Delivers one wire packet tagged with its explicit RoCEv2 WQE opcode
+ * (`RNIC_CM_OPCODE_*`) for responder opcode-filtered counters and RQ/RNR
+ * credit checks (BACK-64). */
+int rnic_cm_rx_packet_opcode(
+    rnic_cm_device* device,
+    const rnic_cm_packet* packet,
+    uint8_t opcode,
+    uint64_t now_ps,
+    rnic_cm_rx_result* out_result);
+
+/* Drains one deferred responder reply flushed by ACK coalescing timer expiry
+ * during `rnic_cm_progress` (BACK-64). */
+int rnic_cm_rx_pop_reply(
+    rnic_cm_device* device,
+    uint32_t* out_has_reply,
+    rnic_cm_rx_result* out_reply);
 
 int rnic_cm_event(
     rnic_cm_device* device,

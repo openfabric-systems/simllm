@@ -3,9 +3,13 @@
 
 #include <cstdint>
 
+#include "simllm/rnic/rnic_cc_extensions.h"
 #include "simllm/rnic/rnic_tx_pipeline.h"
 
 namespace simllm::rnic {
+
+inline constexpr std::uint32_t kDefaultLossBurstQuietPackets = 512u;
+inline constexpr std::uint32_t kDefaultLossBurstMaxSpanPackets = 2560u;
 
 void setRnicTxPipelineExactWireHeaders(
     RnicTxPipeline& pipeline,
@@ -25,6 +29,22 @@ void setRnicTxPipelineInflightLimits(
     std::uint64_t max_inflight_wqes,
     std::uint64_t max_inflight_bytes,
     std::uint64_t max_inflight_packets);
+
+void setRnicTxPipelineLossBurstMode(
+    RnicTxPipeline& pipeline,
+    bool enabled,
+    std::uint32_t quiet_packets = kDefaultLossBurstQuietPackets,
+    std::uint32_t max_span_packets = kDefaultLossBurstMaxSpanPackets);
+
+bool rnicTxPipelineLossBurstMode(
+    const RnicTxPipeline& pipeline) noexcept;
+
+void setRnicTxPipelineStagedDcqcn(
+    RnicTxPipeline& pipeline,
+    const RnicCcStagedConfig& staged_config);
+
+RnicCcExtendedState rnicTxPipelineCcExtendedState(
+    const RnicTxPipeline& pipeline) noexcept;
 
 }  // namespace simllm::rnic
 

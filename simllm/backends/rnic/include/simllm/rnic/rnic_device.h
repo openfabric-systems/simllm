@@ -9,6 +9,7 @@
 
 #include "simllm/rnic/host_memory.h"
 #include "simllm/rnic/pcie_fabric.h"
+#include "simllm/rnic/rnic_rx_extensions.h"
 #include "simllm/rnic/rnic_rx_pipeline.h"
 #include "simllm/rnic/rnic_subsystem_bus.h"
 #include "simllm/rnic/rnic_tx_pipeline.h"
@@ -188,6 +189,11 @@ public:
     RnicRxResult onReceivedPacket(
         const RnicRxPacket& packet,
         Picoseconds now_ps);
+    RnicRxExtendedVerdict onReceivedPacketExtended(
+        const RnicRxPacket& packet,
+        std::uint8_t roce_opcode,
+        std::uint32_t packet_index,
+        Picoseconds now_ps);
     void onTransportPacket(
         const RnicTransportPacket& packet,
         Picoseconds now_ps);
@@ -226,6 +232,7 @@ public:
     RnicTxPipeline* mutableTxPipeline() noexcept { return tx_pipeline_.get(); }
     // Null unless the receive pipeline is selected.
     const RnicRxPipeline* rxPipeline() const noexcept;
+    RnicRxPipeline* mutableRxPipeline() noexcept { return rx_pipeline_.get(); }
     // The observable-state facade, with the requester's and the responder's
     // fields merged into the one counter block a real NIC exposes.
     RnicNicCounters nicCounters() const noexcept;
