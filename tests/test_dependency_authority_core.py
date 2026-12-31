@@ -441,7 +441,7 @@ def test_collective_transfer_waits_for_destination_local_predecessor():
     assert transfers[0].started_at_ps >= 1_000_000
 
 
-def test_runtime_rejects_async_control_destination_local_dependency():
+def test_runtime_realizes_async_control_destination_local_dependency():
     graph = ExecutionGraph(
         "async-control-local",
         0,
@@ -464,5 +464,20 @@ def test_runtime_rejects_async_control_destination_local_dependency():
         ("control",),
     )
 
-    with pytest.raises(ValueError, match="asynchronous control destination"):
-        CoarseDeviceRuntime(CoarseDeviceProfile()).execute(graph)
+    runtime = CoarseDeviceRuntime(CoarseDeviceProfile())
+    result = runtime.execute(graph)
+
+    assert result.completed_at_ps == 0
+    assert result.quiesced_at_ps is not None and result.quiesced_at_ps > 1_000
+    assert runtime.last_report is not None
+    control = next(
+        op for op in runtime.last_report.operations if op.operation_id == "control"
+    )
+    assert control.completed_at_ps == 0
+    assert control.physical_completed_at_ps == result.quiesced_at_ps
+    dest_seg = next(
+        seg for seg in control.critical_segments if seg.participant_rank == 1
+    )
+    assert dest_seg.started_at_ps == 1_000
+    assert dest_seg.predecessor_operation_id == "rank-1-compute"
+    assert dest_seg.predecessor_participant_rank == 1

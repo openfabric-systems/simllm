@@ -2746,21 +2746,6 @@ class CoarseDeviceRuntime:
         collective_plans = {
             plan.operation_id: plan for plan in graph.collective_plans
         }
-        operation_by_id = {
-            operation.operation_id: operation for operation in graph.operations
-        }
-        for edge in effective_dependency_edges(graph):
-            operation = operation_by_id[edge.operation_id]
-            if (
-                edge.scope is DependencyScope.PARTICIPANT_LOCAL
-                and isinstance(operation.work, ControlWork)
-                and operation.work.mode is ControlMode.ASYNCHRONOUS
-                and edge.participant_rank != operation.rank
-            ):
-                raise ValueError(
-                    "participant-local readiness on an asynchronous control "
-                    "destination is unsupported by the coarse runtime"
-                )
         for operation in graph.operations:
             work = operation.work
             self.profile.node_gpu(operation.rank)
@@ -3633,16 +3618,15 @@ class CoarseDeviceRuntime:
             physical_paths.append([launch, control_visit, *transfer.visits])
             physical_path_witnesses.append(transfer_witness)
             physical_completed = max(physical_completed, transfer.completed_at_ps)
-            participant_completed[destination] = max(
-                participant_completed.get(destination, 0),
-                transfer.completed_at_ps,
-            )
-            participant_paths[destination] = [
-                launch,
-                control_visit,
-                *transfer.visits,
-            ]
-            participant_segment_witnesses[destination] = transfer_witness
+            prev_dest_completed = participant_completed.get(destination, -1)
+            if transfer.completed_at_ps >= prev_dest_completed:
+                participant_completed[destination] = transfer.completed_at_ps
+                participant_paths[destination] = [
+                    launch,
+                    control_visit,
+                    *transfer.visits,
+                ]
+                participant_segment_witnesses[destination] = transfer_witness
             if transfer.projection is not None:
                 wqes.append(transfer.projection)
         if work.mode is ControlMode.SYNCHRONOUS:

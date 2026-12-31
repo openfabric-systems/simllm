@@ -363,10 +363,21 @@ class PeerPacketRuntime:
             raise
         return PeerPacketPhaseResult(phase, at_ps, visible, tuple(extents))
 
-    def step_evidence(self, graph: ExecutionGraph, artifacts: tuple[PeerArtifactBoundary, ...]) -> PeerStepEvidence:
+    def step_evidence(
+        self,
+        graph: ExecutionGraph,
+        artifacts: tuple[PeerArtifactBoundary, ...],
+        *,
+        completion_artifact_count: int | None = None,
+    ) -> PeerStepEvidence:
         self._require_live()
         try:
-            evidence = build_peer_step_evidence(graph, artifacts, tuple(self._sessions.values()))
+            evidence = build_peer_step_evidence(
+                graph,
+                artifacts,
+                tuple(self._sessions.values()),
+                completion_artifact_count=completion_artifact_count,
+            )
         except Exception:
             self._failed = True
             raise
@@ -392,8 +403,11 @@ class PeerPacketRuntime:
 
 
 def build_peer_step_evidence(
-    graph: ExecutionGraph, artifacts: tuple[PeerArtifactBoundary, ...],
+    graph: ExecutionGraph,
+    artifacts: tuple[PeerArtifactBoundary, ...],
     sessions: tuple[GpuPeerPacketSession, ...],
+    *,
+    completion_artifact_count: int | None = None,
 ) -> PeerStepEvidence:
     """Check the realized serial artifact projection against the original graph."""
     if not artifacts or len({row.artifact_id for row in artifacts}) != len(artifacts):
@@ -435,7 +449,12 @@ def build_peer_step_evidence(
             raise ValueError("peer packet execution violates an effective graph dependency")
     boundary = graph.completion_operation_ids or tuple(owned)
     completion = max(finishes[name] for name in boundary)
-    if completion != cursor:
+    boundary_index = (
+        len(artifacts) - 1
+        if completion_artifact_count is None
+        else completion_artifact_count - 1
+    )
+    if completion != artifacts[boundary_index].completed_at_ps:
         raise ValueError("peer step boundary is not the original graph completion")
     events = [event for session in sessions for event in session.events if event.execution_id == graph.execution_id]
     extents = [extent for artifact in artifacts if artifact.local_phase is not None for extent in artifact.local_phase.extents]
@@ -488,7 +507,7 @@ def build_peer_step_evidence(
                           (EventPhase.STARTED, starts[name]), (EventPhase.COMPLETED, finishes[name])):
             events.append(CompletionEvent(graph.execution_id, name, phase, at,
                                            completed_bytes=work_completed_bytes(operation) if phase is EventPhase.COMPLETED else None))
-    quiesced = None if any(session.has_pending_physical_work for session in sessions) else completion
+    quiesced = None if any(session.has_pending_physical_work for session in sessions) else cursor
     result = ExecutionResult(graph.execution_id, completion, tuple(sorted(events, key=lambda row: row.timestamp_ps)), quiesced)
     execution_result_to_json(result)
     observations = tuple(session.evidence() for session in sessions)

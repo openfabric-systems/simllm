@@ -955,6 +955,18 @@ Scheduling before arrival rejects without advancing the clock or metric
 history, while omitting bookkeeping retains legacy results. The joined live
 vLLM study matched queue plus service to TTFT exactly in all 12 request rows;
 see [the CORE-31 results](../../examples/arrival_admission_v1/RESULTS.md).
+CORE-32 is also complete: optional post-arrival `ServerAdmissionPolicy`
+(`simllm-server-admission-control-v1`) on `RequestAdmissionGate` models
+prompt-limit, burst-limit, predicate, deferral-queue tail-drop and
+policy-wait-timeout rejections, exact integer picosecond `RequestRateLimit` and
+`TokenRateLimit` token buckets, server concurrency caps (`complete_requests`),
+and policy deferral/priority ordering without duplicating the framework
+scheduler, while `ServerAdmissionPolicy.disabled()` preserves `ALL_AT_ONCE` and
+`ARRIVAL_GATED` baselines byte for byte and `first_token_queue_breakdowns`
+separates `arrival_gate_hold_ps`, `policy_queue_ps`, `scheduler_queue_ps` and
+`device_critical_queue_ps` at `0 ps` residual (`6/6` fatal guards, `5/5` exact
+oracles, `12/12` behavioral instances, `8/8` refusal controls; see
+[server_admission_control_v1](../../examples/server_admission_control_v1/RESULTS.md)).
 
 CORE-4 is complete for the coordinated first coarse bypass profile and the
 frozen Tier B structural fixture.
@@ -1007,9 +1019,18 @@ serialized edges. Its 20,392-byte direct diagnostic produced 144 flows and
 completed in 150,838,767 ps and 205,653,487 ps at 1,024 and 2,048 vector
 bytes. The graph-authoritative path completed in 155,702,768 ps and
 215,381,488 ps, for positive graph-minus-direct changes of 4,864,001 ps and
-9,728,001 ps. Unsupported early completion and asynchronous
-destination-local control shapes fail closed under CORE-29 and CORE-30; see
+9,728,001 ps; see
 [the dependency authority results](../../examples/dependency_authority_v1/RESULTS.md).
+CORE-29 and CORE-30 subsequently closed exact early and background GOAL
+completion prefixes across `project_execution_graph_goal`, `HtsimCosimBackend`,
+`HtsimStepSink`, `SessionStepEvidence`, `PeerStepEvidence` and
+`PacketStepBreakdown` (`completion_artifact_count`, rejecting partial
+collectives and mixed foreground-background stages fail closed while keeping
+omitted and full-terminal baselines byte-identical) together with
+participant-local destination readiness on asynchronous `ControlWork` in
+`CoarseDeviceRuntime` (`6/6` fatal guards, `5/5` exact oracles at `0 ps`
+residual, `12/12` behavioral instances, `8/8` refusal controls; see
+[early_completion_and_async_control_v1](../../examples/early_completion_and_async_control_v1/RESULTS.md)).
 The selectable ATLAHS cross-check preserves that sole authority while keeping
 the independently constructed direct-GOAL schedule executable. The all-remote
 comparator inspects all 423 canonical effective edges and reports 94
@@ -1676,26 +1697,6 @@ capture exists.
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.
-- CORE-29 (Completeness; P2; M): support explicit early and background
-  graph completion boundaries separately from full backend quiescence. The
-  checked GOAL projector currently rejects any completion set other than the
-  full terminal-operation set before writing an artifact. Acceptance must
-  preserve the selected framework completion while later physical work drains,
-  reject a boundary that cannot be represented exactly, and keep the omitted
-  and full-terminal baselines byte- and timing-identical.
-- CORE-30 (Completeness; P2; M): realize participant-local readiness for
-  asynchronous `ControlWork` destination ranks. `CoarseDeviceRuntime` currently
-  rejects this unsupported graph shape before scheduling, while synchronous and
-  supported asynchronous control paths remain accepted. Acceptance must gate
-  each destination on its exact local predecessor frontier, conserve the
-  selected causal timestamp through reporting and completion reduction, and
-  preserve every accepted control byte and timestamp when the path is absent.
-- CORE-32 (Completeness; P2; L): model optional framework or server admission
-  control after arrival eligibility, including rejection, rate limits,
-  concurrency caps and policy-driven deferral, without duplicating the
-  framework scheduler. The disabled policy must preserve the arrival-gated
-  baseline exactly, and policy queue time must remain distinct from arrival
-  gating and scheduler queue time.
 - CORE-51 (Completeness; P1; L): run the disaggregated serving session toward
   the 40 decode plus 16 prefill node target: separate prefill-pool and
   decode-pool instances of a real frontend over simulated GPUs in one driven

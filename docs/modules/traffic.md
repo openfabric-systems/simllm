@@ -453,7 +453,10 @@ projection without charging the analytic local duration again.
   rank-idle across the subgroup stages, closing BACK-44), renders supported
   rank-local relations with structured provenance, records distributed
   whole-operation edges as ordered artifact boundaries and inventories other
-  cross-artifact edges. `verify_execution_goal_projection` independently
+  cross-artifact edges, and resolves exact early logical completion prefixes
+  separately from trailing background physical drain while rejecting partial
+  collectives or mixed foreground-background stages fail closed (closing
+  CORE-29). `verify_execution_goal_projection` independently
   checks the canonical partition and exact operation, edge, rank, message,
   payload, tag, request-partition and completion-boundary inventories.
 
