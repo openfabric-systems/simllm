@@ -503,9 +503,13 @@ fidelity plan).
       golden C-model TX/RX/CC slices with complete C-facade control events,
       shared multi-QP per-NIC pacer arbitration, IEEE 1800-2017 DPI-C UVM
       stimulus trace replay, per-scenario in-flight packet window limits, opt-in
-      exact RoCEv2 per-packet header accounting and `ANOM-02` segmentation, and
-      read-only host-memory access ledger iteration (BACK-55, BACK-56, BACK-59,
-      BACK-63, BACK-65, BACK-67) have landed;
+      exact RoCEv2 per-packet header accounting and `ANOM-02` segmentation,
+      read-only host-memory access ledger iteration, loss-burst `packet_seq_err`
+      counting, opt-in responder RTL refinements (`WRITE`-only counter, AETH
+      `MSN`, in-place ACK coalescing, and `RQ` and `RNR NAK`), and named
+      reaction-point internal counters with five-stage dual-gated DCQCN recovery
+      (BACK-55, BACK-56, BACK-59, BACK-62, BACK-63, BACK-64, BACK-65, BACK-66,
+      BACK-67) have landed;
       the model-runner seam
       under a real GPU worker (VLLM-13) remains
 

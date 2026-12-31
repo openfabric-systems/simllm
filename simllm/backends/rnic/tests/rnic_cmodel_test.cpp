@@ -1618,10 +1618,11 @@ void testFacadeExtensions(TestRunner& test) {
             && cx5.exact_wire_headers == 0,
         "cx5_100g preset defaults exact_wire_headers to 0");
     test.check(
-        rnic_cm_counter_count() == 69u
+        rnic_cm_counter_count() == 74u
             && std::string(rnic_cm_counter_name(25u)) == "tx_inflight_packets"
-            && std::string(rnic_cm_counter_name(69u)).empty(),
-        "C facade exports 69 named counters including tx_inflight_packets");
+            && std::string(rnic_cm_counter_name(73u)) == "rp_alpha_updates"
+            && std::string(rnic_cm_counter_name(74u)).empty(),
+        "C facade exports 74 named counters including tx_inflight_packets and reaction state");
 
     // BACK-63: per-scenario packet window limit and dynamic reconfiguration.
     rnic_cm_config pkt_cfg{};
@@ -1875,6 +1876,120 @@ void testFacadeExtensions(TestRunner& test) {
     }
 }
 
+void testLossBurstRxRefinementsAndStagedDcqcn(TestRunner& test) {
+    rnic_cm_profile cx5{};
+    test.check(
+        rnic_cm_profile_preset("cx5_100g", &cx5) == RNIC_CM_OK,
+        "load cx5_100g preset for BACK-62/64/66 tests");
+
+    // BACK-64: Receive refinements (write-only counter, ACK MSN, coalescing, RQ/RNR).
+    rnic_cm_config rx_cfg{};
+    rx_cfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    rx_cfg.qpn = 61;
+    rx_cfg.policy_context_token = 1;
+    rx_cfg.sq_depth = 8;
+    rx_cfg.cq_depth = 16;
+    rx_cfg.packetization = 1;
+    rx_cfg.receive = 1;
+    rx_cfg.receive_refinements = static_cast<std::uint8_t>(
+        RNIC_CM_RX_REFINE_WRITE_ONLY_COUNTER | RNIC_CM_RX_REFINE_ACK_MSN
+        | RNIC_CM_RX_REFINE_RQ_RNR);
+    rnic_cm_device* rdev = rnic_cm_create(&cx5, &rx_cfg);
+    test.check(rdev != nullptr, "receive-refined endpoint constructs");
+    if (rdev != nullptr) {
+        test.check(
+            rnic_cm_post_recv(rdev, 61u, 1u) == RNIC_CM_OK,
+            "post 1 RQ credit succeeds");
+        rnic_cm_packet p0{};
+        p0.kind = RNIC_CM_PACKET_DATA;
+        p0.service = RNIC_CM_SERVICE_RC;
+        p0.qpn = 61;
+        p0.destination = 2;
+        p0.psn = 0;
+        p0.payload_bytes = 256;
+        p0.wire_bytes = 320;
+        p0.last_of_message = 1;
+        rnic_cm_rx_result res0{};
+        test.check(
+            rnic_cm_rx_packet_opcode(
+                rdev, &p0, RNIC_CM_OPCODE_RDMA_WRITE, 0, &res0)
+                == RNIC_CM_OK
+                && res0.outcome == RNIC_CM_RX_DELIVERED
+                && res0.reply_msn == 1,
+            "RDMA_WRITE consumes 0 RQ credits and advances reply_msn to 1");
+        p0.psn = 1;
+        rnic_cm_rx_result res1{};
+        test.check(
+            rnic_cm_rx_packet_opcode(
+                rdev, &p0, RNIC_CM_OPCODE_SEND, 500000, &res1)
+                == RNIC_CM_OK
+                && res1.outcome == RNIC_CM_RX_DELIVERED
+                && res1.reply_msn == 2,
+            "first SEND consumes the posted RQ credit and advances reply_msn to 2");
+        p0.psn = 2;
+        rnic_cm_rx_result res2{};
+        test.check(
+            rnic_cm_rx_packet_opcode(
+                rdev, &p0, RNIC_CM_OPCODE_SEND, 1000000, &res2)
+                == RNIC_CM_OK
+                && res2.outcome == RNIC_CM_RX_DISCARDED_RNR
+                && res2.reply_kind == RNIC_CM_PACKET_RNR_NAK
+                && res2.reply_psn == 2
+                && res2.reply_msn == 2,
+            "exhausted RQ emits RNR NAK without advancing PSN or MSN");
+        rnic_cm_nic_counter_set nic{};
+        rnic_cm_nic_counters(rdev, &nic);
+        test.check(
+            nic.rx_write_requests == 1 && nic.out_of_sequence == 0,
+            "rx_write_requests counts only RDMA_WRITE and RNR leaves out_of_sequence 0");
+        rnic_cm_destroy(rdev);
+    }
+
+    // BACK-62 & BACK-66: Loss-burst counting and staged dual-gated DCQCN counters.
+    rnic_cm_profile sprof = cx5;
+    sprof.dcqcn_alpha_init_ppm = 1000000ULL;
+    sprof.dcqcn_alpha_gain_ppm = 1000000ULL;
+    sprof.dcqcn_rate_increase_interval_ps = 1000000000ULL;
+    sprof.dcqcn_byte_reset = 4160ULL;
+    sprof.dcqcn_rate_increase_step_bps = 1000000000ULL;
+    sprof.dcqcn_rate_step_bps = 2000000000ULL;
+    sprof.dcqcn_rate_reduce_ps = 0ULL;
+    rnic_cm_config scfg{};
+    scfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    scfg.qpn = 62;
+    scfg.policy_context_token = 1;
+    scfg.sq_depth = 8;
+    scfg.cq_depth = 16;
+    scfg.packetization = 1;
+    scfg.receive = 1;
+    scfg.congestion_control = 1;
+    scfg.staged_dcqcn = 1;
+    rnic_cm_device* sdev = rnic_cm_create(&sprof, &scfg);
+    test.check(sdev != nullptr, "staged DCQCN endpoint constructs");
+    if (sdev != nullptr) {
+        rnic_cm_event_info rate_ev{};
+        rate_ev.kind = RNIC_CM_EVENT_RATE_UPDATED;
+        rate_ev.token = 80000000000ULL;
+        rnic_cm_event(sdev, &rate_ev, 0);
+        rnic_cm_event_info cnp{};
+        cnp.kind = RNIC_CM_EVENT_CNP_RECEIVED;
+        rnic_cm_event(sdev, &cnp, 0);
+        std::uint64_t rt = 0;
+        std::uint64_t rc_bps = 0;
+        std::uint64_t sr = 0;
+        std::uint64_t srt = 0;
+        rnic_cm_counter(sdev, "rp_target_rate_bps", &rt);
+        rnic_cm_counter(sdev, "rp_current_rate_bps", &rc_bps);
+        rnic_cm_counter(sdev, "roce_slow_restart", &sr);
+        rnic_cm_counter(sdev, "roce_slow_restart_trans", &srt);
+        test.check(
+            rt == 80000000000ULL && rc_bps == 40000000000ULL && sr == 1
+                && srt == 1,
+            "staged DCQCN captures target rate and increments slow-restart counters");
+        rnic_cm_destroy(sdev);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1913,6 +2028,7 @@ int main(int argc, char** argv) {
         testReceiveFacade(test);
         testControlFacadeAndNicPacer(test);
         testFacadeExtensions(test);
+        testLossBurstRxRefinementsAndStagedDcqcn(test);
         if (test.failures() != 0) {
             std::cerr << test.failures() << " golden-model checks failed\n";
             return 1;

@@ -22,8 +22,8 @@ extern "C" {
 
 #define SIMLLM_RNIC_DPI_ABI_VERSION 1u
 #define SIMLLM_RNIC_DPI_DEVICE_COUNTER_COUNT 26u
-#define SIMLLM_RNIC_DPI_NIC_COUNTER_COUNT 43u
-#define SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT 69u
+#define SIMLLM_RNIC_DPI_NIC_COUNTER_COUNT 48u
+#define SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT 74u
 
 enum {
     RNIC_DPI_OP_NONE = 0,
@@ -132,8 +132,8 @@ typedef struct rnic_dpi_config {
     uint8_t firmware_counter_variant;
     uint8_t congestion_control;
     uint8_t queue_pairs_per_port;
-    uint8_t reserved1_0;
-    uint8_t reserved1_1;
+    uint8_t receive_refinements;
+    uint8_t staged_dcqcn;
     uint64_t max_inflight_wqes;
     uint64_t max_inflight_bytes;
     uint64_t mtu_bytes;
@@ -216,7 +216,7 @@ typedef struct rnic_dpi_rx_result {
     uint32_t has_cnp;
     uint32_t cnp_source;
     uint32_t cnp_qpn;
-    uint32_t reserved0;
+    uint32_t reply_msn;
 } rnic_dpi_rx_result;
 
 /* Total size: 24 bytes. */
@@ -275,7 +275,7 @@ typedef struct rnic_dpi_counter_set {
     uint64_t tx_inflight_packets;
 } rnic_dpi_counter_set;
 
-/* Total size: 352 bytes (43 uint64_t counters). */
+/* Total size: 392 bytes (48 uint64_t counters). */
 typedef struct rnic_dpi_nic_counter_set {
     uint32_t version;
     uint32_t reserved0;
@@ -322,6 +322,11 @@ typedef struct rnic_dpi_nic_counter_set {
     uint64_t rp_alpha_ppm;
     uint64_t rp_rate_cuts;
     uint64_t rp_rate_increases;
+    uint64_t roce_slow_restart;
+    uint64_t roce_slow_restart_trans;
+    uint64_t rp_target_rate_bps;
+    uint64_t rp_recovery_stage;
+    uint64_t rp_alpha_updates;
 } rnic_dpi_nic_counter_set;
 
 /* Total size: 96 bytes. */
@@ -358,7 +363,7 @@ typedef struct rnic_dpi_metadata_accounting_set {
 } rnic_dpi_metadata_accounting_set;
 
 /* Scenario overrides for trace replay when non-header runtime flags or custom
- * caller profiles were used during recording. Total size: 72 bytes. */
+ * caller profiles were used during recording. Total size: 80 bytes. */
 typedef struct rnic_dpi_replay_options {
     uint32_t version;
     uint32_t use_caller_profile;
@@ -374,6 +379,11 @@ typedef struct rnic_dpi_replay_options {
     uint64_t mtu_bytes;
     uint64_t default_rx_last_of_message;
     uint64_t max_inflight_packets;
+    uint8_t receive_refinements;
+    uint8_t staged_dcqcn;
+    uint8_t reserved0;
+    uint8_t reserved1;
+    uint32_t reserved2;
 } rnic_dpi_replay_options;
 
 /* Localization report for trace replay and DUT counter checks.
@@ -389,7 +399,7 @@ typedef struct rnic_dpi_replay_report {
     uint64_t actual_value;
 } rnic_dpi_replay_report;
 
-/* Per-transaction state yielded by rnic_dpi_replay_step. Total size: 592 bytes. */
+/* Per-transaction state yielded by rnic_dpi_replay_step. Total size: 632 bytes. */
 typedef struct rnic_dpi_step_record {
     uint64_t line_number;
     uint64_t timestamp_ps;
@@ -447,6 +457,22 @@ int32_t rnic_dpi_set_inflight_limits(
     uint64_t max_inflight_bytes,
     uint64_t max_inflight_packets);
 
+int32_t rnic_dpi_set_rx_refinements(
+    void* handle,
+    uint8_t flags,
+    uint32_t ack_coalesce_max_packets,
+    uint64_t ack_hold_ps);
+
+int32_t rnic_dpi_post_recv(
+    void* handle,
+    uint32_t qpn,
+    uint64_t count);
+
+int32_t rnic_dpi_rq_available(
+    void* handle,
+    uint32_t qpn,
+    uint64_t* out_available);
+
 /* Stimulus, drain, clock-step, counter, and trace entry points. */
 int32_t rnic_dpi_post(
     void* handle,
@@ -473,6 +499,18 @@ int32_t rnic_dpi_rx_packet(
     const rnic_dpi_packet* packet,
     uint64_t now_ps,
     rnic_dpi_rx_result* out_result);
+
+int32_t rnic_dpi_rx_packet_opcode(
+    void* handle,
+    const rnic_dpi_packet* packet,
+    uint8_t opcode,
+    uint64_t now_ps,
+    rnic_dpi_rx_result* out_result);
+
+int32_t rnic_dpi_rx_pop_reply(
+    void* handle,
+    uint32_t* out_has_reply,
+    rnic_dpi_rx_result* out_reply);
 
 int32_t rnic_dpi_event(
     void* handle,

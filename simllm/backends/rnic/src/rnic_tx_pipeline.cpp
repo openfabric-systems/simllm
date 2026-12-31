@@ -18,6 +18,16 @@ struct TxPipelineExtensionState {
     bool exact_wire_headers{false};
     bool pending_idle_gate_reset{false};
     std::map<WqeId, std::pair<std::uint8_t, std::uint32_t>> wqe_meta;
+    RnicCcReactionPoint* reaction_ptr{nullptr};
+    bool loss_burst_mode{false};
+    std::uint32_t burst_quiet_packets{kDefaultLossBurstQuietPackets};
+    std::uint32_t burst_max_span_packets{kDefaultLossBurstMaxSpanPackets};
+    bool has_issued_psn{false};
+    std::uint32_t highest_issued_psn{0};
+    bool loss_burst_active{false};
+    std::uint32_t loss_burst_start_psn{0};
+    std::uint32_t loss_burst_high_water_psn{0};
+    std::uint32_t clean_delivered_after_high_water{0};
 };
 
 std::mutex& txExtMutex() {
@@ -35,6 +45,40 @@ Picoseconds checkedAdd(Picoseconds lhs, Picoseconds rhs) {
         throw std::overflow_error("RNIC transmit pipeline timestamp overflow");
     }
     return lhs + rhs;
+}
+
+bool shouldCountLossBurstSeqErr(
+    const RnicTxPipeline* pipeline,
+    std::uint32_t recovery_psn) noexcept {
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    auto& map = txExtMap();
+    const auto it = map.find(pipeline);
+    if (it == map.end() || !it->second.loss_burst_mode) {
+        return true;
+    }
+    TxPipelineExtensionState& ext = it->second;
+    const std::uint32_t high_water = ext.has_issued_psn
+        ? std::max(ext.highest_issued_psn, recovery_psn)
+        : recovery_psn;
+    if (!ext.loss_burst_active) {
+        ext.loss_burst_active = true;
+        ext.loss_burst_start_psn = recovery_psn;
+        ext.loss_burst_high_water_psn = high_water;
+        ext.clean_delivered_after_high_water = 0;
+        return true;
+    }
+    if (recovery_psn >= ext.loss_burst_start_psn
+        && (recovery_psn - ext.loss_burst_start_psn)
+            >= ext.burst_max_span_packets) {
+        ext.loss_burst_start_psn = recovery_psn;
+        ext.loss_burst_high_water_psn = high_water;
+        ext.clean_delivered_after_high_water = 0;
+        return true;
+    }
+    ext.loss_burst_high_water_psn =
+        std::max(ext.loss_burst_high_water_psn, high_water);
+    ext.clean_delivered_after_high_water = 0;
+    return false;
 }
 
 }  // namespace
@@ -262,6 +306,8 @@ RnicTxPipeline::RnicTxPipeline(
         reaction_ = std::make_unique<RnicCcReactionPoint>(config_.reaction);
         cc_bits_.rate = reaction_->rateBps();
         refreshReactionCounters();
+        std::lock_guard<std::mutex> lock(txExtMutex());
+        txExtMap()[this].reaction_ptr = reaction_.get();
     }
     if (shared_nic_pacer_ != nullptr) {
         shared_nic_pacer_->attach(this);
@@ -271,6 +317,9 @@ RnicTxPipeline::RnicTxPipeline(
 RnicTxPipeline::~RnicTxPipeline() {
     if (shared_nic_pacer_ != nullptr) {
         shared_nic_pacer_->detach(this);
+    }
+    if (reaction_ != nullptr) {
+        clearRnicCcReactionExtensions(*reaction_);
     }
     std::lock_guard<std::mutex> lock(txExtMutex());
     txExtMap().erase(this);
@@ -320,6 +369,68 @@ void setRnicTxPipelineInflightLimits(
     mutable_cfg.max_inflight_packets = max_inflight_packets;
     std::lock_guard<std::mutex> lock(txExtMutex());
     txExtMap()[&pipeline].pending_idle_gate_reset = true;
+}
+
+void setRnicTxPipelineLossBurstMode(
+    RnicTxPipeline& pipeline,
+    bool enabled,
+    std::uint32_t quiet_packets,
+    std::uint32_t max_span_packets) {
+    if (enabled && (quiet_packets == 0 || max_span_packets == 0)) {
+        throw std::invalid_argument(
+            "RNIC loss-burst mode requires positive quiet and span bounds");
+    }
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    TxPipelineExtensionState& ext = txExtMap()[&pipeline];
+    ext.loss_burst_mode = enabled;
+    ext.burst_quiet_packets = quiet_packets;
+    ext.burst_max_span_packets = max_span_packets;
+    ext.loss_burst_active = false;
+    ext.clean_delivered_after_high_water = 0;
+}
+
+bool rnicTxPipelineLossBurstMode(
+    const RnicTxPipeline& pipeline) noexcept {
+    std::lock_guard<std::mutex> lock(txExtMutex());
+    const auto& map = txExtMap();
+    const auto it = map.find(&pipeline);
+    return it != map.end() ? it->second.loss_burst_mode : false;
+}
+
+void setRnicTxPipelineStagedDcqcn(
+    RnicTxPipeline& pipeline,
+    const RnicCcStagedConfig& staged_config) {
+    RnicCcReactionPoint* reaction_ptr = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(txExtMutex());
+        const auto& map = txExtMap();
+        const auto it = map.find(&pipeline);
+        if (it != map.end()) {
+            reaction_ptr = it->second.reaction_ptr;
+        }
+    }
+    if (reaction_ptr == nullptr || !pipeline.hasReactionPoint()) {
+        throw std::logic_error(
+            "RNIC transmit pipeline has no congestion reaction point");
+    }
+    setRnicCcReactionStagedConfig(*reaction_ptr, staged_config);
+}
+
+RnicCcExtendedState rnicTxPipelineCcExtendedState(
+    const RnicTxPipeline& pipeline) noexcept {
+    RnicCcReactionPoint* reaction_ptr = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(txExtMutex());
+        const auto& map = txExtMap();
+        const auto it = map.find(&pipeline);
+        if (it != map.end()) {
+            reaction_ptr = it->second.reaction_ptr;
+        }
+    }
+    if (reaction_ptr == nullptr || !pipeline.hasReactionPoint()) {
+        return RnicCcExtendedState{};
+    }
+    return rnicCcReactionExtendedState(*reaction_ptr);
 }
 
 void RnicTxPipeline::refreshReactionCounters() {
@@ -733,7 +844,9 @@ std::vector<NetworkEvent> RnicTxPipeline::onTransportPacket(
     in_recovery_ = true;
     recovery_psn_ = packet.psn;
     ++counters_.recovery_episodes;
-    ++nic_counters_.packet_seq_err;
+    if (shouldCountLossBurstSeqErr(this, packet.psn)) {
+        ++nic_counters_.packet_seq_err;
+    }
     return goBackN(packet.psn, now_ps);
 }
 
@@ -932,6 +1045,17 @@ std::vector<NetworkEvent> RnicTxPipeline::releaseDue(Picoseconds now_ps) {
                 // would leave the connection waiting on the timer.
                 in_recovery_ = false;
             }
+            std::lock_guard<std::mutex> lock(txExtMutex());
+            auto& map = txExtMap();
+            const auto ext_it = map.find(this);
+            if (ext_it != map.end()) {
+                TxPipelineExtensionState& ext = ext_it->second;
+                if (!ext.has_issued_psn
+                    || packet.psn > ext.highest_issued_psn) {
+                    ext.has_issued_psn = true;
+                    ext.highest_issued_psn = packet.psn;
+                }
+            }
         }
 
         qp_bits_.free_at_ps = checkedAdd(
@@ -975,6 +1099,10 @@ std::vector<NetworkEvent> RnicTxPipeline::releaseDue(Picoseconds now_ps) {
         ++counters_.packets_issued;
         counters_.payload_bytes += packet.payload_bytes;
         counters_.wire_bytes += packet.wire_bytes;
+        if (reaction_ != nullptr) {
+            noteRnicCcReactionTxBytes(*reaction_, packet.wire_bytes, now_ps);
+            refreshReactionCounters();
+        }
         events.push_back(started);
         queue_.erase(queue_.begin());
     }
@@ -1031,6 +1159,20 @@ std::vector<NetworkEvent> RnicTxPipeline::onDownstreamEvent(
             if (in_recovery_ && packet.psn >= recovery_psn_) {
                 in_recovery_ = false;
             }
+            std::lock_guard<std::mutex> lock(txExtMutex());
+            auto& map = txExtMap();
+            const auto ext_it = map.find(this);
+            if (ext_it != map.end() && ext_it->second.loss_burst_active) {
+                TxPipelineExtensionState& ext = ext_it->second;
+                if (packet.psn > ext.loss_burst_high_water_psn) {
+                    ++ext.clean_delivered_after_high_water;
+                    if (ext.clean_delivered_after_high_water
+                        >= ext.burst_quiet_packets) {
+                        ext.loss_burst_active = false;
+                        ext.clean_delivered_after_high_water = 0;
+                    }
+                }
+            }
         }
         break;
     case NetworkEventKind::Dropped:
@@ -1047,7 +1189,9 @@ std::vector<NetworkEvent> RnicTxPipeline::onDownstreamEvent(
             in_recovery_ = true;
             recovery_psn_ = packet.psn;
             ++counters_.recovery_episodes;
-            ++nic_counters_.packet_seq_err;
+            if (shouldCountLossBurstSeqErr(this, packet.psn)) {
+                ++nic_counters_.packet_seq_err;
+            }
             return goBackN(packet.psn, event.event_time_ps);
         }
         upstream.kind = NetworkEventKind::Dropped;

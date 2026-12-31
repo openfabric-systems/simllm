@@ -18,7 +18,7 @@ _Static_assert(sizeof(rnic_dpi_event_info) == 24, "dpi event size");
 _Static_assert(sizeof(rnic_dpi_cqe) == 72, "dpi cqe size");
 _Static_assert(sizeof(rnic_dpi_counter_set) == 216, "dpi counter_set size");
 _Static_assert(
-    sizeof(rnic_dpi_nic_counter_set) == 352,
+    sizeof(rnic_dpi_nic_counter_set) == 392,
     "dpi nic_counter_set size");
 _Static_assert(
     sizeof(rnic_dpi_memory_access_record) == 96,
@@ -26,9 +26,9 @@ _Static_assert(
 _Static_assert(
     sizeof(rnic_dpi_metadata_accounting_set) == 64,
     "dpi metadata_accounting_set size");
-_Static_assert(sizeof(rnic_dpi_replay_options) == 72, "dpi options size");
+_Static_assert(sizeof(rnic_dpi_replay_options) == 80, "dpi options size");
 _Static_assert(sizeof(rnic_dpi_replay_report) == 56, "dpi report size");
-_Static_assert(sizeof(rnic_dpi_step_record) == 592, "dpi step_record size");
+_Static_assert(sizeof(rnic_dpi_step_record) == 632, "dpi step_record size");
 
 static int g_failures = 0;
 
@@ -377,10 +377,10 @@ static void test_serialized_rx_and_refusals(const char* scratch_dir) {
             rnic_dpi_progress(dev, 12500u, &changes) == RNIC_CM_OK,
             "progress to 12500 ps");
 
-        /* Check all 69 named counters via rnic_dpi_counter_by_name. */
+        /* Check all 74 named counters via rnic_dpi_counter_by_name. */
         check_cond(
             rnic_dpi_counter_count() == SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT,
-            "counter_count == 69");
+            "counter_count == 74");
         for (uint32_t i = 0u; i < rnic_dpi_counter_count(); ++i) {
             const char* cname = rnic_dpi_counter_name_at(i);
             uint64_t val = 0u;
@@ -721,11 +721,100 @@ static void test_facade_extensions_and_host_memory(const char* scratch_dir) {
     }
 }
 
+static void test_rx_refinements_and_staged_dcqcn_dpi(void) {
+    rnic_dpi_config cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.version = SIMLLM_RNIC_CM_ABI_VERSION;
+    cfg.qpn = 71u;
+    cfg.policy_context_token = 1u;
+    cfg.sq_depth = 8u;
+    cfg.cq_depth = 16u;
+    cfg.packetization = 1u;
+    cfg.receive = 1u;
+    cfg.congestion_control = 1u;
+    cfg.receive_refinements = (uint8_t)(
+        RNIC_CM_RX_REFINE_ACK_MSN | RNIC_CM_RX_REFINE_ACK_COALESCING
+        | RNIC_CM_RX_REFINE_RQ_RNR);
+    cfg.staged_dcqcn = 1u;
+
+    void* dev = rnic_dpi_create_preset("cx5_100g", &cfg);
+    check_cond(dev != NULL, "rnic_dpi_create_preset with refinements + staged_dcqcn");
+    if (dev == NULL) {
+        return;
+    }
+    check_cond(
+        rnic_dpi_set_rx_refinements(
+            dev,
+            (uint8_t)(
+                RNIC_CM_RX_REFINE_ACK_MSN | RNIC_CM_RX_REFINE_ACK_COALESCING
+                | RNIC_CM_RX_REFINE_RQ_RNR),
+            2u,
+            1000000u)
+            == RNIC_CM_OK,
+        "rnic_dpi_set_rx_refinements succeeds");
+    check_cond(
+        rnic_dpi_post_recv(dev, 71u, 1u) == RNIC_CM_OK,
+        "rnic_dpi_post_recv succeeds");
+    uint64_t rq_avail = 0u;
+    check_cond(
+        rnic_dpi_rq_available(dev, 71u, &rq_avail) == RNIC_CM_OK
+            && rq_avail == 1u,
+        "rnic_dpi_rq_available reads 1");
+
+    rnic_dpi_packet pkt;
+    memset(&pkt, 0, sizeof(pkt));
+    pkt.kind = RNIC_CM_PACKET_DATA;
+    pkt.service = RNIC_CM_SERVICE_RC;
+    pkt.qpn = 71u;
+    pkt.destination = 2u;
+    pkt.psn = 0u;
+    pkt.payload_bytes = 256u;
+    pkt.wire_bytes = 320u;
+    pkt.last_of_message = 1u;
+    rnic_dpi_rx_result res;
+    check_cond(
+        rnic_dpi_rx_packet_opcode(
+            dev, &pkt, RNIC_CM_OPCODE_SEND, 0u, &res)
+                == RNIC_CM_OK
+            && res.has_reply == 0u,
+        "first coalesced packet suppresses immediate ACK");
+    uint64_t next_ps = 0u;
+    check_cond(
+        rnic_dpi_next_event_ps(dev, &next_ps) == RNIC_CM_OK
+            && next_ps == 1000000u,
+        "coalesced ACK advertises hold deadline");
+    uint64_t ch = 0u;
+    rnic_dpi_progress(dev, 1000000u, &ch);
+    uint32_t has_rep = 0u;
+    rnic_dpi_rx_result popped;
+    check_cond(
+        rnic_dpi_rx_pop_reply(dev, &has_rep, &popped) == RNIC_CM_OK
+            && has_rep == 1u && popped.reply_psn == 0u
+            && popped.reply_msn == 1u,
+        "rnic_dpi_rx_pop_reply drains timer-flushed coalesced ACK");
+
+    rnic_dpi_event_info cnp;
+    memset(&cnp, 0, sizeof(cnp));
+    cnp.kind = RNIC_CM_EVENT_CNP_RECEIVED;
+    check_cond(rnic_dpi_event(dev, &cnp, 1000000u) == RNIC_CM_OK, "DPI CNP event");
+    uint64_t sr = 0u;
+    uint64_t rt = 0u;
+    check_cond(
+        rnic_dpi_counter_by_name(dev, "roce_slow_restart", &sr) == RNIC_CM_OK
+            && sr == 1u
+            && rnic_dpi_counter_by_name(dev, "rp_target_rate_bps", &rt)
+                == RNIC_CM_OK
+            && rt > 0u,
+        "DPI reaction-point internal state counters readable by name");
+    rnic_dpi_destroy(dev);
+}
+
 int main(int argc, char** argv) {
     const char* scratch_dir = argc >= 2 ? argv[1] : ".";
     test_replay_and_dut_comparison(scratch_dir);
     test_serialized_rx_and_refusals(scratch_dir);
     test_facade_extensions_and_host_memory(scratch_dir);
+    test_rx_refinements_and_staged_dcqcn_dpi();
     if (g_failures != 0) {
         fprintf(stderr, "%d C11 DPI-C checks failed\n", g_failures);
         return 1;

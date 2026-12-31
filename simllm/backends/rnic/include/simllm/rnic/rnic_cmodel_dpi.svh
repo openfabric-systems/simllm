@@ -14,8 +14,15 @@ package rnic_cmodel_dpi_pkg;
     localparam int unsigned SIMLLM_RNIC_CM_ABI_VERSION          = 32'd1;
     localparam int unsigned SIMLLM_RNIC_DPI_ABI_VERSION         = 32'd1;
     localparam int unsigned SIMLLM_RNIC_DPI_DEVICE_COUNTER_COUNT = 32'd26;
-    localparam int unsigned SIMLLM_RNIC_DPI_NIC_COUNTER_COUNT   = 32'd43;
-    localparam int unsigned SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT = 32'd69;
+    localparam int unsigned SIMLLM_RNIC_DPI_NIC_COUNTER_COUNT   = 32'd48;
+    localparam int unsigned SIMLLM_RNIC_DPI_TOTAL_COUNTER_COUNT = 32'd74;
+
+    localparam byte unsigned RNIC_CM_RX_REFINE_NONE               = 8'd0;
+    localparam byte unsigned RNIC_CM_RX_REFINE_WRITE_ONLY_COUNTER = 8'd1;
+    localparam byte unsigned RNIC_CM_RX_REFINE_ACK_MSN            = 8'd2;
+    localparam byte unsigned RNIC_CM_RX_REFINE_ACK_COALESCING     = 8'd4;
+    localparam byte unsigned RNIC_CM_RX_REFINE_RQ_RNR             = 8'd8;
+    localparam byte unsigned RNIC_CM_RX_REFINE_ALL                = 8'd15;
 
     localparam int RNIC_CM_OK                = 0;
     localparam int RNIC_CM_ERROR_ARGUMENT    = 1;
@@ -125,8 +132,8 @@ package rnic_cmodel_dpi_pkg;
         byte unsigned    firmware_counter_variant;
         byte unsigned    congestion_control;
         byte unsigned    queue_pairs_per_port;
-        byte unsigned    reserved1_0;
-        byte unsigned    reserved1_1;
+        byte unsigned    receive_refinements;
+        byte unsigned    staged_dcqcn;
         longint unsigned max_inflight_wqes;
         longint unsigned max_inflight_bytes;
         longint unsigned mtu_bytes;
@@ -203,7 +210,7 @@ package rnic_cmodel_dpi_pkg;
         int unsigned     has_cnp;
         int unsigned     cnp_source;
         int unsigned     cnp_qpn;
-        int unsigned     reserved0;
+        int unsigned     reply_msn;
     } rnic_dpi_rx_result_t;
 
     typedef struct {
@@ -305,6 +312,11 @@ package rnic_cmodel_dpi_pkg;
         longint unsigned rp_alpha_ppm;
         longint unsigned rp_rate_cuts;
         longint unsigned rp_rate_increases;
+        longint unsigned roce_slow_restart;
+        longint unsigned roce_slow_restart_trans;
+        longint unsigned rp_target_rate_bps;
+        longint unsigned rp_recovery_stage;
+        longint unsigned rp_alpha_updates;
     } rnic_dpi_nic_counter_set_t;
 
     typedef struct {
@@ -353,6 +365,11 @@ package rnic_cmodel_dpi_pkg;
         longint unsigned mtu_bytes;
         longint unsigned default_rx_last_of_message;
         longint unsigned max_inflight_packets;
+        byte unsigned    receive_refinements;
+        byte unsigned    staged_dcqcn;
+        byte unsigned    reserved0;
+        byte unsigned    reserved1;
+        int unsigned     reserved2;
     } rnic_dpi_replay_options_t;
 
     typedef struct {
@@ -431,6 +448,25 @@ package rnic_cmodel_dpi_pkg;
         input longint unsigned max_inflight_packets
     );
 
+    import "DPI-C" function int rnic_dpi_set_rx_refinements(
+        input chandle          handle,
+        input byte unsigned    flags,
+        input int unsigned     ack_coalesce_max_packets,
+        input longint unsigned ack_hold_ps
+    );
+
+    import "DPI-C" function int rnic_dpi_post_recv(
+        input chandle          handle,
+        input int unsigned     qpn,
+        input longint unsigned count
+    );
+
+    import "DPI-C" function int rnic_dpi_rq_available(
+        input  chandle          handle,
+        input  int unsigned     qpn,
+        output longint unsigned out_available
+    );
+
     import "DPI-C" function int rnic_dpi_post(
         input  chandle          handle,
         input  rnic_dpi_wqe_t   wqe,
@@ -459,6 +495,20 @@ package rnic_cmodel_dpi_pkg;
         input  rnic_dpi_packet_t     packet,
         input  longint unsigned      now_ps,
         output rnic_dpi_rx_result_t  out_result
+    );
+
+    import "DPI-C" function int rnic_dpi_rx_packet_opcode(
+        input  chandle               handle,
+        input  rnic_dpi_packet_t     packet,
+        input  byte unsigned         opcode,
+        input  longint unsigned      now_ps,
+        output rnic_dpi_rx_result_t  out_result
+    );
+
+    import "DPI-C" function int rnic_dpi_rx_pop_reply(
+        input  chandle               handle,
+        output int unsigned          out_has_reply,
+        output rnic_dpi_rx_result_t  out_reply
     );
 
     import "DPI-C" function int rnic_dpi_event(

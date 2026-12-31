@@ -11,8 +11,10 @@
 #include <string>
 #include <vector>
 
+#include "simllm/rnic/rnic_cc_extensions.h"
 #include "simllm/rnic/rnic_device.h"
 #include "simllm/rnic/rnic_hw_profile.h"
+#include "simllm/rnic/rnic_rx_extensions.h"
 #include "simllm/rnic/rnic_tx_extensions.h"
 
 namespace {
@@ -392,6 +394,8 @@ struct rnic_cm_device {
     bool fatal{false};
     bool trace_enabled{false};
     bool host_memory_enabled{false};
+    std::uint8_t receive_refinements{0};
+    bool staged_dcqcn{false};
     std::uint64_t operating_mtu{4096};
     std::uint64_t data_allocation_id{0};
     std::uint32_t data_mkey{0};
@@ -530,6 +534,14 @@ static rnic_cm_device* createWithOptions(
         return nullptr;
     }
     if (config->version != SIMLLM_RNIC_CM_ABI_VERSION) {
+        return nullptr;
+    }
+    if (config->receive_refinements > RNIC_CM_RX_REFINE_ALL
+        || (config->receive_refinements != 0 && config->receive != 1)) {
+        return nullptr;
+    }
+    if (config->staged_dcqcn > 1
+        || (config->staged_dcqcn != 0 && config->congestion_control != 1)) {
         return nullptr;
     }
     if (host_memory != nullptr) {
@@ -817,6 +829,43 @@ static rnic_cm_device* createWithOptions(
                 simllm::rnic::setRnicTxPipelineExactWireHeaders(*tx, true);
             }
         }
+        if (handle->congestion_control) {
+            simllm::rnic::RnicTxPipeline* tx =
+                handle->device->mutableTxPipeline();
+            if (tx != nullptr) {
+                simllm::rnic::setRnicTxPipelineLossBurstMode(*tx, true);
+                if (config->staged_dcqcn != 0) {
+                    simllm::rnic::RnicCcStagedConfig staged;
+                    staged.enabled = true;
+                    staged.rate_reduce_ps =
+                        handle->profile.dcqcn_rate_reduce_ps;
+                    staged.byte_reset_bytes = handle->profile.dcqcn_byte_reset;
+                    staged.hyper_step_bps =
+                        handle->profile.dcqcn_rate_step_bps;
+                    staged.fast_recovery_rounds = 5;
+                    staged.additive_rounds = 5;
+                    simllm::rnic::setRnicTxPipelineStagedDcqcn(*tx, staged);
+                    handle->staged_dcqcn = true;
+                }
+            }
+        }
+        if (handle->receives) {
+            std::uint8_t rx_flags = config->receive_refinements;
+            if (handle->profile.ack_coalescing) {
+                rx_flags = static_cast<std::uint8_t>(
+                    rx_flags | RNIC_CM_RX_REFINE_ACK_COALESCING);
+            }
+            if (rx_flags != 0) {
+                simllm::rnic::RnicRxPipeline* rx =
+                    handle->device->mutableRxPipeline();
+                if (rx != nullptr) {
+                    simllm::rnic::RnicRxRefinementConfig rx_ref;
+                    rx_ref.flags = rx_flags;
+                    simllm::rnic::setRnicRxPipelineRefinements(*rx, rx_ref);
+                }
+            }
+            handle->receive_refinements = rx_flags;
+        }
 
         handle->note(
             0,
@@ -901,6 +950,91 @@ int rnic_cm_set_inflight_limits(
     } catch (const std::exception&) {
         return RNIC_CM_ERROR_STATE;
     }
+}
+
+int rnic_cm_set_rx_refinements(
+    rnic_cm_device* device,
+    uint8_t flags,
+    uint32_t ack_coalesce_max_packets,
+    uint64_t ack_hold_ps) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (!device->receives) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    simllm::rnic::RnicRxPipeline* rx = device->device->mutableRxPipeline();
+    if (rx == nullptr) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    if (flags > RNIC_CM_RX_REFINE_ALL) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    if ((flags & RNIC_CM_RX_REFINE_ACK_COALESCING) != 0
+        && ack_coalesce_max_packets == 0) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    try {
+        simllm::rnic::RnicRxRefinementConfig cfg;
+        cfg.flags = flags;
+        cfg.ack_coalesce_max_packets = ack_coalesce_max_packets != 0
+            ? ack_coalesce_max_packets
+            : simllm::rnic::kDefaultAckCoalesceMaxPackets;
+        cfg.ack_hold_ps = ack_hold_ps;
+        simllm::rnic::setRnicRxPipelineRefinements(*rx, cfg);
+        device->receive_refinements = flags;
+        return RNIC_CM_OK;
+    } catch (const std::invalid_argument&) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    } catch (const std::exception&) {
+        return RNIC_CM_ERROR_STATE;
+    }
+}
+
+int rnic_cm_post_recv(
+    rnic_cm_device* device,
+    uint32_t qpn,
+    uint64_t count) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (!device->receives) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    simllm::rnic::RnicRxPipeline* rx = device->device->mutableRxPipeline();
+    if (rx == nullptr) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    if (qpn == 0 || count == 0) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    try {
+        simllm::rnic::postRnicRxPipelineRecvCredits(*rx, qpn, count);
+        return RNIC_CM_OK;
+    } catch (const std::exception&) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+}
+
+int rnic_cm_rq_available(
+    rnic_cm_device* device,
+    uint32_t qpn,
+    uint64_t* out_available) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (!device->receives || device->device->rxPipeline() == nullptr) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    if (qpn == 0 || out_available == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    *out_available = simllm::rnic::rnicRxPipelineRecvCreditsAvailable(
+        *device->device->rxPipeline(), qpn);
+    return RNIC_CM_OK;
 }
 
 rnic_cm_nic_pacer* rnic_cm_nic_pacer_create(const rnic_cm_profile* profile) {
@@ -1095,9 +1229,11 @@ int rnic_cm_doorbell(
     }
 }
 
-int rnic_cm_rx_packet(
+static int rxPacketCommon(
     rnic_cm_device* device,
     const rnic_cm_packet* packet,
+    bool has_explicit_opcode,
+    uint8_t explicit_opcode,
     uint64_t now_ps,
     rnic_cm_rx_result* out_result) {
     const int ready = guard(device);
@@ -1112,9 +1248,11 @@ int rnic_cm_rx_packet(
             now_ps,
             "rx_packet " + keyValue("psn", packet->psn)
                 + " status=unsupported");
-        // Failing closed keeps a testbench from reading silence as a
-        // modelled receive path.
         return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    if (has_explicit_opcode
+        && explicit_opcode > RNIC_CM_OPCODE_UD_SEND_WITH_IMM) {
+        return RNIC_CM_ERROR_ARGUMENT;
     }
     if (out_result != nullptr) {
         std::memset(out_result, 0, sizeof(*out_result));
@@ -1123,6 +1261,9 @@ int rnic_cm_rx_packet(
     try {
         if (packet->kind == RNIC_CM_PACKET_ACK
             || packet->kind == RNIC_CM_PACKET_NAK) {
+            if (has_explicit_opcode) {
+                return RNIC_CM_ERROR_ARGUMENT;
+            }
             simllm::rnic::RnicTransportPacket transport;
             transport.kind = packet->kind == RNIC_CM_PACKET_ACK
                 ? NetworkPacketKind::Ack
@@ -1142,6 +1283,9 @@ int rnic_cm_rx_packet(
             return RNIC_CM_OK;
         }
         if (packet->kind == RNIC_CM_PACKET_CNP) {
+            if (has_explicit_opcode) {
+                return RNIC_CM_ERROR_ARGUMENT;
+            }
             if (!device->congestion_control) {
                 device->note(now_ps, "rx_control kind=cnp status=unsupported");
                 return RNIC_CM_ERROR_UNSUPPORTED;
@@ -1164,6 +1308,9 @@ int rnic_cm_rx_packet(
             return RNIC_CM_OK;
         }
         if (packet->kind == RNIC_CM_PACKET_PFC) {
+            if (has_explicit_opcode) {
+                return RNIC_CM_ERROR_ARGUMENT;
+            }
             if (!device->pfc_enabled) {
                 device->note(now_ps, "rx_control kind=pfc status=unsupported");
                 return RNIC_CM_ERROR_UNSUPPORTED;
@@ -1200,6 +1347,19 @@ int rnic_cm_rx_packet(
             && packet->service != RNIC_CM_SERVICE_UD) {
             return RNIC_CM_ERROR_ARGUMENT;
         }
+        if (has_explicit_opcode) {
+            const bool is_ud_op =
+                (explicit_opcode == RNIC_CM_OPCODE_UD_SEND
+                 || explicit_opcode == RNIC_CM_OPCODE_UD_SEND_WITH_IMM);
+            const bool is_ud_svc = (packet->service == RNIC_CM_SERVICE_UD);
+            if (is_ud_op != is_ud_svc) {
+                return RNIC_CM_ERROR_ARGUMENT;
+            }
+        }
+        if (packet->wire_bytes == 0
+            || packet->payload_bytes > packet->wire_bytes) {
+            return RNIC_CM_ERROR_ARGUMENT;
+        }
 
         simllm::rnic::RnicRxPacket inbound;
         inbound.qpn = packet->qpn;
@@ -1215,31 +1375,53 @@ int rnic_cm_rx_packet(
             : NetworkPacketKind::Data;
         inbound.last_of_message = packet->last_of_message != 0;
 
-        const simllm::rnic::RnicRxResult result =
-            device->device->onReceivedPacket(inbound, now_ps);
+        simllm::rnic::RnicRxResult result;
+        bool rnr_rejected = false;
+        std::uint32_t reply_msn = 0;
+        if (device->receive_refinements != 0 || has_explicit_opcode) {
+            const std::uint8_t eff_opcode = has_explicit_opcode
+                ? explicit_opcode
+                : static_cast<std::uint8_t>(
+                      packet->service == RNIC_CM_SERVICE_UD
+                          ? RNIC_CM_OPCODE_UD_SEND
+                          : RNIC_CM_OPCODE_SEND);
+            const simllm::rnic::RnicRxExtendedVerdict ext =
+                device->device->onReceivedPacketExtended(
+                    inbound, eff_opcode, packet->packet_index, now_ps);
+            result = ext.base;
+            rnr_rejected = ext.rnr_rejected;
+            reply_msn = ext.reply_msn;
+        } else {
+            result = device->device->onReceivedPacket(inbound, now_ps);
+        }
         device->last_time_ps = now_ps;
         std::uint32_t outcome = RNIC_CM_RX_DELIVERED;
-        switch (result.outcome) {
-        case simllm::rnic::RnicRxOutcome::Delivered:
-            outcome = RNIC_CM_RX_DELIVERED;
-            break;
-        case simllm::rnic::RnicRxOutcome::DiscardedSilently:
-            outcome = RNIC_CM_RX_DISCARDED_SILENTLY;
-            break;
-        case simllm::rnic::RnicRxOutcome::DiscardedOutOfSequence:
-            outcome = RNIC_CM_RX_DISCARDED_OUT_OF_SEQUENCE;
-            break;
-        case simllm::rnic::RnicRxOutcome::DiscardedDuplicate:
-            outcome = RNIC_CM_RX_DISCARDED_DUPLICATE;
-            break;
+        if (rnr_rejected) {
+            outcome = RNIC_CM_RX_DISCARDED_RNR;
+        } else {
+            switch (result.outcome) {
+            case simllm::rnic::RnicRxOutcome::Delivered:
+                outcome = RNIC_CM_RX_DELIVERED;
+                break;
+            case simllm::rnic::RnicRxOutcome::DiscardedSilently:
+                outcome = RNIC_CM_RX_DISCARDED_SILENTLY;
+                break;
+            case simllm::rnic::RnicRxOutcome::DiscardedOutOfSequence:
+                outcome = RNIC_CM_RX_DISCARDED_OUT_OF_SEQUENCE;
+                break;
+            case simllm::rnic::RnicRxOutcome::DiscardedDuplicate:
+                outcome = RNIC_CM_RX_DISCARDED_DUPLICATE;
+                break;
+            }
         }
         if (out_result != nullptr) {
             out_result->outcome = outcome;
             out_result->has_reply = result.has_reply ? 1u : 0u;
-            out_result->reply_kind =
-                result.reply_kind == NetworkPacketKind::Nak
-                ? RNIC_CM_PACKET_NAK
-                : RNIC_CM_PACKET_ACK;
+            out_result->reply_kind = rnr_rejected
+                ? RNIC_CM_PACKET_RNR_NAK
+                : (result.reply_kind == NetworkPacketKind::Nak
+                       ? RNIC_CM_PACKET_NAK
+                       : RNIC_CM_PACKET_ACK);
             out_result->reply_psn = result.reply_psn;
             out_result->reply_wire_bytes = result.reply_wire_bytes;
             out_result->ingress_occupancy_bytes =
@@ -1247,6 +1429,7 @@ int rnic_cm_rx_packet(
             out_result->has_cnp = result.has_cnp ? 1u : 0u;
             out_result->cnp_source = result.cnp_source;
             out_result->cnp_qpn = result.cnp_qpn;
+            out_result->reply_msn = reply_msn;
         }
         device->note(
             now_ps,
@@ -1257,17 +1440,73 @@ int rnic_cm_rx_packet(
                 + keyValue("service", packet->service) + " "
                 + keyValue("outcome", outcome) + " "
                 + keyValue("reply", result.has_reply ? 1 : 0) + " "
-                // The notification field appears only where there is a
-                // notification point, so a trace recorded without the block is
-                // the same bytes it was before the block existed.
                 + (device->congestion_control
                        ? keyValue("cnp", result.has_cnp ? 1 : 0) + " "
                        : std::string())
                 + keyValue("occupancy", result.ingress_occupancy_bytes));
         return RNIC_CM_OK;
+    } catch (const std::invalid_argument&) {
+        return RNIC_CM_ERROR_ARGUMENT;
     } catch (const std::exception&) {
         return RNIC_CM_ERROR_STATE;
     }
+}
+
+int rnic_cm_rx_packet(
+    rnic_cm_device* device,
+    const rnic_cm_packet* packet,
+    uint64_t now_ps,
+    rnic_cm_rx_result* out_result) {
+    return rxPacketCommon(device, packet, false, 0u, now_ps, out_result);
+}
+
+int rnic_cm_rx_packet_opcode(
+    rnic_cm_device* device,
+    const rnic_cm_packet* packet,
+    uint8_t opcode,
+    uint64_t now_ps,
+    rnic_cm_rx_result* out_result) {
+    return rxPacketCommon(device, packet, true, opcode, now_ps, out_result);
+}
+
+int rnic_cm_rx_pop_reply(
+    rnic_cm_device* device,
+    uint32_t* out_has_reply,
+    rnic_cm_rx_result* out_reply) {
+    const int ready = guard(device);
+    if (ready != RNIC_CM_OK) {
+        return ready;
+    }
+    if (out_has_reply == nullptr || out_reply == nullptr) {
+        return RNIC_CM_ERROR_ARGUMENT;
+    }
+    if (!device->receives) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    simllm::rnic::RnicRxPipeline* rx = device->device->mutableRxPipeline();
+    if (rx == nullptr) {
+        return RNIC_CM_ERROR_UNSUPPORTED;
+    }
+    *out_has_reply = 0;
+    std::memset(out_reply, 0, sizeof(*out_reply));
+    simllm::rnic::RnicRxExtendedVerdict ext;
+    if (simllm::rnic::popRnicRxPipelineDeferredReply(*rx, &ext)) {
+        *out_has_reply = 1u;
+        out_reply->outcome = ext.rnr_rejected
+            ? RNIC_CM_RX_DISCARDED_RNR
+            : RNIC_CM_RX_DELIVERED;
+        out_reply->has_reply = ext.base.has_reply ? 1u : 0u;
+        out_reply->reply_kind = ext.rnr_rejected
+            ? RNIC_CM_PACKET_RNR_NAK
+            : (ext.base.reply_kind == NetworkPacketKind::Nak
+                   ? RNIC_CM_PACKET_NAK
+                   : RNIC_CM_PACKET_ACK);
+        out_reply->reply_psn = ext.base.reply_psn;
+        out_reply->reply_wire_bytes = ext.base.reply_wire_bytes;
+        out_reply->ingress_occupancy_bytes = ext.base.ingress_occupancy_bytes;
+        out_reply->reply_msn = ext.reply_msn;
+    }
+    return RNIC_CM_OK;
 }
 
 int rnic_cm_event(
@@ -1749,6 +1988,13 @@ int rnic_cm_nic_counters(
         out->rp_alpha_ppm = tx.alpha_ppm;
         out->rp_rate_cuts = tx.rate_cuts;
         out->rp_rate_increases = tx.rate_increases;
+        const simllm::rnic::RnicCcExtendedState cc_ext =
+            simllm::rnic::rnicTxPipelineCcExtendedState(*transmit);
+        out->roce_slow_restart = cc_ext.roce_slow_restart;
+        out->roce_slow_restart_trans = cc_ext.roce_slow_restart_trans;
+        out->rp_target_rate_bps = cc_ext.target_rate_bps;
+        out->rp_recovery_stage = cc_ext.recovery_stage;
+        out->rp_alpha_updates = cc_ext.alpha_updates;
     }
     return RNIC_CM_OK;
 }
@@ -1837,6 +2083,11 @@ constexpr CmCounterEntry kCmCounters[] = {
     SIMLLM_CM_NIC_CNT(rp_alpha_ppm),
     SIMLLM_CM_NIC_CNT(rp_rate_cuts),
     SIMLLM_CM_NIC_CNT(rp_rate_increases),
+    SIMLLM_CM_NIC_CNT(roce_slow_restart),
+    SIMLLM_CM_NIC_CNT(roce_slow_restart_trans),
+    SIMLLM_CM_NIC_CNT(rp_target_rate_bps),
+    SIMLLM_CM_NIC_CNT(rp_recovery_stage),
+    SIMLLM_CM_NIC_CNT(rp_alpha_updates),
 };
 
 #undef SIMLLM_CM_DEV_CNT

@@ -533,9 +533,9 @@ int main(int argc, char** argv) {
 
         // G3: struct sizes and named counter bijection.
         bool counter_names_match =
-            (rnic_cm_counter_count() == 69u
-             && rnic_dpi_counter_count() == 69u);
-        for (std::uint32_t i = 0; i < 69u && counter_names_match; ++i) {
+            (rnic_cm_counter_count() == 74u
+             && rnic_dpi_counter_count() == 74u);
+        for (std::uint32_t i = 0; i < 74u && counter_names_match; ++i) {
             const std::string cn = rnic_cm_counter_name(i);
             const std::string dn = rnic_dpi_counter_name_at(i);
             if (cn.empty() || cn != dn) {
@@ -552,14 +552,14 @@ int main(int argc, char** argv) {
             && sizeof(rnic_dpi_host_memory_config) == 32
             && sizeof(rnic_cm_counter_set) == 216
             && sizeof(rnic_dpi_counter_set) == 216
-            && sizeof(rnic_cm_nic_counter_set) == 352
-            && sizeof(rnic_dpi_nic_counter_set) == 352
+            && sizeof(rnic_cm_nic_counter_set) == 392
+            && sizeof(rnic_dpi_nic_counter_set) == 392
             && sizeof(rnic_cm_memory_access_record) == 96
             && sizeof(rnic_dpi_memory_access_record) == 96
             && sizeof(rnic_cm_metadata_accounting_set) == 64
             && sizeof(rnic_dpi_metadata_accounting_set) == 64
-            && sizeof(rnic_dpi_replay_options) == 72
-            && sizeof(rnic_dpi_step_record) == 592;
+            && sizeof(rnic_dpi_replay_options) == 80
+            && sizeof(rnic_dpi_step_record) == 632;
 
         // G4: default flat profile sha256 and flat slice-B/C/D wire rows.
         char cx5_sha[65]{};
@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
         // E1: in-flight packet window and named counter parity across K in {1,2,3,5}.
         const std::vector<std::uint64_t> e1_caps = {1, 2, 3, 5};
         bool e1_all_exact =
-            (rnic_cm_counter_count() == 69u && rnic_dpi_counter_count() == 69u);
+            (rnic_cm_counter_count() == 74u && rnic_dpi_counter_count() == 74u);
         std::uint64_t e1_terminal_inflight = 999;
         std::uint64_t e1_total_packets = 0;
 

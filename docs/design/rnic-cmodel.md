@@ -91,6 +91,28 @@ produce byte-identical traces, so a trace recorded from SimLLM is the
 expected-result file for the RTL testbench, and a divergence localizes to
 the first differing timestamp or counter.
 
+### External events and token rules
+
+Every external event delivered through `rnic_cm_event` (and `rnic_dpi_event`)
+belongs to one port mode and obeys a strict token-cardinality rule: each
+attempt token returned by `rnic_cm_tx_next` (or `rnic_dpi_tx_pop_one`) represents
+one wire transmission attempt and accepts at most one terminal answer before
+retirement; control events carry control parameters rather than attempt tokens.
+
+| event kind | code | required port and config mode | `token` meaning and cardinality rule |
+|---|---|---|---|
+| `RNIC_CM_EVENT_EXTENT_DELIVERED` | `1` | flow-extent ABI v1 (`packetization == 0`) | live flow-extent token from `rnic_cm_tx_next`; terminal (`1` terminal answer retires the token) |
+| `RNIC_CM_EVENT_EXTENT_DROPPED` | `2` | flow-extent ABI v1 (`packetization == 0`) | live flow-extent token plus nonzero `drop_location` and `drop_reason`; terminal (`1` terminal answer retires the token) |
+| `RNIC_CM_EVENT_PACKET_TX_FINISHED` | `3` | packetized ABI v2 (`packetization == 1`) | live packet-attempt token from `rnic_cm_tx_next`; non-terminal progress observation (token stays live) |
+| `RNIC_CM_EVENT_PACKET_RX_ARRIVED` | `4` | packetized ABI v2 (`packetization == 1`) | live packet-attempt token from `rnic_cm_tx_next`; non-terminal progress observation (token stays live) |
+| `RNIC_CM_EVENT_PACKET_DELIVERED` | `5` | packetized ABI v2 (`packetization == 1`) | live packet-attempt token from `rnic_cm_tx_next`; terminal (`1` terminal answer retires the token) |
+| `RNIC_CM_EVENT_PACKET_DROPPED` | `6` | packetized ABI v2 (`packetization == 1`) | live packet-attempt token plus nonzero `drop_location` and `drop_reason`; terminal (`1` terminal answer retires the token; opens Go-Back-N recovery when `receive == 1`) |
+| `RNIC_CM_EVENT_ECN_MARKED` | `7` | refused on all configurations (`RNIC_CM_ERROR_UNSUPPORTED`) | no attempt token consumed; measured fabric never marks (`ANOM-07`) |
+| `RNIC_CM_EVENT_CNP_RECEIVED` | `8` | transport control (`packetization == 1`, `receive == 1`, `congestion_control == 1`) | control-scoped (not an attempt token); drives reaction-point rate cut |
+| `RNIC_CM_EVENT_PFC_PAUSED` | `9` | transport control (`packetization == 1`, `pfc_enabled == 1`) | control-scoped; `token` carries pause duration in picoseconds (`0` pauses until explicit resume) |
+| `RNIC_CM_EVENT_PFC_RESUMED` | `10` | transport control (`packetization == 1`, `pfc_enabled == 1`) | control-scoped; `token` must be `0`, clears active pause |
+| `RNIC_CM_EVENT_RATE_UPDATED` | `11` | transport control (`packetization == 1`, `receive == 1`, `congestion_control == 1`) | control-scoped; `token` carries explicit standing rate in bits per second within `[floor_bps, ceiling_bps]` |
+
 ### Declared receive service geometry
 
 The original fluid ingress meter remains the measured CX5 default.

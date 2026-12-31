@@ -1,9 +1,15 @@
 #include "simllm/rnic/rnic_rx_pipeline.h"
+#include "simllm/rnic/rnic_rx_extensions.h"
 
 #include <algorithm>
+#include <deque>
 #include <limits>
+#include <map>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
+
+#include "simllm/rnic/rnic_hw_profile.h"
 
 namespace simllm::rnic {
 namespace {
@@ -18,8 +24,230 @@ std::uint64_t ceilDivide(std::uint64_t numerator, std::uint64_t denominator) {
 // A RoCEv2 congestion notification packet is one BTH plus its padding on the
 // wire, which is the same envelope an acknowledgement occupies.
 constexpr std::uint64_t kCnpWireBytes = 64;
+constexpr std::uint32_t kAethMsnMask = 0x00FFFFFFu;
+
+struct RxQpExtState {
+    std::uint32_t msn{0};
+    bool rq_bound_in_flight{false};
+    bool rnr_waiting{false};
+    bool has_pending_ack{false};
+    std::uint32_t pending_ack_psn{0};
+    std::uint32_t pending_ack_msn{0};
+    std::uint32_t pending_ack_run{0};
+    Picoseconds pending_ack_depart_ps{0};
+};
+
+struct RxCallContext {
+    bool active{false};
+    std::uint8_t roce_opcode{kRocev2OpcodeSend};
+    std::uint32_t packet_index{0};
+    RnicRxExtendedVerdict verdict;
+};
+
+struct RxPipelineExtensionState {
+    RnicRxRefinementConfig config;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, RxQpExtState> qps;
+    std::map<std::uint32_t, std::uint64_t> rq_credits;
+    std::deque<RnicRxExtendedVerdict> deferred_replies;
+    RxCallContext call_ctx;
+};
+
+std::mutex& rxExtMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+std::map<const RnicRxPipeline*, RxPipelineExtensionState>& rxExtMap() {
+    static std::map<const RnicRxPipeline*, RxPipelineExtensionState> state;
+    return state;
+}
+
+std::optional<Picoseconds> earlierTime(
+    std::optional<Picoseconds> lhs,
+    std::optional<Picoseconds> rhs) noexcept {
+    if (!lhs.has_value()) {
+        return rhs;
+    }
+    if (!rhs.has_value()) {
+        return lhs;
+    }
+    return std::min(*lhs, *rhs);
+}
+
+std::optional<Picoseconds> earliestPendingCoalescedAckPs(
+    const RnicRxPipeline* pipeline) noexcept {
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    const auto& map = rxExtMap();
+    const auto it = map.find(pipeline);
+    if (it == map.end()
+        || (it->second.config.flags & kRnicRxRefineAckCoalescing) == 0) {
+        return std::nullopt;
+    }
+    std::optional<Picoseconds> best;
+    for (const auto& entry : it->second.qps) {
+        if (entry.second.has_pending_ack) {
+            if (!best.has_value()
+                || entry.second.pending_ack_depart_ps < *best) {
+                best = entry.second.pending_ack_depart_ps;
+            }
+        }
+    }
+    return best;
+}
+
+std::size_t flushExpiredCoalescedAcksLocked(
+    RxPipelineExtensionState& ext,
+    Picoseconds now_ps,
+    std::uint64_t occupancy_bytes) {
+    if ((ext.config.flags & kRnicRxRefineAckCoalescing) == 0) {
+        return 0;
+    }
+    std::size_t flushed = 0;
+    for (auto& entry : ext.qps) {
+        RxQpExtState& qpe = entry.second;
+        if (qpe.has_pending_ack && qpe.pending_ack_depart_ps <= now_ps) {
+            RnicRxExtendedVerdict reply;
+            reply.base.outcome = RnicRxOutcome::Delivered;
+            reply.base.has_reply = true;
+            reply.base.reply_kind = NetworkPacketKind::Ack;
+            reply.base.reply_psn = qpe.pending_ack_psn;
+            reply.base.reply_wire_bytes = kAckWireBytes;
+            reply.base.ingress_occupancy_bytes = occupancy_bytes;
+            reply.reply_msn = (ext.config.flags & kRnicRxRefineAckMsn) != 0
+                ? qpe.pending_ack_msn
+                : 0u;
+            reply.reply_departed_at_ps = qpe.pending_ack_depart_ps;
+            ext.deferred_replies.push_back(reply);
+            qpe.has_pending_ack = false;
+            qpe.pending_ack_run = 0;
+            ++flushed;
+        }
+    }
+    return flushed;
+}
+
+bool isWriteCompletionOpcode(std::uint8_t opcode) noexcept {
+    return opcode == kRocev2OpcodeRdmaWrite
+        || opcode == kRocev2OpcodeRdmaWriteWithImm;
+}
 
 }  // namespace
+
+void setRnicRxPipelineRefinements(
+    RnicRxPipeline& pipeline,
+    const RnicRxRefinementConfig& config) {
+    if (config.flags > kRnicRxRefineAll) {
+        throw std::invalid_argument(
+            "unsupported RNIC receive refinement flag bits");
+    }
+    if ((config.flags & kRnicRxRefineAckCoalescing) != 0
+        && config.ack_coalesce_max_packets == 0) {
+        throw std::invalid_argument(
+            "RNIC ACK coalescing requires a positive max packet run");
+    }
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    rxExtMap()[&pipeline].config = config;
+}
+
+RnicRxRefinementConfig rnicRxPipelineRefinements(
+    const RnicRxPipeline& pipeline) noexcept {
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    const auto& map = rxExtMap();
+    const auto it = map.find(&pipeline);
+    return it != map.end() ? it->second.config : RnicRxRefinementConfig{};
+}
+
+void postRnicRxPipelineRecvCredits(
+    RnicRxPipeline& pipeline,
+    std::uint32_t qpn,
+    std::uint64_t count) {
+    if (qpn == 0 || count == 0) {
+        throw std::invalid_argument(
+            "RNIC responder post_recv requires nonzero qpn and count");
+    }
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    std::uint64_t& slot = rxExtMap()[&pipeline].rq_credits[qpn];
+    if (count > std::numeric_limits<std::uint64_t>::max() - slot) {
+        throw std::overflow_error("RNIC responder RQ credit count overflow");
+    }
+    slot += count;
+}
+
+std::uint64_t rnicRxPipelineRecvCreditsAvailable(
+    const RnicRxPipeline& pipeline,
+    std::uint32_t qpn) noexcept {
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    const auto& map = rxExtMap();
+    const auto it = map.find(&pipeline);
+    if (it == map.end()) {
+        return 0;
+    }
+    const auto qit = it->second.rq_credits.find(qpn);
+    return qit != it->second.rq_credits.end() ? qit->second : 0;
+}
+
+RnicRxExtendedVerdict onRnicRxPipelinePacketExtended(
+    RnicRxPipeline& pipeline,
+    const RnicRxPacket& packet,
+    std::uint8_t roce_opcode,
+    std::uint32_t packet_index,
+    Picoseconds now_ps) {
+    if (roce_opcode > kRocev2OpcodeUdSendWithImm) {
+        throw std::invalid_argument("unsupported RNIC receive RoCEv2 opcode");
+    }
+    const bool is_ud_opcode = (roce_opcode == kRocev2OpcodeUdSend
+                               || roce_opcode == kRocev2OpcodeUdSendWithImm);
+    const bool is_ud_service =
+        (packet.service == RnicTransportService::Unreliable);
+    if (is_ud_opcode != is_ud_service) {
+        throw std::invalid_argument(
+            "RNIC receive opcode disagrees with transport service");
+    }
+    {
+        std::lock_guard<std::mutex> lock(rxExtMutex());
+        RxCallContext& ctx = rxExtMap()[&pipeline].call_ctx;
+        ctx.active = true;
+        ctx.roce_opcode = roce_opcode;
+        ctx.packet_index = packet_index;
+        ctx.verdict = RnicRxExtendedVerdict{};
+    }
+    try {
+        const RnicRxResult base = pipeline.onPacket(packet, now_ps);
+        std::lock_guard<std::mutex> lock(rxExtMutex());
+        RxCallContext& ctx = rxExtMap()[&pipeline].call_ctx;
+        RnicRxExtendedVerdict out = ctx.verdict;
+        out.base = base;
+        ctx.active = false;
+        return out;
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(rxExtMutex());
+        rxExtMap()[&pipeline].call_ctx.active = false;
+        throw;
+    }
+}
+
+bool popRnicRxPipelineDeferredReply(
+    RnicRxPipeline& pipeline,
+    RnicRxExtendedVerdict* out_reply) {
+    if (out_reply == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    auto& map = rxExtMap();
+    const auto it = map.find(&pipeline);
+    if (it == map.end() || it->second.deferred_replies.empty()) {
+        return false;
+    }
+    *out_reply = it->second.deferred_replies.front();
+    it->second.deferred_replies.pop_front();
+    return true;
+}
+
+void clearRnicRxPipelineExtensions(
+    const RnicRxPipeline& pipeline) noexcept {
+    std::lock_guard<std::mutex> lock(rxExtMutex());
+    rxExtMap().erase(&pipeline);
+}
 
 bool rnicNicCountersMonotone(
     const RnicNicCounters& earlier,
@@ -219,8 +447,10 @@ void RnicRxPipeline::accrueServiceCredit(std::uint64_t ticks) {
 }
 
 std::optional<Picoseconds> RnicRxPipeline::nextServiceTime() const {
+    const std::optional<Picoseconds> ack_due =
+        earliestPendingCoalescedAckPs(this);
     if (!hasPendingService()) {
-        return std::nullopt;
+        return ack_due;
     }
     if (!next_tick_ps_.has_value()) {
         throw std::overflow_error("RNIC receive service timestamp horizon exhausted");
@@ -233,7 +463,9 @@ std::optional<Picoseconds> RnicRxPipeline::nextServiceTime() const {
                    / config_.service.period_ps) {
         throw std::overflow_error("RNIC receive service timestamp horizon exhausted");
     }
-    return *next_tick_ps_ + (ticks - 1) * config_.service.period_ps;
+    const Picoseconds beat_due =
+        *next_tick_ps_ + (ticks - 1) * config_.service.period_ps;
+    return earlierTime(beat_due, ack_due);
 }
 
 bool RnicRxPipeline::hasPendingService() const noexcept {
@@ -249,7 +481,20 @@ void RnicRxPipeline::drainSerializedTo(Picoseconds now_ps) {
     }
     while (hasPendingService() && next_tick_ps_.has_value()
            && *next_tick_ps_ <= now_ps) {
-        const auto next = nextServiceTime();
+        const auto cost =
+            std::min(config_.service.beat_bytes, service_records_.front())
+            * kByteCreditDenominator;
+        const auto owed = cost > service_credit_ ? cost - service_credit_ : 0;
+        const auto needed_ticks =
+            std::max<std::uint64_t>(1, ceilDivide(owed, service_refill_));
+        if (needed_ticks - 1
+            > (std::numeric_limits<Picoseconds>::max() - *next_tick_ps_)
+                / config_.service.period_ps) {
+            throw std::overflow_error(
+                "RNIC receive service timestamp horizon exhausted");
+        }
+        const std::optional<Picoseconds> next =
+            *next_tick_ps_ + (needed_ticks - 1) * config_.service.period_ps;
         if (!next.has_value() || *next > now_ps) {
             // Finite backlog and a tiny rate must not loop once per idle clock.
             const auto ticks = (now_ps - *next_tick_ps_) / config_.service.period_ps + 1;
@@ -287,6 +532,21 @@ void RnicRxPipeline::drainSerializedTo(Picoseconds now_ps) {
 void RnicRxPipeline::progress(Picoseconds now_ps) {
     drainTo(now_ps);
     counters_.ingress_occupancy_bytes = occupancy_bytes_;
+    std::size_t flushed = 0;
+    {
+        std::lock_guard<std::mutex> lock(rxExtMutex());
+        auto& map = rxExtMap();
+        const auto it = map.find(this);
+        if (it != map.end()) {
+            flushed = flushExpiredCoalescedAcksLocked(
+                it->second, now_ps, occupancy_bytes_);
+        }
+    }
+    if (flushed != 0) {
+        counters_.acks += flushed;
+        nic_counters_.tx_packets_phy += flushed;
+        nic_counters_.tx_bytes_phy += flushed * kAckWireBytes;
+    }
 }
 
 RnicRxPipeline::QpState& RnicRxPipeline::qpState(const RnicRxPacket& packet) {
@@ -352,6 +612,33 @@ RnicRxResult RnicRxPipeline::onPacket(
     drainTo(now_ps);
     if (packet.wire_bytes == 0 || packet.payload_bytes > packet.wire_bytes) {
         throw std::invalid_argument("RNIC receive packet has no wire envelope");
+    }
+
+    RnicRxRefinementConfig refine_cfg;
+    std::uint8_t roce_opcode =
+        packet.service == RnicTransportService::Unreliable
+        ? kRocev2OpcodeUdSend
+        : kRocev2OpcodeSend;
+    std::uint32_t packet_index = 0;
+    std::size_t pre_flushed = 0;
+    {
+        std::lock_guard<std::mutex> lock(rxExtMutex());
+        auto& map = rxExtMap();
+        const auto it = map.find(this);
+        if (it != map.end()) {
+            refine_cfg = it->second.config;
+            if (it->second.call_ctx.active) {
+                roce_opcode = it->second.call_ctx.roce_opcode;
+                packet_index = it->second.call_ctx.packet_index;
+            }
+            pre_flushed = flushExpiredCoalescedAcksLocked(
+                it->second, now_ps, occupancy_bytes_);
+        }
+    }
+    if (pre_flushed != 0) {
+        counters_.acks += pre_flushed;
+        nic_counters_.tx_packets_phy += pre_flushed;
+        nic_counters_.tx_bytes_phy += pre_flushed * kAckWireBytes;
     }
 
     if (config_.service.mode == RnicRxServiceMode::SerializedPacketBeats) {
@@ -430,38 +717,227 @@ RnicRxResult RnicRxPipeline::onPacket(
     if (packet.service == RnicTransportService::Unreliable) {
         ++counters_.packets_delivered;
         counters_.payload_bytes_delivered += packet.payload_bytes;
-        if (packet.last_of_message) {
+        if (packet.last_of_message
+            && ((refine_cfg.flags & kRnicRxRefineWriteOnlyCounter) == 0
+                || isWriteCompletionOpcode(roce_opcode))) {
             ++nic_counters_.rx_write_requests;
         }
         result.outcome = RnicRxOutcome::Delivered;
         return result;
     }
 
+    if (refine_cfg.flags == 0) {
+        if (packet.psn == qp.expected_psn) {
+            ++qp.expected_psn;
+            qp.in_recovery = false;
+            ++counters_.packets_delivered;
+            counters_.payload_bytes_delivered += packet.payload_bytes;
+            if (packet.last_of_message) {
+                ++nic_counters_.rx_write_requests;
+            }
+            ++counters_.acks;
+            ++nic_counters_.tx_packets_phy;
+            nic_counters_.tx_bytes_phy += kAckWireBytes;
+            result.outcome = RnicRxOutcome::Delivered;
+            result.has_reply = true;
+            result.reply_kind = NetworkPacketKind::Ack;
+            result.reply_psn = packet.psn;
+            result.reply_wire_bytes = kAckWireBytes;
+            return result;
+        }
+
+        if (packet.psn < qp.expected_psn) {
+            ++counters_.packets_discarded_duplicate;
+            ++nic_counters_.duplicate_request;
+            ++counters_.acks;
+            ++nic_counters_.tx_packets_phy;
+            nic_counters_.tx_bytes_phy += kAckWireBytes;
+            result.outcome = RnicRxOutcome::DiscardedDuplicate;
+            result.has_reply = true;
+            result.reply_kind = NetworkPacketKind::Ack;
+            result.reply_psn = qp.expected_psn == 0 ? 0 : qp.expected_psn - 1;
+            result.reply_wire_bytes = kAckWireBytes;
+            return result;
+        }
+
+        ++counters_.packets_discarded_sequence;
+        result.outcome = RnicRxOutcome::DiscardedOutOfSequence;
+        if (!qp.in_recovery
+            || packet.kind == NetworkPacketKind::Retransmission) {
+            qp.in_recovery = true;
+            ++nic_counters_.out_of_sequence;
+            ++counters_.naks;
+            ++nic_counters_.tx_packets_phy;
+            nic_counters_.tx_bytes_phy += kAckWireBytes;
+            result.has_reply = true;
+            result.reply_kind = NetworkPacketKind::Nak;
+            result.reply_psn = qp.expected_psn;
+            result.reply_wire_bytes = kAckWireBytes;
+        }
+        return result;
+    }
+
+    const auto qp_key = std::make_pair(packet.source, packet.qpn);
+    const bool use_write_only =
+        (refine_cfg.flags & kRnicRxRefineWriteOnlyCounter) != 0;
+    const bool use_ack_msn = (refine_cfg.flags & kRnicRxRefineAckMsn) != 0;
+    const bool use_coalesce =
+        (refine_cfg.flags & kRnicRxRefineAckCoalescing) != 0;
+    const bool use_rq_rnr = (refine_cfg.flags & kRnicRxRefineRqRnr) != 0;
+
     if (packet.psn == qp.expected_psn) {
+        bool rnr_rejected = false;
+        bool emit_immediate_ack = true;
+        bool flushed_prior_pending = false;
+        std::uint32_t reply_psn = packet.psn;
+        std::uint32_t reply_msn = 0;
+
+        {
+            std::lock_guard<std::mutex> lock(rxExtMutex());
+            RxPipelineExtensionState& ext = rxExtMap()[this];
+            RxQpExtState& qpe = ext.qps[qp_key];
+
+            const bool needs_rq_now = use_rq_rnr
+                && ((roce_opcode == kRocev2OpcodeSend
+                     || roce_opcode == kRocev2OpcodeSendWithImm)
+                        ? !qpe.rq_bound_in_flight
+                        : (roce_opcode == kRocev2OpcodeRdmaWriteWithImm
+                           && packet.last_of_message));
+            if (needs_rq_now) {
+                std::uint64_t& avail = ext.rq_credits[packet.qpn];
+                if (avail == 0) {
+                    rnr_rejected = true;
+                    qpe.rnr_waiting = true;
+                    if (qpe.has_pending_ack) {
+                        RnicRxExtendedVerdict pending_reply;
+                        pending_reply.base.outcome = RnicRxOutcome::Delivered;
+                        pending_reply.base.has_reply = true;
+                        pending_reply.base.reply_kind = NetworkPacketKind::Ack;
+                        pending_reply.base.reply_psn = qpe.pending_ack_psn;
+                        pending_reply.base.reply_wire_bytes = kAckWireBytes;
+                        pending_reply.base.ingress_occupancy_bytes =
+                            occupancy_bytes_;
+                        pending_reply.reply_msn =
+                            use_ack_msn ? qpe.pending_ack_msn : 0u;
+                        pending_reply.reply_departed_at_ps = now_ps;
+                        ext.deferred_replies.push_back(pending_reply);
+                        qpe.has_pending_ack = false;
+                        qpe.pending_ack_run = 0;
+                        flushed_prior_pending = true;
+                    }
+                    reply_psn = qp.expected_psn;
+                    reply_msn = use_ack_msn ? qpe.msn : 0u;
+                } else {
+                    --avail;
+                    if (!packet.last_of_message) {
+                        qpe.rq_bound_in_flight = true;
+                    }
+                }
+            }
+
+            if (!rnr_rejected) {
+                qpe.rnr_waiting = false;
+                if (packet.last_of_message) {
+                    qpe.rq_bound_in_flight = false;
+                    qpe.msn = (qpe.msn + 1u) & kAethMsnMask;
+                }
+                reply_msn = use_ack_msn ? qpe.msn : 0u;
+                if (use_coalesce) {
+                    if (!qpe.has_pending_ack) {
+                        qpe.has_pending_ack = true;
+                        qpe.pending_ack_psn = packet.psn;
+                        qpe.pending_ack_msn = qpe.msn;
+                        qpe.pending_ack_run = 1u;
+                        if (refine_cfg.ack_hold_ps
+                            > std::numeric_limits<Picoseconds>::max()
+                                - now_ps) {
+                            throw std::overflow_error(
+                                "RNIC ACK coalescing hold timestamp overflow");
+                        }
+                        qpe.pending_ack_depart_ps =
+                            now_ps + refine_cfg.ack_hold_ps;
+                    } else {
+                        qpe.pending_ack_psn = packet.psn;
+                        qpe.pending_ack_msn = qpe.msn;
+                        ++qpe.pending_ack_run;
+                    }
+                    if (qpe.pending_ack_run
+                            >= refine_cfg.ack_coalesce_max_packets
+                        || refine_cfg.ack_hold_ps == 0) {
+                        reply_psn = qpe.pending_ack_psn;
+                        reply_msn = use_ack_msn ? qpe.pending_ack_msn : 0u;
+                        qpe.has_pending_ack = false;
+                        qpe.pending_ack_run = 0;
+                        emit_immediate_ack = true;
+                    } else {
+                        emit_immediate_ack = false;
+                    }
+                }
+            }
+
+            if (ext.call_ctx.active) {
+                ext.call_ctx.verdict.rnr_rejected = rnr_rejected;
+                ext.call_ctx.verdict.reply_msn =
+                    (rnr_rejected || emit_immediate_ack) ? reply_msn : 0u;
+                ext.call_ctx.verdict.reply_departed_at_ps =
+                    (rnr_rejected || emit_immediate_ack) ? now_ps : 0;
+            }
+        }
+
+        if (flushed_prior_pending) {
+            ++counters_.acks;
+            ++nic_counters_.tx_packets_phy;
+            nic_counters_.tx_bytes_phy += kAckWireBytes;
+        }
+
+        if (rnr_rejected) {
+            ++counters_.packets_discarded_sequence;
+            ++counters_.naks;
+            ++nic_counters_.tx_packets_phy;
+            nic_counters_.tx_bytes_phy += kAckWireBytes;
+            result.outcome = RnicRxOutcome::DiscardedOutOfSequence;
+            result.has_reply = true;
+            result.reply_kind = NetworkPacketKind::Nak;
+            result.reply_psn = reply_psn;
+            result.reply_wire_bytes = kAckWireBytes;
+            return result;
+        }
+
         ++qp.expected_psn;
         qp.in_recovery = false;
         ++counters_.packets_delivered;
         counters_.payload_bytes_delivered += packet.payload_bytes;
-        if (packet.last_of_message) {
+        if (packet.last_of_message
+            && (!use_write_only || isWriteCompletionOpcode(roce_opcode))) {
             ++nic_counters_.rx_write_requests;
         }
-        ++counters_.acks;
-        ++nic_counters_.tx_packets_phy;
-        nic_counters_.tx_bytes_phy += kAckWireBytes;
         result.outcome = RnicRxOutcome::Delivered;
-        result.has_reply = true;
-        result.reply_kind = NetworkPacketKind::Ack;
-        result.reply_psn = packet.psn;
-        result.reply_wire_bytes = kAckWireBytes;
+        if (emit_immediate_ack) {
+            ++counters_.acks;
+            ++nic_counters_.tx_packets_phy;
+            nic_counters_.tx_bytes_phy += kAckWireBytes;
+            result.has_reply = true;
+            result.reply_kind = NetworkPacketKind::Ack;
+            result.reply_psn = reply_psn;
+            result.reply_wire_bytes = kAckWireBytes;
+        }
         return result;
     }
 
-    // The bytes stay charged. A packet the responder throws away was still
-    // received, parsed and sequence-checked, so it consumed the ingress
-    // service its bytes were metered for. Refunding it would make go-back-N
-    // free at the receiver and pin the equilibrium goodput to the drain rate,
-    // which is the one thing the measured equilibrium says it is not.
     if (packet.psn < qp.expected_psn) {
+        std::uint32_t reply_msn = 0;
+        {
+            std::lock_guard<std::mutex> lock(rxExtMutex());
+            RxPipelineExtensionState& ext = rxExtMap()[this];
+            RxQpExtState& qpe = ext.qps[qp_key];
+            qpe.has_pending_ack = false;
+            qpe.pending_ack_run = 0;
+            reply_msn = use_ack_msn ? qpe.msn : 0u;
+            if (ext.call_ctx.active) {
+                ext.call_ctx.verdict.reply_msn = reply_msn;
+                ext.call_ctx.verdict.reply_departed_at_ps = now_ps;
+            }
+        }
         ++counters_.packets_discarded_duplicate;
         ++nic_counters_.duplicate_request;
         ++counters_.acks;
@@ -475,15 +951,49 @@ RnicRxResult RnicRxPipeline::onPacket(
         return result;
     }
 
+    bool suppress_for_rnr_tail = false;
+    bool flushed_prior_pending = false;
+    std::uint32_t reply_msn = 0;
+    {
+        std::lock_guard<std::mutex> lock(rxExtMutex());
+        RxPipelineExtensionState& ext = rxExtMap()[this];
+        RxQpExtState& qpe = ext.qps[qp_key];
+        if (qpe.rnr_waiting && packet_index > 0) {
+            suppress_for_rnr_tail = true;
+        } else if (qpe.has_pending_ack) {
+            RnicRxExtendedVerdict pending_reply;
+            pending_reply.base.outcome = RnicRxOutcome::Delivered;
+            pending_reply.base.has_reply = true;
+            pending_reply.base.reply_kind = NetworkPacketKind::Ack;
+            pending_reply.base.reply_psn = qpe.pending_ack_psn;
+            pending_reply.base.reply_wire_bytes = kAckWireBytes;
+            pending_reply.base.ingress_occupancy_bytes = occupancy_bytes_;
+            pending_reply.reply_msn = use_ack_msn ? qpe.pending_ack_msn : 0u;
+            pending_reply.reply_departed_at_ps = now_ps;
+            ext.deferred_replies.push_back(pending_reply);
+            qpe.has_pending_ack = false;
+            qpe.pending_ack_run = 0;
+            flushed_prior_pending = true;
+        }
+        reply_msn = use_ack_msn ? qpe.msn : 0u;
+        if (ext.call_ctx.active && !suppress_for_rnr_tail
+            && (!qp.in_recovery
+                || packet.kind == NetworkPacketKind::Retransmission)) {
+            ext.call_ctx.verdict.reply_msn = reply_msn;
+            ext.call_ctx.verdict.reply_departed_at_ps = now_ps;
+        }
+    }
+    if (flushed_prior_pending) {
+        ++counters_.acks;
+        ++nic_counters_.tx_packets_phy;
+        nic_counters_.tx_bytes_phy += kAckWireBytes;
+    }
+
     ++counters_.packets_discarded_sequence;
     result.outcome = RnicRxOutcome::DiscardedOutOfSequence;
-    // One NAK per recovery epoch, which is why the responder's out-of-sequence
-    // count and the requester's sequence-error count track each other one for
-    // one across a run. A retransmission that is still out of sequence opens a
-    // new epoch: it says the replay itself did not survive, and without a
-    // second NAK the connection would sit on the requester's timer instead.
-    if (!qp.in_recovery
-        || packet.kind == NetworkPacketKind::Retransmission) {
+    if (!suppress_for_rnr_tail
+        && (!qp.in_recovery
+            || packet.kind == NetworkPacketKind::Retransmission)) {
         qp.in_recovery = true;
         ++nic_counters_.out_of_sequence;
         ++counters_.naks;

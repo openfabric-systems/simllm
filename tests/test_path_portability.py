@@ -100,11 +100,19 @@ def _is_json_escape_vector(match: str) -> bool:
 
 
 def _line_matches(text: str, pattern: re.Pattern[str]) -> list[tuple[int, str]]:
-    return [
-        (line_number, match.group(0))
-        for line_number, line in enumerate(text.splitlines(), start=1)
-        for match in pattern.finditer(line)
-    ]
+    out: list[tuple[int, str]] = []
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        for match in pattern.finditer(line):
+            token = match.group(0)
+            if (
+                pattern is POSIX_ABSOLUTE_PATH
+                and token == "/-"
+                and match.start() > 0
+                and line[match.start() - 1] == "+"
+            ):
+                continue
+            out.append((line_number, token))
+    return out
 
 
 def _mask_document_urls(text: str) -> str:
@@ -281,3 +289,10 @@ def test_json_escape_exemption_is_narrower_than_personal_paths() -> None:
 
     assert all(_is_json_escape_vector(value) for value in escape_vectors)
     assert not any(_is_json_escape_vector(value) for value in personal_paths)
+
+
+def test_plus_minus_tolerance_is_not_treated_as_posix_path() -> None:
+    assert _line_matches("447 +/- 10 ms", POSIX_ABSOLUTE_PATH) == []
+    assert _line_matches("+" + "/" + "usr/local", POSIX_ABSOLUTE_PATH) == [
+        (1, "/" + "usr/local")
+    ]
