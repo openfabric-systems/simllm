@@ -1,0 +1,327 @@
+{
+  "schema": "simllm-fixed-cost-arm-isolation-expectations-v1",
+  "study_id": "fixed_cost_arm_isolation_v1",
+  "tasks": ["TRAF-38", "TRAF-49", "TRAF-99"],
+  "calibration_claim": false,
+  "locked_files_lf_sha256": {
+    "simllm/backends/htsim_rnic.py": "ff4ed6567194201b118afd73ce22e141d4bea366c89c549667d998ef22b0c9b7",
+    "simllm/backends/step_lowerer.py": "70ff5a4a4bd3238c88d1ec39267f4dd7d93292724dab693d8d21b27d822163cd",
+    "simllm/deploy/planning_extensions.py": "16792ecfc83128dad418a2ef439db34a82f0284fc582300f41ada46dacf9df32",
+    "simllm/goal/compose.py": "35cdf6b05594436628534c165e1d450a1f5719dc024fe4accafe709ab2a1a1a1",
+    "simllm/goal/emitter.py": "51eeb3d85bfab10f48981a9ab4c952b9a99428791daf0c5d7dcf8f14bd56f30a",
+    "simllm/placement/declared.py": "f67be5ec151dc29d71bed198e053c73fd31ee79d012288c9ea412d7532e71589",
+    "simllm/placement/mapper.py": "55f51c5e86a8491c95c256dfa17f48d87a239630ead0b36394a397b8a738b2ad",
+    "simllm/traffic/collective_form.py": "09dbfc78641cd8669052aa7c5c994755d1d92f8c5914ac8f6ce1af6756a80532",
+    "simllm/traffic/collective_plan.py": "084d09d52c06ef253108e5b016573e887aa8d2f5ded26a56e3c64ad36be3a115",
+    "simllm/traffic/execution_goal.py": "045564a1dd359fbc85bcb25122c70d5703405ff38019546f2d89b83e2e2846eb",
+    "simllm/traffic/locality.py": "879c803fe1b664267429778acfb47144f53c7736ab55fc9c4354e592f4c6ec38",
+    "simllm/traffic/patterns.py": "e01a4391bc0d40f93f8031fa7b8baf8ecce404cdcc592af8a7827b3fc0221616",
+    "simllm/traffic/step_comm.py": "7a42062e92b71c6d181ed839302f311a349f9feefaf29b445219c562e10a5bbc"
+  },
+  "fatal_guards": ["G1", "G2", "G3"],
+  "workload": {
+    "num_layers": 2,
+    "hidden_size": 4096,
+    "dtype_bytes": 2,
+    "layer_calc_ns": 10000,
+    "num_experts": 16,
+    "top_k": 2,
+    "tokens": {"prefill": 24, "decode": 1},
+    "link_rates_gbps": [100, 400],
+    "nvlink_bytes_per_second": [450000000000, 900000000000],
+    "fitted_bytes_per_second": 70027079100,
+    "profiles": ["rnic-nn-fluid", "rnic-nn"],
+    "propagation_ps_per_round": 2000000,
+    "all_to_all_rounding_ps": 3
+  },
+  "placements": {
+    "one-node-tp8": {"tp": 8, "dp": 1, "gpus_per_node": 8},
+    "two-nodes-tp8": {"tp": 8, "dp": 1, "gpus_per_node": 4},
+    "eight-nodes-tp8": {"tp": 8, "dp": 1, "gpus_per_node": 1},
+    "engine-per-node": {"tp": 4, "dp": 2, "gpus_per_node": 4},
+    "two-nodes-tp4": {"tp": 4, "dp": 1, "gpus_per_node": 2},
+    "four-nodes-tp4": {"tp": 4, "dp": 1, "gpus_per_node": 1},
+    "two-nodes-tp2": {"tp": 2, "dp": 1, "gpus_per_node": 1}
+  },
+  "isolation": {
+    "cells": [
+      {"placement": "one-node-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 23080000, "local_ps": 3080000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 21568000, "local_ps": 1568000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 23080000, "local_ps": 3080000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 21568000, "local_ps": 1568000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 20168000, "local_ps": 168000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 20112000, "local_ps": 112000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 20168000, "local_ps": 168000, "fabric_ps": 0},
+      {"placement": "one-node-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 20112000, "local_ps": 112000, "fabric_ps": 0},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 242100480, "local_ps": 3080000, "fabric_ps": 222100480},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 242100480, "local_ps": 1568000, "fabric_ps": 222100480},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 159525120, "local_ps": 3080000, "fabric_ps": 139525120},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 159525120, "local_ps": 1568000, "fabric_ps": 139525120},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 262457600, "local_ps": 3080000, "fabric_ps": 242457600},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 262457600, "local_ps": 1568000, "fabric_ps": 242457600},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 164614400, "local_ps": 3080000, "fabric_ps": 144614400},
+      {"placement": "two-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 164614400, "local_ps": 1568000, "fabric_ps": 144614400},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 136587520, "local_ps": 168000, "fabric_ps": 116587520},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 136587520, "local_ps": 112000, "fabric_ps": 116587520},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 133146880, "local_ps": 168000, "fabric_ps": 113146880},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 133146880, "local_ps": 112000, "fabric_ps": 113146880},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 155511040, "local_ps": 168000, "fabric_ps": 135511040},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 155511040, "local_ps": 112000, "fabric_ps": 135511040},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 137877760, "local_ps": 168000, "fabric_ps": 117877760},
+      {"placement": "two-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 137877760, "local_ps": 112000, "fabric_ps": 117877760},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 242100480, "local_ps": 0, "fabric_ps": 222100480},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 242100480, "local_ps": 0, "fabric_ps": 222100480},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 159525120, "local_ps": 0, "fabric_ps": 139525120},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 159525120, "local_ps": 0, "fabric_ps": 139525120},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 262457600, "local_ps": 0, "fabric_ps": 242457600},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 262457600, "local_ps": 0, "fabric_ps": 242457600},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 164614400, "local_ps": 0, "fabric_ps": 144614400},
+      {"placement": "eight-nodes-tp8", "phase": "prefill", "network": "rnic-nn", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 164614400, "local_ps": 0, "fabric_ps": 144614400},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 136587520, "local_ps": 0, "fabric_ps": 116587520},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 136587520, "local_ps": 0, "fabric_ps": 116587520},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 133146880, "local_ps": 0, "fabric_ps": 113146880},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 133146880, "local_ps": 0, "fabric_ps": 113146880},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 155511040, "local_ps": 0, "fabric_ps": 135511040},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 155511040, "local_ps": 0, "fabric_ps": 135511040},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 137877760, "local_ps": 0, "fabric_ps": 117877760},
+      {"placement": "eight-nodes-tp8", "phase": "decode", "network": "rnic-nn", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 137877760, "local_ps": 0, "fabric_ps": 117877760},
+      {"placement": "engine-per-node", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 92234560, "local_ps": 2632000, "fabric_ps": 70914560},
+      {"placement": "engine-per-node", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 91574560, "local_ps": 1316000, "fabric_ps": 70914560},
+      {"placement": "engine-per-node", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 45048640, "local_ps": 2632000, "fabric_ps": 23728640},
+      {"placement": "engine-per-node", "phase": "prefill", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 44388640, "local_ps": 1316000, "fabric_ps": 23728640},
+      {"placement": "engine-per-node", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 450000000000, "off_step_ps": 30681440, "local_ps": 116000, "fabric_ps": 10621440},
+      {"placement": "engine-per-node", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 100, "nvlink": 900000000000, "off_step_ps": 30657440, "local_ps": 64000, "fabric_ps": 10621440},
+      {"placement": "engine-per-node", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 450000000000, "off_step_ps": 28715360, "local_ps": 116000, "fabric_ps": 8655360},
+      {"placement": "engine-per-node", "phase": "decode", "network": "rnic-nn-fluid", "gbps": 400, "nvlink": 900000000000, "off_step_ps": 28691360, "local_ps": 64000, "fabric_ps": 8655360}
+    ],
+    "arm_adds_ps": {
+      "one-node-tp8": {
+        "intra-node-fixed-cost-v1": {"lower": 0, "upper": 120512116},
+        "cross-node-fixed-cost-provisional-v1": {"lower": 120512116, "upper": 197951156}
+      },
+      "two-nodes-tp8": {
+        "intra-node-fixed-cost-v1": {"lower": 0, "upper": 120512116},
+        "cross-node-fixed-cost-provisional-v1": {"lower": 120512116, "upper": 197951156}
+      },
+      "eight-nodes-tp8": {
+        "intra-node-fixed-cost-v1": {"lower": 0, "upper": 120512116},
+        "cross-node-fixed-cost-provisional-v1": {"lower": 120512116, "upper": 197951156}
+      },
+      "engine-per-node": {
+        "intra-node-fixed-cost-v1": {"lower": 0, "upper": 152002450},
+        "cross-node-fixed-cost-provisional-v1": {"lower": 152002450, "upper": 246035570}
+      }
+    }
+  },
+  "coupled": {
+    "one-node-tp8": {
+      "prefill": {"local_ps": 19656000, "rate_adds_ps": 16576000},
+      "decode": {"local_ps": 840000, "rate_adds_ps": 672000}
+    },
+    "two-nodes-tp8": {
+      "prefill": {"local_ps": 19656000, "rate_adds_ps": 0},
+      "decode": {"local_ps": 840000, "rate_adds_ps": 0}
+    },
+    "eight-nodes-tp8": {
+      "prefill": {"local_ps": 0, "rate_adds_ps": 0},
+      "decode": {"local_ps": 0, "rate_adds_ps": 0}
+    },
+    "engine-per-node": {
+      "prefill": {"local_ps": 16848000, "rate_adds_ps": 7104000},
+      "decode": {"local_ps": 712000, "rate_adds_ps": 300000}
+    }
+  },
+  "propagation": {
+    "booked": {
+      "eight-nodes-tp8": {
+        "collectives": [
+          {"collective": "all-reduce", "width": 8, "rounds": 14, "local_bytes_per_round": 0, "fabric_bytes_per_round": 24576, "per_layer": 2, "booked_per_round_ps": 28000000, "booked_per_collective_ps": 2000000}
+        ]
+      },
+      "two-nodes-tp8": {
+        "collectives": [
+          {"collective": "all-reduce", "width": 8, "rounds": 14, "local_bytes_per_round": 24576, "fabric_bytes_per_round": 24576, "per_layer": 2, "booked_per_round_ps": 28000000, "booked_per_collective_ps": 2000000}
+        ]
+      },
+      "four-nodes-tp4": {
+        "collectives": [
+          {"collective": "all-reduce", "width": 4, "rounds": 6, "local_bytes_per_round": 0, "fabric_bytes_per_round": 49152, "per_layer": 2, "booked_per_round_ps": 12000000, "booked_per_collective_ps": 2000000}
+        ]
+      },
+      "two-nodes-tp4": {
+        "collectives": [
+          {"collective": "all-reduce", "width": 4, "rounds": 6, "local_bytes_per_round": 49152, "fabric_bytes_per_round": 49152, "per_layer": 2, "booked_per_round_ps": 12000000, "booked_per_collective_ps": 2000000}
+        ]
+      },
+      "two-nodes-tp2": {
+        "collectives": [
+          {"collective": "all-reduce", "width": 2, "rounds": 2, "local_bytes_per_round": 0, "fabric_bytes_per_round": 98304, "per_layer": 2, "booked_per_round_ps": 4000000, "booked_per_collective_ps": 2000000}
+        ]
+      },
+      "engine-per-node": {
+        "collectives": [
+          {"collective": "all-reduce", "width": 4, "rounds": 6, "local_bytes_per_round": 49152, "fabric_bytes_per_round": 0, "per_layer": 1, "booked_per_round_ps": 0, "booked_per_collective_ps": 0},
+          {"collective": "all-to-allv", "width": 8, "rounds": 1, "local_bytes_per_round": 147456, "fabric_bytes_per_round": 196608, "per_layer": 2, "booked_per_round_ps": 2000000, "booked_per_collective_ps": 2000000}
+        ]
+      }
+    },
+    "deduplicated_ring": {
+      "local": {
+        "2": {
+          "intercept_ps": 10722112,
+          "rounds": 2,
+          "network_ps": 4000000,
+          "surcharge_per_round_ps": 7487792,
+          "total_per_round_ps": 11487792,
+          "surcharge_per_collective_ps": 8722112,
+          "total_per_collective_ps": 12722112
+        },
+        "4": {
+          "intercept_ps": 15745167,
+          "rounds": 6,
+          "network_ps": 12000000,
+          "surcharge_per_round_ps": 6042207,
+          "total_per_round_ps": 18042207,
+          "surcharge_per_collective_ps": 13745167,
+          "total_per_collective_ps": 25745167
+        },
+        "8": {
+          "intercept_ps": 30128029,
+          "rounds": 14,
+          "network_ps": 28000000,
+          "surcharge_per_round_ps": 7487789,
+          "total_per_round_ps": 35487789,
+          "surcharge_per_collective_ps": 28128029,
+          "total_per_collective_ps": 56128029
+        }
+      },
+      "provisional": {
+        "2": {
+          "intercept_ps": 13487792,
+          "rounds": 2,
+          "network_ps": 4000000,
+          "surcharge_per_round_ps": 9487792,
+          "total_per_round_ps": 13487792,
+          "surcharge_per_collective_ps": 11487792,
+          "total_per_collective_ps": 15487792
+        },
+        "4": {
+          "intercept_ps": 24042207,
+          "rounds": 6,
+          "network_ps": 12000000,
+          "surcharge_per_round_ps": 12042207,
+          "total_per_round_ps": 24042207,
+          "surcharge_per_collective_ps": 22042207,
+          "total_per_collective_ps": 34042207
+        },
+        "8": {
+          "intercept_ps": 49487789,
+          "rounds": 14,
+          "network_ps": 28000000,
+          "surcharge_per_round_ps": 21487789,
+          "total_per_round_ps": 49487789,
+          "surcharge_per_collective_ps": 47487789,
+          "total_per_collective_ps": 75487789
+        }
+      },
+      "socket": {
+        "2": {
+          "intercept_ps": 40140799,
+          "rounds": 2,
+          "network_ps": 4000000,
+          "surcharge_per_round_ps": 36140799,
+          "total_per_round_ps": 40140799,
+          "surcharge_per_collective_ps": 38140799,
+          "total_per_collective_ps": 42140799
+        }
+      }
+    },
+    "provisional_band_low_edge_ps": {"2": 11487792, "4": 18042207, "8": 35487789},
+    "deduplicated_steps_400g_fluid_ps": {
+      "eight-nodes-tp8": {
+        "off_step_ps": 159525120,
+        "per_round": {"lower": 189476276, "upper": 245476276},
+        "per_collective": {"lower": 272037236, "upper": 349476276}
+      },
+      "two-nodes-tp8": {
+        "off_step_ps": 159525120,
+        "per_round": {"lower": 189476276, "upper": 245476276},
+        "per_collective": {"lower": 272037236, "upper": 349476276}
+      },
+      "four-nodes-tp4": {
+        "off_step_ps": 91592960,
+        "per_round": {"lower": 115761788, "upper": 139761788},
+        "per_collective": {"lower": 146573628, "upper": 179761788}
+      },
+      "two-nodes-tp2": {
+        "off_step_ps": 51728640,
+        "per_round": {"lower": 81679808, "upper": 89679808},
+        "per_collective": {"lower": 86617088, "upper": 97679808}
+      },
+      "engine-per-node": {
+        "off_step_ps": 45048640,
+        "per_round": {"lower": 189051090, "upper": 283084210},
+        "per_collective": {"lower": 189051090, "upper": 283084210}
+      }
+    },
+    "measured_8_byte_all_reduce": {
+      "measured_ps": 40140799,
+      "simulated_ps_400g": {"rnic-nn-fluid": 40140959, "rnic-nn": 40309919}
+    }
+  },
+  "envelopes": {
+    "intra-node-fixed-cost-v1": {
+      "bracket_ps": {"2": [0, 10722112], "4": [0, 15745167], "8": [0, 30128029]},
+      "realized_bracket_ps": {"2": [2000000, 12722112], "4": [2000000, 17745167], "8": [2000000, 32128029]}
+    },
+    "cross-node-fixed-cost-provisional-v1": {
+      "bracket_ps": {"2": [10722112, 13487792], "4": [15745167, 24042207], "8": [30128029, 49487789]},
+      "realized_bracket_ps": {"2": [12722112, 15487792], "4": [17745167, 26042207], "8": [32128029, 51487789]}
+    },
+    "cross-node-fixed-cost-measured-v1": {
+      "lower_profile": "b200-nccl-2.27-cross-node-provisional-v1",
+      "upper_profile": "a100-nccl-2.31-cross-node-socket-v1",
+      "participant_counts": [2],
+      "source_payload_bytes": [8, 262144],
+      "bracket_ps": {"2": [13487792, 40140799]},
+      "realized_bracket_ps": {"2": [15487792, 42140799]},
+      "realized_bracket_of_a_ring_ps": {"2": [17487792, 44140799]},
+      "step_ps": {
+        "rnic-nn-fluid": {
+          "100": {
+            "off": 98914560,
+            "lower": 152865728,
+            "upper": 259477756,
+            "lower_deduplicated_per_round": 136865728,
+            "upper_deduplicated_per_round": 243477756
+          },
+          "400": {
+            "off": 51728640,
+            "lower": 105679808,
+            "upper": 212291836,
+            "lower_deduplicated_per_round": 89679808,
+            "upper_deduplicated_per_round": 196291836
+          }
+        },
+        "rnic-nn": {
+          "100": {
+            "off": 102560000,
+            "lower": 156511168,
+            "upper": 263123196,
+            "lower_deduplicated_per_round": 140511168,
+            "upper_deduplicated_per_round": 247123196
+          },
+          "400": {
+            "off": 52640000,
+            "lower": 106591168,
+            "upper": 213203196,
+            "lower_deduplicated_per_round": 90591168,
+            "upper_deduplicated_per_round": 197203196
+          }
+        }
+      }
+    }
+  },
+  "behavioral_relations": ["B1", "B2", "B3", "B4", "B5"],
+  "refusal_controls": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"]
+}
