@@ -13,8 +13,6 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
-from simllm.backends.rnic_observations import TIER_A_DMA_OBSERVATION_SCHEMA
-
 from simllm.backends import (
     ComposedRnicDmaObservations,
     ComposedRnicSession,
@@ -25,6 +23,7 @@ from simllm.backends import (
     HtsimStepSinkConfig,
     find_htsim_rnic,
 )
+from simllm.backends.composed_rnic import TIER_A_DMA_OBSERVATION_SCHEMA
 from simllm.backends.cosim_htsim import (
     HtsimCosimBackend,
     HtsimCosimSessionConfig,
