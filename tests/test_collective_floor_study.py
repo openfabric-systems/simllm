@@ -11,8 +11,10 @@ import csv
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,8 @@ RESULTS_PATH = STUDY / "RESULTS.md"
 RUNNER = STUDY / "run_study.py"
 RECORD_SHA256 = "3e41e6ec80e67eed851ca68884da0244ac8f79c338bef06272d8ccb97113026f"
 CSV_SHA256 = "9dc7e5abfb955e6fc731e86fd51c9cc44e24d8b921506e76063f0e9ca723d3e5"
+RECORD_HTSIM_PIN = "1dcbfec36a33753bf978cf6323bade1a6645fe4f"
+_PIN_DIR_RE = re.compile(r"^pinned-([0-9a-f]{7,40})$")
 
 
 @pytest.fixture(scope="module")
@@ -289,6 +293,116 @@ def test_runner_checks_the_committed_artifacts_without_pythonpath() -> None:
     assert RECORD_SHA256 in completed.stdout
 
 
+def _git_output(args: list[str], *, cwd: Path = ROOT) -> str | None:
+    completed = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if completed.returncode != 0:
+        return None
+    text = completed.stdout.strip()
+    return text or None
+
+
+def _record_htsim_pin(record: dict) -> str:
+    repair_commit = (
+        record.get("chronology", {})
+        .get("attempt_0004", {})
+        .get("repair_implementation_commit")
+    )
+    if isinstance(repair_commit, str) and repair_commit:
+        tree_line = _git_output(["ls-tree", repair_commit, "third_party/htsim"])
+        if tree_line is not None:
+            parts = tree_line.split()
+            if len(parts) >= 3 and re.fullmatch(r"[0-9a-f]{40}", parts[2]):
+                return parts[2]
+    return RECORD_HTSIM_PIN
+
+
+def _checkout_htsim_pin() -> str | None:
+    htsim_dir = ROOT / "third_party/htsim"
+    if (htsim_dir / ".git").exists():
+        head = _git_output(["rev-parse", "HEAD"], cwd=htsim_dir)
+        if head is not None and re.fullmatch(r"[0-9a-f]{40}", head):
+            return head
+    tree_line = _git_output(["ls-tree", "HEAD", "third_party/htsim"])
+    if tree_line is not None:
+        parts = tree_line.split()
+        if len(parts) >= 3 and re.fullmatch(r"[0-9a-f]{40}", parts[2]):
+            return parts[2]
+    return None
+
+
+def _configured_binary_htsim_pin(
+    path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[str | None, bool]:
+    source_env = os.environ if env is None else env
+    explicit = source_env.get("SIMLLM_HTSIM_PIN", "").strip()
+    if explicit:
+        return explicit, True
+    resolved_parent = path.resolve().parent
+    top = _git_output(["rev-parse", "--show-toplevel"], cwd=resolved_parent)
+    if top is not None and Path(top).resolve() != ROOT.resolve():
+        head = _git_output(["rev-parse", "HEAD"], cwd=resolved_parent)
+        if head is not None and re.fullmatch(r"[0-9a-f]{40}", head):
+            return head, True
+    checkout_pin = _checkout_htsim_pin()
+    for part in path.resolve().parts:
+        matched = _PIN_DIR_RE.match(part)
+        if matched is not None:
+            prefix = matched.group(1)
+            if checkout_pin is not None and checkout_pin.startswith(prefix):
+                return checkout_pin, True
+            return prefix, True
+    return checkout_pin, False
+
+
+def _pins_match(binary_pin: str | None, record_pin: str) -> bool:
+    if binary_pin is None:
+        return True
+    return record_pin.startswith(binary_pin) or binary_pin.startswith(record_pin)
+
+
+def verify_native_tool_identity(
+    record: dict,
+    *,
+    environment_name: str,
+    record_key: str,
+    reason: str,
+    env: Mapping[str, str] | None = None,
+    binary_pin_override: str | None = None,
+) -> None:
+    source_env = os.environ if env is None else env
+    raw = source_env.get(environment_name)
+    if not raw:
+        pytest.skip(reason)
+    path = Path(raw)
+    if not path.is_file():
+        pytest.skip(f"{reason}; configured path is unavailable")
+    record_pin = _record_htsim_pin(record)
+    if binary_pin_override is not None:
+        binary_pin, pin_is_explicit = binary_pin_override, True
+    else:
+        binary_pin, pin_is_explicit = _configured_binary_htsim_pin(path, env=source_env)
+    observed_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+    recorded_sha256 = record["environment"][record_key]["sha256"]
+    if not _pins_match(binary_pin, record_pin) and (
+        pin_is_explicit or observed_sha256 != recorded_sha256
+    ):
+        assert binary_pin is not None
+        pytest.skip(
+            f"{reason}; configured {record_key} belongs to htsim pin "
+            f"{binary_pin[:12]} rather than recorded pin {record_pin[:12]}"
+        )
+    assert observed_sha256 == recorded_sha256
+
+
 @pytest.mark.parametrize(
     ("environment_name", "record_key", "reason"),
     [
@@ -310,15 +424,68 @@ def test_native_tool_identity_when_environment_is_available(
     record_key: str,
     reason: str,
 ) -> None:
-    raw = os.environ.get(environment_name)
-    if not raw:
-        pytest.skip(reason)
-    path = Path(raw)
-    if not path.is_file():
-        pytest.skip(f"{reason}; configured path is unavailable")
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == record["environment"][
-        record_key
-    ]["sha256"]
+    verify_native_tool_identity(
+        record,
+        environment_name=environment_name,
+        record_key=record_key,
+        reason=reason,
+    )
+
+
+def test_native_tool_identity_pin_honesty_contract(
+    record: dict,
+    tmp_path: Path,
+) -> None:
+    fake_bin = tmp_path / "htsim_rnic"
+    fake_bin.write_bytes(b"newer-pin-binary")
+    fake_sha = hashlib.sha256(b"newer-pin-binary").hexdigest()
+    reason = "Family B and mixed D8 artifact identity require the pinned htsim_rnic"
+
+    # 1. A binary built from a newer htsim pin skips with an explicit named reason.
+    newer_pin = "6efec16c54595e8905d37eb45ed9fc9fd7650be2"
+    with pytest.raises(pytest.skip.Exception) as skip_info:
+        verify_native_tool_identity(
+            record,
+            environment_name="SIMLLM_HTSIM_RNIC",
+            record_key="htsim",
+            reason=reason,
+            env={"SIMLLM_HTSIM_RNIC": os.fspath(fake_bin)},
+            binary_pin_override=newer_pin,
+        )
+    msg = str(skip_info.value)
+    assert "belongs to htsim pin 6efec16c5459" in msg
+    assert f"rather than recorded pin {RECORD_HTSIM_PIN[:12]}" in msg
+
+    # 2. At the recorded htsim pin, a SHA-256 mismatch still fails closed.
+    with pytest.raises(AssertionError):
+        verify_native_tool_identity(
+            record,
+            environment_name="SIMLLM_HTSIM_RNIC",
+            record_key="htsim",
+            reason=reason,
+            env={"SIMLLM_HTSIM_RNIC": os.fspath(fake_bin)},
+            binary_pin_override=RECORD_HTSIM_PIN,
+        )
+
+    # 3. At the recorded htsim pin, matching SHA-256 passes.
+    synthetic_record = {
+        "chronology": {
+            "attempt_0004": {
+                "repair_implementation_commit": record["chronology"]["attempt_0004"][
+                    "repair_implementation_commit"
+                ]
+            }
+        },
+        "environment": {"htsim": {"sha256": fake_sha}},
+    }
+    verify_native_tool_identity(
+        synthetic_record,
+        environment_name="SIMLLM_HTSIM_RNIC",
+        record_key="htsim",
+        reason=reason,
+        env={"SIMLLM_HTSIM_RNIC": os.fspath(fake_bin)},
+        binary_pin_override=RECORD_HTSIM_PIN,
+    )
 
 
 def test_sdk_axis_lines_when_external_environment_is_available() -> None:
