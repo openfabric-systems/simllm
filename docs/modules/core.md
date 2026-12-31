@@ -1007,9 +1007,18 @@ serialized edges. Its 20,392-byte direct diagnostic produced 144 flows and
 completed in 150,838,767 ps and 205,653,487 ps at 1,024 and 2,048 vector
 bytes. The graph-authoritative path completed in 155,702,768 ps and
 215,381,488 ps, for positive graph-minus-direct changes of 4,864,001 ps and
-9,728,001 ps. Unsupported early completion and asynchronous
-destination-local control shapes fail closed under CORE-29 and CORE-30; see
+9,728,001 ps; see
 [the dependency authority results](../../examples/dependency_authority_v1/RESULTS.md).
+CORE-29 and CORE-30 subsequently closed exact early and background GOAL
+completion prefixes across `project_execution_graph_goal`, `HtsimCosimBackend`,
+`HtsimStepSink`, `SessionStepEvidence`, `PeerStepEvidence` and
+`PacketStepBreakdown` (`completion_artifact_count`, rejecting partial
+collectives and mixed foreground-background stages fail closed while keeping
+omitted and full-terminal baselines byte-identical) together with
+participant-local destination readiness on asynchronous `ControlWork` in
+`CoarseDeviceRuntime` (`6/6` fatal guards, `5/5` exact oracles at `0 ps`
+residual, `12/12` behavioral instances, `8/8` refusal controls; see
+[early_completion_and_async_control_v1](../../examples/early_completion_and_async_control_v1/RESULTS.md)).
 The selectable ATLAHS cross-check preserves that sole authority while keeping
 the independently constructed direct-GOAL schedule executable. The all-remote
 comparator inspects all 423 canonical effective edges and reports 94
@@ -1425,6 +1434,18 @@ and virtual-delta `paced` mode while keeping `composition=None` default
 rejections and serialized/independent compatibility baselines byte-identical;
 see [the independent shared composition results](../../examples/independent_shared_composition_v1/RESULTS.md).
 
+CORE-69 is complete. `EngineCancellationAuthority`
+(`simllm-independent-engine-cancellation-v1`, opted into via
+`IndependentCompositionPolicy(allow_pending_cancellation=True)`) resolves
+pending-step `abort_request`, `reset_prefix_cache`, `reset_mm_cache`,
+`reset_encoder_cache`, same-time due-boundary completion races, duplicate or
+late cancellations and step-level failure aborts at most once without early
+`BlockPool` release, leaked native child processes, duplicate completion events
+or retry on partially mutated scheduler state, while keeping default
+`composition=None` and `allow_pending_cancellation=False` rejections and
+serialized/independent baselines byte-identical; see
+[the independent cancellation results](../../examples/independent_engine_cancellation_v1/RESULTS.md).
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): CORE-64 into CORE-66. Both were slices
@@ -1638,18 +1659,6 @@ capture exists.
 
 ### Completeness
 
-- CORE-69 (Completeness; P2; L): support cancellation, reset and recovery
-  while an independent native engine step is pending. CORE-68's initial
-  envelope rejects these operations before they mutate native request or
-  cache ownership; keep that explicit rejection and its serialized off path
-  exact. Define one cancellation authority that resolves the pending receipt,
-  native in-flight reservation, cache references and event exactly once,
-  including same-time completion races and runtime failures. Freeze late
-  cancellation, duplicate cancellation, reset and failure-recovery sweeps;
-  require no early cache release, leaked pending work or duplicate completion
-  through the native request metric path. Do not retry partially mutated
-  scheduler state as recovery. Depends on CORE-68.
-
 - CORE-3 (Completeness; P1; L): widen the KV lifecycle case matrix, sweep and
   reporting surface. The accounting itself has landed: `KvLifecycleLedger`
   consumes all thirteen vocabulary members before resource contention, enforces
@@ -1676,20 +1685,6 @@ capture exists.
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.
-- CORE-29 (Completeness; P2; M): support explicit early and background
-  graph completion boundaries separately from full backend quiescence. The
-  checked GOAL projector currently rejects any completion set other than the
-  full terminal-operation set before writing an artifact. Acceptance must
-  preserve the selected framework completion while later physical work drains,
-  reject a boundary that cannot be represented exactly, and keep the omitted
-  and full-terminal baselines byte- and timing-identical.
-- CORE-30 (Completeness; P2; M): realize participant-local readiness for
-  asynchronous `ControlWork` destination ranks. `CoarseDeviceRuntime` currently
-  rejects this unsupported graph shape before scheduling, while synchronous and
-  supported asynchronous control paths remain accepted. Acceptance must gate
-  each destination on its exact local predecessor frontier, conserve the
-  selected causal timestamp through reporting and completion reduction, and
-  preserve every accepted control byte and timestamp when the path is absent.
 - CORE-32 (Completeness; P2; L): model optional framework or server admission
   control after arrival eligibility, including rejection, rate limits,
   concurrency caps and policy-driven deferral, without duplicating the

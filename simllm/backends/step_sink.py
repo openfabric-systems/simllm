@@ -3218,15 +3218,31 @@ class HtsimStepSink:
             record,
         )
 
-    def _publish(self, simulation: _SimulatedStep, record: StepRecord | None = None) -> StepResult | None:
+    def _publish(
+        self,
+        simulation: _SimulatedStep,
+        record: StepRecord | None = None,
+        *,
+        suppressed_request_ids: frozenset[str] = frozenset(),
+    ) -> StepResult | None:
         try:
-            return self._publish_result(simulation, record)
+            return self._publish_result(
+                simulation,
+                record,
+                suppressed_request_ids=suppressed_request_ids,
+            )
         except Exception:
             if self._peer_runtime is not None:
                 self._peer_runtime.invalidate()
             raise
 
-    def _publish_result(self, simulation: _SimulatedStep, record: StepRecord | None = None) -> StepResult | None:
+    def _publish_result(
+        self,
+        simulation: _SimulatedStep,
+        record: StepRecord | None = None,
+        *,
+        suppressed_request_ids: frozenset[str] = frozenset(),
+    ) -> StepResult | None:
         result = simulation.result
         if simulation.session_evidence is not None:
             simulation.session_evidence.validate_result(result)
@@ -3240,9 +3256,12 @@ class HtsimStepSink:
             if record is None:
                 raise ValueError("request metric reduction requires the consumed StepRecord")
             metrics = self._request_metric_reducer.consume(
-                record, result, simulation.locality_outcome,
+                record,
+                result,
+                simulation.locality_outcome,
                 packet_breakdown=simulation.packet_breakdown,
                 bottleneck_report=simulation.bottleneck_report,
+                suppressed_request_ids=suppressed_request_ids,
             )
             result = replace(result, request_metrics=metrics)
         if simulation.session_evidence is not None:
@@ -3506,16 +3525,36 @@ class HtsimStepSink:
                 "packet collective profile in independent mode requires SharedCollectiveFabricRuntime (CORE-70)"
             )
 
-    def _reducer_state_snapshot(self) -> tuple:
+    def _reducer_state_snapshot(
+        self,
+        *,
+        base_arrivals: dict[str, int] | None = None,
+        submitted_at_ps: int | None = None,
+        scheduled_ids: frozenset[str] = frozenset(),
+    ) -> tuple:
         from simllm.core.value_snapshot import value_snapshot
 
         if self._request_metric_reducer is None:
             return ()
         red = self._request_metric_reducer
+        if base_arrivals is None:
+            arrivals_view = dict(red._arrivals)
+        else:
+            for key, expected_ts in base_arrivals.items():
+                if red._arrivals.get(key) != expected_ts:
+                    return ("corrupted-base-arrivals", dict(red._arrivals))
+            for key, actual_ts in red._arrivals.items():
+                if key not in base_arrivals and (
+                    key in scheduled_ids
+                    or (submitted_at_ps is not None and actual_ts < submitted_at_ps)
+                ):
+                    return ("corrupted-added-arrival", dict(red._arrivals))
+            arrivals_view = dict(base_arrivals)
         return value_snapshot(
             (
-                dict(red._arrivals),
+                arrivals_view,
                 sorted(red._consumed_step_indices),
+                sorted(getattr(red, "_suppressed_requests", ())),
                 red._breakdown_enabled,
                 tuple((k, v.accounted_through_ps, v.token_count) for k, v in red._requests.items()),
             )
@@ -3537,7 +3576,12 @@ class HtsimStepSink:
             return (
                 state_reader(sink),
                 publication_reader(sink),
-                reducer_reader(sink),
+                reducer_reader(
+                    sink,
+                    base_arrivals=payload._submission_arrivals,
+                    submitted_at_ps=payload._submitted_at_ps,
+                    scheduled_ids=payload._scheduled_ids,
+                ),
                 id(sink),
                 id(sink.config),
                 id(sink.config.provider),
@@ -3555,6 +3599,7 @@ class HtsimStepSink:
         shared_fabric: object = None,
         shared_peer: object = None,
         shared_registration: object = None,
+        cancellation_authority: object = None,
         allow_connector_release_drain: bool = False,
     ) -> DynamicDeferredStep:
         """Prepare an incremental shared-resource step without prepricing contention."""
@@ -3572,7 +3617,17 @@ class HtsimStepSink:
             shared_peer.validate_engine(engine_id, self.config.tp_ranks)
         state = self._deferred_state()
         publications = self._deferred_publications()
-        reducer_state = self._reducer_state_snapshot()
+        submission_arrivals = (
+            None
+            if self._request_metric_reducer is None
+            else dict(self._request_metric_reducer._arrivals)
+        )
+        scheduled_ids = frozenset(item.request_id for item in record.scheduled)
+        reducer_state = self._reducer_state_snapshot(
+            base_arrivals=submission_arrivals,
+            submitted_at_ps=record.virtual_time_ps,
+            scheduled_ids=scheduled_ids,
+        )
         record_state = value_snapshot(record)
         bindings = self._deferred_bindings()
         plan = self._plan_step(
@@ -3608,6 +3663,9 @@ class HtsimStepSink:
             shared_fabric=shared_fabric,
             shared_peer=shared_peer,
             shared_registration=shared_registration,
+            cancellation_authority=cancellation_authority,
+            submission_arrivals=submission_arrivals,
+            scheduled_ids=scheduled_ids,
             state=state,
             publications=publications,
             reducer_state=reducer_state,
@@ -3637,7 +3695,11 @@ class HtsimStepSink:
                 result=expected_result,
             )
             dynamic_step.commit_local_registration()
-            published = self._publish(simulation, dynamic_step.record)
+            published = self._publish(
+                simulation,
+                dynamic_step.record,
+                suppressed_request_ids=dynamic_step._suppressed_metric_ids(),
+            )
             if published != expected_result:
                 raise RuntimeError(
                     "dynamic deferred sink changed its owned result during publication"
@@ -3668,6 +3730,9 @@ class DynamicDeferredStep:
         reducer_state: tuple,
         record_state: tuple,
         bindings: tuple,
+        cancellation_authority: object = None,
+        submission_arrivals: dict[str, int] | None = None,
+        scheduled_ids: frozenset[str] = frozenset(),
     ) -> None:
         self.sink = sink
         self.config = sink.config
@@ -3680,6 +3745,9 @@ class DynamicDeferredStep:
         self.shared_fabric = shared_fabric
         self.shared_peer = shared_peer
         self.shared_registration = shared_registration
+        self.cancellation_authority = cancellation_authority
+        self._submission_arrivals = submission_arrivals
+        self._scheduled_ids = scheduled_ids
         self._state = state
         self._publications = publications
         self._reducer_state = reducer_state
@@ -3752,10 +3820,24 @@ class DynamicDeferredStep:
             raise RuntimeError(
                 "deferred sink published or changed outcomes before completion"
             )
-        if self.sink._reducer_state_snapshot() != self._reducer_state:
+        if (
+            self.sink._reducer_state_snapshot(
+                base_arrivals=self._submission_arrivals,
+                submitted_at_ps=self._submitted_at_ps,
+                scheduled_ids=self._scheduled_ids,
+            )
+            != self._reducer_state
+        ):
             raise RuntimeError(
                 "deferred sink request-metric reducer mutated before completion"
             )
+
+    def _suppressed_metric_ids(self) -> frozenset[str]:
+        if self.cancellation_authority is None:
+            return frozenset()
+        return self.cancellation_authority.suppressed_metric_internal_ids(
+            self.engine_id, self.record.step_index
+        )
 
     def start(self, at_ps: int) -> None:
         if self._started:
@@ -3772,6 +3854,21 @@ class DynamicDeferredStep:
             self.on_time_reached(at_ps)
             return
         self._begin_artifact(at_ps)
+        if (
+            self.shared_fabric is None
+            and self.shared_peer is None
+            and self.shared_registration is None
+            and not self._finished
+        ):
+            cursor_ps = at_ps
+            while not self._finished and self._local_timer_ps is not None:
+                cursor_ps = self._local_timer_ps
+                self.on_time_reached(cursor_ps)
+            if self._finished and cursor_ps > at_ps:
+                self._finished = False
+                self._completed_at_ps = None
+                self._phase_state = "local_fast_forwarded"
+                self._local_timer_ps = cursor_ps
 
     def next_local_event_ps(self) -> int | None:
         if self._finished:
@@ -3961,6 +4058,12 @@ class DynamicDeferredStep:
 
     def on_time_reached(self, at_ps: int) -> None:
         if self._finished:
+            return
+        if self._phase_state == "local_fast_forwarded":
+            if self._local_timer_ps is not None and at_ps >= self._local_timer_ps:
+                self._local_timer_ps = None
+                self._finished = True
+                self._completed_at_ps = at_ps
             return
         if self._phase_state == "noncollective":
             if self._local_timer_ps is not None and at_ps >= self._local_timer_ps:
@@ -4173,6 +4276,7 @@ class DynamicDeferredStep:
                 sim.locality_outcome,
                 packet_breakdown=sim.packet_breakdown,
                 bottleneck_report=sim.bottleneck_report,
+                suppressed_request_ids=self._suppressed_metric_ids(),
             )
             expected = replace(raw_result, request_metrics=metrics)
         self._cached_realized = (expected, sim)

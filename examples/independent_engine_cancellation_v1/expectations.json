@@ -1,0 +1,151 @@
+{
+  "as_of_commit": "f1775d08105e45923320ba2bcbec9f21ced804ff",
+  "authority": {
+    "cancellation_authority": "simllm-independent-engine-cancellation-v1",
+    "independent_engine": "simllm-independent-engine-completion-v1",
+    "serialized_engine": "simllm-serialized-engine-service-v1",
+    "shared_collective_fabric": "simllm-shared-collective-fabric-v1",
+    "shared_kv_handoff": "simllm-shared-packet-kv-handoff-v1",
+    "shared_peer_packet": "simllm-shared-peer-packet-v1"
+  },
+  "backend": {
+    "data_header_bytes": 64,
+    "effective_hardware_sha256": "252f6a502fe8f0ced3b8848a924a03f27a53acaa9123eea4b692ef7e71c668ae",
+    "max_events_per_call": 1000000,
+    "max_wire_packet_bytes": 4160,
+    "pcie_submission_ps": 20000000,
+    "policy_context_token": 9001,
+    "profile": "rnic-nn",
+    "propagation_ps": 2000000,
+    "seed": 1,
+    "simulation_budget_ps": 10000000000,
+    "source_commit": "6efec16c54595e8905d37eb45ed9fc9fd7650be2",
+    "wall_timeout_s": 60
+  },
+  "behavioral_families": {
+    "B1_cancellation_timing_and_length_sweep": 4,
+    "B2_inflight_handoff_and_producer_retention_cancellation": 3,
+    "B3_multiseq_selective_cancellation_and_cache_reset": 3,
+    "B4_shared_fabric_dynamic_cancellation_and_recovery": 2
+  },
+  "behavioral_instance_total": 12,
+  "calibration_claim": false,
+  "exact_oracles": {
+    "E1_compatibility_baseline": {
+      "decode_service_ps": 77952000,
+      "handoff_ps": 100000000,
+      "independent_2p2d_last_completion_ps": 507232000,
+      "prefill_service_ps": 95424000,
+      "tpot_ps": 77952000,
+      "ttft_ps": 273376000
+    },
+    "E2_inflight_decode_cancellation_and_zero_early_cache_release": {
+      "cancel_requested_at_ps": 220000000,
+      "cancelled_makespan_ps": 602656000,
+      "cancelled_r0_cache_released_at_ps": 273376000,
+      "cancelled_r0_emitted_decode_tokens": 0,
+      "cancelled_r1_decode_eligible_at_ps": 290848000,
+      "cancelled_r1_ttft_ps": 368800000,
+      "early_cache_releases": 0,
+      "makespan_reduction_ps": 216384000,
+      "r1_ttft_reduction_ps": 216384000,
+      "uncancelled_makespan_ps": 819040000,
+      "uncancelled_r1_ttft_ps": 585184000
+    },
+    "E3_race_duplicate_and_late_cancellation_exact_once": {
+      "due_race_1tok_duplicate_completions": 0,
+      "due_race_1tok_emitted_tokens": 1,
+      "due_race_1tok_outcome": "completed_at_due_race",
+      "due_race_4tok_cache_released_at_ps": 273376000,
+      "due_race_4tok_decode_steps_executed": 1,
+      "due_race_4tok_emitted_tokens": 1,
+      "due_race_4tok_outcome": "cancelled_after_due_step_race",
+      "duplicate_cancel_ignored_count": 2,
+      "duplicate_cancel_resolved_at_ps": 273376000,
+      "duplicate_cancel_terminal_resolutions": 1,
+      "late_cancel_emitted_tokens": 4,
+      "late_cancel_outcome": "late_after_completion",
+      "late_cancel_state_mutations": 0
+    },
+    "E4_cobatched_multiseq_selective_cancellation": {
+      "cancel_requested_at_ps": 250000000,
+      "cancelled_makespan_ps": 529456000,
+      "early_cache_releases": 0,
+      "makespan_reduction_ps": 8136000,
+      "r0_cache_released_at_ps": 295600000,
+      "r0_emitted_decode_tokens": 0,
+      "r1_surviving_tpot_ps": 77952000,
+      "r1_ttft_ps": 295600000,
+      "uncancelled_makespan_ps": 537592000,
+      "uncancelled_r1_tpot_ps": 80664000
+    },
+    "E5_deferred_cache_reset_at_due_boundary": {
+      "early_cache_releases": 0,
+      "post_reset_r2_scheduled_tokens": 16,
+      "post_reset_r2_step_latency_ps": 114936000,
+      "reset_requested_at_ps": 150000000,
+      "reset_resolved_at_ps": 229872000,
+      "reset_succeeded": true
+    },
+    "E6_pending_failure_abort_and_fresh_session_recovery": {
+      "active_extents_after_abort": 0,
+      "failed_at_ps": 40000000,
+      "fresh_session_makespan_ps": 507232000,
+      "fresh_session_ttft_ps": 273376000,
+      "live_children_after_abort": 0,
+      "restored_bindings_clean": true,
+      "retry_on_mutated_scheduler_rejected": true,
+      "terminal_failure_records": 1
+    }
+  },
+  "fatal_guards": [
+    "G1_preregistration_lineage_and_hashes",
+    "G2_tracked_baseline_and_default_off_preservation",
+    "G3_live_inproc_vllm_and_pinned_rnic_identity",
+    "G4_sole_clock_and_zero_premature_publication",
+    "G5_zero_early_cache_release_and_zero_block_leak",
+    "G6_exact_once_resolution_and_zero_duplicate_metrics",
+    "G7_no_retry_on_mutated_scheduler_and_clean_teardown",
+    "G8_host_wall_and_memory_envelope"
+  ],
+  "input_dependencies_sha256": {
+    "examples/independent_engine_completion_v1/expectations.json": "2eb623a6a29a1498149e0a28eb6b2ba9af600a1f7f484cf3c7f0425ce5491803",
+    "examples/independent_engine_completion_v1/results.json": "66a1efbd5a89622f83a2368c2fbdd09502449d1baa1a56b32059a7c62b086b99",
+    "examples/independent_shared_composition_v1/expectations.json": "3d4cbb14ad05990c8203a93700acdfa0f28a887ceabcb7836e6a99b3310b5189",
+    "examples/independent_shared_composition_v1/results.json": "d2aae37388b704321949185971d01999bb173446708e9fe95b8e6caef127d441",
+    "examples/preplay_trace_v1/granite_length_cap.jsonl": "36334f3aaa767c46d5f9c8498e02f6c2805a46e5000a57aea2747e17dd5d1341",
+    "examples/shared_kv_handoff_v1/expectations.json": "546b1d988ea9ffbcaf69d2a27a13b9a971be5d054c453e717d9758e5ecf703a0",
+    "examples/shared_kv_handoff_v1/results.json": "6478c52e2a56d7f6fde3344a0d54240084a20415992909b1528a19f8f3ea6c9b"
+  },
+  "limits": {
+    "max_current_rss_bytes": 17179869184,
+    "wall_seconds": 600
+  },
+  "native_environment": {
+    "checkpoint": "ibm-granite/granite-3.0-1b-a400m-instruct",
+    "checkpoint_revision": "ffec3c35bdfd97a06f0b4cd5fcc92cd9b1584445",
+    "dtype": "bfloat16",
+    "gpu": "b100",
+    "gpu_context_initialized": false,
+    "host_model": "ideal",
+    "model_config_sha256": "ca4bb3a5c1bdef988ab413e0d731640446da65316e4ed16de3666cd96ecc3a0b",
+    "provider": "RooflineProvider(efficiency=0.7)",
+    "scheduling_policy": "fcfs",
+    "token_id": 512,
+    "vllm_version": "0.27.1"
+  },
+  "refusal_controls": [
+    "R1_default_composition_none_rejects_pending_abort_and_reset_core69",
+    "R2_composition_without_cancellation_opt_in_rejects_pending_ops_core69",
+    "R3_pending_close_without_explicit_abort_rejects_core69",
+    "R4_retry_on_failed_mutated_scheduler_rejects_fail_closed",
+    "R5_clock_advance_or_complete_after_unrecovered_fault_rejects",
+    "R6_unknown_or_blank_request_id_cancellation_rejects_cleanly",
+    "R7_pending_sleep_while_step_in_flight_rejects_without_cache_mutation",
+    "R8_duplicate_failure_abort_is_idempotent_without_second_record",
+    "R9_foreign_engine_or_foreign_clock_cancellation_authority_rejects",
+    "R10_pending_mutation_outside_cancellation_authority_still_poisons"
+  ],
+  "schema": "simllm-independent-engine-cancellation-expectations-v1",
+  "task": "CORE-69"
+}

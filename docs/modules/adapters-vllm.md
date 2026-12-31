@@ -185,8 +185,15 @@ Disaggregated session driver (`simllm/adapters/vllm/pd_session.py`):
   optional `completion_observer` receives read-only request/cache state and
   emitted frontend outputs at the submission and retirement boundaries. Pending
   input, provider, configuration, prepared price or publication changes poison
-  the session. Pending cancellation and reset remain rejected before mutation
-  (CORE-69).
+  the session. By default (`composition=None` or
+  `allow_pending_cancellation=False`), pending cancellation, cache reset,
+  `sleep` and un-aborted teardown remain rejected before mutation; opting into
+  `IndependentCompositionPolicy(allow_pending_cancellation=True)`
+  ([independent_engine_cancellation_v1](../../examples/independent_engine_cancellation_v1/RESULTS.md),
+  closing CORE-69) routes pending `abort_request`, `reset_prefix_cache`,
+  `reset_mm_cache`, `reset_encoder_cache`, due-boundary completion races and
+  step-level failure aborts through `EngineCancellationAuthority` with zero
+  early `BlockPool` release and zero retry on mutated scheduler state.
 - A `SharedKvHandoffRuntime` selected as `handoff_policy` binds each actual
   engine to its deployment endpoints and retains one native packet child
   across request batches. Independent engine retirement submits future-dated
