@@ -115,6 +115,17 @@ PcieDirection opposite(PcieDirection direction) {
     }
 }
 
+void validateDirection(PcieDirection direction) {
+    switch (direction) {
+    case PcieDirection::HostToDevice:
+    case PcieDirection::DeviceToHost:
+    case PcieDirection::DeviceToDevice:
+        return;
+    default:
+        throw std::invalid_argument("invalid RNIC PCIe direction");
+    }
+}
+
 void validateOperation(PcieOperation operation) {
     switch (operation) {
     case PcieOperation::HostStore:
@@ -712,6 +723,18 @@ public:
     CapacityPool() = default;
     explicit CapacityPool(std::uint64_t capacity) : capacity_(capacity) {}
 
+    bool canSatisfy(std::uint64_t required) const {
+        if (required > capacity_) {
+            throw std::invalid_argument(
+                "RNIC PCIe request exceeds finite resource capacity");
+        }
+        std::uint64_t scheduled = 0;
+        for (const Release& release : releases_) {
+            scheduled = checkedAdd(scheduled, release.amount);
+        }
+        return checkedAdd(capacity_ - in_use_, scheduled) >= required;
+    }
+
     Picoseconds earliest(
         std::uint64_t required,
         Picoseconds desired_at_ps) const {
@@ -1101,7 +1124,12 @@ TransactionShape buildShape(
         throw std::invalid_argument(
             "RNIC PCIe payload class disagrees with its operation");
     }
-    (void)directionIndex(request.request_direction);
+    validateDirection(request.request_direction);
+    if (request.request_direction == PcieDirection::DeviceToDevice
+        && request.operation == PcieOperation::HostStore) {
+        throw std::invalid_argument(
+            "RNIC PCIe device-to-device direction rejects host stores");
+    }
     validateOrdering(request.ordering);
     if (request.useful_bytes == 0 || request.transfer_bytes == 0) {
         throw std::invalid_argument(
@@ -1488,6 +1516,21 @@ public:
         const PcieTransactionRequest& request,
         const ResolvedEndpointAttribution& attribution = {}) {
         const PciePathConfig& path = findPath(request.path_id);
+        if (request.request_direction == PcieDirection::DeviceToDevice) {
+            if (!attribution.attributed()
+                || attribution.requester_kind == PcieDeviceKind::Host
+                || attribution.completer_kind == PcieDeviceKind::Host) {
+                throw std::invalid_argument(
+                    "RNIC PCIe device-to-device transaction requires two "
+                    "non-host attributed endpoints");
+            }
+            if (path.endpoint != PcieEndpointKind::GpuMemory
+                && path.endpoint != PcieEndpointKind::DeviceMemory) {
+                throw std::invalid_argument(
+                    "RNIC PCIe device-to-device transaction requires a "
+                    "device-local path");
+            }
+        }
         const TransactionShape shape = buildShape(config_, request);
         if (next_transaction_id_ == std::numeric_limits<std::uint64_t>::max()) {
             throw std::overflow_error("RNIC PCIe transaction ID overflow");
@@ -1533,20 +1576,36 @@ public:
                 request, path, eligible_at_ps, result);
             break;
         case PcieOperation::PostedWrite:
-            schedulePostedWrite(
-                request,
-                shape,
-                path,
-                eligible_at_ps,
-                result);
+            if (request.request_direction == PcieDirection::DeviceToDevice) {
+                scheduleDeviceToDevicePostedWrite(
+                    shape,
+                    path,
+                    eligible_at_ps,
+                    result);
+            } else {
+                schedulePostedWrite(
+                    request,
+                    shape,
+                    path,
+                    eligible_at_ps,
+                    result);
+            }
             break;
         case PcieOperation::NonPostedRead:
-            scheduleRead(
-                request,
-                shape,
-                path,
-                eligible_at_ps,
-                result);
+            if (request.request_direction == PcieDirection::DeviceToDevice) {
+                scheduleDeviceToDeviceRead(
+                    shape,
+                    path,
+                    eligible_at_ps,
+                    result);
+            } else {
+                scheduleRead(
+                    request,
+                    shape,
+                    path,
+                    eligible_at_ps,
+                    result);
+            }
             break;
         default:
             throw std::logic_error("invalid validated RNIC PCIe operation");
@@ -2034,6 +2093,538 @@ private:
         result.completed_at_ps = latest_completion;
     }
 
+    void scheduleDeviceToDevicePostedWrite(
+        const TransactionShape& shape,
+        const PciePathConfig& path,
+        Picoseconds eligible_at_ps,
+        PcieTransactionResult& result) {
+        DirectionResources& upstream =
+            directions_[directionIndex(PcieDirection::DeviceToHost)];
+        DirectionResources& downstream =
+            directions_[directionIndex(PcieDirection::HostToDevice)];
+        std::optional<Picoseconds> preceding_up_end;
+        std::optional<Picoseconds> preceding_down_end;
+        Picoseconds latest_visibility = eligible_at_ps;
+        bool first = true;
+        for (const TransactionFragment& fragment : shape.fragments) {
+            const PathDelay path_delay = samplePathDelay(
+                path, config_.analytical_seed, path_draw_cursors_);
+            const std::uint64_t data_credits = ceilDivide(
+                fragment.wire_payload_bytes,
+                config_.data_credit_unit_bytes);
+            const std::uint64_t link_bytes = checkedAdd(
+                fragment.wire_payload_bytes,
+                config_.posted_write_overhead_bytes);
+
+            const Picoseconds up_not_before = eligible_at_ps;
+            const Picoseconds up_accounting_eligible = preceding_up_end
+                ? std::max(up_not_before, *preceding_up_end)
+                : up_not_before;
+            Picoseconds up_issue = upstream.link.postedOpportunityAt(
+                up_not_before);
+            checkedAccumulate(
+                result.waits.link_queue_ps, up_issue - up_accounting_eligible);
+            Picoseconds up_credit_ready = upstream.posted_headers.earliest(
+                1, up_issue);
+            up_credit_ready = upstream.posted_data.earliest(
+                data_credits, up_credit_ready);
+            checkedAccumulate(
+                result.waits.credit_ps, up_credit_ready - up_issue);
+            const bool up_credit_stalled = up_credit_ready > up_issue;
+            up_issue = up_credit_ready;
+            upstream.posted_headers.acquireAt(1, up_issue);
+            upstream.posted_data.acquireAt(data_credits, up_issue);
+
+            const LinkReservation up_reservation = upstream.link.reservePosted(
+                up_credit_stalled ? up_issue : up_not_before,
+                link_bytes);
+            checkedAccumulate(
+                result.waits.link_queue_ps,
+                up_reservation.started_at_ps - up_issue);
+            if (first) {
+                noteFirstIssue(result, up_reservation.started_at_ps);
+                first = false;
+            }
+            const Picoseconds up_credit_release = checkedAdd(
+                up_reservation.finished_at_ps,
+                config_.credit_return_latency_ps);
+            upstream.posted_headers.releaseAt(1, up_credit_release);
+            upstream.posted_data.releaseAt(data_credits, up_credit_release);
+            accountTlp(
+                result,
+                PcieDirection::DeviceToHost,
+                fragment.wire_payload_bytes,
+                config_.posted_write_overhead_bytes);
+            preceding_up_end = up_reservation.finished_at_ps;
+
+            const Picoseconds down_not_before = checkedAdd(
+                up_reservation.finished_at_ps,
+                path_delay.total_ps);
+            const Picoseconds down_accounting_eligible = preceding_down_end
+                ? std::max(down_not_before, *preceding_down_end)
+                : down_not_before;
+            Picoseconds down_issue = downstream.link.postedOpportunityAt(
+                down_not_before);
+            checkedAccumulate(
+                result.waits.link_queue_ps,
+                down_issue - down_accounting_eligible);
+            Picoseconds down_credit_ready = downstream.posted_headers.earliest(
+                1, down_issue);
+            down_credit_ready = downstream.posted_data.earliest(
+                data_credits, down_credit_ready);
+            checkedAccumulate(
+                result.waits.credit_ps, down_credit_ready - down_issue);
+            const bool down_credit_stalled = down_credit_ready > down_issue;
+            down_issue = down_credit_ready;
+            downstream.posted_headers.acquireAt(1, down_issue);
+            downstream.posted_data.acquireAt(data_credits, down_issue);
+
+            const LinkReservation down_reservation =
+                downstream.link.reservePosted(
+                    down_credit_stalled ? down_issue : down_not_before,
+                    link_bytes);
+            checkedAccumulate(
+                result.waits.link_queue_ps,
+                down_reservation.started_at_ps - down_issue);
+            const Picoseconds down_credit_release = checkedAdd(
+                down_reservation.finished_at_ps,
+                config_.credit_return_latency_ps);
+            downstream.posted_headers.releaseAt(1, down_credit_release);
+            downstream.posted_data.releaseAt(
+                data_credits, down_credit_release);
+            accountTlp(
+                result,
+                PcieDirection::HostToDevice,
+                fragment.wire_payload_bytes,
+                config_.posted_write_overhead_bytes);
+            preceding_down_end = down_reservation.finished_at_ps;
+
+            const Picoseconds latency = sample(
+                config_.posted_write_visibility_latency_ps,
+                posted_write_latency_cursor_);
+            checkedAccumulate(
+                result.service_delay.posted_write_visibility_ps,
+                latency);
+            result.latency_samples_used = checkedAdd(
+                result.latency_samples_used, 1);
+            addPathDelay(result, path_delay);
+            const Picoseconds visible_at = checkedAdd(
+                down_reservation.finished_at_ps,
+                latency);
+            latest_visibility = std::max(latest_visibility, visible_at);
+            result.request_finished_at_ps = down_reservation.finished_at_ps;
+            ++result.request_tlps;
+        }
+        result.completed_at_ps = latest_visibility;
+    }
+
+    void scheduleDeviceToDeviceRead(
+        const TransactionShape& shape,
+        const PciePathConfig& path,
+        Picoseconds eligible_at_ps,
+        PcieTransactionResult& result) {
+        const std::size_t upstream_index =
+            directionIndex(PcieDirection::DeviceToHost);
+        const std::size_t downstream_index =
+            directionIndex(PcieDirection::HostToDevice);
+        DirectionResources& upstream = directions_[upstream_index];
+        DirectionResources& downstream = directions_[downstream_index];
+        CapacityPool& outstanding = outstanding_reads_[upstream_index];
+        CapacityPool& completion_buffer = completion_buffers_[upstream_index];
+
+        struct PendingDownstreamMrd {
+            Picoseconds eligible_ps{0};
+            std::uint64_t sequence{0};
+            std::size_t fragment_index{0};
+        };
+        struct PendingCpl {
+            Picoseconds eligible_ps{0};
+            std::uint64_t sequence{0};
+            std::size_t fragment_index{0};
+            std::uint64_t payload_bytes{0};
+        };
+
+        const std::size_t fragment_count = shape.fragments.size();
+        std::vector<std::size_t> remaining_cpls(fragment_count, 0);
+        std::vector<Picoseconds> fragment_last_cpl_ps(
+            fragment_count, eligible_at_ps);
+        for (std::size_t idx = 0; idx < fragment_count; ++idx) {
+            remaining_cpls[idx] =
+                shape.fragments[idx].completion_payloads.size();
+            if (shape.fragments[idx].wire_payload_bytes
+                > config_.completion_buffer_bytes) {
+                throw std::invalid_argument(
+                    "RNIC PCIe request exceeds finite resource capacity");
+            }
+        }
+
+        std::vector<PendingDownstreamMrd> pending_down_mrd;
+        std::vector<PendingCpl> pending_up_cpl;
+        std::vector<PendingCpl> pending_down_cpl;
+        std::size_t next_mrd = 0;
+        std::uint64_t sequence_counter = 0;
+        std::optional<Picoseconds> preceding_up_req_end;
+        std::optional<Picoseconds> preceding_down_req_end;
+        std::optional<Picoseconds> preceding_up_cpl_end;
+        std::optional<Picoseconds> preceding_down_cpl_end;
+        Picoseconds latest_completion = eligible_at_ps;
+        bool first_request = true;
+        bool first_response = true;
+
+        enum class Stage : std::uint8_t {
+            UpMrd = 0,
+            UpCpl = 1,
+            DownMrd = 2,
+            DownCpl = 3,
+        };
+        struct Candidate {
+            Picoseconds ready_ps{0};
+            Stage stage{Stage::UpMrd};
+        };
+
+        const auto sort_down_mrd = [&pending_down_mrd]() {
+            std::sort(
+                pending_down_mrd.begin(),
+                pending_down_mrd.end(),
+                [](const PendingDownstreamMrd& lhs,
+                   const PendingDownstreamMrd& rhs) {
+                    return lhs.eligible_ps < rhs.eligible_ps
+                        || (lhs.eligible_ps == rhs.eligible_ps
+                            && lhs.sequence < rhs.sequence);
+                });
+        };
+        const auto sort_cpls = [](std::vector<PendingCpl>& queue) {
+            std::sort(
+                queue.begin(),
+                queue.end(),
+                [](const PendingCpl& lhs, const PendingCpl& rhs) {
+                    return lhs.eligible_ps < rhs.eligible_ps
+                        || (lhs.eligible_ps == rhs.eligible_ps
+                            && lhs.sequence < rhs.sequence);
+                });
+        };
+
+        while (next_mrd < fragment_count
+               || !pending_down_mrd.empty()
+               || !pending_up_cpl.empty()
+               || !pending_down_cpl.empty()) {
+            std::optional<Candidate> best;
+            const auto consider = [&best](Picoseconds ready_ps, Stage stage) {
+                if (!best.has_value()
+                    || ready_ps < best->ready_ps
+                    || (ready_ps == best->ready_ps
+                        && static_cast<std::uint8_t>(stage)
+                            < static_cast<std::uint8_t>(best->stage))) {
+                    best = Candidate{ready_ps, stage};
+                }
+            };
+
+            if (next_mrd < fragment_count) {
+                const std::uint64_t wire_bytes =
+                    shape.fragments[next_mrd].wire_payload_bytes;
+                if (outstanding.canSatisfy(1)
+                    && completion_buffer.canSatisfy(wire_bytes)
+                    && upstream.nonposted_headers.canSatisfy(1)) {
+                    const Picoseconds t_link =
+                        upstream.link.readyAt(eligible_at_ps);
+                    const Picoseconds t_out =
+                        outstanding.earliest(1, t_link);
+                    const Picoseconds t_buf =
+                        completion_buffer.earliest(wire_bytes, t_out);
+                    const Picoseconds t_crd =
+                        upstream.nonposted_headers.earliest(1, t_buf);
+                    consider(t_crd, Stage::UpMrd);
+                }
+            }
+            if (!pending_up_cpl.empty()) {
+                const PendingCpl& head = pending_up_cpl.front();
+                const std::uint64_t data_credits = ceilDivide(
+                    head.payload_bytes, config_.data_credit_unit_bytes);
+                if (upstream.completion_headers.canSatisfy(1)
+                    && upstream.completion_data.canSatisfy(data_credits)) {
+                    const Picoseconds t_link =
+                        upstream.link.readyAt(head.eligible_ps);
+                    const Picoseconds t_c1 =
+                        upstream.completion_headers.earliest(1, t_link);
+                    const Picoseconds t_c2 =
+                        upstream.completion_data.earliest(data_credits, t_c1);
+                    consider(t_c2, Stage::UpCpl);
+                }
+            }
+            if (!pending_down_mrd.empty()) {
+                const PendingDownstreamMrd& head = pending_down_mrd.front();
+                if (downstream.nonposted_headers.canSatisfy(1)) {
+                    const Picoseconds t_link =
+                        downstream.link.readyAt(head.eligible_ps);
+                    const Picoseconds t_crd =
+                        downstream.nonposted_headers.earliest(1, t_link);
+                    consider(t_crd, Stage::DownMrd);
+                }
+            }
+            if (!pending_down_cpl.empty()) {
+                const PendingCpl& head = pending_down_cpl.front();
+                const std::uint64_t data_credits = ceilDivide(
+                    head.payload_bytes, config_.data_credit_unit_bytes);
+                if (downstream.completion_headers.canSatisfy(1)
+                    && downstream.completion_data.canSatisfy(data_credits)) {
+                    const Picoseconds t_link =
+                        downstream.link.readyAt(head.eligible_ps);
+                    const Picoseconds t_c1 =
+                        downstream.completion_headers.earliest(1, t_link);
+                    const Picoseconds t_c2 =
+                        downstream.completion_data.earliest(
+                            data_credits, t_c1);
+                    consider(t_c2, Stage::DownCpl);
+                }
+            }
+
+            if (!best.has_value()) {
+                throw std::logic_error(
+                    "RNIC PCIe device-to-device read made no progress");
+            }
+
+            switch (best->stage) {
+            case Stage::UpMrd: {
+                const std::size_t fidx = next_mrd;
+                const TransactionFragment& fragment = shape.fragments[fidx];
+                const PathDelay path_delay = samplePathDelay(
+                    path, config_.analytical_seed, path_draw_cursors_);
+                const Picoseconds request_accounting_eligible =
+                    preceding_up_req_end
+                    ? std::max(eligible_at_ps, *preceding_up_req_end)
+                    : eligible_at_ps;
+                const Picoseconds t_link =
+                    upstream.link.readyAt(eligible_at_ps);
+                checkedAccumulate(
+                    result.waits.link_queue_ps,
+                    t_link - request_accounting_eligible);
+                const Picoseconds t_out = outstanding.earliest(1, t_link);
+                checkedAccumulate(
+                    result.waits.outstanding_read_ps, t_out - t_link);
+                const Picoseconds t_buf = completion_buffer.earliest(
+                    fragment.wire_payload_bytes, t_out);
+                checkedAccumulate(
+                    result.waits.completion_buffer_ps, t_buf - t_out);
+                const Picoseconds t_crd =
+                    upstream.nonposted_headers.earliest(1, t_buf);
+                checkedAccumulate(result.waits.credit_ps, t_crd - t_buf);
+                const bool stalled = t_crd > t_link;
+
+                outstanding.acquireAt(1, t_crd);
+                completion_buffer.acquireAt(
+                    fragment.wire_payload_bytes, t_crd);
+                upstream.nonposted_headers.acquireAt(1, t_crd);
+                const LinkReservation up_res = upstream.link.reserveFifo(
+                    stalled ? t_crd : eligible_at_ps,
+                    config_.read_request_overhead_bytes,
+                    LinkReservationKind::NonPosted);
+                if (first_request) {
+                    noteFirstIssue(result, up_res.started_at_ps);
+                    first_request = false;
+                }
+                upstream.nonposted_headers.releaseAt(
+                    1,
+                    checkedAdd(
+                        up_res.finished_at_ps,
+                        config_.credit_return_latency_ps));
+                ++result.request_tlps;
+                accountTlp(
+                    result,
+                    PcieDirection::DeviceToHost,
+                    0,
+                    config_.read_request_overhead_bytes);
+                addPathDelay(result, path_delay);
+                preceding_up_req_end = up_res.finished_at_ps;
+                pending_down_mrd.push_back(PendingDownstreamMrd{
+                    checkedAdd(up_res.finished_at_ps, path_delay.total_ps),
+                    ++sequence_counter,
+                    fidx,
+                });
+                sort_down_mrd();
+                ++next_mrd;
+                break;
+            }
+            case Stage::DownMrd: {
+                const PendingDownstreamMrd head = pending_down_mrd.front();
+                pending_down_mrd.erase(pending_down_mrd.begin());
+                const TransactionFragment& fragment =
+                    shape.fragments[head.fragment_index];
+                const Picoseconds down_accounting_eligible =
+                    preceding_down_req_end
+                    ? std::max(head.eligible_ps, *preceding_down_req_end)
+                    : head.eligible_ps;
+                const Picoseconds t_link =
+                    downstream.link.readyAt(head.eligible_ps);
+                if (t_link > down_accounting_eligible) {
+                    checkedAccumulate(
+                        result.waits.link_queue_ps,
+                        t_link - down_accounting_eligible);
+                }
+                const Picoseconds t_crd =
+                    downstream.nonposted_headers.earliest(1, t_link);
+                checkedAccumulate(result.waits.credit_ps, t_crd - t_link);
+                const bool stalled = t_crd > t_link;
+
+                downstream.nonposted_headers.acquireAt(1, t_crd);
+                const LinkReservation down_res = downstream.link.reserveFifo(
+                    stalled ? t_crd : head.eligible_ps,
+                    config_.read_request_overhead_bytes,
+                    LinkReservationKind::NonPosted);
+                downstream.nonposted_headers.releaseAt(
+                    1,
+                    checkedAdd(
+                        down_res.finished_at_ps,
+                        config_.credit_return_latency_ps));
+                accountTlp(
+                    result,
+                    PcieDirection::HostToDevice,
+                    0,
+                    config_.read_request_overhead_bytes);
+                result.request_finished_at_ps = std::max(
+                    result.request_finished_at_ps, down_res.finished_at_ps);
+                preceding_down_req_end = down_res.finished_at_ps;
+
+                const Picoseconds response_latency = sample(
+                    config_.read_completion_latency_ps,
+                    read_completion_latency_cursor_);
+                checkedAccumulate(
+                    result.service_delay.read_completion_ps,
+                    response_latency);
+                result.latency_samples_used = checkedAdd(
+                    result.latency_samples_used, 1);
+                const Picoseconds response_ready = checkedAdd(
+                    down_res.finished_at_ps, response_latency);
+                if (first_response
+                    || response_ready < *result.completion_ready_at_ps) {
+                    result.completion_ready_at_ps = response_ready;
+                    first_response = false;
+                }
+                for (std::uint64_t payload : fragment.completion_payloads) {
+                    pending_up_cpl.push_back(PendingCpl{
+                        response_ready,
+                        ++sequence_counter,
+                        head.fragment_index,
+                        payload,
+                    });
+                }
+                sort_cpls(pending_up_cpl);
+                break;
+            }
+            case Stage::UpCpl: {
+                const PendingCpl head = pending_up_cpl.front();
+                pending_up_cpl.erase(pending_up_cpl.begin());
+                const std::uint64_t data_credits = ceilDivide(
+                    head.payload_bytes, config_.data_credit_unit_bytes);
+                const Picoseconds up_cpl_accounting_eligible =
+                    preceding_up_cpl_end
+                    ? std::max(head.eligible_ps, *preceding_up_cpl_end)
+                    : head.eligible_ps;
+                const Picoseconds t_link =
+                    upstream.link.readyAt(head.eligible_ps);
+                if (t_link > up_cpl_accounting_eligible) {
+                    checkedAccumulate(
+                        result.waits.link_queue_ps,
+                        t_link - up_cpl_accounting_eligible);
+                }
+                const Picoseconds t_c1 =
+                    upstream.completion_headers.earliest(1, t_link);
+                const Picoseconds t_c2 =
+                    upstream.completion_data.earliest(data_credits, t_c1);
+                checkedAccumulate(result.waits.credit_ps, t_c2 - t_link);
+                const bool stalled = t_c2 > t_link;
+
+                upstream.completion_headers.acquireAt(1, t_c2);
+                upstream.completion_data.acquireAt(data_credits, t_c2);
+                const std::uint64_t link_bytes = checkedAdd(
+                    head.payload_bytes, config_.completion_overhead_bytes);
+                const LinkReservation up_res = upstream.link.reserveFifo(
+                    stalled ? t_c2 : head.eligible_ps,
+                    link_bytes,
+                    LinkReservationKind::Completion);
+                const Picoseconds credit_release = checkedAdd(
+                    up_res.finished_at_ps, config_.credit_return_latency_ps);
+                upstream.completion_headers.releaseAt(1, credit_release);
+                upstream.completion_data.releaseAt(
+                    data_credits, credit_release);
+                accountTlp(
+                    result,
+                    PcieDirection::DeviceToHost,
+                    head.payload_bytes,
+                    config_.completion_overhead_bytes);
+                preceding_up_cpl_end = up_res.finished_at_ps;
+                pending_down_cpl.push_back(PendingCpl{
+                    up_res.finished_at_ps,
+                    ++sequence_counter,
+                    head.fragment_index,
+                    head.payload_bytes,
+                });
+                sort_cpls(pending_down_cpl);
+                break;
+            }
+            case Stage::DownCpl: {
+                const PendingCpl head = pending_down_cpl.front();
+                pending_down_cpl.erase(pending_down_cpl.begin());
+                const std::uint64_t data_credits = ceilDivide(
+                    head.payload_bytes, config_.data_credit_unit_bytes);
+                const Picoseconds down_cpl_accounting_eligible =
+                    preceding_down_cpl_end
+                    ? std::max(head.eligible_ps, *preceding_down_cpl_end)
+                    : head.eligible_ps;
+                const Picoseconds t_link =
+                    downstream.link.readyAt(head.eligible_ps);
+                if (t_link > down_cpl_accounting_eligible) {
+                    checkedAccumulate(
+                        result.waits.link_queue_ps,
+                        t_link - down_cpl_accounting_eligible);
+                }
+                const Picoseconds t_c1 =
+                    downstream.completion_headers.earliest(1, t_link);
+                const Picoseconds t_c2 =
+                    downstream.completion_data.earliest(data_credits, t_c1);
+                checkedAccumulate(result.waits.credit_ps, t_c2 - t_link);
+                const bool stalled = t_c2 > t_link;
+
+                downstream.completion_headers.acquireAt(1, t_c2);
+                downstream.completion_data.acquireAt(data_credits, t_c2);
+                const std::uint64_t link_bytes = checkedAdd(
+                    head.payload_bytes, config_.completion_overhead_bytes);
+                const LinkReservation down_res = downstream.link.reserveFifo(
+                    stalled ? t_c2 : head.eligible_ps,
+                    link_bytes,
+                    LinkReservationKind::Completion);
+                const Picoseconds credit_release = checkedAdd(
+                    down_res.finished_at_ps, config_.credit_return_latency_ps);
+                downstream.completion_headers.releaseAt(1, credit_release);
+                downstream.completion_data.releaseAt(
+                    data_credits, credit_release);
+                ++result.completion_tlps;
+                accountTlp(
+                    result,
+                    PcieDirection::HostToDevice,
+                    head.payload_bytes,
+                    config_.completion_overhead_bytes);
+                preceding_down_cpl_end = down_res.finished_at_ps;
+
+                Picoseconds& frag_done =
+                    fragment_last_cpl_ps[head.fragment_index];
+                frag_done = std::max(frag_done, down_res.finished_at_ps);
+                if (--remaining_cpls[head.fragment_index] == 0) {
+                    outstanding.releaseAt(1, frag_done);
+                    completion_buffer.releaseAt(
+                        shape.fragments[head.fragment_index]
+                            .wire_payload_bytes,
+                        checkedAdd(
+                            frag_done,
+                            config_.completion_buffer_release_latency_ps));
+                    latest_completion = std::max(latest_completion, frag_done);
+                }
+                break;
+            }
+            }
+        }
+        result.completed_at_ps = latest_completion;
+    }
+
     void accumulateResult(const PcieTransactionResult& result) {
         PcieClassAccounting& destination =
             accounting_[classIndex(result.service_class)];
@@ -2383,6 +2974,11 @@ public:
         const PcieEndpointId requester = attribution.requester_endpoint_id;
         const PcieEndpointId completer = attribution.completer_endpoint_id;
         if (requester == 0 && completer == 0) {
+            if (request.request_direction == PcieDirection::DeviceToDevice) {
+                throw std::invalid_argument(
+                    "RNIC PCIe device-to-device transaction requires endpoint "
+                    "attribution");
+            }
             return ResolvedEndpointAttribution{};
         }
         if (request.operation == PcieOperation::HostStore) {
@@ -2409,6 +3005,13 @@ public:
         if (!completer_kind.has_value()) {
             throw std::invalid_argument(
                 "RNIC PCIe transaction names an unattached completer "
+                "endpoint");
+        }
+        if (request.request_direction == PcieDirection::DeviceToDevice
+            && (*requester_kind == PcieDeviceKind::Host
+                || *completer_kind == PcieDeviceKind::Host)) {
+            throw std::invalid_argument(
+                "RNIC PCIe device-to-device transaction cannot name a host "
                 "endpoint");
         }
         return ResolvedEndpointAttribution{
@@ -2853,6 +3456,8 @@ const char* toString(PcieDirection direction) noexcept {
         return "host_to_device";
     case PcieDirection::DeviceToHost:
         return "device_to_host";
+    case PcieDirection::DeviceToDevice:
+        return "device_to_device";
     default:
         return "invalid";
     }

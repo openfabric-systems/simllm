@@ -17,8 +17,12 @@ own modules.
   must not replace the logical scheduled-token fields. Absent optional counts
   keep legacy v1 records valid and select the consumer's documented
   approximation. Optional `sampled_request_ids` identifies an exact sampled
-  subset and must agree with `num_sampled`; legacy readers remain valid when
-  it is absent.
+  subset and must agree with `num_sampled`; both vLLM (`StepTranslator`) and
+  SGLang (`SglStepTranslator`) populate it whenever `0 < num_sampled <
+  len(scheduled)` while preserving zero-sample, all-sample and legacy omitted
+  wire behavior
+  ([strict_subset_sampled_ids_v1](../../examples/strict_subset_sampled_ids_v1/RESULTS.md),
+  closing CORE-17).
 - `StepResult`: the scheduler-facing result (step latency and completion time
   on the virtual clock), sampled per-request `RequestMetric` rows and a
   graph-wide `AdditiveVisitTotals` work sum. Each request row carries exact
@@ -141,11 +145,26 @@ own modules.
 
 Created objects use typed portable identities and opaque owner-native handles:
 framework request and vRAM allocation, execution operation, NCCL command,
-SQ/RQ/CQ and network WQE. The current v1 compatibility ledger also records
-either a DCQCN QP or an `rnic-cn` directed L2 link pair. In that compatibility
-shape, every WQE names exactly one SQ, RQ and CQ. Physical compatibility WQEs
-name exactly one QP or link pair;
-topology-free null profiles instead record `transport_kind=none`. BACK-11 will
+SQ/RQ/SRQ/CQ and network WQE. The v1 and v2 compatibility ledgers retain the
+older WQE shape in which every `CreatedObjectRecord` of kind `network-wqe` names
+exactly one SQ, RQ and CQ (plus at most one QP or link pair, or
+`transport_kind=none`). `simllm-request-bookkeeping-v3` replaces that
+compatibility shape with a versioned structural WQE projection while retaining
+strict v1 and v2 readers and writers unchanged: `StructuralWqeRecord` (`"wqe"`)
+keys conservation solely on
+`StructuralWqeKey(session_id, endpoint, wq_kind, wq_id, post_sequence)` and
+carries `wr_id`, `goal_flow_id`, `native_wqe_id` and `backend_tokens` in
+`StructuralWqeAliases` as non-key aliases only. A send WQE names one local
+`SEND_QUEUE` and send `COMPLETION_QUEUE` with no receive-queue parent; a receive
+WQE names one `RECEIVE_QUEUE` or `SHARED_RECEIVE_QUEUE` (unbound to any QP at
+post time) and receive `COMPLETION_QUEUE`; `StructuralRxMatchRecord`
+(`"wqe-rx-match"`) records 1-to-1 two-sided RX matching later while one-sided
+opcodes emit no receive WQE and reject RX matching; and
+`StructuralWqeLifecycleRecord` (`"wqe-event"`) records `transport-retired`,
+`sq-reclaimed`, optional `cqe-visible` and `cq-polled` as distinct facts so a
+successful unsignaled send never fabricates a CQ completion
+([the structural WQE bookkeeping v3 results](../../examples/structural_wqe_bookkeeping_v1/RESULTS.md),
+closing CORE-9). BACK-11 will
 give every full-RNIC policy a hardware QP and retain CC/link-pair identity as a
 separate policy context. Packet objects are intentionally absent. Framework
 pointers remain strings owned by the adapter; the core records them but never
@@ -252,7 +271,16 @@ disagreement. Two entry points keep that honest:
 `compute_level_for_provider` reads the `precision_compute_level` attribute a
 `ComputeProvider` declares. A caller-defined provider that declares nothing
 resolves to `None`: the surface records that the spelling constrains nothing
-here rather than putting a guessed level into a stamp.
+here rather than putting a guessed level into a stamp. `WorkloadSpec` and
+`workload_level_for_sources` route arrival and length combinations through the
+same contract (refusing deterministic trace arrivals paired with stochastic
+length samplers rather than stamping them as `fixed-trace`), while
+`RecordedStepSource`, `SimExecutor`, `SimWorker`, `SimTpModelWorker`,
+`SimWorkerConfig`, and `sglang.plugin` declare `precision_framework_level` so
+`resolve_precision_from_components` derives all eight seams directly from a
+run's components with zero explicit overrides
+([the precision routing results](../../examples/precision_routing_v1/RESULTS.md),
+closing CORE-44).
 
 `simllm-run-provenance-v2` preserves every v1 source and precision field and
 adds exactly top-level `instance_graph_sha256`,
@@ -786,6 +814,19 @@ publication and `group_compatible_provenance_v2` /
 aggregation ([frozen study](../../examples/device_model_provenance_v1/RESULTS.md):
 8/8 fatal guards, 5/5 live publication rows, 4/4 v1/v2 byte-compatibility locks
 and 12/12 prospective refusals).
+
+CORE-9 is complete. `simllm-request-bookkeeping-v3` and
+`project_rnic_bookkeeping_to_ledger` replace the v1 WQE compatibility shape with
+the structural WQE projection (`StructuralWqeKey`, `StructuralWqeAliases`,
+`StructuralWqeRecord`, `StructuralWqeLifecycleRecord`, `StructuralRxMatchRecord`
+and `CreatedObjectKind.SHARED_RECEIVE_QUEUE`) while preserving strict v1 and v2
+readers and canonical bytes unchanged
+([frozen study](../../examples/structural_wqe_bookkeeping_v1/RESULTS.md): 16/16
+scored genuine-risk refusals across 4 families, 5/5 fatal guards including 11/11
+native C++ `simllm_rnic` CTests and v1/v2 byte-identity locks, and 16/16
+exact-oracle rows covering send, RQ receive, SRQ receive, one-sided no-receive,
+unsignaled no-CQE and live C++ `simllm_rnic_wq_probe` cross-language
+projection).
 
 BRIDGE-3 is complete. Native simulator invocations now pass through one owned
 child boundary. Linux uses a handshake launcher that arms a parent-death
@@ -1355,6 +1396,19 @@ identities are native for this ladder; SGLang physical binding remains a
 declared limitation. The ladder is complete, while CORE-66 remains open on the
 broader exact SGLang EP72 capture and communication remainder.
 
+CORE-70 is complete. `IndependentCompositionPolicy` extends `EngineStepRuntime`
+(`DynamicEngineStepReceipt` and `DynamicStepDriver`), `HtsimStepSink`,
+`NativeEngineCompletion`, `SimPdConnector` and `VllmDisaggregatedSession`
+across shared collective fabric (`SharedCollectiveFabricRuntime`), shared
+peer-packet domains (`SharedPeerPacketRuntime`), causal collective registration
+visibility (`SharedCollectiveRegistrationAuthority`), due-retirement
+`HtsimRequestMetricReducer` attribution, native producer `BlockPool` retention
+(`retain_producer_kv_blocks=True` paired with `PendingKvHandoffPolicy` until
+all-shard `KvHandoffJoin`), multi-sequence native scheduling, `ReplayTokenSource`
+and virtual-delta `paced` mode while keeping `composition=None` default
+rejections and serialized/independent compatibility baselines byte-identical;
+see [the independent shared composition results](../../examples/independent_shared_composition_v1/RESULTS.md).
+
 ## Open tasks
 
 Folded 2026-09-07 (maintainer triage): CORE-64 into CORE-66. Both were slices
@@ -1568,23 +1622,6 @@ capture exists.
 
 ### Completeness
 
-- CORE-70 (Completeness; P2; L): extend independent native engine completion
-  beyond its isolated synchronous single-sequence envelope. Compose shared
-  collective fabric or peer-packet service, collective registration and the request-metric
-  sink reducer. Add explicitly admitted paced/replay, multi-sequence and native
-  version/request extensions with their existing framework owners (including
-  VLLM-8 and VLLM-10). CORE-68 admits in-process vLLM 0.27.1 with declared local
-  service and rejects these combinations before native scheduling mutates state.
-  Preserve that explicit rejection and the serialized compatibility path.
-  Join each shared resource's sole timing authority to the engine's due event,
-  including late completion, registration visibility and critical-path metric
-  attribution; never preprice shared contention as an isolated constant.
-  Freeze overlapping-engine load and message-size sweeps with exact byte,
-  request and completion conservation and a live TTFT/TPOT effect. Depends on
-  CORE-68 and each enabled resource's owning runtime. CORE-71 qualifies shared
-  modeled cache-transfer timing; native producer-buffer retention during that transfer
-  remains here and must not be inferred from the tensor-free connector.
-
 - CORE-69 (Completeness; P2; L): support cancellation, reset and recovery
   while an independent native engine step is pending. CORE-68's initial
   envelope rejects these operations before they mutate native request or
@@ -1623,17 +1660,6 @@ capture exists.
   preserve the zero-byte and absent-action paths exactly and carry declared
   bytes and tokens through the runtime report and TTFT/TPOT projection without
   loss or duplication.
-- CORE-9 (Completeness; P1; M): replace the bookkeeping-v1 WQE compatibility
-  shape with a versioned structural projection while retaining a strict v1
-  reader. A send WQE names one local SQ and send CQ, a receive WQE names one RQ
-  or SRQ and receive CQ, and RX matching is a later relation. Represent
-  transport retirement, SQ reclamation, optional CQE visibility and CQ poll as
-  distinct facts so an unsignaled success never fabricates a CQ completion.
-  Preserve the native session, endpoint, WQ kind, WQ identity and post
-  sequence as the conservation key; WR ID, GOAL flow ID and backend tokens are
-  explicit aliases only. Acceptance covers send, RQ receive, SRQ receive,
-  one-sided no-receive and unsignaled no-CQE records plus v1 round-trip
-  compatibility.
 - CORE-14 (Completeness; P2; L): generalize `CoarseDeviceProfile` beyond the
   fixed eight GPUs, eight affine RNICs and arithmetic rank mapping. Consume the
   repository placement and fabric manifests through the existing schemas,
@@ -1649,16 +1675,6 @@ capture exists.
   authority mutates. Acceptance must cover remainder byte conservation and
   tag uniqueness across adjacent collective and control operations while the
   current divisible-payload and bounded-fanout baselines remain byte-identical.
-- CORE-17 (Completeness; P1; M): populate
-  `StepRecord.sampled_request_ids` from vLLM and SGLang whenever an exact
-  `num_sampled` is a strict subset of the scheduled batch. The current CORE-5
-  reducer accepts explicit identities, infers the decode-only subset when that
-  is uniquely determined, preserves the absent-count all-scheduled legacy
-  approximation, and rejects an ambiguous partial prefill subset instead of
-  assigning TTFT arbitrarily. Acceptance must use a mixed chunked-prefill,
-  completed-prefill and decode batch, match the framework's actual token
-  production mask request by request, and preserve zero-sample, all-sample and
-  legacy wire behavior exactly.
 - CORE-29 (Completeness; P2; M): support explicit early and background
   graph completion boundaries separately from full backend quiescence. The
   checked GOAL projector currently rejects any completion set other than the
@@ -1679,14 +1695,6 @@ capture exists.
   framework scheduler. The disabled policy must preserve the arrival-gated
   baseline exactly, and policy queue time must remain distinct from arrival
   gating and scheduler queue time.
-- CORE-44 (Completeness; P2; M): route the workload and framework seam
-  spellings through `PrecisionConfig`. The other six seams resolve from a
-  spelling some component can observe, but there is no combined workload
-  selector anywhere, and the framework level is chosen by which entry point a
-  deployment starts rather than by any record. A run therefore cannot derive
-  those two levels from its own components and must name them explicitly. Add
-  an observable selector for each, resolve it through
-  `check_precision_selection`, and keep every current spelling byte-identical.
 - CORE-51 (Completeness; P1; L): run the disaggregated serving session toward
   the 40 decode plus 16 prefill node target: separate prefill-pool and
   decode-pool instances of a real frontend over simulated GPUs in one driven
@@ -1707,8 +1715,10 @@ capture exists.
   virtual clock, with the declared-constant handoff, role-aware manifests and
   one-plus-one live run. This umbrella remains open on CORE-53, which owns
   kernel-cycle lookup-record pricing. CORE-52 qualifies live 56-engine /
-  448-worker host retention and routing, and CORE-68 qualifies independent
-  engine timing. PLACE-5, TRAF-61, TRAF-62, TRAF-64 and VLLM-35 are complete.
+  448-worker host retention and routing, and CORE-68 and CORE-70 qualify
+  independent engine timing, shared-resource composition and native
+  producer-buffer retention. PLACE-5, TRAF-61, TRAF-62, TRAF-64 and VLLM-35
+  are complete.
 - CORE-54 (Completeness; P1; L): reproduce the public DeepSeek-V3 deployment
   curve inside the simulator, evidence first. Freeze the published anchors
   from [the deployment disclosures](../papers/deepseek-deployment-disclosures.md)

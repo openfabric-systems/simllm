@@ -11,12 +11,19 @@ from __future__ import annotations
 import hashlib
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 from itertools import pairwise
 from numbers import Integral, Real
 from typing import Any, Protocol
+
+from simllm.core.precision import (
+    PrecisionConfig,
+    WorkloadLevel,
+    check_precision_selection,
+    workload_level_for_sources,
+)
 
 PICOSECONDS_PER_SECOND = 1_000_000_000_000
 
@@ -169,6 +176,71 @@ def _positive_length(name: str, value: Any) -> int:
     return result
 
 
+@dataclass(frozen=True, kw_only=True)
+class WorkloadSpec:
+    """Combined observable workload selector routed through :class:`PrecisionConfig`."""
+
+    arrivals: ArrivalProvider
+    prompt_lengths: LengthProvider
+    output_lengths: LengthProvider
+    prompt_builder: PromptBuilder | None = None
+    precision: PrecisionConfig | None = None
+    selected_precision_levels: dict[str, Any] = field(init=False)
+
+    def __post_init__(self) -> None:
+        if not callable(getattr(self.arrivals, "times", None)):
+            raise TypeError("arrivals must provide a callable times(n) method")
+        for label, sampler in (
+            ("prompt_lengths", self.prompt_lengths),
+            ("output_lengths", self.output_lengths),
+        ):
+            if not callable(getattr(sampler, "sample", None)):
+                raise TypeError(f"{label} must provide a callable sample(n) method")
+        if self.prompt_builder is not None and not callable(self.prompt_builder):
+            raise TypeError("prompt_builder must be callable or None")
+        level = workload_level_for_sources(
+            self.arrivals,
+            self.prompt_lengths,
+            self.output_lengths,
+        )
+        selected = check_precision_selection(
+            self.precision,
+            workload=level,
+            selection_source="WorkloadSpec",
+        )
+        object.__setattr__(self, "selected_precision_levels", selected)
+
+    @property
+    def workload_level(self) -> WorkloadLevel | None:
+        return self.selected_precision_levels.get("workload")
+
+    def realize(
+        self,
+        request_ids: Iterable[str],
+        *,
+        prompt_builder: PromptBuilder | None = None,
+        precision: PrecisionConfig | None = None,
+    ) -> tuple[GenerationRequest, ...]:
+        builder = prompt_builder if prompt_builder is not None else self.prompt_builder
+        if builder is None:
+            raise ValueError("prompt_builder is required to realize generation requests")
+        active_precision = precision if precision is not None else self.precision
+        if precision is not None:
+            check_precision_selection(
+                precision,
+                workload=self.workload_level,
+                selection_source="WorkloadSpec",
+            )
+        return realize_generation_requests(
+            request_ids,
+            arrivals=self.arrivals,
+            prompt_lengths=self.prompt_lengths,
+            output_lengths=self.output_lengths,
+            prompt_builder=builder,
+            precision=active_precision,
+        )
+
+
 def realize_generation_requests(
     request_ids: Iterable[str],
     *,
@@ -176,8 +248,20 @@ def realize_generation_requests(
     prompt_lengths: LengthProvider,
     output_lengths: LengthProvider,
     prompt_builder: PromptBuilder,
+    precision: PrecisionConfig | None = None,
 ) -> tuple[GenerationRequest, ...]:
     """Freeze arrival, length, and prompt randomness into immutable requests."""
+
+    if precision is not None:
+        check_precision_selection(
+            precision,
+            workload=workload_level_for_sources(
+                arrivals,
+                prompt_lengths,
+                output_lengths,
+            ),
+            selection_source="realize_generation_requests",
+        )
 
     ids = tuple(request_ids)
     if any(not isinstance(request_id, str) or not request_id for request_id in ids):

@@ -4,11 +4,13 @@
 #include <exception>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
 
+#include "simllm/rnic/gpu_device.h"
 #include "simllm/rnic/pcie_fabric.h"
 
 namespace {
@@ -1739,6 +1741,116 @@ void testCrossClassAccountingOverflowIsAtomic(TestRunner& test) {
     path_overflow.validateInvariants();
 }
 
+void testDeviceToDeviceTwoLegTransfers(TestRunner& test) {
+    using simllm::rnic::GpuDevice;
+    using simllm::rnic::GpuDeviceAttachments;
+    using simllm::rnic::GpuDeviceConfig;
+    using simllm::rnic::PcieEndpointKind;
+    using simllm::rnic::PciePathConfig;
+    using simllm::rnic::toString;
+    PcieFabricConfig config = defaultPcieFabricConfig();
+    config.host_endpoint_id = 4000;
+    PciePathConfig gpu_path;
+    gpu_path.path_id = 3;
+    gpu_path.endpoint = PcieEndpointKind::GpuMemory;
+    gpu_path.base_latency_ps = 120'000;
+    config.paths.push_back(gpu_path);
+    config.read_completion_latency_ps.samples_ps = {40'000};
+
+    auto fabric = std::make_shared<PcieFabric>(config);
+    GpuDeviceConfig g1_cfg;
+    g1_cfg.identity.gpu_id = 1;
+    g1_cfg.identity.requester_id = 9201;
+    g1_cfg.fabric.enabled = true;
+    g1_cfg.fabric.fabric = config;
+    g1_cfg.fabric.endpoint_id = 4002;
+    g1_cfg.fabric.ordering_domain = 31;
+    GpuDeviceAttachments att;
+    att.shared_pcie_fabric = fabric;
+    GpuDevice g1(g1_cfg, att);
+
+    GpuDeviceConfig g2_cfg = g1_cfg;
+    g2_cfg.identity.gpu_id = 2;
+    g2_cfg.identity.requester_id = 9202;
+    g2_cfg.fabric.endpoint_id = 4003;
+    g2_cfg.fabric.ordering_domain = 32;
+    GpuDevice g2(g2_cfg, att);
+
+    PcieTransactionRequest pw = transaction(
+        PcieOperation::PostedWrite,
+        4096,
+        PcieDirection::DeviceToDevice,
+        PcieServiceClass::PayloadWrite);
+    pw.path_id = 3;
+    const auto pw_res = fabric->submit(
+        pw, simllm::rnic::PcieEndpointAttribution{4002, 4003});
+    test.check(
+        std::string(toString(pw_res.request_direction)) == "device_to_device"
+            && pw_res.completed_at_ps == 195'539
+            && pw_res.device_to_host.modeled_link_bytes == 4480
+            && pw_res.host_to_device.modeled_link_bytes == 4480,
+        "two-leg device-to-device posted write matches exact rational closed form");
+
+    PcieFabric read_fabric_holder(config);
+    auto read_fabric = std::make_shared<PcieFabric>(config);
+    GpuDeviceAttachments ratt;
+    ratt.shared_pcie_fabric = read_fabric;
+    GpuDevice rg1(g1_cfg, ratt);
+    GpuDevice rg2(g2_cfg, ratt);
+    PcieTransactionRequest rd = transaction(
+        PcieOperation::NonPostedRead,
+        4096,
+        PcieDirection::DeviceToDevice,
+        PcieServiceClass::PayloadRead);
+    rd.path_id = 3;
+    const auto rd_res = read_fabric->submit(
+        rd, simllm::rnic::PcieEndpointAttribution{4002, 4003});
+    test.check(
+        rd_res.completion_ready_at_ps.has_value()
+            && *rd_res.completion_ready_at_ps == 160'762
+            && rd_res.completed_at_ps == 235'221
+            && rd_res.device_to_host.modeled_link_bytes == 4608
+            && rd_res.host_to_device.modeled_link_bytes == 4608,
+        "two-leg device-to-device non-posted read pipelines MRds and CplDs");
+
+    const auto gen_before = read_fabric->generation();
+    test.expectThrowAs<std::invalid_argument>(
+        [&read_fabric, &rd]() {
+            (void)read_fabric->submit(rd);
+        },
+        "unattributed device-to-device transaction is rejected");
+    test.expectThrowAs<std::invalid_argument>(
+        [&read_fabric, &rd]() {
+            (void)read_fabric->submit(
+                rd, simllm::rnic::PcieEndpointAttribution{4002, 4000});
+        },
+        "device-to-device transaction naming host endpoint is rejected");
+    PcieTransactionRequest bad_path = pw;
+    bad_path.path_id = 2;
+    test.expectThrowAs<std::invalid_argument>(
+        [&read_fabric, &bad_path]() {
+            (void)read_fabric->submit(
+                bad_path, simllm::rnic::PcieEndpointAttribution{4002, 4003});
+        },
+        "device-to-device transaction on host-pinned path is rejected");
+    PcieTransactionRequest bad_store = transaction(
+        PcieOperation::HostStore,
+        8,
+        PcieDirection::DeviceToDevice,
+        PcieServiceClass::UarDoorbell);
+    bad_store.path_id = 3;
+    test.expectThrowAs<std::invalid_argument>(
+        [&read_fabric, &bad_store]() {
+            (void)read_fabric->submit(
+                bad_store, simllm::rnic::PcieEndpointAttribution{4002, 4003});
+        },
+        "device-to-device host store is rejected");
+    test.check(
+        read_fabric->generation() == gen_before,
+        "rejected device-to-device requests leave fabric generation unchanged");
+    read_fabric->validateInvariants();
+}
+
 }  // namespace
 
 int main() {
@@ -1761,6 +1873,7 @@ int main() {
     testPostedCreditAwareArbitration(test);
     testOrderingPathAndOverflow(test);
     testCrossClassAccountingOverflowIsAtomic(test);
+    testDeviceToDeviceTwoLegTransfers(test);
     if (test.failures() != 0) {
         std::cerr << test.failures() << " PCIe test(s) failed\n";
         return 1;

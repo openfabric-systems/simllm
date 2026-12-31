@@ -78,9 +78,8 @@ Configurations the fabricated token would silently corrupt are refused
 loudly instead: speculative decoding (every draft would be rejected, i.e. a
 0% acceptance rate) raises at construction, structured output (the grammar
 rejects the fabricated id, killing every request at its first token) raises
-at the first step that schedules one, and pipeline parallelism is rejected
-via ``supports_pp = False`` until the batch-queue output FIFO exists
-(VLLM-8, VLLM-10 in docs/modules/adapters-vllm.md).
+at the first step that schedules one (VLLM-8). Dense eager pipeline
+parallelism uses a deferred output FIFO and declared per-stage work.
 
 Objects passed in code (a :class:`~simllm.compute.ComputeProvider`, a
 :class:`~simllm.compute.HostInitiationModel`, a step sink) go through
@@ -127,6 +126,7 @@ from simllm.compute import (
 from simllm.core import (
     DependencyLevel,
     ExecutionObservations,
+    FrameworkLevel,
     PrecisionConfig,
     RequestOutcomeLevel,
     RequestPhase,
@@ -458,6 +458,7 @@ class SimExecutorHooks:
     host_model: HostInitiationModel | None = None
     config: SimExecutorConfig | None = None
     clock: VirtualClock | None = None
+    precision: PrecisionConfig | None = None
 
 
 _HOOKS = SimExecutorHooks()
@@ -473,6 +474,7 @@ def configure(
     host_model: HostInitiationModel | None = None,
     config: SimExecutorConfig | None = None,
     clock: VirtualClock | None = None,
+    precision: PrecisionConfig | None = None,
 ) -> SimExecutorHooks:
     """Set the hooks the next :class:`SimExecutor` in this process picks up.
 
@@ -493,6 +495,8 @@ def configure(
         if not isinstance(clock, VirtualClock):
             raise TypeError("clock must be a VirtualClock")
         _HOOKS.clock = clock
+    if precision is not None:
+        _HOOKS.precision = precision
     return _HOOKS
 
 
@@ -510,6 +514,7 @@ def reset_configuration() -> SimExecutorHooks:
     _HOOKS.host_model = None
     _HOOKS.config = None
     _HOOKS.clock = None
+    _HOOKS.precision = None
     return _HOOKS
 
 
@@ -555,6 +560,11 @@ class StepTranslator:
     a vLLM installation. The scheduler reports ``num_computed_tokens`` afresh
     every step, so the translator trusts that value instead of accumulating
     its own: preemption resets it.
+
+    ``sampled_request_ids`` is populated automatically whenever ``num_sampled``
+    is a strict subset of ``scheduled`` (``0 < num_sampled < len(scheduled)``),
+    and on all steps when ``emit_sampled_request_ids=True``, preserving omitted
+    wire behavior for zero-sample and all-sample steps by default (CORE-17).
     """
 
     def __init__(self, *, emit_sampled_request_ids: bool = False) -> None:
@@ -652,13 +662,17 @@ class StepTranslator:
             produces_token.append(context_length >= state.prompt_len)
 
         finished = sorted(finished_req_ids)
+        num_sampled = sum(produces_token)
+        emit_sampled_ids = self._emit_sampled_request_ids or (
+            0 < num_sampled < len(scheduled)
+        )
         record = StepRecord(
             step_index=step_index,
             virtual_time_ps=virtual_time_ps,
             scheduled=scheduled,
             preempted_request_ids=sorted(preempted_req_ids),
             finished_request_ids=finished,
-            num_sampled=sum(produces_token),
+            num_sampled=num_sampled,
             sampled_request_ids=(
                 [
                     request_id
@@ -667,7 +681,7 @@ class StepTranslator:
                     )
                     if sampled
                 ]
-                if self._emit_sampled_request_ids
+                if emit_sampled_ids
                 else None
             ),
         )
@@ -1801,14 +1815,26 @@ class SimExecutor(_ExecutorBase):
     """
 
     uses_ray = False
-    #: Pipeline parallelism is off until the batch-queue output FIFO exists
-    #: (VLLM-10): the PP > 1 engine loop interleaves execute_model and
-    #: sample_tokens across in-flight steps, which a single pending-output
-    #: slot serves wrongly and silently. Note the CLI dotted-path spelling
-    #: could never reach PP anyway: vLLM reads supports_pp off the *string*
-    #: before resolving it, so --pipeline-parallel-size > 1 fails in
-    #: EngineArgs regardless of this attribute.
-    supports_pp = False
+    #: PP uses a separate deferred FIFO; PP1 retains its immediate step path.
+    supports_pp = True
+    precision_framework_level = FrameworkLevel.EXECUTOR_RPC
+
+    @classmethod
+    def selected_framework_precision_levels(
+        cls,
+        config: SimExecutorConfig | None = None,
+        precision: PrecisionConfig | None = None,
+    ) -> dict[str, Any]:
+        """Report the framework seam and, when ``config`` is supplied, its env seams."""
+
+        extra = config.selected_precision_levels() if config is not None else {}
+        return check_precision_selection(
+            precision,
+            framework=cls.precision_framework_level,
+            request_outcome=extra.get("request_outcome"),
+            dependency=extra.get("dependency"),
+            selection_source="SimExecutor",
+        )
 
     def __init__(
         self,
@@ -1820,6 +1846,7 @@ class SimExecutor(_ExecutorBase):
         host_model: HostInitiationModel | None = None,
         config: SimExecutorConfig | None = None,
         clock: VirtualClock | None = None,
+        precision: PrecisionConfig | None = None,
     ) -> None:
         if _VLLM_IMPORT_ERROR is not None:
             raise _missing_vllm_error()
@@ -1833,6 +1860,11 @@ class SimExecutor(_ExecutorBase):
                 "observed_schedule='communicator' requires SimWorker, which "
                 "owns SimGroupCoordinator"
             )
+        self.precision = precision if precision is not None else _HOOKS.precision
+        self.selected_precision_levels = self.selected_framework_precision_levels(
+            self.config,
+            self.precision,
+        )
         self.gpu = gpu or _HOOKS.gpu or self.config.gpu_spec()
         self.compute_provider: ComputeProvider = (
             compute_provider
@@ -1925,6 +1957,11 @@ class SimExecutor(_ExecutorBase):
             for rank in range(self.world_size)
         ]
         self._pending_output: Any | None = None
+        self._pipeline = None
+        if self.pp_size > 1:
+            from simllm.adapters.vllm.pipeline import PipelineController
+
+            self._pipeline = PipelineController(self)
         self._rank_handlers = self._build_rank_handlers()
         #: RPCs answered once for the whole world rather than per rank
         self._list_handlers = {
@@ -1969,10 +2006,8 @@ class SimExecutor(_ExecutorBase):
         vLLM v0.26.0 moved batch-queue depth onto ``VllmConfig`` (breaking
         item 4 of the M2 API review): an executor can no longer force
         ``batch_queue=None``, and returning False here is what makes the
-        config post-init auto-disable async scheduling. Together with
-        ``supports_pp = False`` this keeps the step loop on the simple
-        ``EngineCore.step()`` path, where every ``execute_model`` output is
-        consumed inline.
+        config post-init auto-disable async scheduling. PP1 uses the simple
+        step loop; PP > 1 uses the synchronous batch queue.
         """
         return False
 
@@ -2114,10 +2149,10 @@ class SimExecutor(_ExecutorBase):
         Answered as a list handler on purpose: a per-rank handler would
         simulate (and record) the same step once per rank.
         """
-        return [self._run_step(scheduler_output)] + [None] * (self.world_size - 1)
+        return [self.execute_model(scheduler_output)] + [None] * (self.world_size - 1)
 
     def _rpc_sample_tokens(self, grammar_output: Any = None) -> list[Any]:
-        return [self._take_pending_output()] + [None] * (self.world_size - 1)
+        return [self.sample_tokens(grammar_output)] + [None] * (self.world_size - 1)
 
     def execute_model(self, scheduler_output: Any, non_block: bool = False) -> Any:
         """Simulate one step and fabricate its ``ModelRunnerOutput``.
@@ -2126,6 +2161,8 @@ class SimExecutor(_ExecutorBase):
         then immediately calls ``.result()``, so an already-completed future
         is both sufficient and honest: the simulated work is done inline.
         """
+        if getattr(self, "_pipeline", None) is not None:
+            return self._pipeline.execute(scheduler_output, non_block)
         output = self._run_step(scheduler_output)
         return _completed_future(output) if non_block else output
 
@@ -2138,11 +2175,11 @@ class SimExecutor(_ExecutorBase):
     def sample_tokens(self, grammar_output: Any = None, non_block: bool = False) -> Any:
         """Return the output stashed by :meth:`execute_model`, exactly once.
 
-        With ``supports_pp = False`` and structured output refused, the
-        engine never takes this path today (it reads the non-None return of
-        ``execute_model`` directly); it is served defensively so a changed
-        engine loop fails loudly here instead of silently dropping a step.
+        PP consumes the oldest unsampled ticket. PP1 keeps its existing
+        immediate output slot, which the ordinary step loop reads directly.
         """
+        if getattr(self, "_pipeline", None) is not None:
+            return self._pipeline.sample(non_block)
         output = self._take_pending_output()
         return _completed_future(output) if non_block else output
 
@@ -2294,6 +2331,8 @@ class SimExecutor(_ExecutorBase):
 
     def shutdown(self) -> None:
         """Nothing to flush: every record is durable when its step completes."""
+        if getattr(self, "_pipeline", None) is not None:
+            self._pipeline.close()
         path = self.config.step_records_path
         if path and self.step_records:
             logger.info(

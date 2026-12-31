@@ -18,6 +18,14 @@ inline constexpr std::uint32_t kGpuMemoryConfigVersion = 1;
 inline constexpr std::uint32_t kGpuFabricTransferVersion = 1;
 inline constexpr std::uint32_t kGpuFabricTransferRecordVersion = 1;
 
+enum class GpuPeerFabricRoute : std::uint8_t {
+    Disabled,
+    PcieSwitchP2p,
+    DedicatedScaleUpPort,
+};
+
+const char* toString(GpuPeerFabricRoute route) noexcept;
+
 struct GpuDeviceIdentity {
     std::uint32_t version{kGpuDeviceIdentityVersion};
     std::uint64_t gpu_id{1};
@@ -42,6 +50,12 @@ struct GpuFabricConfig {
     // claims one domain rather than a pair, so its reads and its writes share
     // one posted-visibility and non-posted-completion horizon.
     std::uint64_t ordering_domain{0};
+    // Selects how a granted peer device-local region is routed. Disabled keeps
+    // BACK-44 fail-closed behavior; PcieSwitchP2p schedules a two-leg
+    // PcieDirection::DeviceToDevice traversal across the shared PCIe switch;
+    // DedicatedScaleUpPort refuses PCIe transfers because scale-up NVLink,
+    // xGMI, and UALink ports belong to COMP-34 and COMP-35.
+    GpuPeerFabricRoute peer_route{GpuPeerFabricRoute::Disabled};
 };
 
 struct GpuMemoryConfig {
@@ -109,15 +123,18 @@ struct GpuFabricTransferRecord {
     std::uint64_t sequence{0};
     HostMemoryAllocationId allocation_id{0};
     PcieServiceClass service_class{PcieServiceClass::PayloadWrite};
+    PcieDirection request_direction{PcieDirection::DeviceToHost};
     PcieEndpointId requester_endpoint_id{0};
     PcieEndpointId completer_endpoint_id{0};
     PcieDeviceKind completer_kind{PcieDeviceKind::Host};
     std::uint64_t transfer_bytes{0};
     std::uint64_t transaction_id{0};
     std::uint64_t modeled_link_bytes{0};
+    Picoseconds outstanding_read_wait_ps{0};
     Picoseconds credit_wait_ps{0};
     Picoseconds link_queue_wait_ps{0};
     Picoseconds submitted_at_ps{0};
+    std::optional<Picoseconds> completion_ready_at_ps;
     Picoseconds completed_at_ps{0};
 };
 
