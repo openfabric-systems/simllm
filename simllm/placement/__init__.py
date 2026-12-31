@@ -72,8 +72,11 @@ from simllm.placement.manifest import (
 )
 from simllm.placement.mapper import RankMapper
 from simllm.placement.nccl_topology import (
+    CAPTURED_NIC_SELECTIONS,
+    CAPTURED_RDMA_NIC_SELECTIONS,
     NcclTopologyDump,
     captured_fabric_node,
+    captured_physical_fabric,
     captured_switched_node,
 )
 from simllm.placement.nvidia_smi_inventory import (
@@ -101,6 +104,8 @@ from simllm.placement.sglang_disaggregated import (
 from simllm.placement.shared_nic import declared_shared_nic_fabric
 
 __all__ = [
+    "CAPTURED_NIC_SELECTIONS",
+    "CAPTURED_RDMA_NIC_SELECTIONS",
     "DECLARED_CLOS_ENDPOINTS_PER_LEAF",
     "DECLARED_CLOS_EVIDENCE_CLASS",
     "DECLARED_CLOS_LINK_PROPAGATION_DELAY_PS",
@@ -137,6 +142,7 @@ __all__ = [
     "RankPlacement",
     "SglangPoolArrangement",
     "captured_fabric_node",
+    "captured_physical_fabric",
     "captured_switch_ports",
     "captured_switched_node",
     "declared_local_expert_ids",

@@ -69,11 +69,25 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from .dgx import DGX_GPU_SILICON, DGX_NVLINK_BUNDLES, dgx_peer_fabric
-from .manifest import FabricLink, FabricNodePlacement, GpuFabricPlacement, NicFabricPlacement
+from .manifest import (
+    FabricLink,
+    FabricNodePlacement,
+    FabricSwitchPlacement,
+    FabricSwitchPort,
+    FabricTopologyManifest,
+    GpuFabricPlacement,
+    NicFabricPlacement,
+)
 from .peer_topology import PeerFabric, PeerPortPlacement, PeerRoute
 
 #: The only system dump version this reader accepts.
 NCCL_TOPOLOGY_VERSION = "1"
+
+#: Accepted NIC selection policies for :func:`captured_fabric_node`.
+CAPTURED_NIC_SELECTIONS = ("strict-numa", "numa-or-nearest", "explicit")
+
+#: Accepted GDR RDMA NIC selection policies for :func:`captured_switched_node`.
+CAPTURED_RDMA_NIC_SELECTIONS = ("refuse", "pci-switch-or-numa", "explicit")
 
 #: One NVLink3 lane carries 25 GB/s, i.e. 200 Gbit/s, per direction.
 DEFAULT_NVLINK_LINK_RATE_BPS = 200_000_000_000
@@ -632,6 +646,101 @@ def _rank_map(devs: list[int], global_rank_by_gpu_dev: Mapping[int, int]) -> dic
     return ranks
 
 
+def _resolve_captured_fabric_nics(
+    dump: NcclTopologyDump,
+    gpus: list[NcclGpu],
+    *,
+    nic_selection: str,
+    nic_by_gpu_dev: Mapping[int, str] | None,
+) -> tuple[dict[int, NcclNet], dict[str, list[NcclGpu]]]:
+    """Select one PCI NIC per GPU according to ``nic_selection``."""
+
+    if nic_selection not in CAPTURED_NIC_SELECTIONS:
+        raise ValueError(
+            f"nic_selection must be one of {CAPTURED_NIC_SELECTIONS}, got {nic_selection!r}"
+        )
+    if nic_selection != "explicit" and nic_by_gpu_dev is not None:
+        raise ValueError("nic_by_gpu_dev requires nic_selection='explicit'")
+
+    pci_by_busid = {device.busid: device for device in dump.pci}
+    numa = {device.busid: device.numaid for device in dump.pci}
+    nets_by_name = {net.name: net for net in dump.nets}
+    nets_by_numa: dict[int, list[NcclNet]] = {}
+    for net in dump.nets:
+        nets_by_numa.setdefault(numa[net.busid], []).append(net)
+    for numa_nets in nets_by_numa.values():
+        numa_nets.sort(key=lambda item: (item.name, item.busid or ""))
+
+    gpus_by_numa: dict[int, list[NcclGpu]] = {}
+    for gpu in gpus:
+        gpus_by_numa.setdefault(numa[gpu.busid], []).append(gpu)
+
+    affine_net: dict[int, NcclNet] = {}
+    if nic_selection == "strict-numa":
+        for gpu in gpus:
+            candidates = nets_by_numa.get(numa[gpu.busid], [])
+            if len(candidates) != 1:
+                raise ValueError(
+                    f"GPU dev {gpu.dev} at {gpu.busid} has {len(candidates)} NICs under "
+                    f"NUMA node {numa[gpu.busid]}; the captured-node affinity rule requires "
+                    "exactly one"
+                )
+            affine_net[gpu.dev] = candidates[0]
+        for net in dump.nets:
+            served = gpus_by_numa.get(numa[net.busid], [])
+            if len(served) != 1:
+                raise ValueError(
+                    f"NIC {net.name} at {net.busid} serves {len(served)} GPUs under NUMA node "
+                    f"{numa[net.busid]}; the captured-node affinity rule requires exactly one"
+                )
+    elif nic_selection == "numa-or-nearest":
+        if not nets_by_numa:
+            raise ValueError("captured topology dump holds no PCI NICs to select from")
+        for gpu_numa, numa_gpus in sorted(gpus_by_numa.items()):
+            target_numa = (
+                gpu_numa
+                if gpu_numa in nets_by_numa
+                else min(nets_by_numa, key=lambda cand: (abs(cand - gpu_numa), cand))
+            )
+            candidates = nets_by_numa[target_numa]
+            unassigned_gpus: list[NcclGpu] = []
+            for gpu in numa_gpus:
+                gpu_parent = pci_by_busid[gpu.busid].parent_busid
+                same_switch = (
+                    [
+                        net
+                        for net in candidates
+                        if pci_by_busid[net.busid].parent_busid == gpu_parent
+                    ]
+                    if gpu_parent is not None
+                    else []
+                )
+                if same_switch:
+                    affine_net[gpu.dev] = same_switch[0]
+                else:
+                    unassigned_gpus.append(gpu)
+            for idx, gpu in enumerate(unassigned_gpus):
+                affine_net[gpu.dev] = candidates[idx % len(candidates)]
+    else:
+        if not isinstance(nic_by_gpu_dev, Mapping):
+            raise TypeError("nic_by_gpu_dev must be a mapping from GPU dev to NIC name")
+        devs = [gpu.dev for gpu in gpus]
+        if set(nic_by_gpu_dev) != set(devs):
+            raise ValueError(f"nic_by_gpu_dev must name exactly the GPU devs {devs}")
+        for gpu in gpus:
+            chosen = nic_by_gpu_dev[gpu.dev]
+            if not isinstance(chosen, str) or chosen not in nets_by_name:
+                raise ValueError(
+                    f"nic_by_gpu_dev maps GPU dev {gpu.dev} to unknown PCI NIC {chosen!r}"
+                )
+            affine_net[gpu.dev] = nets_by_name[chosen]
+
+    served_by_net: dict[str, list[NcclGpu]] = {}
+    for gpu in gpus:
+        served_by_net.setdefault(affine_net[gpu.dev].name, []).append(gpu)
+    return affine_net, served_by_net
+
+
 def captured_fabric_node(
     dump: NcclTopologyDump,
     *,
@@ -641,6 +750,10 @@ def captured_fabric_node(
     nvlink_link_rate_bps: int = DEFAULT_NVLINK_LINK_RATE_BPS,
     nvlink_propagation_delay_ps: int,
     switch_input_buffer_bytes: int = 65536,
+    nic_selection: str = "strict-numa",
+    nic_by_gpu_dev: Mapping[int, str] | None = None,
+    allow_partial_mesh: bool = False,
+    derive_peer_domain_from_lanes: bool = False,
 ) -> tuple[FabricNodePlacement, PeerFabric]:
     """Join one captured node to the fabric and peer-topology schemas.
 
@@ -649,13 +762,13 @@ def captured_fabric_node(
     dumping communicator's rank and is not used. Every refusal is raised before
     any schema object is built.
 
-    GPUs are emitted in ascending ``dev`` order and NICs in ascending net-name
-    order. The peer domain ``<node_id>:nv4`` holds, for each unordered GPU
-    pair ``a < b`` by ``dev`` and each of its ``count`` lanes ``k``, the link
-    ``<domain>:link-<a>-<b>:lane-<k>`` between the ports
-    ``<domain>:gpu-<a>:to-<b>:lane-<k>`` and ``<domain>:gpu-<b>:to-<a>:lane-<k>``,
-    plus one route per ordered pair whose paths are the single-link lanes in
-    lane order.
+    GPUs are emitted in ascending ``dev`` order and served NICs in ascending
+    net-name order. By default (``nic_selection="strict-numa"``,
+    ``allow_partial_mesh=False``, ``derive_peer_domain_from_lanes=False``),
+    every NUMA node must bind one GPU to one NIC and every GPU pair must share
+    an NVLink in peer domain ``<node_id>:nv4``. Opt-in policies permit shared,
+    multi-NIC or borrowed-NUMA NICs, connected partial NVLink graphs, and
+    lane-derived peer domain names.
     """
 
     if not isinstance(dump, NcclTopologyDump):
@@ -665,6 +778,10 @@ def captured_fabric_node(
     _integer(nvlink_link_rate_bps, "NVLink link rate", 1)
     _integer(nvlink_propagation_delay_ps, "NVLink propagation delay", 0)
     _integer(switch_input_buffer_bytes, "switch input buffer bytes", 1)
+    if type(allow_partial_mesh) is not bool:
+        raise TypeError("allow_partial_mesh must be a bool")
+    if type(derive_peer_domain_from_lanes) is not bool:
+        raise TypeError("derive_peer_domain_from_lanes must be a bool")
     if not isinstance(global_rank_by_gpu_dev, Mapping):
         raise TypeError("global_rank_by_gpu_dev must be a mapping from GPU dev to rank")
     gpus = sorted(dump.gpus, key=lambda gpu: gpu.dev)
@@ -685,40 +802,25 @@ def captured_fabric_node(
             f"NIC {socket[0].name} sits outside a PCI device; captured_fabric_node joins "
             "only PCI NICs to GPUs"
         )
-    numa = {device.busid: device.numaid for device in dump.pci}
-    nets_by_numa: dict[int, list[NcclNet]] = {}
-    for net in dump.nets:
-        nets_by_numa.setdefault(numa[net.busid], []).append(net)
-    gpus_by_numa: dict[int, list[NcclGpu]] = {}
-    for gpu in gpus:
-        gpus_by_numa.setdefault(numa[gpu.busid], []).append(gpu)
-    affine_net: dict[int, NcclNet] = {}
-    for gpu in gpus:
-        candidates = nets_by_numa.get(numa[gpu.busid], [])
-        if len(candidates) != 1:
-            raise ValueError(
-                f"GPU dev {gpu.dev} at {gpu.busid} has {len(candidates)} NICs under NUMA node "
-                f"{numa[gpu.busid]}; the captured-node affinity rule requires exactly one"
-            )
-        affine_net[gpu.dev] = candidates[0]
-    affine_gpu: dict[str, NcclGpu] = {}
-    for net in dump.nets:
-        served = gpus_by_numa.get(numa[net.busid], [])
-        if len(served) != 1:
-            raise ValueError(
-                f"NIC {net.name} at {net.busid} serves {len(served)} GPUs under NUMA node "
-                f"{numa[net.busid]}; the captured-node affinity rule requires exactly one"
-            )
-        affine_gpu[net.name] = served[0]
+    affine_net, served_by_net = _resolve_captured_fabric_nics(
+        dump,
+        gpus,
+        nic_selection=nic_selection,
+        nic_by_gpu_dev=nic_by_gpu_dev,
+    )
     busid = {gpu.dev: gpu.busid for gpu in gpus}
-    lanes = {}
+    lanes: dict[tuple[int, int], int] = {}
     for a, b in combinations(devs, 2):
         count = dump.nvlink_count(busid[a], busid[b])
         if count < 1:
-            raise ValueError(
-                f"GPU devs {a} and {b} share no NVLink; a partial captured mesh is not modeled"
-            )
+            if not allow_partial_mesh:
+                raise ValueError(
+                    f"GPU devs {a} and {b} share no NVLink; a partial captured mesh is not modeled"
+                )
+            continue
         lanes[a, b] = lanes[b, a] = count
+    if not lanes:
+        raise ValueError("captured NVLink dump contains zero peer NVLink edges")
 
     gpu_rows = tuple(
         GpuFabricPlacement(
@@ -735,15 +837,24 @@ def captured_fabric_node(
             nic_id=f"{node_id}:{net.name}",
             node_id=node_id,
             fabric_location=dump.pcie_location(net.busid),
-            affine_gpu_rank=ranks[affine_gpu[net.name].dev],
+            affine_gpu_rank=min(ranks[gpu.dev] for gpu in served_by_net[net.name]),
         )
         for net in sorted(dump.nets, key=lambda net: net.name)
+        if net.name in served_by_net
     )
-    domain = f"{node_id}:nv4"
+    if derive_peer_domain_from_lanes:
+        distinct_counts = sorted(set(lanes.values()))
+        if len(distinct_counts) == 1:
+            domain = f"{node_id}:nv{distinct_counts[0]}"
+        else:
+            domain = f"{node_id}:nv{distinct_counts[0]}-{distinct_counts[-1]}"
+    else:
+        domain = f"{node_id}:nv4"
     ports: list[PeerPortPlacement] = []
     links: list[FabricLink] = []
     for a, b in combinations(devs, 2):
-        for lane in range(lanes[a, b]):
+        pair_lanes = lanes.get((a, b), 0)
+        for lane in range(pair_lanes):
             forward = f"{domain}:gpu-{a}:to-{b}:lane-{lane}"
             backward = f"{domain}:gpu-{b}:to-{a}:lane-{lane}"
             ports.append(PeerPortPlacement(forward, gpu_rank=ranks[a]))
@@ -758,6 +869,7 @@ def captured_fabric_node(
             for lane in range(lanes[source, destination])
         ))
         for source, destination in permutations(devs, 2)
+        if (source, destination) in lanes
     )
     node = FabricNodePlacement(node_id=node_id, pool_role=pool_role, gpus=gpu_rows, nics=nic_rows)
     mesh = PeerFabric(
@@ -772,6 +884,100 @@ def captured_fabric_node(
     return node, mesh
 
 
+def _resolve_switched_rdma_nics(
+    dump: NcclTopologyDump,
+    gpus: list[NcclGpu],
+    *,
+    rdma_nic_selection: str,
+    nic_by_gpu_dev: Mapping[int, str] | None,
+) -> tuple[dict[int, NcclNet] | None, dict[str, list[NcclGpu]]]:
+    """Select GDR RDMA PCI NICs on a switched board when opted in."""
+
+    if rdma_nic_selection not in CAPTURED_RDMA_NIC_SELECTIONS:
+        raise ValueError(
+            f"rdma_nic_selection must be one of {CAPTURED_RDMA_NIC_SELECTIONS}, "
+            f"got {rdma_nic_selection!r}"
+        )
+    if rdma_nic_selection != "explicit" and nic_by_gpu_dev is not None:
+        raise ValueError("nic_by_gpu_dev requires rdma_nic_selection='explicit'")
+
+    rdma_any = [net for net in dump.distinct_nets if net.gdr]
+    if rdma_nic_selection == "refuse":
+        if rdma_any:
+            raise ValueError(
+                f"NIC {rdma_any[0].name} supports GPU Direct RDMA; NIC selection on a captured "
+                "switched board is not modeled"
+            )
+        return None, {}
+
+    rdma_pci = sorted(
+        (net for net in dump.distinct_nets if net.busid is not None and net.gdr),
+        key=lambda item: (item.name, item.busid or ""),
+    )
+    if any(net.busid is None and net.gdr for net in dump.distinct_nets):
+        socket_rdma = next(net for net in dump.distinct_nets if net.busid is None and net.gdr)
+        raise ValueError(
+            f"RDMA NIC {socket_rdma.name} sits outside a PCI device and cannot bind to a GPU"
+        )
+    pci_by_busid = {device.busid: device for device in dump.pci}
+    affine_net: dict[int, NcclNet] = {}
+
+    if rdma_nic_selection == "pci-switch-or-numa":
+        if not rdma_pci:
+            raise ValueError(
+                "rdma_nic_selection='pci-switch-or-numa' requires at least one PCI GDR RDMA NIC"
+            )
+        by_switch: dict[str, list[NcclNet]] = {}
+        by_numa: dict[int, list[NcclNet]] = {}
+        for net in rdma_pci:
+            dev = pci_by_busid[net.busid]
+            if dev.parent_busid is not None:
+                by_switch.setdefault(dev.parent_busid, []).append(net)
+            by_numa.setdefault(dev.numaid, []).append(net)
+
+        gpus_by_numa: dict[int, list[NcclGpu]] = {}
+        for gpu in gpus:
+            gpus_by_numa.setdefault(pci_by_busid[gpu.busid].numaid, []).append(gpu)
+
+        for gpu_numa, numa_gpus in sorted(gpus_by_numa.items()):
+            fallback_gpus: list[NcclGpu] = []
+            for gpu in numa_gpus:
+                parent = pci_by_busid[gpu.busid].parent_busid
+                switch_candidates = by_switch.get(parent, []) if parent is not None else []
+                if switch_candidates:
+                    affine_net[gpu.dev] = switch_candidates[0]
+                else:
+                    fallback_gpus.append(gpu)
+            if fallback_gpus:
+                target_numa = (
+                    gpu_numa
+                    if gpu_numa in by_numa
+                    else min(by_numa, key=lambda cand: (abs(cand - gpu_numa), cand))
+                )
+                candidates = by_numa[target_numa]
+                for idx, gpu in enumerate(fallback_gpus):
+                    affine_net[gpu.dev] = candidates[idx % len(candidates)]
+    else:
+        if not isinstance(nic_by_gpu_dev, Mapping):
+            raise TypeError("nic_by_gpu_dev must be a mapping from GPU dev to RDMA NIC name")
+        devs = [gpu.dev for gpu in gpus]
+        if set(nic_by_gpu_dev) != set(devs):
+            raise ValueError(f"nic_by_gpu_dev must name exactly the GPU devs {devs}")
+        rdma_by_name = {net.name: net for net in rdma_pci}
+        for gpu in gpus:
+            chosen = nic_by_gpu_dev[gpu.dev]
+            if not isinstance(chosen, str) or chosen not in rdma_by_name:
+                raise ValueError(
+                    f"nic_by_gpu_dev maps GPU dev {gpu.dev} to unknown PCI GDR RDMA NIC {chosen!r}"
+                )
+            affine_net[gpu.dev] = rdma_by_name[chosen]
+
+    served_by_net: dict[str, list[NcclGpu]] = {}
+    for gpu in gpus:
+        served_by_net.setdefault(affine_net[gpu.dev].name, []).append(gpu)
+    return affine_net, served_by_net
+
+
 def captured_switched_node(
     dump: NcclTopologyDump,
     *,
@@ -783,6 +989,8 @@ def captured_switched_node(
     switch_input_buffer_bytes: int,
     module_id_by_gpu_dev: Mapping[int, int] | None = None,
     switch_ports_by_gpu_dev: Mapping[int, Sequence[tuple[str, int]]] | None = None,
+    rdma_nic_selection: str = "refuse",
+    nic_by_gpu_dev: Mapping[int, str] | None = None,
 ) -> tuple[FabricNodePlacement, PeerFabric]:
     """Join a captured switch-attached eight-GPU board to a declared HGX preset.
 
@@ -855,12 +1063,12 @@ def captured_switched_node(
                 f"GPU dev {gpu.dev} at {gpu.busid} has {count} switch-attached NVLink lanes; "
                 f"generation {generation} requires {lanes}"
             )
-    rdma = [net for net in dump.distinct_nets if net.gdr]
-    if rdma:
-        raise ValueError(
-            f"NIC {rdma[0].name} supports GPU Direct RDMA; NIC selection on a captured "
-            "switched board is not modeled"
-        )
+    affine_net, served_by_net = _resolve_switched_rdma_nics(
+        dump,
+        gpus,
+        rdma_nic_selection=rdma_nic_selection,
+        nic_by_gpu_dev=nic_by_gpu_dev,
+    )
     switch_ids, switch_port_ids = _captured_switch_side(
         dump, generation, node_id, gpus, slot_order, lanes, switch_ports_by_gpu_dev,
     )
@@ -884,10 +1092,8 @@ def captured_switched_node(
                 f"{path[-3]}"
             )
 
-    node = FabricNodePlacement(
-        node_id=node_id,
-        pool_role=pool_role,
-        gpus=tuple(
+    if affine_net is None:
+        gpu_rows = tuple(
             GpuFabricPlacement(
                 global_rank=ranks[gpu.dev],
                 gpu_id=gpu.busid,
@@ -896,8 +1102,35 @@ def captured_switched_node(
                 nic_id=f"{node_id}:nic-absent-{gpu.dev}",
             )
             for gpu in gpus
-        ),
-        nics=(),
+        )
+        nic_rows: tuple[NicFabricPlacement, ...] = ()
+    else:
+        gpu_rows = tuple(
+            GpuFabricPlacement(
+                global_rank=ranks[gpu.dev],
+                gpu_id=gpu.busid,
+                node_id=node_id,
+                pcie_location=dump.pcie_location(gpu.busid),
+                nic_id=f"{node_id}:{affine_net[gpu.dev].name}",
+            )
+            for gpu in gpus
+        )
+        nic_rows = tuple(
+            NicFabricPlacement(
+                nic_id=f"{node_id}:{net.name}",
+                node_id=node_id,
+                fabric_location=dump.pcie_location(net.busid),
+                affine_gpu_rank=min(ranks[gpu.dev] for gpu in served_by_net[net.name]),
+            )
+            for net in sorted(dump.distinct_nets, key=lambda item: item.name)
+            if net.name in served_by_net and net.busid is not None
+        )
+
+    node = FabricNodePlacement(
+        node_id=node_id,
+        pool_role=pool_role,
+        gpus=gpu_rows,
+        nics=nic_rows,
     )
     mesh = dgx_peer_fabric(
         generation,
@@ -988,3 +1221,200 @@ def _captured_switch_side(
             for lane, port in enumerate(ports):
                 switch_port_ids[slot, chip, lane] = f"{domain}:switch-{switch}:port-{port}"
     return switch_ids, switch_port_ids
+
+
+def captured_physical_fabric(
+    captured_nodes: Sequence[tuple[FabricNodePlacement, PeerFabric | None, NcclTopologyDump]],
+    *,
+    goal_rank_mapping: str = "gpu-rank",
+    topology_name: str = "simllm-captured-clos-v1",
+    spine_count: int | None = None,
+    link_rate_bps: int | None = None,
+    uplink_rate_bps: int | None = None,
+    link_propagation_delay_ps: int = 1_000_000,
+    switch_latency_ps: int = 0,
+) -> FabricTopologyManifest:
+    """Render captured node NIC inventories into a validated two-tier Clos fabric.
+
+    Each entry of ``captured_nodes`` pairs one captured :class:`FabricNodePlacement`,
+    its optional :class:`PeerFabric`, and the source :class:`NcclTopologyDump`
+    carrying captured NIC speeds. One tier-0 leaf switch is created per node and
+    wired to ``spine_count`` tier-1 spines (defaulting to the per-node NIC count
+    for full bisection bandwidth). Unless ``link_rate_bps`` is overridden, all
+    served NICs must report a single uniform ``speed_bps`` in their dumps.
+    """
+
+    if not isinstance(captured_nodes, Sequence) or isinstance(captured_nodes, (str, bytes)):
+        raise TypeError("captured_nodes must be a sequence of (node, peer_fabric, dump) tuples")
+    if not captured_nodes:
+        raise ValueError("captured_nodes must contain at least one captured node")
+    if goal_rank_mapping not in ("gpu-rank", "unique-nic"):
+        raise ValueError("goal_rank_mapping must be 'gpu-rank' or 'unique-nic'")
+    _nonblank(topology_name, "topology_name")
+    _integer(link_propagation_delay_ps, "link_propagation_delay_ps", 1)
+    _integer(switch_latency_ps, "switch_latency_ps", 0)
+
+    seen_node_ids: set[str] = set()
+    captured_rates: set[int] = set()
+    endpoints_per_leaf: int | None = None
+    peer_fabrics: list[PeerFabric] = []
+
+    for index, entry in enumerate(captured_nodes):
+        if not isinstance(entry, tuple) or len(entry) != 3:
+            raise TypeError(
+                f"captured_nodes[{index}] must be a (FabricNodePlacement, PeerFabric | None, "
+                "NcclTopologyDump) tuple"
+            )
+        node, peer, dump = entry
+        if not isinstance(node, FabricNodePlacement):
+            raise TypeError(f"captured_nodes[{index}][0] must be a FabricNodePlacement")
+        if peer is not None and not isinstance(peer, PeerFabric):
+            raise TypeError(f"captured_nodes[{index}][1] must be a PeerFabric or None")
+        if not isinstance(dump, NcclTopologyDump):
+            raise TypeError(f"captured_nodes[{index}][2] must be an NcclTopologyDump")
+        if node.node_id in seen_node_ids:
+            raise ValueError(f"duplicate captured node_id {node.node_id!r}")
+        seen_node_ids.add(node.node_id)
+        if not node.nics:
+            raise ValueError(f"captured node {node.node_id!r} exposes zero NICs")
+        if endpoints_per_leaf is None:
+            endpoints_per_leaf = len(node.nics)
+        elif len(node.nics) != endpoints_per_leaf:
+            raise ValueError(
+                "captured_physical_fabric requires uniform NIC count per node; "
+                f"expected {endpoints_per_leaf}, got {len(node.nics)} on {node.node_id!r}"
+            )
+        if goal_rank_mapping == "gpu-rank" and len(node.gpus) != len(node.nics):
+            raise ValueError(
+                f"goal_rank_mapping='gpu-rank' requires 1:1 GPU-to-NIC count on {node.node_id!r}; "
+                "use goal_rank_mapping='unique-nic' for shared NICs"
+            )
+        nets_by_name = {net.name: net for net in dump.distinct_nets}
+        prefix = f"{node.node_id}:"
+        for nic in node.nics:
+            if not nic.nic_id.startswith(prefix):
+                raise ValueError(
+                    f"NIC {nic.nic_id!r} does not carry node prefix {prefix!r}"
+                )
+            net_name = nic.nic_id[len(prefix):]
+            net = nets_by_name.get(net_name)
+            if net is None:
+                raise ValueError(
+                    f"NIC {nic.nic_id!r} is absent from the NcclTopologyDump of {node.node_id!r}"
+                )
+            captured_rates.add(net.speed_bps)
+        if peer is not None:
+            peer_fabrics.append(peer)
+
+    assert endpoints_per_leaf is not None
+    if link_rate_bps is None:
+        if len(captured_rates) != 1:
+            raise ValueError(
+                "captured NICs report mixed link rates "
+                f"{sorted(captured_rates)}; specify link_rate_bps explicitly"
+            )
+        resolved_link_rate = next(iter(captured_rates))
+    else:
+        resolved_link_rate = _integer(link_rate_bps, "link_rate_bps", 1)
+    resolved_uplink_rate = (
+        resolved_link_rate
+        if uplink_rate_bps is None
+        else _integer(uplink_rate_bps, "uplink_rate_bps", 1)
+    )
+    resolved_spines = (
+        endpoints_per_leaf
+        if spine_count is None
+        else _integer(spine_count, "spine_count", 1)
+    )
+
+    leaf_count = len(captured_nodes)
+    switches: list[FabricSwitchPlacement] = []
+    links: list[FabricLink] = []
+    wired_nodes: list[FabricNodePlacement] = []
+    global_nic_index = 0
+
+    for leaf_index, (node, _peer, _dump) in enumerate(captured_nodes):
+        leaf_id = f"leaf-{leaf_index:03d}"
+        ports: list[FabricSwitchPort] = []
+        wired_nics: list[NicFabricPlacement] = []
+        for local_index, nic in enumerate(node.nics):
+            port_id = f"{leaf_id}/endpoint-{local_index:02d}"
+            link_id = f"endpoint-link-{global_nic_index:04d}"
+            global_nic_index += 1
+            ports.append(FabricSwitchPort(port_id=port_id, switch_id=leaf_id))
+            wired_nics.append(
+                NicFabricPlacement(
+                    nic_id=nic.nic_id,
+                    node_id=nic.node_id,
+                    fabric_location=port_id,
+                    affine_gpu_rank=nic.affine_gpu_rank,
+                    switch_id=leaf_id,
+                    switch_port_id=port_id,
+                    link_id=link_id,
+                )
+            )
+            links.append(
+                FabricLink(
+                    link_id=link_id,
+                    endpoint_a=nic.nic_id,
+                    endpoint_b=port_id,
+                    link_rate_bps=resolved_link_rate,
+                    propagation_delay_ps=link_propagation_delay_ps,
+                )
+            )
+        for spine_index in range(resolved_spines):
+            ports.append(
+                FabricSwitchPort(
+                    port_id=f"{leaf_id}/spine-{spine_index:03d}",
+                    switch_id=leaf_id,
+                )
+            )
+        switches.append(
+            FabricSwitchPlacement(switch_id=leaf_id, tier=0, ports=tuple(ports))
+        )
+        wired_nodes.append(
+            FabricNodePlacement(
+                node_id=node.node_id,
+                pool_role=node.pool_role,
+                gpus=node.gpus,
+                nics=tuple(wired_nics),
+            )
+        )
+
+    for spine_index in range(resolved_spines):
+        spine_id = f"spine-{spine_index:03d}"
+        spine_ports = tuple(
+            FabricSwitchPort(
+                port_id=f"{spine_id}/leaf-{leaf_index:03d}",
+                switch_id=spine_id,
+            )
+            for leaf_index in range(leaf_count)
+        )
+        switches.append(
+            FabricSwitchPlacement(switch_id=spine_id, tier=1, ports=spine_ports)
+        )
+        for leaf_index in range(leaf_count):
+            links.append(
+                FabricLink(
+                    link_id=f"fabric-link-leaf-{leaf_index:03d}-spine-{spine_index:03d}",
+                    endpoint_a=f"leaf-{leaf_index:03d}/spine-{spine_index:03d}",
+                    endpoint_b=f"{spine_id}/leaf-{leaf_index:03d}",
+                    link_rate_bps=resolved_uplink_rate,
+                    propagation_delay_ps=link_propagation_delay_ps,
+                )
+            )
+
+    fabric = FabricTopologyManifest(
+        nodes=wired_nodes,
+        goal_rank_mapping=goal_rank_mapping,
+        source="extracted",
+        physical_rendering_enabled=True,
+        topology_name=topology_name,
+        evidence_class="declared",
+        switch_latency_ps=switch_latency_ps,
+        switches=tuple(switches),
+        links=tuple(links),
+        peer_fabrics=tuple(peer_fabrics),
+    )
+    fabric.validate()
+    return fabric

@@ -54,6 +54,8 @@ def build_session_evidence(
     drain: FlowSessionDrain,
     *,
     completion_artifact_count: int | None = None,
+    rank_mapper: object | None = None,
+    artifact_operation_ids: tuple[tuple[str, ...], ...] | None = None,
 ) -> SessionStepEvidence:
     """Join immutable native rows and action frontiers to the checked graph."""
 
@@ -65,13 +67,20 @@ def build_session_evidence(
     owned = {name: [] for name in operations}
     native_rows = []
     sequences = []
-    for snapshot, artifact in zip(snapshots, artifacts, strict=True):
+    unique_nic_mode = (
+        rank_mapper is not None
+        and getattr(rank_mapper, "mode", "gpu-rank") == "unique-nic"
+    )
+    if artifact_operation_ids is not None and len(artifact_operation_ids) != len(artifacts):
+        raise ValueError("artifact_operation_ids disagrees with session artifact count")
+    for art_idx, (snapshot, artifact) in enumerate(zip(snapshots, artifacts, strict=True)):
         expected = {(op.rank, op.label): op for op in snapshot.operations}
         actions = {(action.rank, action.label): action for action in artifact.actions}
         if len(actions) != len(artifact.actions) or actions.keys() != expected.keys():
             raise ValueError("session action inventory is missing or duplicated")
         if artifact.completed_at_ps != max(action.completed_at_ps for action in artifact.actions):
             raise ValueError("artifact boundary disagrees with its action completions")
+        calc_by_rank = {}
         for key, action in actions.items():
             operation = expected[key]
             if action.operation_id != operation.operation_id:
@@ -83,6 +92,17 @@ def build_session_evidence(
                 if action.operation_id not in operations:
                     raise ValueError("action names an operation outside the original graph")
                 owned[action.operation_id].append(action)
+                if action.kind == "calc":
+                    calc_by_rank[action.rank] = action
+        if unique_nic_mode and artifact_operation_ids is not None and not snapshot.messages:
+            for op_id in artifact_operation_ids[art_idx]:
+                op = operations.get(op_id)
+                if op is None or owned[op_id]:
+                    continue
+                goal_rank = rank_mapper.goal_rank(op.rank)
+                shared_calc = calc_by_rank.get(goal_rank)
+                if shared_calc is not None:
+                    owned[op_id].append(shared_calc)
         wanted = Counter((m.operation_id, m.source_rank, m.destination_rank,
                           m.payload_bytes, m.tag) for m in snapshot.messages)
         observed = Counter((r["operation_id"], r["source"], r["destination"],
@@ -106,14 +126,20 @@ def build_session_evidence(
     for name, operation in operations.items():
         actions = owned[name]
         ranks = operation_participant_ranks(operation)
-        if not actions or {action.rank for action in actions} != set(ranks):
+        expected_action_ranks = (
+            {rank_mapper.goal_rank(rank) for rank in ranks}
+            if unique_nic_mode
+            else set(ranks)
+        )
+        if not actions or {action.rank for action in actions} != expected_action_ranks:
             raise ValueError("original graph operation lost a participant action frontier")
         starts[name] = min(action.eligible_at_ps for action in actions)
         finishes[name] = max(action.completed_at_ps for action in actions)
         if starts[name] < max(graph.released_at_ps, operation.not_before_ps):
             raise ValueError("operation starts before its declared graph release")
         for rank in ranks:
-            selected = [action for action in actions if action.rank == rank]
+            target_rank = rank_mapper.goal_rank(rank) if unique_nic_mode else rank
+            selected = [action for action in actions if action.rank == target_rank]
             participant_starts[name, rank] = min(action.eligible_at_ps for action in selected)
             participant_finishes[name, rank] = max(action.completed_at_ps for action in selected)
     for edge in effective_dependency_edges(graph):
