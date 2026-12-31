@@ -518,6 +518,14 @@ backend submodules.
   through `bind_expert_exchange`. `None` keeps every output byte-identical, and an
   option that is not modeled for a step with all-gathers is refused before
   anything runs.
+- `SerialStepLowererConfig.kv_service_rate_bps` serves the KV reads and writes of every
+  layer as operations of their own (`kv_service.py`,
+  [results](../../examples/vllm_layer_kv_service_v1/RESULTS.md)). An adapter reports them
+  as the observations of a step. A read was part of the layer's computation, which gets
+  shorter by what the read takes, and a write is new work. `DeviceRuntimeStepSink` needs
+  a runtime that serves KV bytes at the same rate and has one pool that declares its
+  layers. Its `kv_pool` and `kv_blocks()` let an adapter compare that pool with the
+  engine's. `None` keeps every output byte-identical.
 - `HtsimStepSinkConfig.collective_endpoint_rate` and
   `HtsimStepSinkConfig.collective_propagation_per_round` say who sets the rate
   inside a node while a fixed cost is charged, and whether the propagation is

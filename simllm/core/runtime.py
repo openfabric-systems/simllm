@@ -122,7 +122,9 @@ def _require_text(name: str, value: object) -> str:
     return value
 
 
-def _serialization_ps(byte_count: int, rate_bps: int) -> int:
+def serialization_ps(byte_count: int, rate_bps: int) -> int:
+    """Return how long a resource of ``rate_bps`` needs for ``byte_count`` bytes."""
+
     _require_int("byte_count", byte_count)
     _require_int("rate_bps", rate_bps, positive=True)
     numerator = byte_count * 8 * PS_PER_SECOND
@@ -1161,7 +1163,7 @@ class AtlahsWqeLedger:
                 started_at_ps,
                 self._receiver_available_at_ps.get(destination_rnic_id, 0),
             )
-        finished_at_ps = started_at_ps + _serialization_ps(
+        finished_at_ps = started_at_ps + serialization_ps(
             submission.payload_bytes,
             self.profile.rnic_rate_bps,
         )
@@ -2029,92 +2031,24 @@ class CoarseDeviceRuntime:
                     pending_kv=pending_kv,
                 )
             else:
-                unscheduled = {operation.operation_id for operation in graph.operations}
-                while unscheduled:
-                    ready_data: dict[str, _ReadyOperation] = {}
-                    for operation in graph.operations:
-                        operation_id = operation.operation_id
-                        if operation_id not in unscheduled:
-                            continue
-                        predecessors = {
-                            edge.predecessor_id
-                            for edge in incoming_edges[operation_id]
-                        }
-                        if not predecessors.issubset(scheduled):
-                            continue
-                        (
-                            by_rank,
-                            causal_witnesses,
-                            eligible_at_ps,
-                        ) = self._operation_readiness(
-                            operation,
-                            launch_visits[operation_id],
-                            scheduled,
-                            tuple(incoming_edges[operation_id]),
-                        )
-                        ready_data[operation_id] = (
-                            by_rank,
-                            causal_witnesses,
-                            eligible_at_ps,
-                        )
-                    if not ready_data:
-                        raise RuntimeError("validated graph made no scheduling progress")
-
-                    selected_id = self._select_ready_operation(
-                        ready_data,
-                        operation_by_id,
-                        operation_index,
-                        policy=staged_policy,
-                    )
-                    selected = operation_by_id[selected_id]
-                    if isinstance(selected.work, ComputeWork):
-                        group_ids = self._compute_group(
-                            selected,
-                            ready_data,
-                            operation_by_id,
-                            operation_index,
-                            state,
-                            policy=staged_policy,
-                        )
-                        group = self._schedule_compute_group(
-                            graph,
-                            tuple(
-                                operation_by_id[operation_id]
-                                for operation_id in group_ids
-                            ),
-                            ready_data,
-                            launch_visits,
-                            state,
-                            resolved_entry_by_op,
-                            batch_results,
-                        )
-                        for operation_id, outcome in group.items():
-                            scheduled[operation_id] = outcome
-                            unscheduled.remove(operation_id)
-                        continue
-
-                    (
-                        by_rank,
-                        causal_witnesses,
-                        eligible_at_ps,
-                    ) = ready_data[selected_id]
-                    outcome = self._schedule_noncompute(
-                        graph,
-                        selected,
-                        by_rank,
-                        causal_witnesses,
-                        eligible_at_ps,
-                        launch_visits[selected_id],
-                        tags,
-                        collective_plans,
-                        state,
-                        wqe_authority,
-                        control_bases[operation_index[selected_id]],
-                        pending_kv=pending_kv,
-                    )
-                    scheduled[selected_id] = outcome
-                    unscheduled.remove(selected_id)
-                    all_wqes.extend(outcome.wqes)
+                self._schedule_ready_graph(
+                    graph=graph,
+                    state=state,
+                    wqe_authority=wqe_authority,
+                    staged_policy=staged_policy,
+                    tags=tags,
+                    control_bases=control_bases,
+                    collective_plans=collective_plans,
+                    operation_by_id=operation_by_id,
+                    operation_index=operation_index,
+                    incoming_edges=incoming_edges,
+                    launch_visits=launch_visits,
+                    resolved_entry_by_op=resolved_entry_by_op,
+                    scheduled=scheduled,
+                    all_wqes=all_wqes,
+                    batch_results=batch_results,
+                    pending_kv=pending_kv,
+                )
 
             # Prepare Phase: every participant prepares before any live state mutates.
             for rank in sorted(incremental_txs):
@@ -2253,6 +2187,120 @@ class CoarseDeviceRuntime:
             for event in events:
                 on_event(event)
         return result
+
+    def _schedule_ready_graph(
+        self,
+        *,
+        graph: ExecutionGraph,
+        state: _RuntimeState,
+        wqe_authority: AtlahsWqeLedger | NativeRnicTransaction,
+        staged_policy: ArbitrationPolicy | None,
+        tags: Mapping[str, tuple[int, ...]],
+        control_bases: Sequence[int],
+        collective_plans: Mapping[str, CollectivePlan],
+        operation_by_id: Mapping[str, ExecutionOperation],
+        operation_index: Mapping[str, int],
+        incoming_edges: Mapping[str, list[EffectiveDependencyEdge]],
+        launch_visits: Mapping[str, QueueVisit],
+        resolved_entry_by_op: Mapping[str, str],
+        scheduled: dict[str, _ScheduledOperation],
+        all_wqes: list[WqeLifecycleProjection],
+        batch_results: list[BatchKernelServiceResult],
+        pending_kv: _PendingKvAccounting | None,
+    ) -> None:
+        """Schedule a graph grant by grant, always among the operations that are ready.
+
+        What an operation waits for is fixed once its last predecessor has a schedule, so
+        its readiness is worked out then and only once. The ready operations keep the
+        order of the graph, which is the order that a policy and a compute group see.
+        """
+
+        waiting: dict[str, int] = {}
+        successors: dict[str, list[str]] = defaultdict(list)
+        newly_ready: list[str] = []
+        for operation in graph.operations:
+            operation_id = operation.operation_id
+            predecessors = {
+                edge.predecessor_id for edge in incoming_edges.get(operation_id, ())
+            }
+            if not predecessors:
+                newly_ready.append(operation_id)
+                continue
+            waiting[operation_id] = len(predecessors)
+            for predecessor_id in predecessors:
+                successors[predecessor_id].append(operation_id)
+
+        ready_data: dict[str, _ReadyOperation] = {}
+        remaining = len(graph.operations)
+        while remaining:
+            if newly_ready:
+                for operation_id in newly_ready:
+                    ready_data[operation_id] = self._operation_readiness(
+                        operation_by_id[operation_id],
+                        launch_visits[operation_id],
+                        scheduled,
+                        tuple(incoming_edges.get(operation_id, ())),
+                    )
+                newly_ready = []
+                ready_data = {
+                    operation_id: ready_data[operation_id]
+                    for operation_id in sorted(ready_data, key=operation_index.__getitem__)
+                }
+            if not ready_data:
+                raise RuntimeError("validated graph made no scheduling progress")
+
+            selected_id = self._select_ready_operation(
+                ready_data,
+                operation_by_id,
+                operation_index,
+                policy=staged_policy,
+            )
+            selected = operation_by_id[selected_id]
+            if isinstance(selected.work, ComputeWork):
+                group_ids = self._compute_group(
+                    selected,
+                    ready_data,
+                    operation_by_id,
+                    operation_index,
+                    state,
+                    policy=staged_policy,
+                )
+                outcomes = self._schedule_compute_group(
+                    graph,
+                    tuple(operation_by_id[operation_id] for operation_id in group_ids),
+                    ready_data,
+                    launch_visits,
+                    state,
+                    resolved_entry_by_op,
+                    batch_results,
+                )
+            else:
+                by_rank, causal_witnesses, eligible_at_ps = ready_data[selected_id]
+                outcome = self._schedule_noncompute(
+                    graph,
+                    selected,
+                    by_rank,
+                    causal_witnesses,
+                    eligible_at_ps,
+                    launch_visits[selected_id],
+                    tags,
+                    collective_plans,
+                    state,
+                    wqe_authority,
+                    control_bases[operation_index[selected_id]],
+                    pending_kv=pending_kv,
+                )
+                outcomes = {selected_id: outcome}
+                all_wqes.extend(outcome.wqes)
+
+            for operation_id, outcome in outcomes.items():
+                scheduled[operation_id] = outcome
+                del ready_data[operation_id]
+                remaining -= 1
+                for successor_id in successors.get(operation_id, ()):
+                    waiting[successor_id] -= 1
+                    if not waiting[successor_id]:
+                        newly_ready.append(successor_id)
 
     def _schedule_incremental_graph(
         self,
@@ -3413,7 +3461,7 @@ class CoarseDeviceRuntime:
         node, gpu = self.profile.node_gpu(rank)
         ready_at_ps = max(launch.completed_at_ps, ready_at_ps)
         started_at_ps = max(ready_at_ps, state.hbm_available.get(rank, 0))
-        finished_at_ps = started_at_ps + _serialization_ps(
+        finished_at_ps = started_at_ps + serialization_ps(
             demand_bytes,
             self.profile.hbm_rate_bps,
         )
@@ -4184,7 +4232,7 @@ class CoarseDeviceRuntime:
                 eligible_at_ps,
                 state.nvlink_available.get(source_rank, 0),
             )
-            finished_at_ps = started_at_ps + _serialization_ps(
+            finished_at_ps = started_at_ps + serialization_ps(
                 payload_bytes,
                 self.profile.nvlink_rate_bps,
             )
@@ -5057,4 +5105,5 @@ __all__ = [
     "collective_goal_tags",
     "control_goal_tag_bases",
     "ring_shard_bytes",
+    "serialization_ps",
 ]

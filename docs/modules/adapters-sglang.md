@@ -730,7 +730,8 @@ SGLang's own per-step launch count remains registered as SGL-24.
   release/free and transfer. The identifying observables are the owning
   `RadixCache`, token-pool and request-pool objects. Acceptance requires exact
   event cardinality, identity and cause agreement against those objects, a
-  direct comparison with VLLM-11, and byte preservation of the current v2 and
+  direct comparison with the stream of the vLLM adapter, which VLLM-11 completed,
+  and byte preservation of the current v2 and
   oracle-disabled paths.
 - SGL-15 (Precision; P1; L): complete the SGLang half of the communicator
   bottleneck study now that SGL-13 has made the call metric-live. The zero-time

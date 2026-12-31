@@ -135,6 +135,7 @@ from simllm.backends.htsim_rnic import (
     parse_completion_csv,
     run_htsim_rnic,
 )
+from simllm.backends.kv_service import layer_token_kv_bytes
 from simllm.backends.loggopsim import (
     DEFAULT_LOGGOPSIM_EAGER_THRESHOLD_BYTES,
     LOGGOPSIM_DECLARED_EVIDENCE_SOURCE,
@@ -499,6 +500,7 @@ __all__ = [
     "inspect_loggopsim_fan_in",
     "inspect_step_crossing",
     "invoke_composed_tier_a_producer",
+    "layer_token_kv_bytes",
     "load_nvlink_candidate_profile",
     "normalized_fct",
     "nvlink_candidate_profile_from_mapping",

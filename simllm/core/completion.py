@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from itertools import pairwise
@@ -111,7 +113,8 @@ def sampled_request_ids(record: StepRecord) -> set[str]:
     )
 
 
-def _visit_totals(visits: tuple[QueueVisit, ...]) -> AdditiveVisitTotals:
+def _visit_totals(visits: Iterable[QueueVisit]) -> AdditiveVisitTotals:
+    visits = tuple(visits)
     return AdditiveVisitTotals(
         queue_wait_ps=sum(visit.queue_wait_ps for visit in visits),
         service_ps=sum(visit.service_ps for visit in visits),
@@ -462,16 +465,12 @@ class CompletionReducer:
         )
         if boundary != result.completed_at_ps:
             raise ValueError("ExecutionResult boundary disagrees with required operations")
+        completions: dict[str, list[int]] = defaultdict(list)
+        for event in result.events:
+            if event.subject_object_id is None and event.phase is EventPhase.COMPLETED:
+                completions[event.operation_id].append(event.timestamp_ps)
         for operation_id in operation_ids:
-            expected = by_id[operation_id].completed_at_ps
-            logical_events = [
-                event
-                for event in result.events
-                if event.operation_id == operation_id
-                and event.subject_object_id is None
-                and event.phase is EventPhase.COMPLETED
-            ]
-            if len(logical_events) != 1 or logical_events[0].timestamp_ps != expected:
+            if completions[operation_id] != [by_id[operation_id].completed_at_ps]:
                 raise ValueError(
                     f"operation {operation_id!r} has no unique matching completion event"
                 )
@@ -526,20 +525,44 @@ class CompletionReducer:
 
     @staticmethod
     def _request_additive_totals(
-        request_id: str,
         graph: ExecutionGraph,
         report: RuntimeReport,
-    ) -> AdditiveVisitTotals:
-        operation_ids = {
-            operation.operation_id
-            for operation in graph.operations
-            if request_id in operation.correlation.request_ids
-        }
-        return _visit_totals(
-            tuple(
-                visit for visit in report.visits if visit.operation_id in operation_ids
-            )
-        )
+    ) -> Mapping[str, AdditiveVisitTotals]:
+        """Add up, for every request, the visits of the operations that name it."""
+
+        visits: dict[str, list[QueueVisit]] = defaultdict(list)
+        for visit in report.visits:
+            visits[visit.operation_id].append(visit)
+        totals: dict[str, AdditiveVisitTotals] = defaultdict(AdditiveVisitTotals)
+        for operation in graph.operations:
+            operation_totals = _visit_totals(visits[operation.operation_id])
+            for request_id in set(operation.correlation.request_ids):
+                totals[request_id] += operation_totals
+        return totals
+
+    @staticmethod
+    def _request_endpoints(
+        graph: ExecutionGraph,
+        required_ids: tuple[str, ...],
+        by_id: Mapping[str, RuntimeOperationRecord],
+    ) -> Mapping[str, str]:
+        """Return each request's last required operation, the later one in a tie."""
+
+        required = set(required_ids)
+        endpoints: dict[str, str] = {}
+        for operation in graph.operations:
+            operation_id = operation.operation_id
+            if operation_id not in required:
+                continue
+            completed_at_ps = by_id[operation_id].completed_at_ps
+            for request_id in operation.correlation.request_ids:
+                endpoint_id = endpoints.get(request_id)
+                if (
+                    endpoint_id is None
+                    or completed_at_ps >= by_id[endpoint_id].completed_at_ps
+                ):
+                    endpoints[request_id] = operation_id
+        return endpoints
 
     def reduce(
         self,
@@ -571,13 +594,10 @@ class CompletionReducer:
         bottleneck_intervals = {}
         bottleneck_origins = {}
         sampled_ids = self._sampled_request_ids(record)
-        operation_index = {
-            operation.operation_id: index
-            for index, operation in enumerate(graph.operations)
-        }
-        graph_operation_by_id = {
-            operation.operation_id: operation for operation in graph.operations
-        }
+        endpoints = self._request_endpoints(graph, required_ids, by_id)
+        additive_totals = self._request_additive_totals(graph, report)
+        chains: dict[str, tuple[tuple[tuple[str, int], ...], LatencyAttribution]] = {}
+        chain_rankings = {}
         states = {
             request_id: replace(state)
             for request_id, state in self._requests.items()
@@ -601,29 +621,19 @@ class CompletionReducer:
                     )
 
         for scheduled in record.scheduled:
-            endpoint_candidates = [
-                operation_id
-                for operation_id in required_ids
-                if scheduled.request_id
-                in graph_operation_by_id[operation_id].correlation.request_ids
-            ]
-            if not endpoint_candidates:
+            endpoint_id = endpoints.get(scheduled.request_id)
+            if endpoint_id is None:
                 raise ValueError(
                     f"scheduled request {scheduled.request_id!r} has no required endpoint"
                 )
-            endpoint_id = max(
-                endpoint_candidates,
-                key=lambda operation_id: (
-                    by_id[operation_id].completed_at_ps,
-                    operation_index[operation_id],
-                ),
-            )
-            chain, graph_attribution = self._critical_chain(
-                endpoint_id,
-                by_id,
-                critical_segments,
-                graph.released_at_ps,
-            )
+            if endpoint_id not in chains:
+                chains[endpoint_id] = self._critical_chain(
+                    endpoint_id,
+                    by_id,
+                    critical_segments,
+                    graph.released_at_ps,
+                )
+            chain, graph_attribution = chains[endpoint_id]
             endpoint_at_ps = by_id[endpoint_id].completed_at_ps
             state = states.get(scheduled.request_id)
             is_first_schedule = state is None
@@ -645,7 +655,9 @@ class CompletionReducer:
                 )
             if bottleneck_segments is not None:
                 from simllm.core.bottleneck import combine
-                bottleneck_intervals[scheduled.request_id] = combine(*(bottleneck_segments[k] for k in chain))
+                if endpoint_id not in chain_rankings:
+                    chain_rankings[endpoint_id] = combine(*(bottleneck_segments[k] for k in chain))
+                bottleneck_intervals[scheduled.request_id] = chain_rankings[endpoint_id]
                 bottleneck_origins[scheduled.request_id] = state.first_observed_at_ps
             scheduler_gap_ps = graph.released_at_ps - state.accounted_through_ps
             if state.first_token_at_ps is None:
@@ -657,10 +669,7 @@ class CompletionReducer:
                 + LatencyAttribution(queue_ps=scheduler_gap_ps)
                 + graph_attribution
             )
-            interval_additive = (
-                state.pending_additive
-                + self._request_additive_totals(scheduled.request_id, graph, report)
-            )
+            interval_additive = state.pending_additive + additive_totals[scheduled.request_id]
             state.accounted_through_ps = endpoint_at_ps
 
             if scheduled.request_id not in sampled_ids:

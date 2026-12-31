@@ -51,6 +51,7 @@ from simllm.adapters.vllm.communicator import (
 )
 from simllm.adapters.vllm.executor import (
     _HOOKS,
+    KV_SERVICE_PER_LAYER,
     SimExecutorConfig,
     _ModelAnswers,
     _resolve_token_id,
@@ -58,6 +59,7 @@ from simllm.adapters.vllm.executor import (
     fabricate_sampled_tokens,
     model_dims_from_vllm_config,
 )
+from simllm.adapters.vllm.layer_kv import LayerKvObserver, require_observable_engine
 from simllm.adapters.vllm.replay import ReplayTokenSource, sample_adapter_tokens
 from simllm.adapters.vllm.schedule import (
     OBSERVED_SCHEDULE_COMMUNICATOR,
@@ -340,6 +342,7 @@ class SimModelRunner:
         gpu: GpuSpec,
         host_model: HostInitiationModel,
         dims: ModelDims,
+        layer_kv: LayerKvObserver | None = None,
     ) -> None:
         self.vllm_config = vllm_config
         self.model_config = vllm_config.model_config
@@ -356,6 +359,7 @@ class SimModelRunner:
         self.gpu = gpu
         self.host_model = host_model
         self.dims = dims
+        self.layer_kv = layer_kv
         if self.tp_group.observer is not self.dp_group.observer:
             raise ValueError("TP and DP groups must share one coordinator observer")
         self.coordinator_observer = self.tp_group.observer
@@ -386,6 +390,8 @@ class SimModelRunner:
     def initialize_kv_cache(self, kv_cache_config: Any) -> None:
         with self.call_ledger.record("runner.initialize_kv_cache"):
             self.kv_cache_config = kv_cache_config
+            if self.layer_kv is not None:
+                self.layer_kv.set_cache(kv_cache_config)
 
     def update_max_model_len(self, max_model_len: int) -> None:
         with self.call_ledger.record("runner.update_max_model_len"):
@@ -405,6 +411,8 @@ class SimModelRunner:
 
     def _update_states(self, scheduler_output: Any) -> Any:
         with self.call_ledger.record("runner._update_states"):
+            if self.layer_kv is not None:
+                self.layer_kv.update(scheduler_output)
             return scheduler_output
 
     def _prepare_inputs(self, translated: Any) -> Any:
@@ -488,9 +496,11 @@ class SimModelRunner:
                 self.latest_observations = observations
                 self.latest_schedule_timing = None
                 return observations
-            self.latest_observations = None
+            self.latest_observations = (
+                None if self.layer_kv is None else self.layer_kv.observe(translated.record)
+            )
             self.latest_schedule_timing = None
-            return None
+            return self.latest_observations
 
     @property
     def coordinator_events(self) -> tuple[GroupCoordinatorEvent, ...]:
@@ -532,7 +542,10 @@ class SimModelRunner:
             ):
                 if self.replay is not None:
                     self.replay.validate_completions(updated_scheduler_output)
-                self.runtime.drain(updated_scheduler_output)
+                if self.layer_kv is None:
+                    self.runtime.drain(updated_scheduler_output)
+                elif self.runtime.drain(updated_scheduler_output, self.layer_kv.observe):
+                    self.layer_kv.check_pool()
                 if self.replay is not None:
                     self.replay.observe_completions(updated_scheduler_output)
                 return _model_runner_output([], {})
@@ -553,6 +566,8 @@ class SimModelRunner:
             preprocessed = self._preprocess(metadata)
             observations = self._model_forward(preprocessed)
             self.runtime.settle(translated, observations)
+            if self.layer_kv is not None:
+                self.layer_kv.check_pool()
             self.execute_model_state = _ExecuteModelState(
                 translated=translated,
                 scheduler_output=scheduler_output,
@@ -732,6 +747,8 @@ class SimWorker(_GpuWorkerBase):
             if _simllm_config is not None
             else (_HOOKS.config or self._config_from_env())
         )
+        if self.sim_config.kv_service == KV_SERVICE_PER_LAYER:
+            require_observable_engine(vllm_config)
         self.precision = (
             _simllm_precision if _simllm_precision is not None else _HOOKS.precision
         )
@@ -792,6 +809,11 @@ class SimWorker(_GpuWorkerBase):
             is_authority=is_authority,
             host_model=self.host_model,
             gpu=self.gpu,
+        )
+        self._layer_kv = (
+            LayerKvObserver(self.dims.num_layers, self._runtime.step_sink)
+            if self.sim_config.kv_service == KV_SERVICE_PER_LAYER
+            else None
         )
         self.clock = self._runtime.clock
         self.step_records = self._runtime.step_records
@@ -879,6 +901,7 @@ class SimWorker(_GpuWorkerBase):
                 self.gpu,
                 self.host_model,
                 self.dims,
+                self._layer_kv,
             )
 
     def load_model(self, *, load_dummy_weights: bool = False) -> None:

@@ -35,6 +35,7 @@ from simllm.core.execution import (
     ExecutionLowerer,
     ExecutionObservations,
     ExecutionOperation,
+    KvCacheWork,
     OperationCorrelation,
 )
 from simllm.core.execution_io import (
@@ -82,6 +83,11 @@ class SerialStepLowererConfig:
     ``allow_overlapping_operations`` states that the consumer of the graph runs
     independent operations at the same time. It admits a shared expert that runs
     beside the exchange of the routed experts.
+
+    ``kv_service_rate_bps`` takes the reads of the KV cache out of the kernels and
+    serves them, and the writes, as operations of every layer. It is the memory
+    rate of the runtime that executes the graph. Every step then needs its observed
+    KV operations; see :mod:`simllm.backends.kv_service`.
     """
 
     dims: ModelDims
@@ -103,6 +109,7 @@ class SerialStepLowererConfig:
     uniform_tokens_per_rank: int | None = None
     collective_form: StepCollectiveForm | None = None
     allow_overlapping_operations: bool = False
+    kv_service_rate_bps: int | None = None
 
     def __post_init__(self) -> None:
         if type(self.allow_overlapping_operations) is not bool:
@@ -240,6 +247,19 @@ class SerialStepLowererConfig:
             if not self.host_model.is_ideal:
                 raise ValueError("routed compute currently requires ideal host initiation")
             self.routed_compute.validate_gpu(self.gpu)
+        if self.kv_service_rate_bps is not None:
+            if type(self.kv_service_rate_bps) is not int or self.kv_service_rate_bps <= 0:
+                raise ValueError("kv_service_rate_bps must be a positive integer or None")
+            if len(tp_ranks) != 1 or ep_ranks is not None:
+                raise ValueError(
+                    "kv_service_rate_bps serves the KV cache of one rank; it takes neither "
+                    f"tp_ranks={tp_ranks} nor ep_ranks={ep_ranks} (VLLM-58)"
+                )
+            if self.moe_layer_split is not None or self.routed_compute is not None:
+                raise ValueError(
+                    "kv_service_rate_bps takes the KV reads out of the one computation of a "
+                    "layer; moe_layer_split and routed_compute have several"
+                )
         object.__setattr__(self, "tp_ranks", tp_ranks)
         object.__setattr__(self, "ep_ranks", ep_ranks)
 
@@ -311,6 +331,18 @@ class SerialStepTiming:
 
 def _execution_id(record: StepRecord) -> str:
     return f"step-{record.step_index}"
+
+
+def _empty_graph(record: StepRecord) -> ExecutionGraph:
+    """Return the graph of a step that computes no token."""
+
+    graph = ExecutionGraph(
+        execution_id=_execution_id(record),
+        step_index=record.step_index,
+        released_at_ps=record.virtual_time_ps,
+    )
+    validate_execution_graph(graph)
+    return graph
 
 
 def _unique(values: Sequence[int] | Sequence[str]) -> tuple:
@@ -531,6 +563,8 @@ class SerialStepLowerer(ExecutionLowerer):
                 raise ValueError("routed compute conflicts with an observed schedule")
             from simllm.backends.routed_step_lowerer import lower_routed_step
             return self._finish(lower_routed_step(record, self.config))
+        if self.config.kv_service_rate_bps is not None:
+            return self._finish(self._lower_with_kv(record, observations))
         if observations is not None:
             return self._finish(
                 execution_graph_from_observations(
@@ -541,16 +575,31 @@ class SerialStepLowerer(ExecutionLowerer):
             )
 
         if record.total_new_tokens <= 0:
-            graph = ExecutionGraph(
-                execution_id=execution_id,
-                step_index=record.step_index,
-                released_at_ps=record.virtual_time_ps,
-            )
-            validate_execution_graph(graph)
-            return graph
+            return _empty_graph(record)
 
         timing = self.timing(record)
         return self._finish(self._lower_serial(record, execution_id, timing))
+
+    def _lower_with_kv(
+        self,
+        record: StepRecord,
+        observations: ExecutionObservations | None,
+    ) -> ExecutionGraph:
+        """Lower a step whose layers read and write the KV cache on their own."""
+
+        from simllm.backends.kv_service import serve_layer_kv
+
+        if observations is None:
+            raise ValueError(
+                "kv_service_rate_bps takes the KV reads out of the kernels, so every step "
+                "needs its observed KV operations"
+            )
+        serial = (
+            _empty_graph(record)
+            if record.total_new_tokens <= 0
+            else self._lower_serial(record, _execution_id(record), self.timing(record))
+        )
+        return serve_layer_kv(serial, record, self.config, observations)
 
     def lower_with_timing(
         self,
@@ -558,16 +607,15 @@ class SerialStepLowerer(ExecutionLowerer):
     ) -> tuple[ExecutionGraph, SerialStepTiming]:
         """Lower once and return the exact timing used by the graph."""
 
+        if self.config.kv_service_rate_bps is not None:
+            raise ValueError(
+                "kv_service_rate_bps changes the time of the kernels by what is observed, so "
+                "a step has no timing of its own"
+            )
         execution_id = _execution_id(record)
         timing = self.timing(record)
         if record.total_new_tokens <= 0:
-            graph = ExecutionGraph(
-                execution_id=execution_id,
-                step_index=record.step_index,
-                released_at_ps=record.virtual_time_ps,
-            )
-            validate_execution_graph(graph)
-            return graph, timing
+            return _empty_graph(record), timing
         return (
             self._finish(self._lower_serial(record, execution_id, timing)),
             timing,
@@ -963,11 +1011,16 @@ class ObservedStepLowerer(ExecutionLowerer):
         record: StepRecord,
         observations: ExecutionObservations | None = None,
     ) -> ExecutionGraph:
-        if self.config.routed_compute is not None:
+        cfg = self.config
+        if cfg.routed_compute is not None or cfg.kv_service_rate_bps is not None:
             return self._serial.lower(record, observations)
         if observations is None:
             return self._serial.lower(record)
-        cfg = self.config
+        if any(isinstance(item.work, KvCacheWork) for item in observations.operations):
+            raise ValueError(
+                "observed KV operations need kv_service_rate_bps; without it the kernels "
+                "contain the KV reads"
+            )
         if cfg.collective_form is not None:
             cfg.collective_form.reject(an_observed_schedule=observations)
         return lower_step_observations(

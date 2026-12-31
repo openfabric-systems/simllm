@@ -431,7 +431,7 @@ fidelity plan).
       steady-state plus load-bearing Slingshot calibration have landed;
       what remains is
       adapter-fed KV lifecycle sweeps and swap/transfer/recompute
-      lowering (CORE-3, VLLM-11, SGL-9) and paced/transient capture
+      lowering (CORE-3, SGL-9) and paced/transient capture
       closure (VLLM-4, SGL-4, TRAF-51)
 - [ ] M5 (in progress): MoE all-to-all studies with captured expert
       routing driving the traffic, plus offline calibration. The pre-play
