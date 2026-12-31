@@ -204,6 +204,12 @@ if TYPE_CHECKING:
 _STATEFUL_MULTI_ARTIFACT_PROFILES = frozenset({"rnic-cn"})
 DEPENDENCY_CROSS_CHECK_MODES = ("atlahs-goal",)
 _UNIQUE_NIC_PROFILES = ("rnic-nn", "rnic-nn-fluid")
+UNIQUE_NIC_SEAMS = (
+    "peer_packet",
+    "flow_session",
+    "dependency_cross_check",
+    "topology",
+)
 
 
 class CollectiveFloorTransferError(ValueError):
@@ -348,6 +354,12 @@ class HtsimStepSinkConfig:
     local_experts_by_rank: Mapping[int, int] | None = field(
         default=None, kw_only=True
     )
+    #: opt-in execution seams enabled under ``goal_rank_mapping='unique-nic'`` (PLACE-10)
+    unique_nic_seams: Sequence[str] = field(default=(), kw_only=True)
+    #: opt-in strict FabricGoalProjection completion join under ``gpu-rank`` (PLACE-10)
+    enforce_fabric_completion_join: bool = field(default=False, kw_only=True)
+    #: opt-in full-population uniform MoE token count per EP rank (PLACE-10)
+    uniform_tokens_per_rank: int | None = field(default=None, kw_only=True)
     #: immutable collective-floor authority resolved during validation, never set by a caller
     resolved_collective_floor_calibration: (
         CollectiveFloorCalibration | CollectiveCompletionCalibration | None
@@ -396,6 +408,23 @@ class HtsimStepSinkConfig:
     def _validate_goal_rank_mapping(self) -> None:
         """Refuse unmodeled ``unique-nic`` seams before any workdir exists."""
 
+        if type(self.enforce_fabric_completion_join) is not bool:
+            raise TypeError("enforce_fabric_completion_join must be a boolean")
+        if isinstance(self.unique_nic_seams, (str, bytes)) or not isinstance(
+            self.unique_nic_seams, Sequence
+        ):
+            raise TypeError("unique_nic_seams must be a sequence of seam names")
+        normalized_seams: list[str] = []
+        for seam in self.unique_nic_seams:
+            if not isinstance(seam, str) or seam not in UNIQUE_NIC_SEAMS:
+                raise ValueError(
+                    f"unknown unique_nic_seams entry {seam!r}; expected one of "
+                    f"{UNIQUE_NIC_SEAMS}"
+                )
+            if seam not in normalized_seams:
+                normalized_seams.append(seam)
+        self.unique_nic_seams = tuple(normalized_seams)
+
         if self.goal_rank_mapping not in GOAL_RANK_MAPPINGS:
             raise ValueError(f"goal_rank_mapping must be one of {GOAL_RANK_MAPPINGS}")
         if self.fabric_manifest is not None and not isinstance(
@@ -403,6 +432,10 @@ class HtsimStepSinkConfig:
         ):
             raise TypeError("fabric_manifest must be FabricTopologyManifest or None")
         if self.goal_rank_mapping == "gpu-rank":
+            if self.unique_nic_seams:
+                raise ValueError(
+                    "unique_nic_seams requires goal_rank_mapping='unique-nic'"
+                )
             if self.fabric_manifest is None:
                 return
             if self.fabric_manifest.goal_rank_mapping != "gpu-rank":
@@ -418,18 +451,24 @@ class HtsimStepSinkConfig:
             raise ValueError("goal_rank_mapping='unique-nic' requires fabric_manifest")
         if self.placement_manifest is None:
             raise ValueError("goal_rank_mapping='unique-nic' requires placement_manifest")
+        enabled_seams = set(self.unique_nic_seams)
         for name, selected in (
             ("peer_packet", self.peer_packet is not None),
             ("flow_session", self.flow_session is not None),
             ("dependency_cross_check", self.dependency_cross_check is not None),
             ("topology", self.topology is not None),
         ):
-            if selected:
+            if selected and name not in enabled_seams:
                 raise ValueError(
                     f"goal_rank_mapping='unique-nic' with {name} is not modeled; "
                     f"a shared NIC endpoint through the {name} seam remains PLACE-10"
                 )
-        if self.profile not in _UNIQUE_NIC_PROFILES:
+        allowed_profiles = (
+            (*_UNIQUE_NIC_PROFILES, "rnic-cn")
+            if ("topology" in enabled_seams and self.topology is not None)
+            else _UNIQUE_NIC_PROFILES
+        )
+        if self.profile not in allowed_profiles:
             raise ValueError(
                 "goal_rank_mapping='unique-nic' runs on the null-network profiles "
                 f"{_UNIQUE_NIC_PROFILES}"
@@ -469,7 +508,28 @@ class HtsimStepSinkConfig:
                 raise ValueError("flow_session must match the sink profile and link rate")
             if self.num_goal_ranks is not None and self.num_goal_ranks != self.flow_session.node_count:
                 raise ValueError("flow_session node count must match num_goal_ranks")
-            if (self.placement_manifest is not None or self.topology is not None
+            unique_nic_flow_session = (
+                self.goal_rank_mapping == "unique-nic"
+                and "flow_session" in self.unique_nic_seams
+            )
+            if unique_nic_flow_session:
+                mapper = RankMapper(
+                    self.placement_manifest,
+                    mode="unique-nic",
+                    fabric=self.fabric_manifest,
+                )
+                expected_nodes = (
+                    self.num_goal_ranks
+                    if self.num_goal_ranks is not None
+                    else mapper.num_goal_ranks()
+                )
+                if self.flow_session.node_count != expected_nodes:
+                    raise ValueError(
+                        f"flow_session node count {self.flow_session.node_count} "
+                        f"must match unique-nic GOAL rank count {expected_nodes}"
+                    )
+            if ((self.placement_manifest is not None and not unique_nic_flow_session)
+                    or self.topology is not None
                     or self.dependency_cross_check is not None
                     or self.collective_floor_calibration is not None
                     or self.collective_floor_authority not in (None, "off")
@@ -509,7 +569,7 @@ class HtsimStepSinkConfig:
             raise TypeError(
                 "moe_activation_precision must be MoeActivationPrecision or None"
             )
-        if self.local_experts_by_rank is not None:
+        if self.local_experts_by_rank is not None or self.uniform_tokens_per_rank is not None:
             SerialStepLowererConfig(
                 dims=self.dims,
                 tp_ranks=self.tp_ranks,
@@ -517,9 +577,12 @@ class HtsimStepSinkConfig:
                 provider=self.provider,
                 gpu=self.gpu,
                 host_model=self.host_model,
+                routed_moe_supply=self.routed_moe_supply,
                 local_experts_by_rank=self.local_experts_by_rank,
+                uniform_tokens_per_rank=self.uniform_tokens_per_rank,
             )
-            self.local_experts_by_rank = dict(self.local_experts_by_rank)
+            if self.local_experts_by_rank is not None:
+                self.local_experts_by_rank = dict(self.local_experts_by_rank)
         if type(self.unsafe_disable_child_lifetime_binding) is not bool:
             raise TypeError("unsafe_disable_child_lifetime_binding must be a boolean")
         if self.placement_manifest is not None and not isinstance(
@@ -1621,6 +1684,7 @@ class _PlannedStep:
     peer_graph: ExecutionGraph | None = None
     fabric_projection: FabricGoalProjection | None = None
     goal_rank_mapping: str = "gpu-rank"
+    enforce_fabric_completion_join: bool = False
     collective_fixed_cost_envelope: CollectiveFixedCostEnvelope | None = None
     collective_operations: tuple[tuple[str, str, str], ...] = ()
     source_graph: ExecutionGraph | None = None
@@ -1722,7 +1786,7 @@ def _join_fabric_completions(
     several GPUs share one GOAL endpoint, and every typed row must join.
     """
 
-    if plan.goal_rank_mapping == "gpu-rank":
+    if plan.goal_rank_mapping == "gpu-rank" and not plan.enforce_fabric_completion_join:
         return ()
     projection = plan.fabric_projection
     flows = tuple(run.flows)
@@ -1732,8 +1796,8 @@ def _join_fabric_completions(
         or not all(isinstance(flow, FlowCompletion) for flow in flows)
     ):
         raise ValueError(
-            "unique-nic requires typed completion rows joined through the "
-            "step projection table"
+            f"{plan.goal_rank_mapping} completion join requires typed completion "
+            "rows joined through the step projection table"
         )
     return tuple(
         FabricSegmentCompletion(
@@ -1944,8 +2008,241 @@ class HtsimStepSink:
                 moe_layer_split=cfg.moe_layer_split,
                 moe_activation_precision=cfg.moe_activation_precision,
                 local_experts_by_rank=cfg.local_experts_by_rank,
+                uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
             )
         )
+
+    def _unique_nic_local_snapshot(
+        self,
+        operations: tuple,
+        *,
+        local_service_ps: int,
+        node_count: int,
+    ) -> GoalTraceSnapshot:
+        """Build a NIC-rank local ``calc`` snapshot for ``unique-nic`` FlowSession."""
+        from simllm.backends.goal_session import GoalTraceSnapshot
+        from simllm.core.execution_io import operation_participant_ranks
+        from simllm.goal import GoalTrace
+
+        assert self._rank_mapper is not None
+        trace = GoalTrace(node_count)
+        if operations and all(
+            not isinstance(op.work, CollectiveWork) for op in operations
+        ):
+            by_goal_rank: dict[int, list] = {}
+            for op in operations:
+                goal_rank = self._rank_mapper.goal_rank(op.rank)
+                by_goal_rank.setdefault(goal_rank, []).append(op)
+            for goal_rank in range(node_count):
+                group = by_goal_rank.get(goal_rank)
+                if not group:
+                    trace.rank(goal_rank).calc(0)
+                    continue
+                best = max(
+                    group,
+                    key=lambda op: max(op.work.nominal_duration_ps, 1_000),
+                )
+                dur_ps = max(best.work.nominal_duration_ps, 1_000)
+                if dur_ps % 1_000 != 0:
+                    raise ValueError(
+                        "flow_session compute duration must be whole nanoseconds"
+                    )
+                trace.rank(goal_rank).calc(
+                    dur_ps // 1_000, operation_id=best.operation_id
+                )
+            return GoalTraceSnapshot.from_trace(trace)
+
+        if local_service_ps <= 0 or local_service_ps % 1_000 != 0:
+            raise ValueError(
+                "flow_session local collective phase requires positive whole-nanosecond service"
+            )
+        collective = next(
+            op for op in operations if isinstance(op.work, CollectiveWork)
+        )
+        active = {
+            self._rank_mapper.goal_rank(rank)
+            for rank in operation_participant_ranks(collective)
+        }
+        for goal_rank in range(node_count):
+            if goal_rank in active:
+                trace.rank(goal_rank).calc(
+                    local_service_ps // 1_000,
+                    operation_id=collective.operation_id,
+                )
+            else:
+                trace.rank(goal_rank).calc(0)
+        return GoalTraceSnapshot.from_trace(trace)
+
+    def _project_direct_goal_unique_nic(
+        self,
+        graph: ExecutionGraph,
+        semantic_trace: object,
+        fabric_projection: FabricGoalProjection,
+        *,
+        num_goal_ranks: int | None,
+    ) -> object:
+        """Project a semantic all-remote direct GOAL trace onto unique-NIC GOAL ranks."""
+        from collections import Counter
+
+        from simllm.backends.dependency_cross_check import (
+            _message_identity,
+            _requires_graph,
+        )
+        from simllm.goal import GoalMessage, GoalTrace
+
+        assert self._rank_mapper is not None
+        op_by_id = {op.operation_id: op for op in graph.operations}
+        proj_by_sem_key = {
+            (
+                row.segment.source_rank,
+                row.segment.destination_rank,
+                row.segment.tag,
+            ): row
+            for row in fabric_projection.rows
+        }
+        if len(proj_by_sem_key) != len(fabric_projection.rows):
+            raise ValueError("duplicate semantic (source, destination, tag) in projection")
+
+        resolved_ranks = (
+            num_goal_ranks
+            if num_goal_ranks is not None
+            else self._rank_mapper.num_goal_ranks()
+        )
+        trace = GoalTrace(resolved_ranks)
+        msg_by_send = {
+            (m.source_rank, m.send_label): m for m in semantic_trace.messages
+        }
+        msg_by_recv = {
+            (m.destination_rank, m.receive_label): m for m in semantic_trace.messages
+        }
+
+        calc_groups: dict[tuple[object, object, int], list] = {}
+        calc_order: list[tuple[object, object, int]] = []
+        for sem_op in semantic_trace.operations:
+            if sem_op.operation_id is None or not sem_op.text.startswith("calc "):
+                continue
+            graph_op = op_by_id[sem_op.operation_id]
+            goal_rank = self._rank_mapper.goal_rank(sem_op.rank)
+            stage_key = (
+                graph_op.correlation.layer,
+                getattr(graph_op.work, "config", ()),
+                goal_rank,
+            )
+            if stage_key not in calc_groups:
+                calc_groups[stage_key] = []
+                calc_order.append(stage_key)
+            calc_groups[stage_key].append(sem_op)
+
+        mapped_label: dict[tuple[int, str], str] = {}
+        used_goal_ranks: set[int] = set()
+        for stage_key in calc_order:
+            _, _, goal_rank = stage_key
+            group = calc_groups[stage_key]
+            costs = [int(op.text.split()[1]) for op in group]
+            best_idx = max(range(len(group)), key=lambda idx: costs[idx])
+            nic_label = trace.rank(goal_rank).calc(
+                costs[best_idx],
+                operation_id=group[best_idx].operation_id,
+            )
+            used_goal_ranks.add(goal_rank)
+            for sem_op in group:
+                mapped_label[sem_op.rank, sem_op.label] = nic_label
+
+        for sem_msg in semantic_trace.messages:
+            sem_key = (sem_msg.source_rank, sem_msg.destination_rank, sem_msg.tag)
+            proj_row = proj_by_sem_key.get(sem_key)
+            if proj_row is None or proj_row.segment.payload_bytes != sem_msg.payload_bytes:
+                raise ValueError(
+                    f"direct GOAL message {sem_key} disagrees with fabric projection"
+                )
+            send_lbl = trace.rank(proj_row.goal_source_rank).send(
+                sem_msg.payload_bytes,
+                to=proj_row.goal_destination_rank,
+                tag=proj_row.rendered_tag,
+                operation_id=sem_msg.operation_id,
+            )
+            recv_lbl = trace.rank(proj_row.goal_destination_rank).recv(
+                sem_msg.payload_bytes,
+                source=proj_row.goal_source_rank,
+                tag=proj_row.rendered_tag,
+                operation_id=sem_msg.operation_id,
+            )
+            used_goal_ranks.add(proj_row.goal_source_rank)
+            used_goal_ranks.add(proj_row.goal_destination_rank)
+            mapped_label[sem_msg.source_rank, sem_msg.send_label] = send_lbl
+            mapped_label[sem_msg.destination_rank, sem_msg.receive_label] = recv_lbl
+            trace.record_message(
+                GoalMessage(
+                    operation_id=sem_msg.operation_id,
+                    source_rank=proj_row.goal_source_rank,
+                    destination_rank=proj_row.goal_destination_rank,
+                    payload_bytes=sem_msg.payload_bytes,
+                    tag=proj_row.rendered_tag,
+                    send_label=send_lbl,
+                    receive_label=recv_lbl,
+                    request_payload_bytes=sem_msg.request_payload_bytes,
+                )
+            )
+
+        for sem_op in semantic_trace.operations:
+            if sem_op.operation_id is None:
+                continue
+            key = (sem_op.rank, sem_op.label)
+            if key not in mapped_label and key not in msg_by_send and key not in msg_by_recv:
+                raise ValueError(f"unprojected direct GOAL operation {sem_op!r}")
+
+        seen_deps: set[tuple[int, str, str]] = set()
+        for dep in semantic_trace.dependencies:
+            if dep.relation != "requires":
+                raise ValueError("unique-nic direct GOAL cross-check requires 'requires' edges")
+            goal_rank = self._rank_mapper.goal_rank(dep.rank)
+            op_lbl = mapped_label[dep.rank, dep.operation_label]
+            pred_lbl = mapped_label[dep.rank, dep.predecessor_label]
+            if op_lbl == pred_lbl:
+                continue
+            dep_key = (goal_rank, op_lbl, pred_lbl)
+            if dep_key in seen_deps:
+                continue
+            seen_deps.add(dep_key)
+            trace.rank(goal_rank).requires(op_lbl, pred_lbl)
+
+        for goal_rank in range(resolved_ranks):
+            if goal_rank not in used_goal_ranks:
+                trace.rank(goal_rank).calc(0)
+
+        _requires_graph(trace)
+        expected_rendered = Counter(
+            (
+                locality_op_id,
+                row.goal_source_rank,
+                row.goal_destination_rank,
+                row.segment.payload_bytes,
+                row.rendered_tag,
+                row.segment.request_payload_bytes,
+            )
+            for row, locality_op_id in (
+                (r, graph_phase_op)
+                for r in fabric_projection.rows
+                for graph_phase_op in (
+                    next(
+                        msg.operation_id
+                        for msg in semantic_trace.messages
+                        if (msg.source_rank, msg.destination_rank, msg.tag)
+                        == (
+                            r.segment.source_rank,
+                            r.segment.destination_rank,
+                            r.segment.tag,
+                        )
+                    ),
+                )
+            )
+        )
+        observed_rendered = Counter(_message_identity(m) for m in trace.messages)
+        if observed_rendered != expected_rendered:
+            raise ValueError(
+                "unique-nic projected direct GOAL message inventory disagrees with projection"
+            )
+        return trace
 
     def _plan_step(
         self,
@@ -2054,11 +2351,16 @@ class HtsimStepSink:
             base_tag=cfg.base_tag,
         )
         session_snapshots = ()
-        if cfg.flow_session is not None or capture_snapshots:
+        unique_nic_session = (
+            cfg.flow_session is not None and cfg.goal_rank_mapping == "unique-nic"
+        )
+        if (cfg.flow_session is not None and not unique_nic_session) or (
+            capture_snapshots and cfg.goal_rank_mapping == "gpu-rank"
+        ):
             from simllm.backends.goal_session import GoalTraceSnapshot
             session_snapshots = tuple(GoalTraceSnapshot.from_trace(artifact.trace)
                                       for artifact in projection.artifacts)
-        if cfg.flow_session is not None:
+        if cfg.flow_session is not None and not unique_nic_session:
             if any(snapshot.num_ranks != cfg.flow_session.node_count for snapshot in session_snapshots):
                 raise ValueError("planned GOAL rank count disagrees with the flow session")
             for artifact, snapshot in zip(projection.artifacts, session_snapshots, strict=True):
@@ -2079,7 +2381,13 @@ class HtsimStepSink:
         cross_check_trace = None
         cross_check_comparison = None
         if cfg.dependency_cross_check is not None:
-            if not compatibility_fast_path:
+            unique_nic_cross_check = (
+                cfg.goal_rank_mapping == "unique-nic"
+                and "dependency_cross_check" in cfg.unique_nic_seams
+            )
+            if not compatibility_fast_path and not (
+                unique_nic_cross_check and locality.nvlink_bytes == 0
+            ):
                 raise ValueError(
                     "the atlahs-goal dependency cross-check currently requires "
                     "the all-remote compatibility level; local NVLink segments "
@@ -2090,21 +2398,24 @@ class HtsimStepSink:
                 if callable(cfg.moe_layer_split)
                 else cfg.moe_layer_split
             )
-            cross_check_trace = render_step_goal(
+            semantic_cross_check_trace = render_step_goal(
                 record,
                 cfg.dims,
                 cfg.tp_ranks,
                 timing.layer_calc_ns,
                 ep_ranks=cfg.ep_ranks,
                 routed_supply=cfg.routed_moe_supply,
+                uniform_tokens_per_rank=cfg.uniform_tokens_per_rank,
                 moe_layer_split=active_split,
                 activation_precision=cfg.moe_activation_precision,
-                num_goal_ranks=cfg.num_goal_ranks,
+                num_goal_ranks=(
+                    None if unique_nic_cross_check else cfg.num_goal_ranks
+                ),
                 base_tag=cfg.base_tag,
             )
             cross_check_comparison = plan_dependency_cross_check(
                 graph=graph,
-                direct_trace=cross_check_trace,
+                direct_trace=semantic_cross_check_trace,
                 boundary_edges=tuple(
                     boundary.edge for boundary in projection.boundaries
                 ),
@@ -2114,6 +2425,33 @@ class HtsimStepSink:
                     for message in artifact.trace.messages
                 ),
             )
+            if unique_nic_cross_check:
+                cross_check_trace = self._project_direct_goal_unique_nic(
+                    graph,
+                    semantic_cross_check_trace,
+                    fabric_projection,
+                    num_goal_ranks=cfg.num_goal_ranks,
+                )
+                rendered_tags_by_op: dict[str, set[int]] = {}
+                for msg in cross_check_trace.messages:
+                    if msg.operation_id is not None:
+                        rendered_tags_by_op.setdefault(msg.operation_id, set()).add(
+                            msg.tag
+                        )
+                cross_check_comparison = replace(
+                    cross_check_comparison,
+                    boundary_tags=tuple(
+                        (
+                            pred_id,
+                            op_id,
+                            tuple(sorted(rendered_tags_by_op.get(pred_id, ()))),
+                            tuple(sorted(rendered_tags_by_op.get(op_id, ()))),
+                        )
+                        for pred_id, op_id, _, _ in cross_check_comparison.boundary_tags
+                    ),
+                )
+            else:
+                cross_check_trace = semantic_cross_check_trace
         #: Charge the one registration ledger in graph order, once per semantic
         #: collective, after every projection has validated and before any
         #: artifact is built. The amount is spent on that collective's first
@@ -2166,17 +2504,30 @@ class HtsimStepSink:
                 )
                 if any(duration is None for duration in durations):
                     raise ValueError("serial compute artifact has no nominal duration")
+                local_ps = max(
+                    (max(duration, 1_000) for duration in durations),
+                    default=0,
+                )
                 planned_artifacts.append(
                     _PlannedExecutionArtifact(
                         artifact_id=f"graph-artifact-{artifact_index}:compute",
                         operation_ids=artifact.operation_ids,
                         goal_path=None,
                         completion_csv=None,
-                        local_service_ps=max(
-                            (max(duration, 1_000) for duration in durations),
-                            default=0,
+                        local_service_ps=local_ps,
+                        goal_snapshot=(
+                            self._unique_nic_local_snapshot(
+                                operations,
+                                local_service_ps=local_ps,
+                                node_count=cfg.flow_session.node_count,
+                            )
+                            if unique_nic_session
+                            else (
+                                session_snapshots[artifact_index]
+                                if session_snapshots
+                                else None
+                            )
                         ),
-                        goal_snapshot=session_snapshots[artifact_index] if session_snapshots else None,
                     )
                 )
                 continue
@@ -2301,6 +2652,10 @@ class HtsimStepSink:
                 )
                 if any(duration is None for duration in durations):
                     raise ValueError("serial compute artifact has no nominal duration")
+                before_local_ps = max(
+                    (max(duration, 1_000) for duration in durations),
+                    default=0,
+                )
                 planned_artifacts.append(
                     _PlannedExecutionArtifact(
                         artifact_id=f"graph-artifact-{artifact_index}:compute-before",
@@ -2309,9 +2664,15 @@ class HtsimStepSink:
                         ),
                         goal_path=None,
                         completion_csv=None,
-                        local_service_ps=max(
-                            (max(duration, 1_000) for duration in durations),
-                            default=0,
+                        local_service_ps=before_local_ps,
+                        goal_snapshot=(
+                            self._unique_nic_local_snapshot(
+                                before_compute,
+                                local_service_ps=before_local_ps,
+                                node_count=cfg.flow_session.node_count,
+                            )
+                            if unique_nic_session
+                            else None
                         ),
                     )
                 )
@@ -2324,11 +2685,16 @@ class HtsimStepSink:
                     phase.phase.phase_id
                 )
                 phase_step_index = step_phase_index.get(id(phase))
+                phase_goal_ranks = (
+                    cfg.flow_session.node_count
+                    if (unique_nic_session and cfg.num_goal_ranks is None)
+                    else cfg.num_goal_ranks
+                )
                 trace = (
                     render_fabric_phase_goal(
                         phase,
                         rank_mapper=self._rank_mapper,
-                        num_goal_ranks=cfg.num_goal_ranks,
+                        num_goal_ranks=phase_goal_ranks,
                         projection=(
                             fabric_projection if phase_step_index is not None else None
                         ),
@@ -2339,6 +2705,11 @@ class HtsimStepSink:
                 stem = (
                     f"{name}.artifact-{artifact_index:04d}."
                     f"phase-{phase_index:04d}"
+                )
+                phase_local_ps = (
+                    protocol_phase_service.get(phase.phase.phase_id, phase.nvlink_service_ps)
+                    if collective_floor_term is None
+                    else collective_floor_term.local_service_ps
                 )
                 planned_artifacts.append(
                     _PlannedExecutionArtifact(
@@ -2355,11 +2726,7 @@ class HtsimStepSink:
                             if trace is not None
                             else None
                         ),
-                        local_service_ps=(
-                            protocol_phase_service.get(phase.phase.phase_id, phase.nvlink_service_ps)
-                            if collective_floor_term is None
-                            else collective_floor_term.local_service_ps
-                        ),
+                        local_service_ps=phase_local_ps,
                         collective_operation_id=operation_id,
                         participant_count=(
                             timing_parameters[0]
@@ -2394,8 +2761,24 @@ class HtsimStepSink:
                             if phase_index == 0
                             else 0
                         ),
-                        goal_snapshot=(GoalTraceSnapshot.from_trace(trace)
-                                       if (self._peer_runtime is not None or capture_snapshots) and trace is not None else None),
+                        goal_snapshot=(
+                            GoalTraceSnapshot.from_trace(trace)
+                            if (
+                                self._peer_runtime is not None
+                                or capture_snapshots
+                                or unique_nic_session
+                            )
+                            and trace is not None
+                            else (
+                                self._unique_nic_local_snapshot(
+                                    (collective,),
+                                    local_service_ps=phase_local_ps,
+                                    node_count=cfg.flow_session.node_count,
+                                )
+                                if unique_nic_session and trace is None
+                                else None
+                            )
+                        ),
                         peer_phase=(phase if (self._peer_runtime is not None or force_peer_phases) else None),
                         fabric_projection_rows=(
                             ()
@@ -2412,6 +2795,10 @@ class HtsimStepSink:
                 )
                 if any(duration is None for duration in durations):
                     raise ValueError("serial compute artifact has no nominal duration")
+                after_local_ps = max(
+                    (max(duration, 1_000) for duration in durations),
+                    default=0,
+                )
                 planned_artifacts.append(
                     _PlannedExecutionArtifact(
                         artifact_id=f"graph-artifact-{artifact_index}:compute-after",
@@ -2420,9 +2807,15 @@ class HtsimStepSink:
                         ),
                         goal_path=None,
                         completion_csv=None,
-                        local_service_ps=max(
-                            (max(duration, 1_000) for duration in durations),
-                            default=0,
+                        local_service_ps=after_local_ps,
+                        goal_snapshot=(
+                            self._unique_nic_local_snapshot(
+                                after_compute,
+                                local_service_ps=after_local_ps,
+                                node_count=cfg.flow_session.node_count,
+                            )
+                            if unique_nic_session
+                            else None
                         ),
                     )
                 )
@@ -2540,6 +2933,7 @@ class HtsimStepSink:
             peer_graph=graph if self._peer_runtime is not None else None,
             fabric_projection=fabric_projection,
             goal_rank_mapping=cfg.goal_rank_mapping,
+            enforce_fabric_completion_join=cfg.enforce_fabric_completion_join,
             collective_fixed_cost_envelope=(
                 cfg.resolved_collective_fixed_cost_envelope
             ),
@@ -2735,6 +3129,11 @@ class HtsimStepSink:
                 cross_check.goal_path,
                 cross_check.completion_csv,
             )
+            if (
+                plan.goal_rank_mapping == "unique-nic"
+                and plan.fabric_projection is not None
+            ):
+                plan.fabric_projection.join_completions(cross_check_run.flows)
             cross_check_report = complete_dependency_cross_check(
                 cross_check.comparison,
                 authority_rows=tuple(authority_timing_rows),
@@ -3102,7 +3501,10 @@ class HtsimStepSink:
             session_evidence=session_evidence,
             peer_evidence=peer_evidence,
         )
-        if plan.goal_rank_mapping == "gpu-rank":
+        if (
+            plan.goal_rank_mapping == "gpu-rank"
+            and not plan.enforce_fabric_completion_join
+        ):
             return simulated
         return _UniqueNicSimulatedStep(
             **{item.name: getattr(simulated, item.name) for item in fields(_SimulatedStep)},
@@ -3188,6 +3590,10 @@ class HtsimStepSink:
                 session,
                 drain,
                 completion_artifact_count=plan.completion_artifact_count,
+                rank_mapper=self._rank_mapper,
+                artifact_operation_ids=tuple(
+                    artifact.operation_ids for artifact in plan.artifacts
+                ),
             )
             if evidence.execution_result.completed_at_ps != plan.virtual_time_ps + logical_offset:
                 raise ValueError("session graph completion disagrees with artifact composition")
