@@ -1,0 +1,955 @@
+{
+  "schema": "simllm-mixed-moe-layers-expectations-v1",
+  "study_id": "mixed_moe_layers_v1",
+  "tasks": ["TRAF-34", "VLLM-25", "SGL-18"],
+  "calibration_claim": false,
+  "locked_files_lf_sha256": {
+    "simllm/compute/transformer.py": "9bf8f98e3a34e5c60ecaa287c5f08daf60d8a4da951abeb57a7037faee389091",
+    "simllm/compute/provider.py": "37d4cbf8f0139686788cbef6745b48ac2e4a6a628123023358e6a45c77d46d3f",
+    "simllm/compute/exact_work.py": "196f35546ea5eb2eb8c78530a1aa2eef68781a13ee7006bef13e0eae6e27306b",
+    "simllm/compute/host.py": "017d879046b5b0d852427fb13c5201bfee2812b231f507c4452b0b23757a4c7f",
+    "simllm/goal/compose.py": "35cdf6b05594436628534c165e1d450a1f5719dc024fe4accafe709ab2a1a1a1",
+    "simllm/goal/emitter.py": "51eeb3d85bfab10f48981a9ab4c952b9a99428791daf0c5d7dcf8f14bd56f30a",
+    "simllm/traffic/patterns.py": "e01a4391bc0d40f93f8031fa7b8baf8ecce404cdcc592af8a7827b3fc0221616",
+    "simllm/traffic/locality.py": "879c803fe1b664267429778acfb47144f53c7736ab55fc9c4354e592f4c6ec38",
+    "simllm/traffic/collective_plan.py": "084d09d52c06ef253108e5b016573e887aa8d2f5ded26a56e3c64ad36be3a115",
+    "simllm/backends/htsim_rnic.py": "ff4ed6567194201b118afd73ce22e141d4bea366c89c549667d998ef22b0c9b7",
+    "simllm/core/execution.py": "8a3f9ac9984d935f0c28ae166b106f54574e2b7f582d53a39e9534786c62c0df",
+    "simllm/core/step.py": "b196aa32ef02451785af00143dd5ca16c51bb0dd73d1f7b64feacbd1f8a31472",
+    "simllm/placement/declared.py": "f67be5ec151dc29d71bed198e053c73fd31ee79d012288c9ea412d7532e71589",
+    "simllm/placement/mapper.py": "55f51c5e86a8491c95c256dfa17f48d87a239630ead0b36394a397b8a738b2ad"
+  },
+  "fatal_guards": ["G1", "G2", "G3", "G4"],
+  "pinned_frameworks": {"vllm": "0.27.1", "sglang": "0.5.19.dev345+gbfeae4e79"},
+  "shapes": {
+    "ernie-4.5-21b-a3b": {
+      "config": {
+        "architectures": ["Ernie4_5_MoeForCausalLM"],
+        "model_type": "ernie4_5_moe",
+        "hidden_act": "silu",
+        "hidden_size": 2560,
+        "intermediate_size": 12288,
+        "max_position_embeddings": 131072,
+        "moe_intermediate_size": 1536,
+        "moe_k": 6,
+        "moe_layer_end_index": 27,
+        "moe_layer_interval": 1,
+        "moe_layer_start_index": 1,
+        "moe_num_experts": 64,
+        "moe_num_shared_experts": 2,
+        "num_attention_heads": 20,
+        "num_hidden_layers": 28,
+        "num_key_value_heads": 4,
+        "num_nextn_predict_layers": 1,
+        "rms_norm_eps": 1e-05,
+        "rope_theta": 500000.0,
+        "tie_word_embeddings": true,
+        "torch_dtype": "bfloat16",
+        "use_bias": false,
+        "vocab_size": 103424,
+        "bos_token_id": 1,
+        "eos_token_id": 2
+      },
+      "expert": 1536,
+      "experts": 64,
+      "top_k": 6,
+      "shared": 3072,
+      "head": 128,
+      "routed_if": {"first": 1, "last": 27, "every": 1},
+      "layers": 28,
+      "schedule": "drrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    },
+    "qwen1.5-moe-a2.7b": {
+      "config": {
+        "architectures": ["Qwen2MoeForCausalLM"],
+        "model_type": "qwen2_moe",
+        "hidden_act": "silu",
+        "hidden_size": 2048,
+        "intermediate_size": 5632,
+        "max_position_embeddings": 8192,
+        "num_attention_heads": 16,
+        "num_hidden_layers": 24,
+        "num_key_value_heads": 16,
+        "rms_norm_eps": 1e-06,
+        "rope_theta": 1000000.0,
+        "tie_word_embeddings": false,
+        "torch_dtype": "bfloat16",
+        "vocab_size": 151936,
+        "decoder_sparse_step": 1,
+        "moe_intermediate_size": 1408,
+        "shared_expert_intermediate_size": 5632,
+        "num_experts_per_tok": 4,
+        "num_experts": 60,
+        "norm_topk_prob": false,
+        "bos_token_id": 151643,
+        "eos_token_id": 151643
+      },
+      "expert": 1408,
+      "experts": 60,
+      "top_k": 4,
+      "shared": 5632,
+      "head": 128,
+      "routed_if": {"every": 1},
+      "layers": 24,
+      "schedule": "rrrrrrrrrrrrrrrrrrrrrrrr"
+    },
+    "glm-4.5-air": {
+      "config": {
+        "architectures": ["Glm4MoeForCausalLM"],
+        "model_type": "glm4_moe",
+        "attention_bias": true,
+        "head_dim": 128,
+        "hidden_act": "silu",
+        "hidden_size": 4096,
+        "partial_rotary_factor": 0.5,
+        "intermediate_size": 10944,
+        "max_position_embeddings": 131072,
+        "moe_intermediate_size": 1408,
+        "norm_topk_prob": true,
+        "num_attention_heads": 96,
+        "n_group": 1,
+        "topk_group": 1,
+        "n_routed_experts": 128,
+        "n_shared_experts": 1,
+        "routed_scaling_factor": 1.0,
+        "num_experts_per_tok": 8,
+        "first_k_dense_replace": 1,
+        "num_hidden_layers": 46,
+        "num_key_value_heads": 8,
+        "rms_norm_eps": 1e-05,
+        "rope_theta": 1000000,
+        "num_nextn_predict_layers": 1,
+        "tie_word_embeddings": false,
+        "torch_dtype": "bfloat16",
+        "use_qk_norm": false,
+        "vocab_size": 151552,
+        "eos_token_id": [151329, 151336, 151338]
+      },
+      "expert": 1408,
+      "experts": 128,
+      "top_k": 8,
+      "shared": 1408,
+      "head": 128,
+      "routed_if": {"first": 1, "every": 1},
+      "layers": 46,
+      "schedule": "drrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    },
+    "qwen3-30b-a3b": {
+      "config": {
+        "architectures": ["Qwen3MoeForCausalLM"],
+        "model_type": "qwen3_moe",
+        "attention_bias": false,
+        "decoder_sparse_step": 1,
+        "head_dim": 128,
+        "hidden_act": "silu",
+        "hidden_size": 2048,
+        "intermediate_size": 6144,
+        "max_position_embeddings": 40960,
+        "mlp_only_layers": [],
+        "moe_intermediate_size": 768,
+        "norm_topk_prob": true,
+        "num_attention_heads": 32,
+        "num_experts": 128,
+        "num_experts_per_tok": 8,
+        "num_hidden_layers": 48,
+        "num_key_value_heads": 4,
+        "rms_norm_eps": 1e-06,
+        "rope_theta": 1000000.0,
+        "tie_word_embeddings": false,
+        "torch_dtype": "bfloat16",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "eos_token_id": 151645
+      },
+      "expert": 768,
+      "experts": 128,
+      "top_k": 8,
+      "shared": 0,
+      "head": 128,
+      "routed_if": {"every": 1},
+      "layers": 48,
+      "schedule": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    },
+    "qwen3-every-second-layer": {
+      "config": {
+        "architectures": ["Qwen3MoeForCausalLM"],
+        "model_type": "qwen3_moe",
+        "attention_bias": false,
+        "decoder_sparse_step": 2,
+        "head_dim": 128,
+        "hidden_act": "silu",
+        "hidden_size": 2048,
+        "intermediate_size": 6144,
+        "max_position_embeddings": 40960,
+        "mlp_only_layers": [5],
+        "moe_intermediate_size": 768,
+        "norm_topk_prob": true,
+        "num_attention_heads": 32,
+        "num_experts": 128,
+        "num_experts_per_tok": 8,
+        "num_hidden_layers": 48,
+        "num_key_value_heads": 4,
+        "rms_norm_eps": 1e-06,
+        "rope_theta": 1000000.0,
+        "tie_word_embeddings": false,
+        "torch_dtype": "bfloat16",
+        "vocab_size": 151936,
+        "bos_token_id": 151643,
+        "eos_token_id": 151645
+      },
+      "expert": 768,
+      "experts": 128,
+      "top_k": 8,
+      "shared": 0,
+      "head": 128,
+      "routed_if": {"every": 2, "listed_dense": [5]},
+      "layers": 48,
+      "schedule": "drdrdddrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdr"
+    }
+  },
+  "layers_that_a_framework_routes": {
+    "ernie-4.5-21b-a3b": [
+      {
+        "change": {},
+        "vllm": "drrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang": "drrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "reads"
+      },
+      {
+        "change": {"moe_layer_interval": 2},
+        "vllm": "drdrdrdrdrdrdrdrdrdrdrdrdrdr",
+        "sglang": "drdrdrdrdrdrdrdrdrdrdrdrdrdr",
+        "sglang_reader": "reads"
+      },
+      {
+        "change": {"moe_layer_interval": 3, "moe_layer_start_index": 3, "moe_layer_end_index": 20},
+        "vllm": "dddddrddrddrddrddrddrddddddd",
+        "sglang": "dddrddrddrddrddrddrddddddddd",
+        "sglang_reader": "reads"
+      }
+    ],
+    "qwen1.5-moe-a2.7b": [
+      {
+        "change": {},
+        "vllm": "rrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang": "rrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "reads"
+      },
+      {
+        "change": {"mlp_only_layers": [0, 5]},
+        "vllm": "drrrrdrrrrrrrrrrrrrrrrrr",
+        "sglang": "rrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "refuses"
+      },
+      {
+        "change": {"decoder_sparse_step": 2},
+        "vllm": "drdrdrdrdrdrdrdrdrdrdrdr",
+        "sglang": "rrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "refuses"
+      }
+    ],
+    "glm-4.5-air": [
+      {
+        "change": {},
+        "vllm": "drrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang": "drrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "reads"
+      },
+      {
+        "change": {"first_k_dense_replace": 3},
+        "vllm": "dddrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang": "dddrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "reads"
+      },
+      {
+        "change": {"first_k_dense_replace": 0},
+        "vllm": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "reads"
+      }
+    ],
+    "qwen3-30b-a3b": [
+      {
+        "change": {},
+        "vllm": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "reads"
+      },
+      {
+        "change": {"decoder_sparse_step": 2, "mlp_only_layers": [5]},
+        "vllm": "drdrdddrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdrdr",
+        "sglang": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "sglang_reader": "refuses"
+      }
+    ]
+  },
+  "exact_work": {
+    "ernie-4.5-21b-a3b": {
+      "routed_layers": 27,
+      "attention_parameters_per_layer": 15728640,
+      "mlp_parameters_per_token": {"d": 94371840, "r": 94371840},
+      "mlp_parameters_held": {"d": 94371840, "r": 778567680},
+      "parameters_used_per_token": 3082813440,
+      "parameters_held": 21556101120,
+      "weight_bytes": 43112202240,
+      "parameters_outside_the_dims": 269336768,
+      "parameters_of_the_reference_model": 21825437888
+    },
+    "qwen1.5-moe-a2.7b": {
+      "routed_layers": 24,
+      "attention_parameters_per_layer": 16777216,
+      "mlp_parameters_per_token": {"r": 69206016},
+      "mlp_parameters_held": {"r": 553648128},
+      "parameters_used_per_token": 2063597568,
+      "parameters_held": 13690208256,
+      "weight_bytes": 27380416512,
+      "parameters_outside_the_dims": 625575936,
+      "parameters_of_the_reference_model": 14315784192
+    },
+    "glm-4.5-air": {
+      "routed_layers": 45,
+      "attention_parameters_per_layer": 109051904,
+      "mlp_parameters_per_token": {"d": 134479872, "r": 155713536},
+      "mlp_parameters_held": {"d": 134479872, "r": 2231894016},
+      "parameters_used_per_token": 12157976576,
+      "parameters_held": 105586098176,
+      "weight_bytes": 211172196352,
+      "parameters_outside_the_dims": 1266147328,
+      "parameters_of_the_reference_model": 106852245504
+    },
+    "qwen3-30b-a3b": {
+      "routed_layers": 48,
+      "attention_parameters_per_layer": 18874368,
+      "mlp_parameters_per_token": {"r": 37748736},
+      "mlp_parameters_held": {"r": 603979776},
+      "parameters_used_per_token": 2717908992,
+      "parameters_held": 29896998912,
+      "weight_bytes": 59793997824,
+      "parameters_outside_the_dims": 635123712,
+      "parameters_of_the_reference_model": 30532122624
+    },
+    "qwen3-every-second-layer": {
+      "routed_layers": 23,
+      "attention_parameters_per_layer": 18874368,
+      "mlp_parameters_per_token": {"d": 37748736, "r": 37748736},
+      "mlp_parameters_held": {"d": 37748736, "r": 603979776},
+      "parameters_used_per_token": 2717908992,
+      "parameters_held": 15741222912,
+      "weight_bytes": 31482445824,
+      "parameters_outside_the_dims": 628570112,
+      "parameters_of_the_reference_model": 16369793024
+    }
+  },
+  "stacks_in_vllm": {
+    "tensor_ranks": 2,
+    "engines": 2,
+    "tokens": 8,
+    "hidden_size": 64,
+    "experts": 16,
+    "top_k": 4,
+    "columns": ["collective", "ranks", "payload_bytes"],
+    "calls": {
+      "reducing ddr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024]
+      ],
+      "reducing drr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024]
+      ],
+      "reducing rdr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024]
+      ],
+      "reducing rrd": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "reducing-shared ddr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "reducing-shared drr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "reducing-shared rdr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "reducing-shared rrd": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-to-all", [0, 1, 2, 3], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather ddr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather drr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather rdr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather rrd": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather-shared ddr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather-shared drr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather-shared rdr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "all-gather-shared rrd": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 2], 1280],
+        ["reduce-scatter", [0, 2], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "expert-block ddr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512]
+      ],
+      "expert-block drr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512]
+      ],
+      "expert-block rdr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512]
+      ],
+      "expert-block rrd": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512],
+        ["all-reduce", [0, 1], 1024],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ],
+      "decoder-layer ddr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 1024]
+      ],
+      "decoder-layer drr": [
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512],
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 1024]
+      ],
+      "decoder-layer rdr": [
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 1024]
+      ],
+      "decoder-layer rrd": [
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 512],
+        ["reduce-scatter", [0, 1], 512],
+        ["all-gather", [0, 1, 2, 3], 640],
+        ["reduce-scatter", [0, 1, 2, 3], 512],
+        ["all-gather", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024],
+        ["all-reduce", [0, 1], 1024]
+      ]
+    }
+  },
+  "network": {
+    "schedules": {"prefix": "drrrrr", "alternate": "drdrdr", "middle": "rrdrrr", "tail": "rrrrdd"},
+    "forms": {
+      "reducing": {"framing": "reducing", "shared_expert": false},
+      "reducing-shared": {"framing": "reducing", "shared_expert": true},
+      "all-gather": {"framing": "none", "shared_expert": false},
+      "all-gather-shared": {"framing": "none", "shared_expert": true},
+      "expert-block": {"framing": "expert-block", "shared_expert": false},
+      "decoder-layer": {"framing": "decoder-layer", "shared_expert": false}
+    },
+    "groups": {
+      "tp1-dp4": {"tensor_ranks": 1, "engines": 4},
+      "tp2-dp4": {"tensor_ranks": 2, "engines": 4},
+      "tp4-dp2": {"tensor_ranks": 4, "engines": 2}
+    },
+    "networks": ["rnic-nn-fluid", "rnic-nn"],
+    "link_rates_gbps": [100, 400],
+    "layer_ns": 5000,
+    "columns": [
+      "collectives", "bytes_sent_by_a_rank", "rnic-nn-fluid 100 ps", "rnic-nn-fluid 400 ps",
+      "rnic-nn 100 ps", "rnic-nn 400 ps"
+    ],
+    "cells": {
+      "glm reducing tp1-dp4 64 prefix": [10, 31457280, 2536582410, 649145610, 2579232000, 659808000],
+      "glm reducing tp1-dp4 64 alternate": [6, 18874368, 1521949446, 389487366, 1547539200, 395884800],
+      "glm reducing tp1-dp4 64 middle": [10, 31457280, 2536582410, 649145610, 2579232000, 659808000],
+      "glm reducing tp1-dp4 64 tail": [8, 25165824, 2029265928, 519316488, 2063385600, 527846400],
+      "glm reducing tp1-dp4 1 prefix": [10, 491520, 59321610, 29830410, 63264000, 30816000],
+      "glm reducing tp1-dp4 1 alternate": [6, 294912, 35592966, 17898246, 37958400, 18489600],
+      "glm reducing tp1-dp4 1 middle": [10, 491520, 59321610, 29830410, 63264000, 30816000],
+      "glm reducing tp1-dp4 1 tail": [8, 393216, 47457288, 23864328, 50611200, 24652800],
+      "glm reducing tp2-dp4 64 prefix": [17, 40370176, 3277614090, 855403530, 3336064000, 870016000],
+      "glm reducing tp2-dp4 64 alternate": [15, 26738688, 2187095046, 582773766, 2228505600, 593126400],
+      "glm reducing tp2-dp4 64 middle": [17, 40370176, 3277614090, 855403530, 3336064000, 870016000],
+      "glm reducing tp2-dp4 64 tail": [16, 33554432, 2732354568, 719088648, 2782284800, 731571200],
+      "glm reducing tp2-dp4 1 prefix": [17, 630784, 98462730, 60615690, 107238400, 62809600],
+      "glm reducing tp2-dp4 1 alternate": [15, 417792, 81423366, 56355846, 89932800, 58483200],
+      "glm reducing tp2-dp4 1 middle": [17, 630784, 98462730, 60615690, 107238400, 62809600],
+      "glm reducing tp2-dp4 1 tail": [16, 524288, 89943048, 58485768, 98585600, 60646400],
+      "glm reducing tp4-dp2 64 prefix": [17, 42205184, 3480414730, 948103690, 3550476800, 965619200],
+      "glm reducing tp4-dp2 64 alternate": [15, 29097984, 2447838726, 701959686, 2504179200, 716044800],
+      "glm reducing tp4-dp2 64 middle": [17, 42205184, 3480414730, 948103690, 3550476800, 965619200],
+      "glm reducing tp4-dp2 64 tail": [16, 35651584, 2964126728, 825031688, 3027328000, 840832000],
+      "glm reducing tp4-dp2 1 prefix": [17, 659456, 156756490, 117189130, 174993920, 121748480],
+      "glm reducing tp4-dp2 1 alternate": [15, 454656, 156372486, 129093126, 177047040, 134261760],
+      "glm reducing tp4-dp2 1 middle": [17, 659456, 156756490, 117189130, 174993920, 121748480],
+      "glm reducing tp4-dp2 1 tail": [16, 557056, 156564488, 123141128, 176020480, 128005120],
+      "glm reducing-shared tp2-dp4 64 prefix": [22, 42991616, 3507329290, 927832330, 3572384000, 944096000],
+      "glm reducing-shared tp2-dp4 64 alternate": [18, 28311552, 2324924166, 626231046, 2370297600, 637574400],
+      "glm reducing-shared tp2-dp4 64 middle": [22, 42991616, 3507329290, 927832330, 3572384000, 944096000],
+      "glm reducing-shared tp2-dp4 64 tail": [20, 35651584, 2916126728, 777031688, 2971340800, 790835200],
+      "glm reducing-shared tp2-dp4 1 prefix": [22, 671744, 121739530, 81434890, 133894400, 84473600],
+      "glm reducing-shared tp2-dp4 1 alternate": [18, 442368, 95389446, 68847366, 105926400, 71481600],
+      "glm reducing-shared tp2-dp4 1 middle": [22, 671744, 121739530, 81434890, 133894400, 84473600],
+      "glm reducing-shared tp2-dp4 1 tail": [20, 557056, 108564488, 75141128, 119910400, 77977600],
+      "glm reducing-shared tp4-dp2 64 prefix": [22, 46137344, 3854987530, 1086746890, 3939948800, 1107987200],
+      "glm reducing-shared tp4-dp2 64 alternate": [18, 31457280, 2672582406, 785145606, 2737862400, 801465600],
+      "glm reducing-shared tp4-dp2 64 middle": [22, 46137344, 3854987530, 1086746890, 3939948800, 1107987200],
+      "glm reducing-shared tp4-dp2 64 tail": [20, 38797312, 3263784968, 935946248, 3338905600, 954726400],
+      "glm reducing-shared tp4-dp2 1 prefix": [22, 720896, 221671690, 178417930, 250046720, 185511680],
+      "glm reducing-shared tp4-dp2 1 alternate": [18, 491520, 195321606, 165830406, 222078720, 172519680],
+      "glm reducing-shared tp4-dp2 1 middle": [22, 720896, 221671690, 178417930, 250046720, 185511680],
+      "glm reducing-shared tp4-dp2 1 tail": [20, 606208, 208496648, 172124168, 236062720, 179015680],
+      "glm all-gather tp1-dp4 64 prefix": [10, 15790080, 1323206400, 375801600, 1352928000, 383232000],
+      "glm all-gather tp1-dp4 64 alternate": [6, 9474048, 793923840, 225480960, 811756800, 229939200],
+      "glm all-gather tp1-dp4 64 middle": [10, 15790080, 1323206400, 375801600, 1352928000, 383232000],
+      "glm all-gather tp1-dp4 64 tail": [8, 12632064, 1058565120, 300641280, 1082342400, 306585600],
+      "glm all-gather tp2-dp4 64 prefix": [22, 22081536, 1874522880, 549630720, 1920096000, 561024000],
+      "glm all-gather tp2-dp4 64 alternate": [18, 15765504, 1345240320, 399310080, 1378924800, 407731200],
+      "glm all-gather tp2-dp4 64 middle": [22, 22081536, 1874522880, 549630720, 1920096000, 561024000],
+      "glm all-gather tp2-dp4 64 tail": [20, 18923520, 1609881600, 474470400, 1649510400, 484377600],
+      "glm all-gather tp4-dp2 64 prefix": [22, 14700544, 1340043520, 458010880, 1385708800, 469427200],
+      "glm all-gather tp4-dp2 64 alternate": [18, 12595200, 1163616000, 407904000, 1205318400, 418329600],
+      "glm all-gather tp4-dp2 64 middle": [22, 14700544, 1340043520, 458010880, 1385708800, 469427200],
+      "glm all-gather tp4-dp2 64 tail": [20, 13647872, 1251829760, 432957440, 1295513600, 443878400],
+      "glm all-gather-shared tp2-dp4 64 prefix": [22, 22081536, 1874522880, 549630720, 1920096000, 561024000],
+      "glm all-gather-shared tp2-dp4 64 alternate": [18, 15765504, 1345240320, 399310080, 1378924800, 407731200],
+      "glm all-gather-shared tp2-dp4 64 middle": [22, 22081536, 1874522880, 549630720, 1920096000, 561024000],
+      "glm all-gather-shared tp2-dp4 64 tail": [20, 18923520, 1609881600, 474470400, 1649510400, 484377600],
+      "glm all-gather-shared tp4-dp2 64 prefix": [22, 14700544, 1340043520, 458010880, 1385708800, 469427200],
+      "glm all-gather-shared tp4-dp2 64 alternate": [18, 12595200, 1163616000, 407904000, 1205318400, 418329600],
+      "glm all-gather-shared tp4-dp2 64 middle": [22, 14700544, 1340043520, 458010880, 1385708800, 469427200],
+      "glm all-gather-shared tp4-dp2 64 tail": [20, 13647872, 1251829760, 432957440, 1295513600, 443878400],
+      "glm expert-block tp2-dp4 64 prefix": [22, 23402496, 2050199680, 646049920, 2109161600, 660790400],
+      "glm expert-block tp2-dp4 64 alternate": [18, 16558080, 1450646400, 457161600, 1492364160, 467591040],
+      "glm expert-block tp2-dp4 64 middle": [22, 23402496, 2050199680, 646049920, 2109161600, 660790400],
+      "glm expert-block tp2-dp4 64 tail": [20, 19980288, 1750423040, 551605760, 1800762880, 564190720],
+      "glm expert-block tp4-dp2 64 prefix": [22, 16681984, 1588558720, 587639680, 1651811200, 603452800],
+      "glm expert-block tp4-dp2 64 alternate": [18, 13784064, 1312725120, 485681280, 1364979840, 498744960],
+      "glm expert-block tp4-dp2 64 middle": [22, 16681984, 1588558720, 587639680, 1651811200, 603452800],
+      "glm expert-block tp4-dp2 64 tail": [20, 15233024, 1450641920, 536660480, 1508395520, 551098880],
+      "glm decoder-layer tp2-dp4 64 prefix": [22, 22353920, 1956313600, 615078400, 2012300800, 629075200],
+      "glm decoder-layer tp2-dp4 64 alternate": [18, 16558080, 1444646400, 451161600, 1485365760, 461341440],
+      "glm decoder-layer tp2-dp4 64 middle": [22, 22616064, 1977285120, 620321280, 2033600000, 634400000],
+      "glm decoder-layer tp2-dp4 64 tail": [20, 19193856, 1679508480, 527877120, 1727534080, 539883520],
+      "glm decoder-layer tp4-dp2 64 prefix": [22, 15109120, 1432729600, 526182400, 1489024000, 540256000],
+      "glm decoder-layer tp4-dp2 64 alternate": [18, 13784064, 1294725120, 467681280, 1343984640, 479996160],
+      "glm decoder-layer tp4-dp2 64 middle": [22, 15502336, 1464186880, 534046720, 1520972800, 548243200],
+      "glm decoder-layer tp4-dp2 64 tail": [20, 14053376, 1332270080, 489067520, 1384555520, 502138880],
+      "ernie reducing tp1-dp4 64 prefix": [10, 14745600, 1199648010, 314912010, 1221408000, 320352000],
+      "ernie reducing tp1-dp4 64 alternate": [6, 8847360, 719788806, 188947206, 732844800, 192211200],
+      "ernie reducing tp1-dp4 1 prefix": [10, 230400, 38432010, 24608010, 42886400, 25721600],
+      "ernie reducing tp1-dp4 1 alternate": [6, 138240, 23059206, 14764806, 25731840, 15432960],
+      "ernie reducing tp2-dp4 64 prefix": [17, 19496960, 1607756810, 437939210, 1640115200, 446028800],
+      "ernie reducing tp2-dp4 64 alternate": [15, 13271040, 1109683206, 313420806, 1134259200, 319564800],
+      "ernie reducing tp2-dp4 1 prefix": [17, 304640, 72371210, 54092810, 82017280, 56504320],
+      "ernie reducing tp2-dp4 1 alternate": [15, 207360, 64588806, 52147206, 73620480, 54405120],
+      "ernie reducing tp4-dp2 64 prefix": [17, 20643840, 1755507210, 516876810, 1798617600, 527654400],
+      "ernie reducing tp4-dp2 64 alternate": [15, 14745600, 1299648006, 414912006, 1338048000, 424512000],
+      "ernie reducing tp4-dp2 1 prefix": [17, 322560, 129804810, 110451210, 148912640, 115228160],
+      "ernie reducing tp4-dp2 1 alternate": [15, 230400, 138432006, 124608006, 159628800, 129907200],
+      "ernie reducing-shared tp2-dp4 64 prefix": [22, 21135360, 1758828810, 490707210, 1796563200, 500140800],
+      "ernie reducing-shared tp2-dp4 64 alternate": [18, 14254080, 1200326406, 345081606, 1228128000, 352032000],
+      "ernie reducing-shared tp2-dp4 1 prefix": [22, 330240, 94419210, 74604810, 107444480, 77861120],
+      "ernie reducing-shared tp2-dp4 1 alternate": [18, 222720, 77817606, 64454406, 88876800, 67219200],
+      "ernie reducing-shared tp4-dp2 64 prefix": [22, 23101440, 2012115210, 626028810, 2068281600, 640070400],
+      "ernie reducing-shared tp4-dp2 64 alternate": [18, 16220160, 1453612806, 480403206, 1499846400, 491961600],
+      "ernie reducing-shared tp4-dp2 1 prefix": [22, 360960, 192876810, 171219210, 222122240, 178530560],
+      "ernie reducing-shared tp4-dp2 1 alternate": [18, 253440, 176275206, 161068806, 203554560, 167888640],
+      "ernie all-gather tp1-dp4 64 prefix": [10, 9876480, 850118400, 257529600, 872467200, 263116800],
+      "ernie all-gather tp1-dp4 64 alternate": [6, 5925888, 510071040, 154517760, 523480320, 157870080],
+      "ernie all-gather tp2-dp4 64 prefix": [22, 13808640, 1212691200, 384172800, 1247942400, 392985600],
+      "ernie all-gather tp2-dp4 64 alternate": [18, 9858048, 872643840, 281160960, 898955520, 287738880],
+      "ernie all-gather tp4-dp2 64 prefix": [22, 9190400, 899232000, 347808000, 938016000, 357504000],
+      "ernie all-gather tp4-dp2 64 alternate": [18, 7873536, 785882880, 313470720, 821687040, 322421760],
+      "ernie all-gather-shared tp2-dp4 64 prefix": [22, 13808640, 1212691200, 384172800, 1247942400, 392985600],
+      "ernie all-gather-shared tp2-dp4 64 alternate": [18, 9858048, 872643840, 281160960, 898955520, 287738880],
+      "ernie all-gather-shared tp4-dp2 64 prefix": [22, 9190400, 899232000, 347808000, 938016000, 357504000],
+      "ernie all-gather-shared tp4-dp2 64 alternate": [18, 7873536, 785882880, 313470720, 821687040, 322421760],
+      "ernie expert-block tp2-dp4 64 prefix": [22, 14635520, 1348841600, 470710400, 1396867200, 482716800],
+      "ernie expert-block tp2-dp4 64 alternate": [18, 10354176, 954334080, 333083520, 988310400, 341577600],
+      "ernie expert-block tp4-dp2 64 prefix": [22, 10430720, 1088457600, 462614400, 1143907200, 476476800],
+      "ernie expert-block tp4-dp2 64 alternate": [18, 8617728, 899418240, 382354560, 945221760, 393805440],
+      "ernie decoder-layer tp2-dp4 64 prefix": [22, 13980160, 1286412800, 447603200, 1331955200, 458988800],
+      "ernie decoder-layer tp2-dp4 64 alternate": [18, 10354176, 948334080, 327083520, 981312000, 335328000],
+      "ernie decoder-layer tp4-dp2 64 prefix": [22, 9447680, 979814400, 412953600, 1029043200, 425260800],
+      "ernie decoder-layer tp4-dp2 64 alternate": [18, 8617728, 881418240, 364354560, 924226560, 375056640]
+    },
+    "approximations_rnic_nn_fluid_400": {
+      "reducing-shared prefix": {
+        "mixed_ps": 927832330,
+        "every_layer_routed_no_shared_expert": 991718412,
+        "every_layer_dense": 173829120
+      },
+      "all-gather-shared prefix": {
+        "mixed_ps": 549630720,
+        "every_layer_routed_no_shared_expert": 624791040,
+        "every_layer_dense": 173829120
+      },
+      "reducing-shared alternate": {
+        "mixed_ps": 626231046,
+        "every_layer_routed_no_shared_expert": 991718412,
+        "every_layer_dense": 173829120
+      },
+      "all-gather-shared alternate": {
+        "mixed_ps": 399310080,
+        "every_layer_routed_no_shared_expert": 624791040,
+        "every_layer_dense": 173829120
+      }
+    }
+  },
+  "layers_of_a_step_ns": {
+    "gpu": "h100",
+    "efficiency": 0.7,
+    "rows": {
+      "ernie-4.5-21b-a3b prefill-256 whole": [
+        102190, 685727, 685726, 685727, 685726, 685727, 685726, 685727, 685726, 685727, 685727,
+        685726, 685727, 685726, 685727, 685726, 685727, 685726, 685727, 685726, 685727, 685727,
+        685726, 685727, 685726, 685727, 685726, 685727
+      ],
+      "ernie-4.5-21b-a3b prefill-256 breakdown": [
+        94125, 677662, 677662, 677662, 677662, 677661, 677662, 677662, 677662, 677662, 677661,
+        677662, 677662, 677662, 677662, 677661, 677662, 677662, 677662, 677662, 677661, 677662,
+        677662, 677662, 677662, 677661, 677662, 903475
+      ],
+      "ernie-4.5-21b-a3b prefill-4096 whole": [
+        1426205, 1426206, 1426206, 1426205, 1426206, 1426206, 1426206, 1426205, 1426206, 1426206,
+        1426205, 1426206, 1426206, 1426206, 1426205, 1426206, 1426206, 1426205, 1426206, 1426206,
+        1426206, 1426205, 1426206, 1426206, 1426205, 1426206, 1426206, 1426206
+      ],
+      "ernie-4.5-21b-a3b prefill-4096 breakdown": [
+        1426178, 1426178, 1426179, 1426178, 1426179, 1426178, 1426178, 1426179, 1426178, 1426179,
+        1426178, 1426178, 1426179, 1426178, 1426179, 1426178, 1426179, 1426178, 1426178, 1426179,
+        1426178, 1426179, 1426178, 1426178, 1426179, 1426178, 1426179, 1426943
+      ],
+      "ernie-4.5-21b-a3b decode whole": [
+        105545, 689081, 689081, 689081, 689081, 689081, 689081, 689081, 689081, 689081, 689081,
+        689081, 689082, 689081, 689081, 689081, 689081, 689081, 689081, 689081, 689081, 689081,
+        689081, 689081, 689081, 689081, 689082, 689081
+      ],
+      "ernie-4.5-21b-a3b decode breakdown": [
+        97480, 681016, 681017, 681016, 681016, 681017, 681016, 681016, 681017, 681016, 681016,
+        681017, 681016, 681016, 681017, 681016, 681016, 681017, 681016, 681016, 681017, 681016,
+        681016, 681017, 681016, 681016, 681017, 906829
+      ],
+      "qwen3-every-second-layer prefill-256 whole": [
+        54045, 536971, 54045, 536971, 54045, 54045, 54046, 536971, 54045, 536971, 54045, 536972,
+        54045, 536971, 54045, 536972, 54045, 536971, 54045, 536971, 54045, 536972, 54045, 536971,
+        54045, 536972, 54045, 536971, 54045, 536971, 54045, 536972, 54045, 536971, 54045, 536972,
+        54045, 536971, 54045, 536971, 54046, 536971, 54045, 536971, 54045, 536972, 54045, 536971
+      ],
+      "qwen3-every-second-layer prefill-256 breakdown": [
+        48516, 531442, 48516, 531443, 48516, 48516, 48516, 531443, 48516, 531443, 48516, 531442,
+        48516, 531443, 48516, 531443, 48516, 531442, 48516, 531443, 48516, 531443, 48516, 531442,
+        48516, 531443, 48516, 531443, 48516, 531442, 48516, 531443, 48516, 531443, 48516, 531442,
+        48516, 531443, 48516, 531443, 48516, 531442, 48516, 531443, 48516, 531443, 48516, 796828
+      ],
+      "qwen3-every-second-layer prefill-4096 whole": [
+        868127, 868127, 868127, 868128, 868127, 868127, 868128, 868127, 868127, 868128, 868127,
+        868127, 868128, 868127, 868127, 868128, 868127, 868127, 868128, 868127, 868127, 868127,
+        868128, 868127, 868127, 868128, 868127, 868127, 868128, 868127, 868127, 868128, 868127,
+        868127, 868128, 868127, 868127, 868128, 868127, 868127, 868128, 868127, 868127, 868127,
+        868128, 868127, 868127, 868128
+      ],
+      "qwen3-every-second-layer prefill-4096 breakdown": [
+        868108, 868109, 868108, 868109, 868108, 868109, 868109, 868108, 868109, 868108, 868109,
+        868109, 868108, 868109, 868108, 868109, 868109, 868108, 868109, 868108, 868109, 868109,
+        868108, 868109, 868108, 868109, 868109, 868108, 868109, 868108, 868109, 868109, 868108,
+        868109, 868108, 868109, 868109, 868108, 868109, 868108, 868109, 868109, 868108, 868109,
+        868108, 868109, 868109, 869007
+      ],
+      "qwen3-every-second-layer decode whole": [
+        57399, 540326, 57400, 540325, 57400, 57400, 57399, 540326, 57400, 540326, 57399, 540326,
+        57400, 540326, 57399, 540326, 57400, 540325, 57400, 540326, 57400, 540325, 57400, 540326,
+        57399, 540326, 57400, 540326, 57399, 540326, 57400, 540326, 57399, 540326, 57400, 540326,
+        57399, 540326, 57400, 540326, 57399, 540326, 57400, 540326, 57399, 540326, 57400, 540325
+      ],
+      "qwen3-every-second-layer decode breakdown": [
+        51870, 534797, 51871, 534797, 51871, 51870, 51871, 534797, 51871, 534797, 51871, 534797,
+        51870, 534797, 51871, 534797, 51871, 534797, 51870, 534797, 51871, 534797, 51871, 534797,
+        51871, 534797, 51870, 534797, 51871, 534797, 51871, 534797, 51871, 534797, 51870, 534797,
+        51871, 534797, 51871, 534797, 51870, 534797, 51871, 534797, 51871, 534797, 51871, 800182
+      ]
+    }
+  },
+  "live": {
+    "efficiency": 0.7,
+    "output_tokens": 4,
+    "columns": ["ttft_ps", "tpot_ps"],
+    "engines": {
+      "ernie-4.5-21b-a3b h100": {"32": [18611329692, 18611378599], "2048": [19099153688, 18660677321]},
+      "ernie-4.5-21b-a3b b200": {"32": [7793494308, 7793514788], "2048": [8399383366, 7814158628]},
+      "qwen1.5-moe-a2.7b h100": {"32": [11944152590, 11944320272], "2048": [12799299543, 12113344463]},
+      "qwen1.5-moe-a2.7b b200": {"32": [5001613897, 5001684113], "2048": [5628847510, 5072462993]},
+      "glm-4.5-air h100": {"32": [90584110724, 90584271420], "2048": [90746092240, 90746252936]},
+      "glm-4.5-air b200": {"32": [37932096365, 37932163656], "2048": [37999926125, 37999993416]},
+      "qwen3-30b-a3b h100": {"32": [25765233862, 25765317703], "2048": [25849745958, 25849829799]},
+      "qwen3-30b-a3b b200": {"32": [10789191680, 10789226788], "2048": [10824581120, 10824616228]},
+      "qwen3-every-second-layer h100": {"32": [13692077359, 13692161200], "2048": [18454406991, 13776673296]},
+      "qwen3-every-second-layer b200": {"32": [5733557394, 5733592502], "2048": [8115838096, 5768981942]}
+    },
+    "vllm_before": {
+      "ernie-4.5-21b-a3b": {"32": [2855860455, 2855909362], "2048": [19099153688, 2905208085]},
+      "qwen1.5-moe-a2.7b": {"32": [1319774867, 1319942549], "2048": [7888285180, 1488966740]},
+      "qwen3-30b-a3b": {"32": [198846005492, 198846089333], "2048": [198930517588, 198930601429]}
+    },
+    "sglang_with_whole_model_dims": {
+      "ernie-4.5-21b-a3b": {
+        "every_layer_dense": {"32": [2855860455, 2855909362], "2048": [19099153688, 2905208085]},
+        "every_layer_routed_no_shared_expert": {"32": [18631451619, 18631500526], "2048": [18680750342, 18680799249]}
+      },
+      "glm-4.5-air": {
+        "every_layer_dense": {"32": [10086339739, 10086500434], "2048": [73093436101, 10248481951]},
+        "every_layer_routed_no_shared_expert": {"32": [91694170391, 91694331087], "2048": [91856151907, 91856312603]}
+      }
+    }
+  },
+  "adapter_on_the_network": {
+    "tensor_ranks": 2,
+    "engines": 4,
+    "link_rate_gbps": 400,
+    "gpu": "h100",
+    "prompt_tokens": 64,
+    "output_tokens": 2,
+    "columns": ["computation_ns", "network_ps"],
+    "shapes": {
+      "glm-4.5-air": {
+        "config": {"num_hidden_layers": 6, "first_k_dense_replace": 2},
+        "schedule": "ddrrrr",
+        "steps": {
+          "deepep_high_throughput rnic-nn-fluid": [[1897385, 777031688], [1897391, 75141128]],
+          "deepep_high_throughput rnic-nn": [[1897385, 790835200], [1897391, 77977600]],
+          "allgather_reducescatter rnic-nn-fluid": [[1897385, 474470400], [1897391, 101913600]],
+          "allgather_reducescatter rnic-nn": [[1897385, 484377600], [1897391, 106014720]]
+        }
+      },
+      "ernie-4.5-21b-a3b": {
+        "config": {"num_hidden_layers": 6, "moe_layer_end_index": 5, "moe_layer_interval": 2},
+        "schedule": "drdrdr",
+        "steps": {
+          "deepep_high_throughput rnic-nn-fluid": [[658601, 345081606], [658604, 64454406]],
+          "deepep_high_throughput rnic-nn": [[658601, 352032000], [658604, 67219200]],
+          "allgather_reducescatter rnic-nn-fluid": [[658601, 281160960], [658604, 87080640]],
+          "allgather_reducescatter rnic-nn": [[658601, 287738880], [658604, 90651840]]
+        }
+      }
+    }
+  },
+  "refusal_controls": {
+    "R1": {
+      "words": {
+        "a-layer-that-is-not-there": ["moe_layers"],
+        "a-layer-twice": ["moe_layers"],
+        "layers-out-of-order": ["moe_layers"],
+        "routed-layers-without-experts": ["moe_layers"],
+        "a-negative-shared-width": ["shared_expert_intermediate_size"],
+        "no-schedule-at-all": ["moe_layers"]
+      }
+    },
+    "R2": {"words": ["TRAF-102"]},
+    "R3": {"words": ["COMP-94"], "cases": ["a-dense-layer", "a-shared-expert"]},
+    "R4": {"words": ["layers"]},
+    "R5": {
+      "words": {
+        "DeepseekV2ForCausalLM": ["DeepseekV2ForCausalLM", "VLLM-57"],
+        "GraniteMoeSharedForCausalLM": ["GraniteMoeSharedForCausalLM", "VLLM-57"],
+        "JambaForCausalLM": ["JambaForCausalLM", "VLLM-57"],
+        "granite-with-a-shared-width": ["shared_expert_intermediate_size", "VLLM-57"],
+        "granite-with-a-dense-prefix": ["first_k_dense_replace", "VLLM-57"],
+        "qwen3-shared-expert-with-split-tokens": ["shared", "VLLM-57"]
+      }
+    },
+    "R6": {
+      "words": ["SGL-18"],
+      "cases": [
+        "dbrx", "deepseek_v3", "quant_mixtral", "qwen3-with-a-shared-width",
+        "qwen3-every-second-layer", "qwen3-with-a-listed-dense-layer",
+        "qwen2-every-second-layer", "qwen2-with-a-listed-dense-layer",
+        "ernie-on-two-tensor-ranks", "glm-on-two-expert-ranks"
+      ]
+    }
+  }
+}
