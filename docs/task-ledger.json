@@ -245,7 +245,10 @@
     "VLLM-44",
     "VLLM-47",
     "VLLM-6",
-    "WORK-3"
+    "WORK-1",
+    "WORK-2",
+    "WORK-3",
+    "WORK-4"
   ],
   "retired_never_landed": [
     "HTSIM-19"
