@@ -86,12 +86,27 @@ def operation_participant_ranks(operation: ExecutionOperation) -> tuple[int, ...
         ranks.update(work.ranks)
     elif isinstance(work, ControlWork):
         ranks.update(work.destination_ranks)
-    elif isinstance(work, DmaWork):
-        for endpoint in (work.source, work.destination):
+    else:
+        for endpoint in _moved_between(work):
             match = _DEVICE_PARTICIPANT_RE.match(endpoint.strip())
             if match is not None:
                 ranks.add(int(match.group(1)))
     return tuple(sorted(ranks))
+
+
+def _moved_between(work: WorkPayload) -> tuple[str, ...]:
+    """Return the ends of a movement that can lie on a GPU of another rank."""
+
+    if isinstance(work, DmaWork):
+        return (work.source, work.destination)
+    if (
+        isinstance(work, KvCacheWork)
+        and work.action is KvCacheAction.TRANSFER
+        and work.byte_count > 0
+        and work.cause is not None
+    ):
+        return (work.cause,)
+    return ()
 
 
 def _effective_dependency_edges_unchecked(

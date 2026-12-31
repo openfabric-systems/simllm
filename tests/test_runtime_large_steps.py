@@ -35,6 +35,7 @@ from simllm.core import (
     KvPoolSpec,
     OperationCorrelation,
     RequestPhase,
+    ResourceKind,
     ScheduledRequest,
     StepRecord,
     StrictPriorityArbitrationPolicy,
@@ -174,14 +175,8 @@ def _profile(launch_ps: int, delivery_ps: int) -> CoarseDeviceProfile:
     )
 
 
-def _random_graph(
-    rng: random.Random, size: int, *, waiting_markers: bool = True
-) -> ExecutionGraph:
-    """Return a graph of every kind of work with random edges, times and labels.
-
-    The reducer takes no KV operation without bytes that waits for another operation, so
-    ``waiting_markers=False`` leaves those out.
-    """
+def _random_graph(rng: random.Random, size: int) -> ExecutionGraph:
+    """Return a graph of every kind of work with random edges, times and labels."""
 
     crowded = rng.random() < 0.5
     kinds = ("compute", "compute", "dma", "kv", "kv", "control", "ring")
@@ -192,6 +187,7 @@ def _random_graph(
     participants: dict[str, tuple[int, ...]] = {}
     kv_tail: str | None = None
     tokens = 0
+    kv_place = "device"
     for index in range(size):
         name = f"op-{index}"
         kind = rng.choice(kinds)
@@ -234,10 +230,33 @@ def _random_graph(
         else:
             rank, ranks, queue = 0, (0,), "kv"
             if kv_tail is None:
-                depends_on = depends_on if waiting_markers else set()
                 work = KvCacheWork(
                     KvCacheAction.ALLOCATE, "p", request_id="r0", block_ids=("0", "1", "2")
                 )
+            elif tokens and rng.random() < (0.4 if kv_place == "device" else 0.8):
+                depends_on.add(kv_tail)
+                # from host memory the blocks can only come back or go to another node
+                targets = ("host", "device", "gpu:1", "gpu:8")
+                if kv_place == "host":
+                    targets = ("gpu:8",)
+                action, target = rng.choice(
+                    [
+                        *((KvCacheAction.TRANSFER, name) for name in targets),
+                        (KvCacheAction.SWAP, "host" if kv_place == "device" else "device"),
+                    ]
+                )
+                work = KvCacheWork(
+                    action,
+                    "p",
+                    request_id="r0",
+                    block_ids=("0", "1", "2"),
+                    byte_count=rng.choice((0, 3 * 8 * 16, 3 * 8 * 16)),
+                    cause=target,
+                )
+                if action is KvCacheAction.SWAP:
+                    kv_place = target
+                elif work.byte_count and target.startswith("gpu:"):
+                    ranks = (0, int(target.removeprefix("gpu:")))
             else:
                 depends_on.add(kv_tail)
                 write = not tokens or (tokens < 40 and rng.random() < 0.4)
@@ -249,7 +268,8 @@ def _random_graph(
                     block_ids=("0", "1", "2"),
                     token_start=tokens if write else 0,
                     token_end=tokens + count if write else count,
-                    byte_count=rng.choice((0, 8 * count)) if waiting_markers else 8 * count,
+                    # no kernel reaches blocks in host memory
+                    byte_count=rng.choice((0, 8 * count)) if kv_place == "device" else 0,
                 )
                 tokens += count if write else 0
             kv_tail = name
@@ -441,11 +461,13 @@ def _metrics_by_search(graph, report, record):
 
 def test_the_reducer_gives_every_request_what_a_search_of_the_report_gives():
     boundaries = Counter()
+    kv_paths = Counter()
     for seed in range(60):
         rng = random.Random(f"reducer/{seed}")
-        graph = _random_graph(rng, rng.randint(1, 40), waiting_markers=False)
+        graph = _random_graph(rng, rng.randint(1, 40))
         runtime = _runtime(CoarseDeviceRuntime, seed, None, mapped=False, serial=False)
         result = runtime.execute(graph)
+        kv_paths.update(_kv_paths(graph, runtime.last_report))
         record = StepRecord(
             step_index=0,
             virtual_time_ps=1_000,
@@ -472,6 +494,30 @@ def test_the_reducer_gives_every_request_what_a_search_of_the_report_gives():
         boundaries[len({row[0] for row in got.values()})] += 1
     # requests of one step did end at different operations
     assert max(boundaries) > 1
+    # and the graphs had every way in which a KV operation can take its time
+    assert min(kv_paths[name] for name in ("wait", "memory", "copy", "nvlink", "nic")) > 3
+
+
+def _kv_paths(graph, report):
+    """Return which service each KV operation used, or that it only waited."""
+
+    names = {
+        ResourceKind.HBM_QUEUE: "memory",
+        ResourceKind.COPY_ENGINE: "copy",
+        ResourceKind.NVLINK: "nvlink",
+        ResourceKind.NIC: "nic",
+    }
+    completed = {row.operation_id: row.completed_at_ps for row in report.operations}
+    for operation in graph.operations:
+        if isinstance(operation.work, KvCacheWork):
+            visits = [
+                visit for visit in report.visits if visit.operation_id == operation.operation_id
+            ]
+            if operation.work.byte_count:
+                # a copy has its engine in front of the memory that it uses
+                yield names[visits[1].resource.kind]
+            elif completed[operation.operation_id] > visits[0].completed_at_ps:
+                yield "wait"
 
 
 @pytest.mark.parametrize("change", ["missing", "twice", "moved"])
