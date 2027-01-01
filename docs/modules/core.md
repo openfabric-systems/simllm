@@ -1495,6 +1495,25 @@ percent above over its eleven batches. With 256 requests on each GPU two batches
 24 to 28 percent on 32 to 72 GPUs and nothing on 16. With 64 or fewer they lose
 everywhere. The flagship and its published results stay as they are.
 
+Until that day CORE-65 had the entry below, and a published test of CORE-64 reads its
+first line. This target is given up, because it compares 32 requests on each GPU with a
+run that had 256. CORE-66 keeps the capture that it asks for, and CORE-73 has the gap at
+equal batches.
+
+```text
+- CORE-65 (Precision; P0; L): resolve the exact remaining -12,737.342204
+  tokens/s/node, or -57.164268 percent, standard-decode physical attribution
+  gap after CORE-64 proves that every disclosed EP72 per-rank request, KV,
+  MLA, shared-expert, dense, router and output shape matches the TP1 capture.
+  Bind the retained kernel stream totally to SGLang's EP72 physical operation
+  identities or obtain a matching EP72 per-rank capture, then derive any
+  component-specific service movement without fitting a calibration constant.
+  Preserve the inherited routed `1/9` scale, the 489 ps fixed term, every
+  prior artifact and the explicit family-locality ledger. The held-out MTP
+  value and fifth scored run remain out of scope, and decode-side overlap
+  remains deferred until a real decode communication service term exists.
+```
+
 The [CORE-66 feasible-capture result](../../examples/deployment_curve_v1/core66_capture_result.md)
 records no hardware submission. The registered 72-rank cell is impossible on
 the project's three four-GPU GH200 nodes, and the frozen EP12 replacement was
@@ -1557,7 +1576,7 @@ serialized/independent baselines byte-identical; see
 Folded 2026-09-07 (maintainer triage): CORE-64 into CORE-66. Both were slices
 of one gap, the -57.164268 percent standard-decode undercorrection against the
 22,282 tokens/s/node anchor; CORE-66 carries CORE-64's conclusion and the
-feasible capture path, and CORE-65 stays open for the derivation once that
+feasible capture path, and CORE-65 was left open for the derivation once that
 capture exists.
 
 The -57.164268 percent compare 32 requests on each GPU with a published run that
