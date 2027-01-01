@@ -1422,7 +1422,7 @@ The [CORE-64 per-rank shape result](../../examples/deployment_curve_v1/core64_sh
 finds no deployment-shape mismatch in the retained standard-decode families.
 Nine eight-GPU decode nodes at attention DP72 turn the disclosed 256 requests
 per node into `9 * 256 / 72 = 32` requests per rank. The source counts the 256 on
-each GPU, and CORE-72 owns that. KV 2,000 therefore gives
+each GPU, which CORE-72 compared later. KV 2,000 therefore gives
 64,000 aggregate KV-token references per rank, exactly matching the TP1
 batch-32, KV-2,000 capture. MLA, attention, compressed-KV read, dense early
 MLP, router, shared expert and LM head all stay at scale one; the inherited
@@ -1468,6 +1468,20 @@ remainder. All 154 preservation locks pass; no parameter was fitted, no MTP
 value was used or compared, and no fifth scored run occurred. On 2026-09-07
 the maintainer triage folded CORE-64 into CORE-66, which now carries the gap
 and the feasible capture path; CORE-65 stays open for the derivation.
+
+[The published decode runs at their own batch](../../examples/published_decode_batch_v1/RESULTS.md)
+complete CORE-72. The runs of the SGLang blog had 256 and 128 requests on each
+GPU, where the flagship has 32 and 16. A rule turns 92 rows of NVIDIA's public
+H100 tables into a pass on nine nodes, with the exchange between the GPUs, the
+load of the busiest GPU and the overlap of two batches. It was frozen before any
+time in the tables was read. The standard decode comes to 24,847 tokens/s/node
+against 22,282, and the simulated multi-token prediction to 19,687 against
+17,373. That is 11.5 and 13.3 percent too fast with a limit of 10, so the study
+failed. What the overlap gains is right within 0.3 points for 256 requests. The
+blog also has a picture with 32 requests on each GPU, and it shows 7,520
+tokens/s/node without the overlap. The flagship's 9,544.657796 are 27 percent
+more than that. Its decode has no exchange, and with the one of these tables it
+would be 8.5 percent below.
 
 The [CORE-66 feasible-capture result](../../examples/deployment_curve_v1/core66_capture_result.md)
 records no hardware submission. The registered 72-rank cell is impossible on
@@ -1534,54 +1548,40 @@ of one gap, the -57.164268 percent standard-decode undercorrection against the
 feasible capture path, and CORE-65 stays open for the derivation once that
 capture exists.
 
-The published run behind this anchor had 256 requests on each GPU, and CORE-65
-and CORE-66 compare it with 32. CORE-72 owns that and comes before them: a capture
-with 32 would have the wrong shape.
+The -57.164268 percent compare 32 requests on each GPU with a published run that
+had 256, so they are not the gap to explain. The study of CORE-72 has the gaps at
+equal batches. Its freeze said beforehand what follows if it fails: CORE-65 and
+CORE-66 stay open, and the gap is the one at 256 requests.
 
 ### Precision
 
-- CORE-72 (Precision; P0; M): compare the flagship with the published decode runs at
-  their own batch. The disclosures page reads the 256 and 128 requests of the SGLang
-  blog per node, and [the sources mean each GPU](../papers/deepseek-decode-batch-unit.md).
-  So the standard decode was predicted for 32 requests on each GPU and the simulated
-  multi-token prediction for 16, one eighth of what was measured, and the published
-  point of the frontier plots stands at 87.0 tokens per second and request in place of
-  10.9. The routed `1/9` scale of CORE-63 also counts the tokens of one node for the
-  expert slots of nine. This may need no hardware. The public database behind our H200
-  slice has SGLang tables of the H100 as well (`systems/data/h100_sxm` of
-  `aiconfigurator-core`): decode attention up to 1,024 requests and 16,384 tokens, the
-  experts on 2 to 256 GPUs, and the DeepEP exchange on 1 to 8 nodes. They have no row
-  for 72 GPUs on nine nodes and none for the experts with redundant copies, so a
-  prediction has to say beforehand how it gets there. Only their keys were read for this
-  task, so it can still be a blind one. Acceptance needs successor anchors with 256
-  requests of 2,000 tokens and 128 of 4,000 on each of 72 GPUs, service captured at these
-  shapes or derived from such tables by a rule that is fixed beforehand, both anchors
-  scored under a new freeze, and then a decision about CORE-65 and CORE-66, whose gap and
-  whose registered capture have 32 requests on each GPU. The published results stay as
-  they are.
-- CORE-65 (Precision; P0; L): resolve the exact remaining -12,737.342204
-  tokens/s/node, or -57.164268 percent, standard-decode physical attribution
-  gap after CORE-64 proves that every disclosed EP72 per-rank request, KV,
-  MLA, shared-expert, dense, router and output shape matches the TP1 capture.
-  Bind the retained kernel stream totally to SGLang's EP72 physical operation
-  identities or obtain a matching EP72 per-rank capture, then derive any
-  component-specific service movement without fitting a calibration constant.
-  Preserve the inherited routed `1/9` scale, the 489 ps fixed term, every
-  prior artifact and the explicit family-locality ledger. The held-out MTP
-  value and fifth scored run remain out of scope, and decode-side overlap
-  remains deferred until a real decode communication service term exists.
+- CORE-65 (Precision; P0; L): explain the gap between the published standard decode
+  and measured parts at equal batches. With 256 requests on each GPU a pass took 91.9
+  ms, and [measured parts of an H100](../../examples/published_decode_batch_v1/RESULTS.md)
+  add up to 82.4. Pictures of the same article put 4.8 ms of the difference on the load
+  of the busiest GPU, 2.2 on the other work in the 58 layers with experts and 2.5
+  outside of them. In the simulated multi-token prediction 6.6 of 11.8 ms lie outside,
+  and nothing explains them yet. With 32 requests the flagship is 27 percent above the
+  published 7,520 tokens/s/node, because current decode pricing has no exchange
+  between the GPUs. Acceptance needs a source for each of these terms that is not that
+  article, no fitted constant, and a new score under its own freeze. The pictures have
+  been read, so they can no longer be a blind test. Every prior artifact stays as
+  published, with the inherited routed `1/9` scale, the 489 ps fixed term and the
+  -57.164268 percent.
 
 - CORE-66 (Precision; P0; L): obtain the exact SGLang EP72 physical capture
   that CORE-65 proves is missing. Run the pinned DeepSeek-V3 standard-decode
   cell on nine eight-GPU nodes at DP72/EP72, batch 32 and KV 2,000 per rank,
-  MTP disabled, with DeepEP and the data-parallel LM head enabled. Capture all
-  72 ranks, including both the four-logical-expert and three-plus-one-redundant
+  MTP disabled, with DeepEP and the data-parallel LM head enabled. The published
+  number for this batch is the 7,520 tokens/s/node of a picture, and not 22,282,
+  which had 256 requests on each GPU. Capture all 72 ranks, including both the
+  four-logical-expert and three-plus-one-redundant
   residency classes; bind every CUDA launch to its attention, router, shared
   expert, local routed expert, DeepEP dispatch/combine, residual or output
   phase; record routing identities, physical slots, payloads and per-kernel HBM
   read/write bytes. Then derive any standard-decode service movement against
-  the 22,282 tokens/s/node anchor without fitting a calibration constant. The
-  exact cell and command are registered in `core66_hardware_remainder.json`.
+  that number without fitting a calibration constant. The exact cell and command
+  are registered in `core66_hardware_remainder.json`.
   The residency-matched EP8 remainder is frozen in
   `core66_ep8_expectations.json`, but its scheduler preflight failed before job
   creation with `allocation failure: Invalid qos specification`: `gh-hourly`
