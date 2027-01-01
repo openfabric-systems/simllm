@@ -1,0 +1,147 @@
+{
+ "repository": "https://github.com/ai-dynamo/aiconfigurator",
+ "commit": "6cd6f9686ab7de6e8fb28171d6e350ee0aa4ed39",
+ "licence": "Apache-2.0, Copyright (c) NVIDIA CORPORATION & AFFILIATES",
+ "selection": "as registered in examples/published_decode_batch_v1/expectations.json. The exchange has num_experts 256, and the experts have the GPUs of the key as moe_ep_size",
+ "systems": {
+  "h100": {
+   "path": "aic-core/src/aiconfigurator_core/systems/h100_sxm.yaml",
+   "sha256": "5c5fbca6274dbc035cd13130aafa8ad0537b232bd4c842246f2613ba358283e7"
+  },
+  "h200": {
+   "path": "aic-core/src/aiconfigurator_core/systems/h200_sxm.yaml",
+   "sha256": "142584d6bddd98207fd04e844029b0ba5d6fcd4c6f41016c5e77f0cbe4053614"
+  }
+ },
+ "h100": {
+  "folder": "aic-core/src/aiconfigurator_core/systems/data/h100_sxm/",
+  "source": "NVIDIA AIConfigurator h100_sxm at commit 6cd6f9686ab7, the attention of SGLang 0.5.6.post2 and matrix products of SGLang 0.5.14",
+  "files": {
+   "attention": {
+    "path": "mla/sglang/0.5.6.post2/wideep_generation_mla_perf.parquet",
+    "bytes": 10059,
+    "git_blob_sha1": "f68350e3fec13fb7494698d7f95761f019f619a9",
+    "sha256": "b431deb06729ef92110c6644749ea3d8033d709cb2628ed8e20d41d34b56f681"
+   },
+   "matrix": {
+    "path": "gemm/sglang/0.5.14/gemm_perf.parquet",
+    "bytes": 855598,
+    "git_blob_sha1": "66a258e0049dffbf15d06cd8fd4c288af98d3442",
+    "sha256": "f7caf684e6624236a222ad9d74d22818adb9e931021f31d71fb35090734a435d"
+   }
+  }
+ },
+ "h200": {
+  "folder": "aic-core/src/aiconfigurator_core/systems/data/h200_sxm/",
+  "source": "NVIDIA AIConfigurator h200_sxm at commit 6cd6f9686ab7, single operations of SGLang 0.5.6.post2 and matrix products of SGLang 0.5.14",
+  "files": {
+   "exchange": {
+    "path": "comm/sglang/0.5.6.post2/wideep_deepep_ll_perf.parquet",
+    "bytes": 7137,
+    "git_blob_sha1": "9b2126c329d899aeaeae5e46b2f0cf7b097d8cc8",
+    "sha256": "e3f0e2bde9396aa4a7f521a06766bbbcce648161fab32543e0f1381c1a751f42"
+   },
+   "experts": {
+    "path": "moe/sglang/0.5.6.post2/wideep_generation_moe_perf.parquet",
+    "bytes": 7404,
+    "git_blob_sha1": "1b9c861c0ac982370db14ce0311508263d662955",
+    "sha256": "47f05a90615e0ac223196bc00b6bb02192e0b58304d808996f4f26aaf364232d"
+   },
+   "attention": {
+    "path": "mla/sglang/0.5.6.post2/wideep_generation_mla_perf.parquet",
+    "bytes": 11422,
+    "git_blob_sha1": "24d8b874ec071829dd3545240e5c48f71270108a",
+    "sha256": "42c2526440014a0cf3a70b383a84cfb88353afc2adf10a6ec993159a7e51d458"
+   },
+   "shared experts": {
+    "path": "mlp/sglang/0.5.6.post2/wideep_generation_mlp_perf.parquet",
+    "bytes": 3364,
+    "git_blob_sha1": "224b140a915eb318cf9acb767a2f4219c2f18c80",
+    "sha256": "9ccf6aa129d50238c329b3308a2340c127c24e60092a37393651647decf28824"
+   },
+   "matrix": {
+    "path": "gemm/sglang/0.5.14/gemm_perf.parquet",
+    "bytes": 844114,
+    "git_blob_sha1": "2a234a3939d1b6997dbd42d12aa0c896a85a0023",
+    "sha256": "26b5f9a52cd20ceab89f899e2401df995b4eae20d865594145d372485122f9be"
+   }
+  }
+ },
+ "other engines": {
+  "read": "before the freeze, for both GPUs",
+  "files": {
+   "products, TensorRT-LLM": {
+    "h100_sxm": {
+     "path": "gemm/trtllm/1.3.0rc20/gemm_perf.parquet",
+     "bytes": 705304,
+     "sha256": "f9f966cc8f372fe445d1d0adbcdda5bab77acb93747d462e22d16b4900ea42be"
+    },
+    "h200_sxm": {
+     "path": "gemm/trtllm/1.3.0rc20/gemm_perf.parquet",
+     "bytes": 708573,
+     "sha256": "25c92b553efe1bf377def1f44331c80588249f6666080291d0b6ef8776209dca"
+    }
+   },
+   "products, vLLM": {
+    "h100_sxm": {
+     "path": "gemm/vllm/0.24.0/gemm_perf.parquet",
+     "bytes": 748057,
+     "sha256": "727df0c1ee5dbe7521048fbcf50d8b95b61a47994f84c89c1e34213499c292e0"
+    },
+    "h200_sxm": {
+     "path": "gemm/vllm/0.24.0/gemm_perf.parquet",
+     "bytes": 736024,
+     "sha256": "d5b767730e5d45ba3c887f3825c00fa00968887a9288c24e5464bec5f199b3f2"
+    }
+   },
+   "attention, TensorRT-LLM": {
+    "h100_sxm": {
+     "path": "mla/trtllm/1.3.0rc20/mla_generation_module_perf.parquet",
+     "bytes": 35515,
+     "sha256": "abf5f80958208c1411df4da48428a08a9b8c118a64d7f72afbf4a354c1f24423"
+    },
+    "h200_sxm": {
+     "path": "mla/trtllm/1.3.0rc20/mla_generation_module_perf.parquet",
+     "bytes": 35100,
+     "sha256": "2b5e0ee011058cf480316d5696717e5a1543ffc6599bd32a7b9a28c641065e87"
+    }
+   },
+   "attention, vLLM": {
+    "h100_sxm": {
+     "path": "mla/vllm/0.24.0/mla_generation_module_perf.parquet",
+     "bytes": 30877,
+     "sha256": "1747d7f696ca42272debd6a15328c613423950dece95960ed2d2edb02934fb23"
+    },
+    "h200_sxm": {
+     "path": "mla/vllm/0.24.0/mla_generation_module_perf.parquet",
+     "bytes": 30939,
+     "sha256": "fc56a9d5cbd8127472c633ded2ff7549d9fddd6dda21237c5a13956045b086ab"
+    }
+   },
+   "experts, TensorRT-LLM": {
+    "h100_sxm": {
+     "path": "moe/trtllm/1.3.0rc10/wideep_moe_perf.parquet",
+     "bytes": 49098,
+     "sha256": "2c4eacbe80e467545ccbb900a559884aa1b26eddc32b32bd8325f30f9365b007"
+    },
+    "h200_sxm": {
+     "path": "moe/trtllm/1.3.0rc10/wideep_moe_perf.parquet",
+     "bytes": 48442,
+     "sha256": "396c46bfaf0d4daf73c1ebf3cf289755dd372ea0c3f3a707c59c8b755b15af3a"
+    }
+   },
+   "attention kernel, TensorRT-LLM": {
+    "h100_sxm": {
+     "path": "mla/trtllm/1.3.0rc20/generation_mla_perf.parquet",
+     "bytes": 26945,
+     "sha256": "ea245885c83145237fbbd91f4c5f27a671f5c4c0552430bd9c4fc19003854346"
+    },
+    "h200_sxm": {
+     "path": "mla/trtllm/1.3.0rc20/generation_mla_perf.parquet",
+     "bytes": 26397,
+     "sha256": "792332a250f06f36b7177dd78f0921be3c8d0cdd70539a95fb3f5370a42c5d1a"
+    }
+   }
+  }
+ }
+}
