@@ -206,3 +206,7 @@ python examples/vllm_kv_lifecycle_cases_v1/run_study.py \
 
 `python examples/vllm_kv_lifecycle_cases_v1/predict.py` computes the frozen numbers again in
 15 seconds. It needs neither vLLM nor the packages of this repository.
+
+The command gives these results at commit `656dd077d9bed810567d58c2db8c31b0f4454145`. Guard
+`G2` compares the files that the freeze lists with those of the tree, so on later code the
+study ends as VOID once one of them has changed, even where its numbers are the same.
