@@ -1,0 +1,13 @@
+Modified-file statement
+
+SimLLM took 277 rows out of five Parquet tables of NVIDIA AIConfigurator and wrote
+them as one JSON file. Each row got a name that says what was measured, and the times
+were converted to microseconds. No time was otherwise altered. The file is not an
+original NVIDIA distribution file.
+
+- LICENSE: the Apache License 2.0, the same text as with the other artifacts here.
+- MODIFIED: this statement.
+- THIRD_PARTY_NOTICE: copyright and license lines of the source.
+- rows.json: written by examples/decode_exchange_overlap_v1/read_rows.py. The name of
+  this folder is its SHA-256.
+- source-files.sha256: the SHA-256 of the five tables, by their path in the source.
