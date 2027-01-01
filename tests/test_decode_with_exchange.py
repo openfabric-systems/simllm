@@ -1,7 +1,8 @@
 """The decode with its exchange: its rule, where it has no answer, and the planner with it.
 
 Most rows here are the public ones of CORE-72 with a mechanism in the place of all others, as
-the frozen rule of the study has them. So these tests do not depend on the measured rows.
+the frozen rule of the study has them. The rows of H200 are those that its frozen rule predicts.
+So these tests do not depend on the measured rows.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import importlib.util
 import json
 import math
 import random
+import sys
 from dataclasses import replace
 from itertools import product
 from pathlib import Path
@@ -20,8 +22,14 @@ import pytest
 from simllm.calibration.external_decode_rows import (
     H100_DECODE_ROWS_SCHEMA,
     H100_DECODE_ROWS_SHA256,
+    H200_DECODE_ROWS_SCHEMA,
+    H200_DECODE_ROWS_SHA256,
+    DecodeRows,
     H100DecodeRows,
+    H200DecodeRows,
+    default_h100_decode_rows_dir,
     load_h100_decode_rows,
+    load_h200_decode_rows,
 )
 from simllm.deploy import (
     BudgetSpec,
@@ -49,23 +57,35 @@ from simllm.deploy.decode_with_exchange import (
 )
 from simllm.deploy.estimator import EvidenceClass
 
-STUDY = Path(__file__).resolve().parents[1] / "examples" / "decode_exchange_overlap_v1"
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 MODEL = "a" * 64
 
 
-def _frozen():
-    spec = importlib.util.spec_from_file_location("frozen_decode_rule", STUDY / "decode_rule.py")
+def _frozen(path: str):
+    """A frozen rule. Neither its folders nor the rule that it builds on stay behind."""
+
+    spec = importlib.util.spec_from_file_location("frozen_rule", EXAMPLES / path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    folders, before = list(sys.path), sys.modules.pop("decode_rule", None)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = folders
+        sys.modules.pop("decode_rule", None)
+        if before is not None:
+            sys.modules["decode_rule"] = before
     return module
 
 
-RULE = _frozen()
+RULE = _frozen("decode_exchange_overlap_v1/decode_rule.py")
 ROWS = RULE.filled(RULE.known())
 TABLE = H100DecodeRows.from_rows(ROWS, source="stand-ins", sha256="0" * 64)
+H200_RULE = _frozen("h200_decode_exchange_v1/h200_rule.py")
+H200_ROWS = H200_RULE.on_h200(H200_RULE.on_h100())
+H200_TABLE = H200DecodeRows.from_rows(H200_ROWS, source="predicted", sha256="1" * 64)
 
 
-def _decode(two: bool = False, rows: H100DecodeRows = TABLE, **more) -> DecodeWithExchange:
+def _decode(two: bool = False, rows: DecodeRows = TABLE, **more) -> DecodeWithExchange:
     return DecodeWithExchange(rows, MODEL, two, **more)
 
 
@@ -85,6 +105,19 @@ def test_the_library_gives_the_frozen_rule(two, nvlink) -> None:
             ROWS, width, batch, two, context=length, spread=spread, nvlink=nvlink
         )
         assert found == pytest.approx(frozen, rel=1e-12)
+
+
+@pytest.mark.parametrize("two", [False, True])
+def test_the_library_gives_the_frozen_rule_of_h200(two) -> None:
+    batches = (4, 50, 256, 258, 300, 384, 512) if two else (2, 3, 50, 255, 256)
+    for nvlink, spread, width, batch, length in product(
+        (False, True), (0, 0.119), RULE.GPUS, batches, (1, 300, 2048)
+    ):
+        found = _decode(two, H200_TABLE, nvlink=nvlink, spread=spread)
+        frozen = H200_RULE.decode_us(
+            H200_ROWS, width, batch, two, context=length, spread=spread, nvlink=nvlink
+        )
+        assert found.pass_us(width, batch, length) == pytest.approx(frozen, rel=1e-12)
 
 
 def _replayed(part: dict[str, float], layers: int) -> float:
@@ -187,6 +220,27 @@ def test_it_says_where_it_has_no_answer(two, width, batch, length, message) -> N
     assert _decode(two).term(64, 32, 2048).duration_ps > 0
 
 
+def test_two_batches_go_as_far_as_the_products_that_all_requests_share() -> None:
+    def most(rows: DecodeRows, two: bool) -> int:
+        decode = _decode(two, rows)
+        for batch in range(600, 0, -2):
+            try:
+                decode.term(64, batch, 1024)
+            except ServiceNotCovered as refusal:
+                assert f"batch {batch} is outside" in str(refusal)
+            else:
+                return batch
+
+    assert [most(TABLE, two) for two in (False, True)] == [256, 256]
+    assert [most(H200_TABLE, two) for two in (False, True)] == [256, 512]
+    # one product that was measured less far is enough, and the context keeps its limit
+    short = {key: dict(row) for key, row in H200_TABLE.products.items()}
+    del short["bfloat16", 65536, 7168][512]
+    assert most(replace(H200_TABLE, products=short), True) == 256
+    with pytest.raises(ServiceNotCovered, match="length 2049 is beyond 2048, .* 256 requests"):
+        _decode(True, H200_TABLE).term(64, 512, 2049)
+
+
 @pytest.mark.parametrize("value", [0, -1, 2.0, True, "16"])
 def test_a_pass_has_positive_integers(value) -> None:
     for at in range(3):
@@ -204,6 +258,12 @@ def test_its_settings_are_checked() -> None:
     ):
         with pytest.raises((TypeError, ValueError)):
             replace(_decode(), **changes)
+
+
+def test_it_needs_the_rows_of_a_gpu() -> None:
+    assert (_decode().device, _decode(rows=H200_TABLE).device) == ("h100", "h200")
+    with pytest.raises(TypeError, match="expected H100DecodeRows or H200DecodeRows"):
+        _decode(rows=DecodeRows.from_rows(ROWS, source="nobody's", sha256="0" * 64))
 
 
 # The planner
@@ -271,6 +331,21 @@ def test_the_exchange_reaches_the_time_between_two_tokens() -> None:
         assert with_it > least * without
 
 
+def test_the_gpu_of_the_rows_reaches_the_time_between_two_tokens() -> None:
+    for two, batch in ((False, 64), (True, 64), (True, 256)):
+        steps = {
+            device: estimate_covered_decode_step(
+                _candidate(device=device), batch, INPUTS, _decode(two, rows)
+            ).step_ps
+            for device, rows in (("h100", TABLE), ("h200", H200_TABLE))
+        }
+        assert steps["h200"] == round(1e6 * _decode(two, H200_TABLE).pass_us(64, batch, 2048))
+        assert steps["h200"] != steps["h100"] == round(1e6 * _decode(two).pass_us(64, batch, 2048))
+    # an exchange that was not measured on the GPU is named with every answer
+    sources = [_decode(rows=rows).term(64, 64, 2048).source for rows in (TABLE, H200_TABLE)]
+    assert ["the source has the same exchange for H100" in one for one in sources] == [False, True]
+
+
 def test_where_it_has_no_answer_the_planner_does_what_it_does_without() -> None:
     found = estimate_covered_decode_step(_candidate(8), 32, INPUTS, _decode())
     assert found == estimate_decode_step(_candidate(8), 32, INPUTS)
@@ -278,6 +353,8 @@ def test_where_it_has_no_answer_the_planner_does_what_it_does_without() -> None:
 
 
 def test_it_has_to_be_about_the_candidate() -> None:
+    with pytest.raises(ValueError, match="measured on 'h200', the pool has 'h100'"):
+        estimate_covered_decode_step(_candidate(), 32, INPUTS, _decode(rows=H200_TABLE))
     for candidate, message in (
         (_candidate(device="h200"), "measured on 'h100', the pool has 'h200'"),
         (_candidate(expert=False), "'expert' needs"),
@@ -312,6 +389,22 @@ def test_a_scan_has_its_points_and_names_the_others() -> None:
     assert [one.accepted for one in found.record.candidates] == [False, True, True]
 
 
+def test_a_scan_has_more_requests_on_h200_in_two_batches() -> None:
+    scan = ScanInputs(
+        estimator_inputs=INPUTS,
+        static_rank_bytes_per_pool={"decode": 30 * 10**9},
+        device_hbm_capacity_bytes={"h200": 141 * 10**9},
+    )
+    for two, answered in ((False, [256]), (True, [256, 384, 512])):
+        found = scan_covered([_candidate(device="h200")], (256, 384, 512, 640), scan,
+                             _decode(two, H200_TABLE))
+        (one,) = found.record.candidates
+        assert [point.batch_per_gpu for point in one.points] == answered
+        assert [no.batch_per_gpu for no in found.refused] == [
+            batch for batch in (256, 384, 512, 640) if batch not in answered
+        ]
+
+
 # The rows
 
 
@@ -336,6 +429,19 @@ def test_the_rows_are_read_from_a_folder_that_has_their_digest(tmp_path) -> None
         load_h100_decode_rows(_stored(tmp_path, {**payload, "schema": "another"}))
 
 
+def test_the_rows_of_a_gpu_are_not_read_for_the_other(tmp_path) -> None:
+    payload = {"schema": H200_DECODE_ROWS_SCHEMA, "source": "a test", "rows_us": H200_ROWS}
+    place = _stored(tmp_path, payload)
+    found = load_h200_decode_rows(place)
+    assert replace(found, source=H200_TABLE.source, sha256=H200_TABLE.sha256) == H200_TABLE
+    for read, folder, schema in (
+        (load_h100_decode_rows, place, H200_DECODE_ROWS_SCHEMA),
+        (load_h200_decode_rows, default_h100_decode_rows_dir(), H100_DECODE_ROWS_SCHEMA),
+    ):
+        with pytest.raises(ValueError, match=f"unknown schema '{schema}'"):
+            read(folder)
+
+
 def test_the_rows_of_this_repository_are_the_default() -> None:
     rows = load_h100_decode_rows()
     assert rows.sha256 == H100_DECODE_ROWS_SHA256 and rows.source.startswith("NVIDIA")
@@ -345,6 +451,15 @@ def test_the_rows_of_this_repository_are_the_default() -> None:
         for two in (False, True)
     ]
     assert found == pytest.approx([18825, 23527], abs=1)
+
+    rows = load_h200_decode_rows()
+    assert rows.sha256 == H200_DECODE_ROWS_SHA256 and "h200_sxm" in rows.source
+    # the best passes of 16 and of 64 GPUs within 100 ms, as the page of the study has them
+    found = [
+        batch * 1e6 / _decode(True, rows).pass_us(width, batch, 2048)
+        for width, batch in ((16, 448), (64, 336))
+    ]
+    assert found == pytest.approx([4626, 3448], abs=1)
 
 
 def test_the_rows_are_in_order_and_positive() -> None:

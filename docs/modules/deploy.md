@@ -76,16 +76,19 @@ backend, allocating a GPU or importing a serving framework.
   `PassService`, which says for which phase, shape, model and GPU it is, and gives the
   service of a pass with `term`. There are two: `ServiceCoverage` and `DecodeWithExchange`.
 - `DecodeWithExchange` (`simllm.deploy.decode_with_exchange`) is the decode of DeepSeek-V3
-  on 16, 32, 64 or 72 H100 with the messages between them. It works the time between two
-  tokens out from 277 single times of NVIDIA's public tables, which
-  `simllm.calibration.load_h100_decode_rows` reads. Every layer with experts has a dispatch
-  and a combine, at the tokens of the busiest GPU. With `two_batches` the GPU computes for
-  one half of its requests while the messages of the other fly. Then an exchange takes the
+  on 16, 32, 64 or 72 GPUs with the messages between them. It works the time between two
+  tokens out from single times of NVIDIA's public tables. `simllm.calibration` has 277 of
+  them for H100 (`load_h100_decode_rows`) and 281 for H200 (`load_h200_decode_rows`), and
+  the pools have to name the same GPU. Every layer with experts has a dispatch and a
+  combine, at the tokens of the busiest GPU. With `two_batches` the GPU computes for one
+  half of its requests while the messages of the other fly. Then an exchange takes the
   longer of its own time and the work below it. `nvlink` says whether messages inside a node
   stay off the network, and `spread` how unevenly the experts are used. It answers from 2
-  tokens in a batch to 256 requests on a GPU, and up to twice the longest context that was
-  measured for so many requests. It has no scheduler, no sampling and no multi-token
-  prediction. The H200 coverage above has the work of one GPU and no such messages.
+  tokens in a batch to 256 requests on a GPU, and with two batches on H200 to 512. The
+  context goes up to twice the longest that was measured for so many requests. It has no
+  scheduler, no sampling and no multi-token prediction. The source has the same exchange
+  for both GPUs, and each answer for H200 says so. The H200 coverage above has another
+  engine, the work of one GPU and no such messages.
   `whole_node_partition` gives a group of whole nodes the form of the landed 16 and
   72 GPU byte partitions, and every other width still needs one from the caller.
 - `EstimateStamp` is the strict `simllm-deployment-estimate-v1` evidence
@@ -436,10 +439,26 @@ with 3,217 tokens per second and GPU, in two batches of 128. For one every 50 ms
 batch is best on every width, and 32 GPUs are ahead with 1,951. DEPLOY-28 is not about
 this decode: its exchange was measured with all flows of a port.
 
+[The same decode on H200](../../examples/h200_decode_exchange_v1/RESULTS.md) closes
+DEPLOY-30, although its scored run is a FAIL as frozen. The rule had one mechanism: the
+faster memory shortens the reading of weights. From rows of H100 it predicted all 80
+passes within 2.4 percent, while an attention of few requests saves less than it said. For
+a token every 100 ms 16 H200 are the best group with 4,626 tokens per second and GPU, and
+with 448 requests on each. On H100 so few GPUs have no room for the requests. For one every
+50 ms 64 GPUs are ahead with 2,890. The exchange is not measured on both GPUs: the source
+has one table under two names. DEPLOY-32 is for that, and DEPLOY-31 for a single node.
+
 ## Open tasks
 
 ### Precision
 
+- DEPLOY-32 (Precision; P2; S): the exchange between several nodes of H200. NVIDIA's table
+  has the same 95 rows for H100 and H200, so the decode on H200 uses 78 times that are no
+  measurement of it, or those of H100 are none. On one node, where both GPUs were
+  measured, H200 takes 0.93 of the time in the median of 22 cases. If that holds between
+  nodes, a pass is up to 5.7 percent shorter. Acceptance needs an exchange that was
+  measured on two or more nodes of H200, or a published decode there with known requests,
+  the change of every pass beside it, and the answers on H100 unchanged.
 - DEPLOY-28 (Precision; P2; S): count all bytes that a network port sends in the
   planner's fabric floor. The floor is the time of the largest single flow, but the
   port of a GPU in a group of several nodes sends one flow to each other node. For 72
@@ -487,12 +506,13 @@ this decode: its exchange was measured with all flows of a port.
 
 ### Completeness
 
-- DEPLOY-30 (Completeness; P2; M): the decode of DeepSeek-V3 with its exchange on H200.
-  `DecodeWithExchange` knows H100 only, and the H200 coverage has no message in its
-  decode. NVIDIA's tables have the exchange, the attention, the experts and the products
-  of SGLang for H200 too, at the same commit. Acceptance needs these rows stored like
-  those of H100, a rule frozen with its predictions before they are read, the passes on
-  16, 32, 64 and 72 GPUs in `scan_covered`, and every present answer unchanged.
+- DEPLOY-31 (Completeness; P2; M): the decode of DeepSeek-V3 on one node of eight H200.
+  `DecodeWithExchange` starts with two nodes, and the weights fit into eight H200. NVIDIA's
+  tables have the experts of eight GPUs, and from SGLang 0.5.12 an exchange that was
+  measured on one node. Acceptance needs these rows stored like the others, a rule frozen
+  with its predictions before the unread ones are read, the passes on 8 GPUs in
+  `scan_covered`, a comparison with a published run on eight H200 that names its requests,
+  and every present answer unchanged.
 - DEPLOY-25 (Completeness; P1; L): close the loop between an estimated frontier
   point, its structural simulation and its measurement. DEPLOY-8 joins an
   accepted frontier point to the structural records by candidate key; this task

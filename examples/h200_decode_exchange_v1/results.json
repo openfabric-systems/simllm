@@ -1,0 +1,1084 @@
+{
+  "answers": {
+    "best": {
+      "16 GPUs": {
+        "100 ms": {
+          "form": "two batches",
+          "requests": 448,
+          "tokens_per_second_and_gpu": 4626
+        },
+        "50 ms": {
+          "form": "one batch",
+          "requests": 128,
+          "tokens_per_second_and_gpu": 2581
+        }
+      },
+      "32 GPUs": {
+        "100 ms": {
+          "form": "two batches",
+          "requests": 384,
+          "tokens_per_second_and_gpu": 3880
+        },
+        "50 ms": {
+          "form": "one batch",
+          "requests": 112,
+          "tokens_per_second_and_gpu": 2266
+        }
+      },
+      "64 GPUs": {
+        "100 ms": {
+          "form": "two batches",
+          "requests": 336,
+          "tokens_per_second_and_gpu": 3448
+        },
+        "50 ms": {
+          "form": "two batches",
+          "requests": 144,
+          "tokens_per_second_and_gpu": 2890
+        }
+      },
+      "72 GPUs": {
+        "100 ms": {
+          "form": "two batches",
+          "requests": 336,
+          "tokens_per_second_and_gpu": 3402
+        },
+        "50 ms": {
+          "form": "two batches",
+          "requests": 128,
+          "tokens_per_second_and_gpu": 2717
+        }
+      }
+    },
+    "floor_ms": {
+      "16 GPUs": {
+        "one batch": {
+          "128": 21.8,
+          "16": 10.6,
+          "256": 34.6,
+          "32": 12.2,
+          "64": 15.4
+        },
+        "two batches": {
+          "128": 18.1,
+          "16": 18.1,
+          "256": 25.5,
+          "32": 18.1,
+          "64": 18.1
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "128": 23.9,
+          "16": 7.2,
+          "256": 43.1,
+          "32": 9.6,
+          "64": 14.4
+        },
+        "two batches": {
+          "128": 19.2,
+          "16": 9.6,
+          "256": 38.3,
+          "32": 9.6,
+          "64": 9.6
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "128": 25.0,
+          "16": 5.5,
+          "256": 47.4,
+          "32": 8.2,
+          "64": 13.8
+        },
+        "two batches": {
+          "128": 22.4,
+          "16": 5.3,
+          "256": 44.7,
+          "32": 5.6,
+          "64": 11.2
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "128": 25.4,
+          "16": 5.5,
+          "256": 48.1,
+          "32": 8.3,
+          "64": 14.0
+        },
+        "two batches": {
+          "128": 22.7,
+          "16": 5.3,
+          "256": 45.4,
+          "32": 5.7,
+          "64": 11.4
+        }
+      }
+    },
+    "gain_of_the_overlap_percent": {
+      "h100": {
+        "16 GPUs": {
+          "128": -23.0,
+          "16": -47.3,
+          "256": -0.7,
+          "32": -44.6,
+          "64": -39.1
+        },
+        "32 GPUs": {
+          "128": -2.7,
+          "16": -44.3,
+          "256": 23.8,
+          "32": -38.8,
+          "64": -28.3
+        },
+        "64 GPUs": {
+          "128": 14.3,
+          "16": -41.9,
+          "256": 28.6,
+          "32": -34.1,
+          "64": -20.3
+        },
+        "72 GPUs": {
+          "128": 15.3,
+          "16": -41.7,
+          "256": 28.1,
+          "32": -33.8,
+          "64": -19.9
+        }
+      },
+      "h200": {
+        "16 GPUs": {
+          "128": -18.3,
+          "16": -47.2,
+          "256": 7.9,
+          "32": -44.1,
+          "64": -38.4
+        },
+        "32 GPUs": {
+          "128": 4.5,
+          "16": -43.8,
+          "256": 27.6,
+          "32": -37.8,
+          "64": -26.6
+        },
+        "64 GPUs": {
+          "128": 21.1,
+          "16": -41.4,
+          "256": 27.0,
+          "32": -32.8,
+          "64": -18.1
+        },
+        "72 GPUs": {
+          "128": 22.1,
+          "16": -41.2,
+          "256": 26.5,
+          "32": -32.5,
+          "64": -17.6
+        }
+      }
+    },
+    "h100_ms": {
+      "16 GPUs": {
+        "one batch": {
+          "128": 56.37,
+          "16": 35.66,
+          "256": 85.1,
+          "32": 38.05,
+          "64": 42.93
+        },
+        "two batches": {
+          "128": 73.18,
+          "16": 67.73,
+          "256": 85.74,
+          "32": 68.73,
+          "64": 70.52
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "128": 58.46,
+          "16": 30.27,
+          "256": 95.35,
+          "32": 33.85,
+          "64": 40.96
+        },
+        "two batches": {
+          "128": 60.1,
+          "16": 54.31,
+          "256": 77.05,
+          "32": 55.31,
+          "64": 57.12
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "128": 60.65,
+          "16": 26.84,
+          "256": 103.3,
+          "32": 31.1,
+          "64": 39.23
+        },
+        "two batches": {
+          "128": 53.08,
+          "16": 46.18,
+          "256": 80.33,
+          "32": 47.19,
+          "64": 49.21
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "128": 61.19,
+          "16": 26.91,
+          "256": 104.26,
+          "32": 31.24,
+          "64": 39.43
+        },
+        "two batches": {
+          "128": 53.09,
+          "16": 46.18,
+          "256": 81.41,
+          "32": 47.19,
+          "64": 49.21
+        }
+      }
+    },
+    "most_requests": {
+      "16 GPUs": 450,
+      "32 GPUs": 588,
+      "64 GPUs": 658,
+      "72 GPUs": 658
+    },
+    "pass_ms": {
+      "16 GPUs": {
+        "one batch": {
+          "128": 49.59,
+          "16": 29.96,
+          "256": 78.16,
+          "32": 32.23,
+          "64": 36.49
+        },
+        "two batches": {
+          "128": 60.74,
+          "16": 56.74,
+          "256": 72.46,
+          "32": 57.69,
+          "64": 59.23
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "128": 53.97,
+          "16": 26.55,
+          "256": 91.61,
+          "32": 30.0,
+          "64": 36.52
+        },
+        "two batches": {
+          "128": 51.65,
+          "16": 47.27,
+          "256": 71.81,
+          "32": 48.23,
+          "64": 49.78
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "128": 56.97,
+          "16": 24.11,
+          "256": 98.85,
+          "32": 28.29,
+          "64": 35.99
+        },
+        "two batches": {
+          "128": 47.05,
+          "16": 41.13,
+          "256": 77.82,
+          "32": 42.09,
+          "64": 43.93
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "128": 57.51,
+          "16": 24.18,
+          "256": 99.82,
+          "32": 28.43,
+          "64": 36.19
+        },
+        "two batches": {
+          "128": 47.11,
+          "16": 41.13,
+          "256": 78.89,
+          "32": 42.09,
+          "64": 43.94
+        }
+      }
+    },
+    "pass_ms_of_64_requests_by_context": {
+      "16 GPUs": {
+        "one batch": {
+          "1024": 34.87,
+          "2048": 36.49,
+          "4096": 39.83,
+          "512": 34.05,
+          "8192": 46.51
+        },
+        "two batches": {
+          "1024": 57.54,
+          "2048": 59.23,
+          "4096": 62.61,
+          "512": 56.68,
+          "8192": 69.37
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "1024": 34.91,
+          "2048": 36.52,
+          "4096": 39.86,
+          "512": 34.08,
+          "8192": 46.54
+        },
+        "two batches": {
+          "1024": 48.09,
+          "2048": 49.78,
+          "4096": 53.16,
+          "512": 47.24,
+          "8192": 59.92
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "1024": 34.38,
+          "2048": 35.99,
+          "4096": 39.33,
+          "512": 33.55,
+          "8192": 46.01
+        },
+        "two batches": {
+          "1024": 42.24,
+          "2048": 43.93,
+          "4096": 47.31,
+          "512": 41.39,
+          "8192": 54.07
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "1024": 34.58,
+          "2048": 36.19,
+          "4096": 39.54,
+          "512": 33.76,
+          "8192": 46.22
+        },
+        "two batches": {
+          "1024": 42.25,
+          "2048": 43.94,
+          "4096": 47.32,
+          "512": 41.39,
+          "8192": 54.08
+        }
+      }
+    },
+    "pass_ms_of_two_batches_beyond_256": {
+      "16 GPUs": {
+        "384": 88.27,
+        "512": 105.42
+      },
+      "32 GPUs": {
+        "384": 98.98,
+        "512": 125.39
+      },
+      "64 GPUs": {
+        "384": 109.0,
+        "512": 139.87
+      },
+      "72 GPUs": {
+        "384": 110.49,
+        "512": 141.8
+      }
+    },
+    "saved_percent": {
+      "16 GPUs": {
+        "one batch": {
+          "128": 12.0,
+          "16": 16.0,
+          "256": 8.2,
+          "32": 15.3,
+          "64": 15.0
+        },
+        "two batches": {
+          "128": 17.0,
+          "16": 16.2,
+          "256": 15.5,
+          "32": 16.1,
+          "64": 16.0
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "128": 7.7,
+          "16": 12.3,
+          "256": 3.9,
+          "32": 11.4,
+          "64": 10.9
+        },
+        "two batches": {
+          "128": 14.1,
+          "16": 13.0,
+          "256": 6.8,
+          "32": 12.8,
+          "64": 12.8
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "128": 6.1,
+          "16": 10.2,
+          "256": 4.3,
+          "32": 9.1,
+          "64": 8.3
+        },
+        "two batches": {
+          "128": 11.4,
+          "16": 10.9,
+          "256": 3.1,
+          "32": 10.8,
+          "64": 10.7
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "128": 6.0,
+          "16": 10.2,
+          "256": 4.3,
+          "32": 9.0,
+          "64": 8.2
+        },
+        "two batches": {
+          "128": 11.3,
+          "16": 10.9,
+          "256": 3.1,
+          "32": 10.8,
+          "64": 10.7
+        }
+      }
+    }
+  },
+  "blind_passes": {
+    "P1": {
+      "checks": {
+        "16 to 256 requests in one batch and in two on the four widths, 2,048 tokens of context": true
+      },
+      "error_percent": {
+        "16 GPUs, 128 requests, 2048 context, one batch": 1.28,
+        "16 GPUs, 128 requests, 2048 context, two batches": 0.89,
+        "16 GPUs, 16 requests, 2048 context, one batch": -1.48,
+        "16 GPUs, 16 requests, 2048 context, two batches": -1.63,
+        "16 GPUs, 256 requests, 2048 context, one batch": 1.22,
+        "16 GPUs, 256 requests, 2048 context, two batches": 2.09,
+        "16 GPUs, 32 requests, 2048 context, one batch": -1.01,
+        "16 GPUs, 32 requests, 2048 context, two batches": -1.52,
+        "16 GPUs, 64 requests, 2048 context, one batch": 0.82,
+        "16 GPUs, 64 requests, 2048 context, two batches": -1.05,
+        "32 GPUs, 128 requests, 2048 context, one batch": 0.87,
+        "32 GPUs, 128 requests, 2048 context, two batches": 1.55,
+        "32 GPUs, 16 requests, 2048 context, one batch": -1.08,
+        "32 GPUs, 16 requests, 2048 context, two batches": -1.29,
+        "32 GPUs, 256 requests, 2048 context, one batch": -0.13,
+        "32 GPUs, 256 requests, 2048 context, two batches": -0.55,
+        "32 GPUs, 32 requests, 2048 context, one batch": -0.56,
+        "32 GPUs, 32 requests, 2048 context, two batches": -1.16,
+        "32 GPUs, 64 requests, 2048 context, one batch": 1.18,
+        "32 GPUs, 64 requests, 2048 context, two batches": -0.62,
+        "64 GPUs, 128 requests, 2048 context, one batch": 1.28,
+        "64 GPUs, 128 requests, 2048 context, two batches": 1.11,
+        "64 GPUs, 16 requests, 2048 context, one batch": -0.89,
+        "64 GPUs, 16 requests, 2048 context, two batches": -1.13,
+        "64 GPUs, 256 requests, 2048 context, one batch": 1.66,
+        "64 GPUs, 256 requests, 2048 context, two batches": 0.17,
+        "64 GPUs, 32 requests, 2048 context, one batch": -0.47,
+        "64 GPUs, 32 requests, 2048 context, two batches": -0.99,
+        "64 GPUs, 64 requests, 2048 context, one batch": 0.81,
+        "64 GPUs, 64 requests, 2048 context, two batches": -0.53,
+        "72 GPUs, 128 requests, 2048 context, one batch": 1.27,
+        "72 GPUs, 128 requests, 2048 context, two batches": 1.0,
+        "72 GPUs, 16 requests, 2048 context, one batch": -0.89,
+        "72 GPUs, 16 requests, 2048 context, two batches": -1.13,
+        "72 GPUs, 256 requests, 2048 context, one batch": 1.65,
+        "72 GPUs, 256 requests, 2048 context, two batches": 0.17,
+        "72 GPUs, 32 requests, 2048 context, one batch": -0.47,
+        "72 GPUs, 32 requests, 2048 context, two batches": -0.99,
+        "72 GPUs, 64 requests, 2048 context, one batch": 0.8,
+        "72 GPUs, 64 requests, 2048 context, two batches": -0.54
+      },
+      "passed": true,
+      "passes": 40,
+      "within": 40
+    },
+    "P2": {
+      "checks": {
+        "64 requests with 512, 1,024, 4,096 and 8,192 tokens of context": true
+      },
+      "error_percent": {
+        "16 GPUs, 64 requests, 1024 context, one batch": 0.48,
+        "16 GPUs, 64 requests, 1024 context, two batches": -1.08,
+        "16 GPUs, 64 requests, 4096 context, one batch": 1.29,
+        "16 GPUs, 64 requests, 4096 context, two batches": -0.76,
+        "16 GPUs, 64 requests, 512 context, one batch": 0.39,
+        "16 GPUs, 64 requests, 512 context, two batches": -1.5,
+        "16 GPUs, 64 requests, 8192 context, one batch": 2.03,
+        "16 GPUs, 64 requests, 8192 context, two batches": -0.26,
+        "32 GPUs, 64 requests, 1024 context, one batch": 0.86,
+        "32 GPUs, 64 requests, 1024 context, two batches": -0.64,
+        "32 GPUs, 64 requests, 4096 context, one batch": 1.62,
+        "32 GPUs, 64 requests, 4096 context, two batches": -0.3,
+        "32 GPUs, 64 requests, 512 context, one batch": 0.78,
+        "32 GPUs, 64 requests, 512 context, two batches": -1.13,
+        "32 GPUs, 64 requests, 8192 context, one batch": 2.31,
+        "32 GPUs, 64 requests, 8192 context, two batches": 0.23,
+        "64 GPUs, 64 requests, 1024 context, one batch": 0.46,
+        "64 GPUs, 64 requests, 1024 context, two batches": -0.55,
+        "64 GPUs, 64 requests, 4096 context, one batch": 1.29,
+        "64 GPUs, 64 requests, 4096 context, two batches": -0.18,
+        "64 GPUs, 64 requests, 512 context, one batch": 0.37,
+        "64 GPUs, 64 requests, 512 context, two batches": -1.11,
+        "64 GPUs, 64 requests, 8192 context, one batch": 2.03,
+        "64 GPUs, 64 requests, 8192 context, two batches": 0.39,
+        "72 GPUs, 64 requests, 1024 context, one batch": 0.46,
+        "72 GPUs, 64 requests, 1024 context, two batches": -0.55,
+        "72 GPUs, 64 requests, 4096 context, one batch": 1.28,
+        "72 GPUs, 64 requests, 4096 context, two batches": -0.18,
+        "72 GPUs, 64 requests, 512 context, one batch": 0.37,
+        "72 GPUs, 64 requests, 512 context, two batches": -1.11,
+        "72 GPUs, 64 requests, 8192 context, one batch": 2.02,
+        "72 GPUs, 64 requests, 8192 context, two batches": 0.39
+      },
+      "passed": true,
+      "passes": 32,
+      "within": 32
+    },
+    "P3": {
+      "checks": {
+        "384 and 512 requests in two batches": true
+      },
+      "error_percent": {
+        "16 GPUs, 384 requests, 2048 context, two batches": 1.88,
+        "16 GPUs, 512 requests, 2048 context, two batches": 1.99,
+        "32 GPUs, 384 requests, 2048 context, two batches": -1.29,
+        "32 GPUs, 512 requests, 2048 context, two batches": -1.72,
+        "64 GPUs, 384 requests, 2048 context, two batches": 0.69,
+        "64 GPUs, 512 requests, 2048 context, two batches": 0.98,
+        "72 GPUs, 384 requests, 2048 context, two batches": 0.68,
+        "72 GPUs, 512 requests, 2048 context, two batches": 0.97
+      },
+      "passed": true,
+      "passes": 8,
+      "within": 8
+    }
+  },
+  "blind_rows": {
+    "R1": {
+      "checks": {
+        "dispatch and combine": true
+      },
+      "error_percent": {
+        "least": 0.0,
+        "median": 0.0,
+        "most": 0.0
+      },
+      "missed": {},
+      "passed": true,
+      "rows": 78,
+      "within": 78
+    },
+    "R2": {
+      "checks": {
+        "routed experts": true
+      },
+      "error_percent": {
+        "least": -7.4,
+        "median": -0.7,
+        "most": 5.6
+      },
+      "missed": {},
+      "passed": true,
+      "rows": 19,
+      "within": 19
+    },
+    "R3": {
+      "checks": {
+        "attention": false
+      },
+      "error_percent": {
+        "least": -71.9,
+        "median": -4.6,
+        "most": 5.6
+      },
+      "missed": {
+        "attention/1 requests/16 context": -10.4,
+        "attention/1 requests/2048 context": -14.3,
+        "attention/1 requests/8192 context": -11.5,
+        "attention/2 requests/1 context": -10.9,
+        "attention/2 requests/128 context": -10.5,
+        "attention/2 requests/16 context": -10.9,
+        "attention/2 requests/32 context": -10.7,
+        "attention/2 requests/4 context": -10.2,
+        "attention/2 requests/8 context": -10.7,
+        "attention/4 requests/1 context": -13.7,
+        "attention/4 requests/128 context": -13.2,
+        "attention/4 requests/16 context": -13.8,
+        "attention/4 requests/256 context": -11.2,
+        "attention/4 requests/32 context": -13.7,
+        "attention/4 requests/4 context": -71.9,
+        "attention/4 requests/512 context": -11.8,
+        "attention/4 requests/64 context": -12.8,
+        "attention/4 requests/8 context": -13.1
+      },
+      "passed": false,
+      "rows": 115,
+      "within": 97
+    },
+    "R4": {
+      "checks": {
+        "shared experts and products": false
+      },
+      "error_percent": {
+        "least": -35.4,
+        "median": -4.1,
+        "most": 28.8
+      },
+      "missed": {
+        "matrix/bfloat16/8 tokens/65536 from 7168": 26.8,
+        "matrix/fp8_block/1 tokens/16384 from 7168": -17.4,
+        "matrix/fp8_block/1 tokens/7168 from 16384": -15.4,
+        "matrix/fp8_block/128 tokens/7168 from 16384": -35.4,
+        "matrix/fp8_block/256 tokens/16384 from 7168": 17.1,
+        "matrix/fp8_block/512 tokens/2048 from 7168": 28.8,
+        "matrix/fp8_block/96 tokens/7168 from 16384": -35.4
+      },
+      "passed": false,
+      "rows": 69,
+      "within": 62
+    }
+  },
+  "calibration_claim": false,
+  "controls": {
+    "N1": {
+      "checks": {
+        "with every row as on H100 more than this share of the 40 passes is more than 5 percent too long": true
+      },
+      "passed": true,
+      "passes": 35,
+      "percent": {
+        "least": 3.2,
+        "median": 12.1,
+        "most": 20.5
+      }
+    },
+    "N2": {
+      "checks": {
+        "every pass is more than this too short": true
+      },
+      "not_as_registered": "expectations.json divides every row of H100 by the ratio of the memories. Its bar was worked out with the whole pass divided by it, which is what expectations.md says with 'everything'. The choice of the experts and a few other times are no rows, because they come from DeepSeek's trace. With the rows alone the least of the 40 predicted passes is 8.8 percent too short, and with the whole pass 15.3. So the whole pass is scored here.",
+      "passed": true,
+      "percent": {
+        "least": 15.9,
+        "median": 21.7,
+        "most": 28.0
+      },
+      "percent_with_the_rows_only": {
+        "least": 10.0,
+        "median": 17.2,
+        "most": 27.7
+      }
+    }
+  },
+  "directions": {
+    "D1": {
+      "checks": {
+        "every pass is shorter": true,
+        "none saves more": true
+      },
+      "passed": true,
+      "saved_percent": {
+        "least": 3.1,
+        "median": 10.8,
+        "most": 17.0
+      }
+    },
+    "D2": {
+      "checks": {
+        "128 requests, one batch": true,
+        "128 requests, two batches": true,
+        "16 requests, one batch": true,
+        "16 requests, two batches": true,
+        "256 requests, one batch": true,
+        "256 requests, two batches": true,
+        "32 requests, one batch": true,
+        "32 requests, two batches": true,
+        "64 requests, one batch": true,
+        "64 requests, two batches": true
+      },
+      "passed": true
+    },
+    "D3": {
+      "checks": {
+        "16 GPUs, one batch": true,
+        "16 GPUs, two batches": true,
+        "32 GPUs, one batch": true,
+        "32 GPUs, two batches": true,
+        "64 GPUs, one batch": true,
+        "64 GPUs, two batches": true,
+        "72 GPUs, one batch": true,
+        "72 GPUs, two batches": true
+      },
+      "passed": true
+    },
+    "D4": {
+      "checks": {
+        "16 GPUs": true,
+        "32 GPUs": true,
+        "64 GPUs": true,
+        "72 GPUs": true,
+        "a gain in the place of a loss on 32": true
+      },
+      "gain_percent": {
+        "h100": {
+          "16 GPUs": -23.0,
+          "32 GPUs": -2.7,
+          "64 GPUs": 14.3,
+          "72 GPUs": 15.3
+        },
+        "h200": {
+          "16 GPUs": -18.3,
+          "32 GPUs": 4.5,
+          "64 GPUs": 21.1,
+          "72 GPUs": 22.1
+        }
+      },
+      "passed": true
+    },
+    "D5": {
+      "checks": {
+        "16 before 32 GPUs": true,
+        "32 before 64 GPUs": true,
+        "64 before 72 GPUs": true
+      },
+      "passed": true,
+      "tokens_per_second_and_gpu": {
+        "16 GPUs": 4626,
+        "32 GPUs": 3880,
+        "64 GPUs": 3448,
+        "72 GPUs": 3402
+      }
+    },
+    "D6": {
+      "checks": {
+        "so many times": true
+      },
+      "passed": true,
+      "times": 3.08
+    },
+    "D7": {
+      "checks": {
+        "16 GPUs, 128 requests, 2049 context, one batch": true,
+        "16 GPUs, 16 requests, 2049 context, one batch": true,
+        "16 GPUs, 256 requests, 2049 context, one batch": true,
+        "16 GPUs, 32 requests, 2049 context, one batch": true,
+        "16 GPUs, 64 requests, 2049 context, one batch": true,
+        "32 GPUs, 128 requests, 2049 context, one batch": true,
+        "32 GPUs, 16 requests, 2049 context, one batch": true,
+        "32 GPUs, 256 requests, 2049 context, one batch": true,
+        "32 GPUs, 32 requests, 2049 context, one batch": true,
+        "32 GPUs, 64 requests, 2049 context, one batch": true,
+        "64 GPUs, 128 requests, 2049 context, one batch": true,
+        "64 GPUs, 16 requests, 2049 context, one batch": true,
+        "64 GPUs, 256 requests, 2049 context, one batch": true,
+        "64 GPUs, 32 requests, 2049 context, one batch": true,
+        "64 GPUs, 64 requests, 2049 context, one batch": true
+      },
+      "longer_percent": {
+        "16 GPUs, 128 requests, 2049 context, one batch": 17.0,
+        "16 GPUs, 16 requests, 2049 context, one batch": 24.4,
+        "16 GPUs, 256 requests, 2049 context, one batch": 18.6,
+        "16 GPUs, 32 requests, 2049 context, one batch": 13.6,
+        "16 GPUs, 64 requests, 2049 context, one batch": 8.3,
+        "32 GPUs, 128 requests, 2049 context, one batch": 48.6,
+        "32 GPUs, 16 requests, 2049 context, one batch": 37.3,
+        "32 GPUs, 256 requests, 2049 context, one batch": 55.9,
+        "32 GPUs, 32 requests, 2049 context, one batch": 23.8,
+        "32 GPUs, 64 requests, 2049 context, one batch": 40.3,
+        "64 GPUs, 128 requests, 2049 context, one batch": 31.0,
+        "64 GPUs, 16 requests, 2049 context, one batch": 29.9,
+        "64 GPUs, 256 requests, 2049 context, one batch": 29.6,
+        "64 GPUs, 32 requests, 2049 context, one batch": 10.0,
+        "64 GPUs, 64 requests, 2049 context, one batch": 22.8
+      },
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "freeze has the frozen files and the notice only": true,
+        "freeze is an ancestor": true,
+        "frozen files are unchanged": true,
+        "the rule of a pass is unchanged": true,
+        "the tables are the registered ones": true,
+        "the tree is clean": true
+      },
+      "freeze_commit": "4dbc962fd1aad0d4e4a3112a99cf055b7d67afae",
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "every time is positive": true,
+        "the rows are those of the rule": true
+      },
+      "passed": true,
+      "rows": 281
+    },
+    "G3": {
+      "checks": {
+        "the registered predictions": true
+      },
+      "passed": true
+    },
+    "G4": {
+      "checks": {
+        "attention over its weights": true,
+        "exchange over its bytes": true,
+        "experts over its arithmetic": true,
+        "experts over its weights": true,
+        "matrix over its arithmetic": true,
+        "matrix over its weights": true,
+        "shared experts over its weights": true
+      },
+      "least": {
+        "attention over its weights": 2.48,
+        "exchange over its bytes": 1.13,
+        "experts over its arithmetic": 1.99,
+        "experts over its weights": 1.42,
+        "matrix over its arithmetic": 1.36,
+        "matrix over its weights": 1.18,
+        "shared experts over its weights": 2.68
+      },
+      "passed": true
+    },
+    "G5": {
+      "checks": {
+        "above the floor": true,
+        "below the ceiling": true
+      },
+      "least_over_floor": 1.69,
+      "most_over_ceiling": 0.96,
+      "passed": true
+    }
+  },
+  "library": {
+    "L1": {
+      "checks": {
+        "the time of h200_rule.py for every width, form, batch, context, spread and NVLink": true
+      },
+      "passed": true,
+      "passes": 2944
+    },
+    "L2": {
+      "best": {
+        "16 GPUs, 100 ms": {
+          "form": "two batches",
+          "ms": 96.8,
+          "requests": 448,
+          "tokens_per_second_and_gpu": 4626
+        },
+        "16 GPUs, 50 ms": {
+          "form": "one batch",
+          "ms": 49.6,
+          "requests": 128,
+          "tokens_per_second_and_gpu": 2581
+        },
+        "32 GPUs, 100 ms": {
+          "form": "two batches",
+          "ms": 99.0,
+          "requests": 384,
+          "tokens_per_second_and_gpu": 3880
+        },
+        "32 GPUs, 50 ms": {
+          "form": "one batch",
+          "ms": 49.4,
+          "requests": 112,
+          "tokens_per_second_and_gpu": 2266
+        },
+        "64 GPUs, 100 ms": {
+          "form": "two batches",
+          "ms": 97.4,
+          "requests": 336,
+          "tokens_per_second_and_gpu": 3448
+        },
+        "64 GPUs, 50 ms": {
+          "form": "two batches",
+          "ms": 49.8,
+          "requests": 144,
+          "tokens_per_second_and_gpu": 2890
+        },
+        "72 GPUs, 100 ms": {
+          "form": "two batches",
+          "ms": 98.8,
+          "requests": 336,
+          "tokens_per_second_and_gpu": 3402
+        },
+        "72 GPUs, 50 ms": {
+          "form": "two batches",
+          "ms": 47.1,
+          "requests": 128,
+          "tokens_per_second_and_gpu": 2717
+        }
+      },
+      "checks": {
+        "it is longer than the largest flow": true,
+        "the best points are those of the rule": true,
+        "the pass is the time between two tokens": true
+      },
+      "passed": true,
+      "points": 188
+    },
+    "L3": {
+      "checks": {
+        "a pool of H100": true,
+        "a shared batch": true,
+        "an odd number in two batches": true,
+        "and with 512 requests": true,
+        "another model": true,
+        "five nodes": true,
+        "more than 256 requests in one batch": true,
+        "more than 512 requests in two": true,
+        "more than twice the longest context": true,
+        "one node": true,
+        "one token": true,
+        "one token in each of two batches": true,
+        "rows of H100 for a pool of H200": true,
+        "rows of no GPU": true,
+        "sixteen nodes": true
+      },
+      "passed": true,
+      "reasons": {
+        "a pool of H100": "coverage.device: measured on 'h200', the pool has 'h100'",
+        "a shared batch": "coverage.parallelism: 'expert' needs (tensor, pipeline, expert, data) parallel (1, 1, 64, 64) on 64 GPUs, the pool has (64, 1, 1, 1)",
+        "an odd number in two batches": "batch 301 does not split into two equal batches",
+        "and with 512 requests": "length 2049 is beyond 2048, twice the longest context that was measured with 256 requests",
+        "another model": "coverage.inventory_sha256: does not match candidate.model",
+        "five nodes": "width 40 is none of 16, 32, 64, 72",
+        "more than 256 requests in one batch": "batch 257 is outside 2 to 256",
+        "more than 512 requests in two": "batch 514 is outside 4 to 512",
+        "more than twice the longest context": "length 2049 is beyond 2048, twice the longest context that was measured with 256 requests",
+        "one node": "width 8 is none of 16, 32, 64, 72",
+        "one token": "batch 1 is outside 2 to 256",
+        "one token in each of two batches": "batch 2 is outside 4 to 512",
+        "rows of H100 for a pool of H200": "coverage.device: measured on 'h100', the pool has 'h200'",
+        "rows of no GPU": "decode.rows: expected H100DecodeRows or H200DecodeRows",
+        "sixteen nodes": "width 128 is none of 16, 32, 64, 72"
+      }
+    },
+    "L4": {
+      "checks": {
+        "it repeats": true
+      },
+      "passed": true
+    }
+  },
+  "mechanism": {
+    "M1": {
+      "checks": {
+        "microseconds that an attention saves, median of the 92 rows that H100 has in the same release": false
+      },
+      "found": 13.483,
+      "of_the_rows": {
+        "least": -220.22,
+        "median": 13.48,
+        "most": 25.45
+      },
+      "passed": false,
+      "predicted": 19.7,
+      "rows": 92
+    },
+    "M2": {
+      "checks": {
+        "microseconds saved for each routed expert, median of the 19 rows": true
+      },
+      "found": 4.486,
+      "of_the_rows": {
+        "least": -2.75,
+        "median": 4.49,
+        "most": 7.17
+      },
+      "passed": true,
+      "predicted": 4.6,
+      "rows": 19
+    },
+    "M3": {
+      "checks": {
+        "microseconds that the product with the vocabulary saves, median of the rows up to 128 tokens": true
+      },
+      "found": 99.302,
+      "of_the_rows": {
+        "least": 91.03,
+        "median": 99.3,
+        "most": 159.73
+      },
+      "passed": true,
+      "predicted": 98.0,
+      "rows": 11
+    },
+    "M4": {
+      "checks": {
+        "time of an exchange over that on H100, median of the 78 rows": true
+      },
+      "found": 1.0,
+      "of_the_rows": {
+        "least": 1.0,
+        "median": 1.0,
+        "most": 1.0
+      },
+      "passed": true,
+      "predicted": 1.0,
+      "rows": 78
+    },
+    "M5": {
+      "checks": {
+        "what the context adds to an attention from 256 tokens to the longest that H100 has in this release, over that on H100, for 1 to 64 requests together": true
+      },
+      "found": 0.865,
+      "of_the_rows": {
+        "least": 0.77,
+        "median": 0.84,
+        "most": 0.93
+      },
+      "passed": true,
+      "predicted": 1.0,
+      "rows": 14
+    }
+  },
+  "provenance": {
+    "commit": "5ef3369fe298ccae6e563a718279671f49ad01a5",
+    "python": "3.12.12"
+  },
+  "schema": "simllm-h200-decode-exchange-results-v1",
+  "status": "FAIL",
+  "study_id": "h200_decode_exchange_v1",
+  "summary": {
+    "blind_passes": "3/3",
+    "blind_rows": "2/4",
+    "controls": "2/2",
+    "directions": "7/7",
+    "fatal_guards": "5/5",
+    "library": "4/4",
+    "mechanism": "4/5"
+  },
+  "tasks": [
+    "DEPLOY-30"
+  ],
+  "the_planner_has_its_decode_on_h200": true
+}

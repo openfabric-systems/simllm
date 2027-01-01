@@ -21,3 +21,20 @@ Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 Licensed under the Apache License, Version 2.0. The times were converted to
 microseconds. The folder carries the license, the notices and a modified-file
 statement.
+
+examples/h200_decode_exchange_v1/h100_rows.json has 152 rows out of two tables
+of NVIDIA AIConfigurator, at the commit that it names. Copyright (c) 2025-2026
+NVIDIA CORPORATION & AFFILIATES. All rights reserved. Licensed under the Apache
+License, Version 2.0. The times were converted to microseconds.
+
+The folder aac16db5481c... under offline/calibration/external-databases has 281
+rows out of five tables of NVIDIA AIConfigurator, at the commit that it names.
+Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+Licensed under the Apache License, Version 2.0. The times were converted to
+microseconds. The folder carries the license, the notices and a modified-file
+statement.
+
+examples/h200_decode_exchange_v1/one_node.json has 44 times out of two tables
+of NVIDIA AIConfigurator, and figures worked out from these and two others, at
+the commit that it names. Copyright (c) 2025-2026 NVIDIA CORPORATION &
+AFFILIATES. All rights reserved. Licensed under the Apache License, Version 2.0.
