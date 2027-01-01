@@ -517,6 +517,7 @@ def published_run(rows: Rows, bars: dict[str, Any]) -> dict[str, Any]:
             mean_error_percent=round(fmean(map(abs, errors.values())), 1),
             error_percent=rounded(errors, 1),
         )
+    out["K2"]["not_as_registered"] = bars["not_as_registered"]
     return out
 
 
