@@ -29,13 +29,13 @@ SHA-256 `b4ee7f392a48d00c1c0caf6f667717d1306ce05d6e15554f75d6f32bac719f54`.
 What the study means:
 
 - **The planner can price a decode of DeepSeek-V3 on H100 with the messages between its GPUs,**
-  on two, four, eight and nine nodes. Every time in it was measured, and none was fitted to a
-  whole run.
+  on two, four, eight and nine nodes. Every time in it comes from a public measurement, and none
+  was fitted to a whole run.
 - **Two overlapping batches need enough requests and enough GPUs.** With 256 requests on each GPU
   they give 24 to 28 percent more tokens on 32 to 72 GPUs, and nothing on 16. With 128 they give
   15 percent more on 64, and 2.5 percent less on 32. With 64 or fewer they lose on every width.
 - **The published run is met between 1 percent below and 14 percent above,** over its eleven
-  batches. The rule is too fast for most of them. CORE-73 has what is missing.
+  batches. The rule is too fast for most of them, and CORE-73 is for what is missing.
 
 ## The answers
 
@@ -83,9 +83,9 @@ next were worked out after the run by `after_the_run.py`.
 
 - **Experts.** The prediction took the longer of two times, one for each expert and one for each
   block of 128 tokens. In the table they add up: 24.4 us, 9.3 us for each expert and 6.9 us for
-  each block meet all 19 rows between -8.3 and +5.5 percent. The longer of both misses by up to
-  20.8 percent, whatever its three numbers are. This is nearly the whole error of the passes on
-  16 and 32 GPUs, which came out 0.6 to 5.2 percent too short.
+  each block meet all 19 rows between -8.3 and +5.5 percent. The longer of both misses at least
+  one row by 14 percent or more, whatever its three numbers are. This is nearly the whole error
+  of the passes on 16 and 32 GPUs, which came out 0.6 to 5.2 percent too short.
 - **Attention.** From 256 tokens of context on, each request needs 0.46 ns for a token. That is
   its 1,152 bytes at 75 percent of the memory's speed. But from 128 to 256 tokens there is a step
   of 5 to 32 us, and the table does not say why. Most public rows had 1 and 2,048 tokens. The line
@@ -133,16 +133,21 @@ the run. This one gives 7 percent more.
 
 The frozen page promised to read the comments on the
 [instructions of the run](https://github.com/sgl-project/sglang/issues/6017) after the scored run.
-No score depends on them. None of the 564 has the speed of such a decode on H100. Three come near,
-and `comments.json` has their numbers:
+No score depends on them. None of the 564 has the time of a pass on H100 with a known batch. Four
+come near, and `comments.json` has their numbers:
 
 - **The overlap lost on two nodes there too.** On 16 H20 with up to 128 requests each, two batches
   gave 31 and 38 percent fewer tokens than one. For 16 H100 the rule has 23 percent fewer. The H20
   computes more slowly, and the prefill is in these numbers, so only the direction compares.
-- **A run on four nodes was much slower than the rule.** Three GPUs of type H800 log a token every
-  131 ms with about 90 requests. The rule has 48 ms in one batch and 58 in two. On each of these
-  GPUs 133 more requests wait for their cache, and the author calls that transfer too slow. So it
-  does not test the rule, and it does not support it.
+- **Two runs on more nodes were much slower than the rule.** One had nine DGX nodes, most likely
+  with H100, and 114 requests for each GPU. After the first token of its last request it took
+  155 ms for each token that was left. The rule has 56 ms in one batch and 52 in two. In the
+  other, three GPUs of type H800 on four nodes log a token every 131 ms with about 90 requests.
+  The rule has 48 ms in one batch and 58 in two.
+- Something else slowed both of them. The first took 2,084 s for prompts that took 148 s with 5
+  tokens each in the place of 256, and its author asks what is missing. In the second 133 more
+  requests wait for their cache on each GPU, and its author calls that transfer too slow. So they
+  do not test the rule, and they do not support it.
 - From four to six nodes somebody lost about 25 percent of the throughput, without naming the
   batch. In the rule 256 requests in one batch lose 8 percent from four to eight nodes.
 

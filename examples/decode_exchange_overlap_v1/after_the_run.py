@@ -126,19 +126,26 @@ def experts() -> dict[str, Any]:
     times = [us for *_, us in points]
     (fixed, expert, block), errors = fitted([[1.0, e, b] for e, b, _ in points], times)
     longest: list[tuple[float, list[float]]] = []
-    for an_expert, a_block in product(range(8, 23), range(4, 15)):
-        longer = [max(an_expert * e, a_block * b) for e, b, _ in points]
+    least = math.inf
+    for an_expert, quarters in product(range(8, 23), range(16, 57)):
+        longer = [max(an_expert * e, quarters / 4 * b) for e, b, _ in points]
         # the fixed time with the least squares of the relative error
         rest = math.fsum(
             (us - one) / us**2 for one, us in zip(longer, times, strict=True)
         ) / math.fsum(1 / us**2 for us in times)
         found = [percent(rest + one, us) for one, us in zip(longer, times, strict=True)]
         longest.append((spread(found)["root_mean_square"], found))
+        for other in range(61):
+            least = min(
+                least,
+                max(abs(percent(other + one, us)) for one, us in zip(longer, times, strict=True)),
+            )
     return {
         "rows": len(points),
         "us": {"fixed": fixed, "each expert": expert, "each block": block},
         "they add up": spread(errors),
         "the longer of both": spread(min(longest)[1]),
+        "the longer of both misses at least by": least,
     }
 
 
@@ -238,10 +245,19 @@ def compared_with_comments() -> dict[str, Any]:
     runs = COMMENTS["overlap_on_two_nodes"]["output_tokens_per_second"]
     log = COMMENTS["log_of_four_nodes"]["requests_and_tokens_per_second"]
     requests = round(fmean(n for n, _ in log) / 2) * 2
+    nine = COMMENTS["nine_nodes"]
+    seconds = nine["requests"] * nine["tokens_out"] / nine["output_tokens_per_second"]
+    on_a_gpu = round(nine["requests"] / 72 / 2) * 2
     return {
         "gain on two nodes, 128 requests, percent": {
             "H20, engine": [percent(run["two batches"], run["one batch"]) for run in runs],
             "H100, rule": percent(ms(ROWS, 16, 128, False), ms(ROWS, 16, 128, True)),
+        },
+        "a token on nine nodes, ms": {
+            "DGX, benchmark": 1e3 * seconds / (nine["tokens_out"] - 1),
+            "H100, rule, one batch": ms(ROWS, 72, on_a_gpu, False),
+            "H100, rule, two batches": ms(ROWS, 72, on_a_gpu, True),
+            "requests": on_a_gpu,
         },
         "a token on four nodes, ms": {
             "H800, log": fmean(1e3 * n / speed for n, speed in log),

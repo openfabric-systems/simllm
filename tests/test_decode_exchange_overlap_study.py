@@ -366,7 +366,8 @@ def test_the_page_shows_the_published_run() -> None:
 def test_the_page_shows_what_was_found_after_the_run() -> None:
     found = findings()
     experts, attention = found["experts"], found["attention"]
-    us, sums, longer = experts["us"], experts["they add up"], experts["the longer of both"]
+    us, sums = experts["us"], experts["they add up"]
+    longer = experts["the longer of both misses at least by"]
     nodes, context = found["beyond_the_rows_percent"].values()
     passes = [
         -one for name in ("P1", "P2")
@@ -378,7 +379,7 @@ def test_the_page_shows_what_was_found_after_the_run() -> None:
         f"{us['fixed']:.1f} us, {us['each expert']:.1f} us for each expert",
         f"{us['each block']:.1f} us for each block meet all {experts['rows']} rows",
         f"between {sums['least']:.1f} and {sums['most']:+.1f} percent.",
-        f"The longer of both misses by up to {longer['most']:.1f} percent",
+        f"The longer of both misses at least one row by {int(longer)} percent or more",
         f"which came out {min(passes):.1f} to {max(passes):.1f} percent too short.",
         f"each request needs {attention['ns_for_a_token_of_context']} ns for a token.",
         f"at {attention['share_of_the_memory_percent']:.0f} percent of the memory's speed.",
@@ -391,6 +392,10 @@ def test_the_page_shows_what_was_found_after_the_run() -> None:
     ):
         assert text in page(), text
     assert 45 < max(found["products_percent"].values()) < 55
+    rows = _json(ROWS / "rows.json")["rows_us"]
+    for widths in ("2048 from 7168", "16384 from 7168", "7168 from 16384"):
+        at = [rows[f"matrix/fp8_block/{tokens} tokens/{widths}"] for tokens in (160, 256)]
+        assert at[0] > at[1], widths
     # nearly the whole error of a pass is the one of the experts or of the attention
     for name, one in found["error_of_a_pass_percent"].items():
         cause = "attention" if "8192 context" in name else "experts"
@@ -401,11 +406,18 @@ def test_the_page_shows_what_was_found_after_the_run() -> None:
 
 def test_the_page_compares_with_the_comments_as_they_are_written_down() -> None:
     found = findings()["comments"]
-    gain, token, wider = found.values()
+    gain, nine, token, wider = found.values()
     engine = [-one for one in gain["H20, engine"]]
+    run = _json(STUDY / "comments.json")["nine_nodes"]
     for text in (
         f"two batches gave {min(engine):.0f} and {max(engine):.0f} percent fewer tokens than one.",
         f"the rule has {-gain['H100, rule']:.0f} percent fewer.",
+        f"and {nine['requests']} requests for each GPU.",
+        f"request it took {nine['DGX, benchmark']:.0f} ms for each token that was left.",
+        f"The rule has {nine['H100, rule, one batch']:.0f} ms in one batch",
+        f"and {nine['H100, rule, two batches']:.0f} in two.",
+        f"The first took {run['seconds']:,.0f} s for prompts that took",
+        f"took {run['seconds_with_5_tokens_out']:.0f} s with 5 tokens each in the place of 256",
         f"log a token every {token['H800, log']:.0f} ms with about {token['requests']} requests.",
         f"The rule has {token['H100, rule, one batch']:.0f} ms in one batch",
         f"and {token['H100, rule, two batches']:.0f} in two.",
