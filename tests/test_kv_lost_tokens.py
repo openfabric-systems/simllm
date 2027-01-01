@@ -20,6 +20,7 @@ ALLOCATE, BIND_PREFIX, EVICT = (
 )
 READ, RECOMPUTE, RELEASE = KvCacheAction.READ, KvCacheAction.RECOMPUTE, KvCacheAction.RELEASE
 RETAIN, TOUCH, WRITE = KvCacheAction.RETAIN, KvCacheAction.TOUCH, KvCacheAction.WRITE
+FREE = KvCacheAction.FREE
 
 
 def ledger(*, layers=LAYERS, blocks=8) -> KvLifecycleLedger:
@@ -297,6 +298,83 @@ def test_a_recompute_belongs_to_the_step_of_its_release():
     follow(pools, [GIVEN])
     with pytest.raises(ValueError, match="in this step"):
         follow(pools, [LOST])
+
+
+# A request that exchanges blocks for others with the same text
+
+
+def same_text_twice() -> KvLifecycleLedger:
+    """Requests "a" and "b" have computed the same eight tokens, each in blocks of its own."""
+
+    pools = ledger()
+    works = [work(ALLOCATE, "a", ("0", "1", "2")), *by_layers("a", "012", 0, 10)]
+    works += [work(ALLOCATE, "b", ("3", "4", "5")), *by_layers("b", "345", 0, 9)]
+    follow(pools, works)
+    return pools
+
+
+GIVES = [work(RELEASE, "b", ("4", "3")), work(FREE, "b", ("3", "4"))]
+TAKES = [work(RETAIN, "b", ("0", "1"))]
+GOES_ON = by_layers("b", "015", 9, 10)
+ENDS = work(RELEASE, "b", ("5", "1", "0"))
+
+
+def test_a_request_that_exchanged_blocks_can_sit_out_steps_and_lose_its_tokens():
+    pools = same_text_twice()
+    row, _ = follow(pools, [*GIVES, *TAKES, *by_layers("a", "012", 10, 11)])
+    assert (row.live_blocks, row.live_tokens) == (4, 12)
+    follow(pools, by_layers("a", "012", 11, 12))
+    with pytest.raises(ValueError, match=r"\[0, 8\) again, but it had \[0, 9\)"):
+        follow(pools.clone(), [ENDS, work(RECOMPUTE, "b", (), (0, 8))])
+    row, _ = follow(pools, [ENDS, work(RECOMPUTE, "b", (), (0, 9))])
+    assert account(row) == (9, 0, 0, 0, 9)
+    assert (row.live_blocks, pools.missing_tokens("kv", "b")) == (3, 9)
+
+
+@pytest.mark.parametrize("between", [0, 1, 2])
+def test_an_exchange_changes_nothing_for_the_next_tokens(between):
+    pools = same_text_twice()
+    works = [*GIVES, *TAKES]
+    if between:
+        follow(pools, works)
+        works = []
+    for _ in range(between - 1):
+        follow(pools, [])
+    row, _ = follow(pools, [*works, *GOES_ON])
+    assert (row.live_blocks, row.live_tokens, row.freed_blocks) == (4, 12, 2)
+    assert account(row) == (0, 0, 0, 0, 0)
+
+
+def test_a_request_can_exchange_all_its_blocks_in_parts():
+    pools = ledger()
+    works = [work(ALLOCATE, "a", ("0", "1")), *by_layers("a", "01", 0, 8)]
+    follow(pools, [*works, work(ALLOCATE, "b", ("3", "4")), *by_layers("b", "34", 0, 8)])
+    # request "a" ends, so nobody uses its blocks when "b" takes them
+    works = [work(RELEASE, "a", ("1", "0")), work(RELEASE, "b", ("4",)), work(RELEASE, "b", ("3",))]
+    works += [work(FREE, "b", ("3", "4")), work(TOUCH, "b", ("0",)), work(TOUCH, "b", ("1",))]
+    follow(pools, works)
+    row, _ = follow(pools, [work(ALLOCATE, "b", ("5",)), *by_layers("b", "015", 8, 9)])
+    assert (row.live_blocks, row.live_tokens, row.reclaimable_blocks) == (3, 9, 0)
+
+
+@pytest.mark.parametrize(
+    ("works", "message"),
+    [
+        (GIVES, r"gave back 2 of the 3 blocks with its 9 tokens and took no others"),
+        ([*GIVES, work(RETAIN, "b", ("0",))], "gave back 1 of the 3 blocks"),
+        ([*GIVES, work(RECOMPUTE, "b", (), (0, 9))], "given back only 2 of its 3 blocks"),
+        ([*GIVES, *TAKES, work(RECOMPUTE, "b", (), (0, 9))], "has not given its blocks back"),
+        ([*GIVES, *by_layers("b", "5", 9, 10)], "its blocks hold 1 tokens"),
+        ([*GIVES, *by_layers("b", "015", 9, 10)], "does not hold"),
+        ([*GIVES, *TAKES, GOES_ON[1]], "has no new tokens left to write"),
+    ],
+)
+def test_an_exchange_has_to_be_complete(works, message):
+    pools = same_text_twice()
+    before = pools.report()
+    with pytest.raises(ValueError, match=message):
+        follow(pools.clone(), works)
+    assert pools.report() == before
 
 
 # What the pool holds, and what older readers see

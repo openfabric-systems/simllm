@@ -126,6 +126,11 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, runtime_checkable
 
+from simllm.adapters.layer_kv import (
+    KV_SERVICE_IN_KERNEL,
+    KV_SERVICE_PER_LAYER,
+    KvServiceStepSink,
+)
 from simllm.adapters.vllm._version import PINNED_VLLM_VERSION
 from simllm.adapters.vllm.capture import (
     VllmNativeStepCaptureStream,
@@ -154,7 +159,6 @@ from simllm.core import (
     DependencyLevel,
     ExecutionObservations,
     FrameworkLevel,
-    KvPoolSpec,
     PrecisionConfig,
     RequestOutcomeLevel,
     RequestPhase,
@@ -299,23 +303,6 @@ class HostModelStepSink(Protocol):
         ...
 
 
-@runtime_checkable
-class KvServiceStepSink(Protocol):
-    """A sink that serves the KV reads and writes of every layer.
-
-    It takes them as the observations of a step.
-    """
-
-    @property
-    def kv_pool(self) -> KvPoolSpec | None:
-        """The pool of blocks that the sink accounts for; ``None`` if it serves none."""
-        ...
-
-    def kv_blocks(self) -> tuple[int, int]:
-        """Return how many blocks of the pool are live and how many are reclaimable."""
-        ...
-
-
 StepSink: TypeAlias = LegacyStepSink | ObservationStepSink
 
 
@@ -391,10 +378,6 @@ def _env_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
         return False
     raise ValueError(f"{name} must be a boolean, got {value!r}")
 
-
-#: where the reads of the KV cache are charged
-KV_SERVICE_IN_KERNEL = "in-kernel"
-KV_SERVICE_PER_LAYER = "per-layer"
 
 #: what the executor may take the other data-parallel engines to schedule
 DP_PEERS_UNKNOWN = "unknown"

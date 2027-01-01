@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from simllm.adapters.layer_kv import KvRow, observe_layers
 from simllm.adapters.vllm import (
     SimExecutor,
     SimExecutorConfig,
@@ -177,6 +178,7 @@ def observer(monkeypatch, tmp_path):
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(oracle, "_hooks_registered", True)
     monkeypatch.setattr(oracle, "_registered_kv_detail", "v3")
+    monkeypatch.setattr(oracle, "_rows_written", 0)  # operations are named after their row
     reset_configuration()
     yield log
     reset_configuration()
@@ -387,6 +389,18 @@ def test_a_pass_without_a_step_leaves_its_rows_to_the_next_step(observer):
     )
     assert worker.step_records == plain.step_records
     assert worker.step_results == plain.step_results
+
+
+def test_a_layer_reads_no_block_without_tokens():
+    """An engine may give a request its blocks for the next tokens ahead of time."""
+
+    pool = KvPoolSpec("pool", block_bytes=64, block_tokens=4, capacity_blocks=8, num_layers=2)
+    row = KvRow("a", token_start=6, token_end=8, block_ids=("3", "5", "7"))
+    told = observe_layers((), 0, [row], pool, num_layers=1, dtype="bfloat16")
+    assert [(item.work.action.value, item.work.block_ids) for item in told.operations] == [
+        ("write", ("5",)),
+        ("read", ("3", "5")),
+    ]
 
 
 # The projection of a file that still grows

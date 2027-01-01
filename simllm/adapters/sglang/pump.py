@@ -756,6 +756,7 @@ def build_in_process_scheduler(
     disaggregation_bootstrap_port: int | None = None,
     num_reserved_decode_tokens: int | None = None,
     allow_prefill_fake_transfer_backend: bool = False,
+    disable_radix_cache: bool = False,
 ) -> Any:
     """Construct an SGLang ``Scheduler`` in this process and return it.
 
@@ -813,6 +814,8 @@ def build_in_process_scheduler(
         }
         if int(ep_size) != 1:
             server_kwargs["ep_size"] = int(ep_size)
+        if disable_radix_cache:
+            server_kwargs["disable_radix_cache"] = True
         if mode != "null":
             server_kwargs["disaggregation_mode"] = mode
         if disaggregation_transfer_backend is not None:

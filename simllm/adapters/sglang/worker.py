@@ -75,6 +75,13 @@ Environment variable            Meaning (default)
                                 declared ``tp_ranks`` width and per-rank
                                 ``ModelDims`` head/FFN shard; ``0`` keeps the
                                 diagnostic compatibility path (``0``).
+``SIMLLM_SGLANG_KV_SERVICE``    ``per-layer`` reports what the scheduler does
+                                to its KV slots, and the KV reads and writes
+                                of every layer, to a step sink that serves
+                                them; ``in-kernel`` leaves the reads in the
+                                time of the kernels and has no writes
+                                (``in-kernel``, see
+                                :mod:`simllm.adapters.sglang.layer_kv`).
 ==============================  ==============================================
 
 The simulated KV pool size comes from SGLang's own ``--max-total-tokens``
@@ -105,6 +112,11 @@ from dataclasses import dataclass
 from numbers import Integral
 from typing import Any, Protocol, runtime_checkable
 
+from simllm.adapters.layer_kv import (
+    KV_SERVICE_IN_KERNEL,
+    KV_SERVICE_PER_LAYER,
+    KvServiceStepSink,
+)
 from simllm.adapters.sglang._version import PINNED_SGLANG_COMMIT
 from simllm.adapters.sglang.communicator import (
     FLOAT32,
@@ -115,6 +127,8 @@ from simllm.adapters.sglang.communicator import (
     ShapeTensor,
     SimGroupCoordinator,
 )
+from simllm.adapters.sglang.layer_kv import LayerKvObserver, require_observable_engine
+from simllm.adapters.sglang.paged_pool import paged_allocator
 from simllm.adapters.sglang.replay import SglReplayTokenSource, sample_adapter_tokens
 from simllm.backends.communicator_step_sink import (
     observations_from_coordinator_events,
@@ -439,6 +453,7 @@ class SimWorkerConfig:
     model_dims_override: ModelDims | None = None
     require_tp_shard_match: bool = False
     directional_moe_precision: bool = True
+    kv_service: str = KV_SERVICE_IN_KERNEL
 
     def __post_init__(self) -> None:
         if not isinstance(self.sample_identity, bool):
@@ -475,6 +490,16 @@ class SimWorkerConfig:
             raise ValueError(
                 "SIMLLM_SGLANG_PROJECT_COMMUNICATOR requires "
                 "SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE"
+            )
+        if self.kv_service not in (KV_SERVICE_IN_KERNEL, KV_SERVICE_PER_LAYER):
+            raise ValueError(
+                f"SIMLLM_SGLANG_KV_SERVICE must be {KV_SERVICE_IN_KERNEL} or "
+                f"{KV_SERVICE_PER_LAYER}, got {self.kv_service!r}"
+            )
+        if self.kv_service == KV_SERVICE_PER_LAYER and self.project_communicator:
+            raise ValueError(
+                f"kv_service={KV_SERVICE_PER_LAYER!r} observes the KV operations of a step on "
+                "one rank; project_communicator=True observes another step"
             )
 
     def selected_precision_levels(
@@ -524,6 +549,9 @@ class SimWorkerConfig:
                 _env_flag(env, "SIMLLM_MOE_DIRECTIONAL_PRECISION", True)
                 and _env_flag(env, "SIMLLM_SGLANG_MOE_DIRECTIONAL_PRECISION", True)
             ),
+            kv_service=(
+                _env_str(env, "SIMLLM_SGLANG_KV_SERVICE", None) or KV_SERVICE_IN_KERNEL
+            ).lower(),
         )
 
     def gpu_spec(self) -> GpuSpec:
@@ -1798,9 +1826,10 @@ class SimModelRunnerStub(_ModelRunnerBase):
                 device: str,
                 *,
                 head_num: int = 1,
+                page_size: int = 1,
             ) -> None:
                 self.size = size
-                self.page_size = 1
+                self.page_size = page_size
                 self.dtype = dtype
                 self.store_dtype = dtype
                 self.device = device
@@ -1928,20 +1957,31 @@ class SimModelRunnerStub(_ModelRunnerBase):
                 1,
                 int(getattr(self.model_config, "num_key_value_heads", 1) or 1),
             )
+        page_size = int(getattr(schedule, "page_size", None) or 1)
         sim_kv = _SimKVCache(
             size=self.max_total_num_tokens,
             dtype=self.kv_cache_dtype,
             device="cpu",
             head_num=kv_head_num,
+            page_size=page_size,
         )
         self.token_to_kv_pool = sim_kv
-        self.token_to_kv_pool_allocator = TokenToKVPoolAllocator(
-            size=self.max_total_num_tokens,
-            dtype=self.kv_cache_dtype,
-            device="cpu",
-            kvcache=sim_kv,
-            need_sort=False,
-        )
+        if page_size == 1:
+            self.token_to_kv_pool_allocator = TokenToKVPoolAllocator(
+                size=self.max_total_num_tokens,
+                dtype=self.kv_cache_dtype,
+                device="cpu",
+                kvcache=sim_kv,
+                need_sort=False,
+            )
+        else:
+            self.token_to_kv_pool_allocator = paged_allocator(
+                size=self.max_total_num_tokens,
+                page_size=page_size,
+                dtype=self.kv_cache_dtype,
+                device="cpu",
+                kvcache=sim_kv,
+            )
 
         self.decode_cuda_graph_runner = None
         self.graph_memory_usage = {}
@@ -2070,6 +2110,19 @@ class SimTpModelWorker(_TpWorkerBase):
                     "project_communicator=True requires an ObservationStepSink"
                 )
             self.step_sink.bind_clock(self.clock)
+        serves_kv = self.sim_config.kv_service == KV_SERVICE_PER_LAYER
+        if serves_kv:
+            require_observable_engine(server_args)
+            if (
+                not isinstance(self.step_sink, ObservationStepSink)
+                or not isinstance(self.step_sink, KvServiceStepSink)
+                or self.step_sink.kv_pool is None
+            ):
+                raise TypeError(
+                    f"kv_service={KV_SERVICE_PER_LAYER!r} requires a KvServiceStepSink with a "
+                    "pool, such as a DeviceRuntimeStepSink with kv_service_rate_bps"
+                )
+            self.step_sink.bind_clock(self.clock)
         self.latest_observations: ExecutionObservations | None = None
         self.translator = SglStepTranslator(
             sample_identity=self.sim_config.sample_identity
@@ -2141,6 +2194,11 @@ class SimTpModelWorker(_TpWorkerBase):
                 selection_source="SimTpModelWorker",
             )
         self._configure_simulated_communicator()
+        self._layer_kv = (
+            LayerKvObserver(self.dims.num_layers, self.step_sink, self.clock)
+            if serves_kv
+            else None
+        )
         _LATEST[:] = [self]
         logger.info(
             "SimTpModelWorker: mode=%s, gpu=%s, pinned SGLang commit %s",
@@ -2248,6 +2306,36 @@ class SimTpModelWorker(_TpWorkerBase):
 
         self.translator.register_remote_prefix(request_id, num_tokens)
 
+    def follow(self, scheduler: Any) -> None:
+        """Let a KV service by layers see what the scheduler does to its slots.
+
+        Without one nothing of the scheduler changes. The plugin calls this for the scheduler
+        that it gives this worker to.
+        """
+
+        if self._layer_kv is not None:
+            self._layer_kv.follow(scheduler)
+
+    def drain(self) -> None:
+        """Tell the sink what has happened to the KV slots since the last step.
+
+        Requests give their slots back after their last step, and the next step takes that to
+        the sink. This is for the end of a run, when no step follows. It computes nothing,
+        takes no time and adds no step record. A step that follows all the same leaves one
+        number out.
+        """
+
+        if self._layer_kv is None or not self._layer_kv.pending:
+            return
+        record = StepRecord(
+            step_index=self.step_index,
+            virtual_time_ps=self.clock.now_ps,
+            num_sampled=0,
+            sampled_request_ids=[],
+        )
+        self.step_index += 1
+        self._observe_kv(record)
+
     def forward_batch_generation(
         self,
         batch: Any,
@@ -2334,6 +2422,14 @@ class SimTpModelWorker(_TpWorkerBase):
             can_run_cuda_graph=False,
         )
 
+    def _observe_kv(self, record: StepRecord) -> StepResult | None:
+        """Give the sink a step with its KV operations."""
+
+        self.latest_observations = self._layer_kv.observe(record)
+        result = self.step_sink(record, self.latest_observations)
+        self._layer_kv.check_pool()
+        return result
+
     def _settle(
         self,
         record: StepRecord,
@@ -2385,6 +2481,8 @@ class SimTpModelWorker(_TpWorkerBase):
                     "ObservationStepSink must return a StepResult under "
                     "project_communicator=True"
                 )
+        elif self._layer_kv is not None:
+            result = self._observe_kv(record)
         else:
             self.latest_observations = None
             result = self.step_sink(record) if self.step_sink is not None else None
