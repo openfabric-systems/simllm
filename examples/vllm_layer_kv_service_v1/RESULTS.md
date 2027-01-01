@@ -139,3 +139,7 @@ python examples/vllm_layer_kv_service_v1/run_study.py \
 
 `python examples/vllm_layer_kv_service_v1/predict.py` computes the frozen numbers again. It
 needs neither vLLM nor this repository.
+
+The command gives these results at commit `656dd077d9bed810567d58c2db8c31b0f4454145`. Guard
+`G2` compares the files that the freeze lists with those of the tree, so on later code the
+study ends as VOID once one of them has changed, even where its numbers are the same.

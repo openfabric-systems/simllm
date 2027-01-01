@@ -276,3 +276,7 @@ python examples/sglang_kv_lifecycle_cases_v1/run_study.py \
 
 `python examples/sglang_kv_lifecycle_cases_v1/predict.py` computes the frozen numbers again in
 three minutes. It needs neither engine nor the packages of this repository.
+
+The command gives these results at commit `62cf68e73c1d5dbe937cafc723bb8ae4a400b62e`. Guard
+`G2` compares the files that the freeze lists with those of the tree, so on later code the
+study ends as VOID once one of them has changed, even where its numbers are the same.

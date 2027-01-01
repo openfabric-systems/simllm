@@ -180,6 +180,12 @@ python examples/fixed_cost_arm_isolation_v1/run_study.py --output-root <new fold
 
 The study takes about 40 seconds on 32 cores.
 
+The command gives these results at commit
+`65b78881ce3fa64ec355b5426503cfe39521f5dd`. Guard `G2` compares the files that the
+freeze lists with those of the tree, so on later code the study ends as VOID once
+one of them has changed. At commit `656dd077d9bed810567d58c2db8c31b0f4454145`, where
+four of the 13 had changed, every other check and number was the same.
+
 ## Closure
 
 Closes TRAF-38, TRAF-49 and TRAF-99. Registers TRAF-100 and DEPLOY-27.

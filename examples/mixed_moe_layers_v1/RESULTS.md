@@ -203,6 +203,11 @@ python examples/mixed_moe_layers_v1/run_study.py --output-root <new folder> \
 `expectations.json` names the commit of SGLang. The engines load no weights and need no
 GPU. The study takes about a minute on 32 cores.
 
+The command gives these results at commit
+`656dd077d9bed810567d58c2db8c31b0f4454145`. Guard `G2` compares the files that the
+freeze lists with those of the tree, so on later code the study ends as VOID once
+one of them has changed, even where its numbers are the same.
+
 ## Closure
 
 Closes TRAF-34 and VLLM-25, and the single-GPU part of SGL-18. Registers TRAF-102,

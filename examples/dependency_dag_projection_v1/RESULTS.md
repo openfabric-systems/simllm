@@ -194,6 +194,12 @@ python examples/dependency_dag_projection_v1/run_study.py --output-root <new fol
 The simulator needs the build option `HTSIM_ENABLE_SIMLLM_RNIC`, because the flow
 sessions use the composed network card. The study takes about 20 seconds on 32 cores.
 
+The command gives these results at commit
+`9783085877ea4ea414d9c28f34324a881850a1b2`. Guard `G2` compares the files that the
+freeze lists with those of the tree, so on later code the study ends as VOID once
+one of them has changed. At commit `656dd077d9bed810567d58c2db8c31b0f4454145`, where
+three of the 14 had changed, every other check and number was the same.
+
 ## Closure
 
 Closes TRAF-15. Registers TRAF-101, COMP-93 and BACK-77.

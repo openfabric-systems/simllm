@@ -176,6 +176,14 @@ python examples/declared_collective_forms_v1/run_study.py --output-root <new fol
 The interpreter needs the pinned vLLM. Without it, `--without-vllm` skips `V3` and
 checks everything else. The whole study takes about 11 seconds on 32 cores.
 
+The command gives these results at commit
+`19bdcc850871698a368b776c49e55319cceaaf99`. On later code it does not finish. There
+the adapter refuses `DeepseekV2ForCausalLM`, which one cell of `V1` uses, because it
+does not know how vLLM's code reads the experts of that class (VLLM-57). Guard `G2`
+compares the files that the freeze lists with those of the tree, so it fails there
+too. At commit `656dd077d9bed810567d58c2db8c31b0f4454145`, where three of the 16 had
+changed, all else was the same, the four other cells of `V1` included.
+
 ## Closure
 
 Closes TRAF-5, TRAF-6 and TRAF-40. Registers TRAF-95, TRAF-96, TRAF-97, TRAF-98,

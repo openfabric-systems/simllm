@@ -229,3 +229,7 @@ python examples/deploy_service_coverage_v1/after_the_run.py
 
 The first takes a minute and a half and the second less than one. `predict.py` computes the
 frozen numbers again from the known rows.
+
+The command gives these results at commit `656dd077d9bed810567d58c2db8c31b0f4454145`. Guard
+`G1` compares the files that the freeze lists with those of the tree, so on later code the
+study ends as VOID once one of them has changed, even where its numbers are the same.

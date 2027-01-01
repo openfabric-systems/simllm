@@ -141,6 +141,12 @@ python examples/vllm_adapter_completeness_v1/run_study.py --output-root <new fol
 The interpreter needs the pinned vLLM. Without it, `--without-vllm` skips `H5`,
 `S7` and the comparison of schedules, and checks everything else.
 
+The command gives these results at commit
+`8317345539101a855adbf3546a084c65afab002b`. Guard `G2` compares the files that the
+freeze lists with those of the tree, so on later code the study ends as VOID once
+one of them has changed. At commit `656dd077d9bed810567d58c2db8c31b0f4454145`, where
+seven of the 20 had changed, every other check and number was the same.
+
 ## Closure
 
 Closes VLLM-3, VLLM-5, VLLM-7 and VLLM-9. Registers VLLM-53, VLLM-54, VLLM-55 and
