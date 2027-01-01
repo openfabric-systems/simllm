@@ -420,7 +420,10 @@ def test_the_page_shows_the_answers() -> None:
     more = 100 * (best[16] / max(former.values()) - 1)
     assert f"The best group of H200 gives {more:.0f} percent more for each GPU" in page()
     saved = RESULTS["directions"]["D1"]["saved_percent"]
-    assert f"by {saved['least']} to {saved['most']} percent of their time" in page()
+    assert f"The H200 saves {saved['least']} to {saved['most']} percent of the time" in page()
+    few = answers["saved_percent"]["64 GPUs"]
+    fewest = sorted(round(few[form]["256"]) for form in ("one batch", "two batches"))
+    assert "the messages decide, and it saves {} to {} percent.".format(*fewest) in page()
     longer = RESULTS["directions"]["D7"]["longer_percent"].values()
     shorter = [100 - 1e4 / (100 + one) for one in (min(longer), max(longer))]
     assert "its passes are {:.0f} to {:.0f} percent shorter than these".format(*shorter) in page()

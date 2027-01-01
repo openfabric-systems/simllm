@@ -55,9 +55,9 @@ batch and for two that overlap:
 | 384 | | 88.3 | | 99.0 | | 109.0 | | 110.5 |
 | 512 | | 105.4 | | 125.4 | | 139.9 | | 141.8 |
 
-With the operations of H100 in the same releases the same passes take longer, by 3.1 to 17.0
-percent of their time. Most is saved on 16 GPUs, where each reads 16 experts in every layer. With
-256 requests on 64 GPUs the messages decide, and the H200 saves 4 percent.
+The H200 saves 3.1 to 17.0 percent of the time that these passes take with the operations of H100 in
+the same releases. It saves most on 16 GPUs, where each reads 16 experts in every layer. With 256
+requests on 64 GPUs the messages decide, and it saves 3 to 4 percent.
 
 The most tokens per second and GPU within a limit, for the requests that fit into the memory with
 2,100 tokens each:
@@ -133,7 +133,7 @@ in the place of 4.4, with 256 requests in one batch on 72 GPUs.
   that way, and 10.0 with the rows alone.
 - **After the run** `--rows` of `run_study.py` got a default, because the rows now lie in this
   repository. The library got the same default, and it names the shared exchange in the source of
-  each answer. Nothing else in them changed.
+  each answer on H200 and beside the rows of both GPUs. Nothing else in them changed.
 
 ## What follows
 

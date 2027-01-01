@@ -104,7 +104,10 @@ class DecodeRows:
 
 
 class H100DecodeRows(DecodeRows):
-    """The rows of H100."""
+    """The rows of H100.
+
+    The source has the same exchange for H200, and it does not say which GPU was measured.
+    """
 
     device: ClassVar[str] = "h100"
     schema: ClassVar[str] = H100_DECODE_ROWS_SCHEMA
