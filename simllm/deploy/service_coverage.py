@@ -5,8 +5,10 @@ passes and says which of their steps were held out. It answers in two cases. At 
 rows were all measured it gives their sum. Between measured passes it interpolates, but only
 if the rows that were not held out meet every corner of the box of neighbouring passes within
 the tolerance, and if each part was held out at one end of the step that it has to bridge.
-Anywhere else it raises :class:`ServiceNotCovered`, and the planner functions below do what
-they do without a coverage.
+A table whose rows scatter can pass that test at some corners by chance. So the known rows
+also have to meet most of all held-out passes, or nothing is interpolated at all. Anywhere
+else it raises :class:`ServiceNotCovered`, and the planner functions below do what they do
+without a coverage.
 """
 
 from __future__ import annotations
@@ -122,6 +124,10 @@ class ServiceCoverage:
 
     ``parallelism`` is ``"expert"`` if the experts are spread over the GPUs and each GPU has
     requests of its own, and ``"tensor"`` if the GPUs share every request.
+
+    A pass between the measured ones needs every neighbouring pass within
+    ``tolerance_percent``, and ``least_share_percent`` of all held-out passes as well. With a
+    share of 0 the neighbours alone decide, and the JSON form does not have the number.
     """
 
     phase: str
@@ -132,6 +138,7 @@ class ServiceCoverage:
     source: str
     parts: tuple[PassPart, ...]
     tolerance_percent: int = 15
+    least_share_percent: int = 95
     _errors: dict[tuple[int, int, int], Fraction | None] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
@@ -148,6 +155,8 @@ class ServiceCoverage:
             raise ValueError("coverage.evidence: expected MEASURED or MEASURED-EXTERNAL")
         if not 1 <= _integer(self.tolerance_percent, "coverage.tolerance_percent") <= 100:
             raise ValueError("coverage.tolerance_percent: expected 1 to 100")
+        if not 0 <= _integer(self.least_share_percent, "coverage.least_share_percent") <= 100:
+            raise ValueError("coverage.least_share_percent: expected 0 to 100")
         names = [part.name for part in self.parts]
         if not names or len(names) != len(set(names)):
             raise ValueError("coverage.parts: expected parts with different names")
@@ -285,6 +294,24 @@ class ServiceCoverage:
             )
         return self._errors[cell]
 
+    @cached_property
+    def held_out_passes(self) -> tuple[int, int]:
+        """How many held-out passes the known rows meet within the tolerance, and of how many.
+
+        A pass is held out if one of its rows is. Those that the known rows do not reach are
+        not counted.
+        """
+
+        met = compared = 0
+        for cell in product(*(self._pass_steps[axis] for axis in _PASS_AXES)):
+            places = self.places(*cell)
+            if not any(_is_held_out(part, places[part.name]) for part in self.parts):
+                continue
+            if (error := self.held_out_error(*cell)) is not None:
+                compared += 1
+                met += error * 100 <= self.tolerance_percent
+        return met, compared
+
     def service(self, width: int, batch: int, length: int) -> CoveredService:
         """The service of a pass, or :class:`ServiceNotCovered` with the reason."""
 
@@ -306,6 +333,13 @@ class ServiceCoverage:
             sides.append(side)
         if (reason := self._untested(cell)) is not None:
             raise ServiceNotCovered(reason)
+        met, compared = self.held_out_passes
+        if met * 100 < self.least_share_percent * compared:
+            raise ServiceNotCovered(
+                f"the known rows meet {met} of {compared} held-out passes within "
+                f"{self.tolerance_percent}%, and {self.least_share_percent}% of them are needed "
+                f"to interpolate {_name(cell)}"
+            )
         worst = Fraction(0)
         for corner in product(*sides):
             error = self.held_out_error(*corner)
@@ -346,6 +380,7 @@ class ServiceCoverage:
         )
 
     def _content(self) -> dict[str, Any]:
+        share = self.least_share_percent
         return {
             "schema": SERVICE_COVERAGE_SCHEMA,
             "phase": self.phase,
@@ -355,6 +390,7 @@ class ServiceCoverage:
             "evidence": self.evidence.value,
             "source": self.source,
             "tolerance_percent": self.tolerance_percent,
+            **({"least_share_percent": share} if share else {}),
             "parts": [
                 {
                     "name": part.name,
@@ -388,6 +424,7 @@ class ServiceCoverage:
                 "schema", "phase", "parallelism", "inventory_sha256", "device", "evidence",
                 "source", "tolerance_percent", "parts", "coverage_sha256",
             },
+            optional={"least_share_percent"},
         )
         coverage = cls(
             phase=payload["phase"],
@@ -401,6 +438,7 @@ class ServiceCoverage:
                 for index, part in enumerate(_array(payload["parts"], "coverage.parts"))
             ),
             tolerance_percent=payload["tolerance_percent"],
+            least_share_percent=payload.get("least_share_percent", 0),
         )
         if coverage.sha256 != payload["coverage_sha256"]:
             raise ValueError("coverage.coverage_sha256: the content has another digest")
@@ -529,7 +567,11 @@ def deepseek_v3_h200_coverage(
     inventory_sha256: str,
     expert_load: str = "power_law_1.01_eplb",
 ) -> ServiceCoverage:
-    """DeepSeek-V3 in FP8 on groups of 2 to 256 H200 with the experts spread over them."""
+    """DeepSeek-V3 in FP8 on groups of 2 to 256 H200 with the experts spread over them.
+
+    With the loads ``power_law_1.01`` and ``power_law_1.2`` the decode rows of the experts
+    scatter so much that only measured passes are answered.
+    """
 
     parts = deepseek_v3_h200_parts(
         database,

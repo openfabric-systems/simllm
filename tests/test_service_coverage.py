@@ -222,6 +222,60 @@ def test_every_corner_has_to_be_met_within_the_tolerance() -> None:
     assert replace(refused, tolerance_percent=16).service(3, 3, 3)
 
 
+def _with_missed_passes(number: int, **changes) -> ServiceCoverage:
+    """A table whose known rows miss this many of its 98 held-out passes, all at 16 GPUs."""
+
+    coverage = _whole(**changes)
+    places = [place for place in product((16,), STEPS, STEPS) if set(place) & set(HELD_OUT)]
+    for place in places[:number]:
+        coverage = _with_row(coverage, "pass", place, 4600)
+    return coverage
+
+
+def test_a_table_that_scatters_is_not_interpolated_anywhere() -> None:
+    assert _whole().held_out_passes == (98, 98)
+    # 94 of 98 are 95.9 percent, and a box without a missed pass is answered
+    enough = _with_missed_passes(4)
+    assert enough.held_out_passes == (94, 98)
+    assert enough.service(3, 3, 3).duration_ps == 2300
+    # 93 of 98 are 94.9 percent
+    scattered = _with_missed_passes(5)
+    assert scattered.held_out_passes == (93, 98)
+    with pytest.raises(ServiceNotCovered, match="93 of 98 held-out passes within 15%, and 95%"):
+        scattered.service(3, 3, 3)
+    assert scattered.service(4, 4, 4).measured
+    assert scattered.service(16, 1, 2).duration_ps == 4600
+    # the share is exact: 93 of 98 are more than 94 percent
+    assert replace(scattered, least_share_percent=94).service(3, 3, 3)
+    assert replace(scattered, least_share_percent=0).service(3, 3, 3)
+    assert replace(enough, least_share_percent=100).service(4, 4, 4)
+    with pytest.raises(ServiceNotCovered, match="and 100% of them are needed"):
+        replace(enough, least_share_percent=100).service(3, 3, 3)
+
+
+def test_the_share_and_the_tolerance_are_enough_when_just_reached() -> None:
+    part = _part(
+        "pass", ("width", "batch", "length"), (STEPS,) * 3, lambda *_: 2300, ((), (), HELD_OUT)
+    )
+    coverage = _coverage(part, least_share_percent=94)
+    for place in ((16, 16, 2), (16, 16, 8), (16, 8, 8)):
+        coverage = _with_row(coverage, "pass", place, 4600)
+    assert coverage.held_out_passes == (47, 50)
+    assert coverage.service(4, 4, 3)
+    with pytest.raises(ServiceNotCovered, match="47 of 50 held-out passes"):
+        replace(coverage, least_share_percent=95).service(4, 4, 3)
+    # 2300 was predicted, and that is 15 percent more than 2000
+    assert _with_row(_whole(), "pass", (2, 4, 4), 2000).held_out_passes == (98, 98)
+    assert _with_row(_whole(), "pass", (2, 4, 4), 1999).held_out_passes == (97, 98)
+
+
+def test_passes_that_the_known_rows_do_not_reach_do_not_count() -> None:
+    part = _whole().parts[0]
+    last = _coverage(replace(part, held_out=((2, 16), (2, 8), (2, 8))))
+    # of 125 passes, 25 have 16 GPUs, beyond the last known step, and 3 * 3 * 3 are known
+    assert last.held_out_passes == (73, 73)
+
+
 def test_nothing_is_answered_where_nothing_was_held_out() -> None:
     axes = ("width", "batch", "length")
     part = _part("pass", axes, (STEPS,) * 3, lambda *_: 2300, ((2, 8), (2, 8), (8,)))
@@ -338,6 +392,16 @@ def test_a_coverage_survives_its_json_form() -> None:
     assert hash(again) == hash(coverage)
 
 
+def test_a_coverage_without_the_condition_on_all_passes_has_no_number_for_it() -> None:
+    coverage = _coverage(*_parts())
+    assert coverage.to_json()["least_share_percent"] == 95
+    without = replace(coverage, least_share_percent=0)
+    form = without.to_json()
+    assert "least_share_percent" not in form
+    assert ServiceCoverage.from_json(form) == without != coverage
+    assert form["coverage_sha256"] == without.sha256 != coverage.sha256
+
+
 def _signed(form: dict) -> dict:
     content = {name: value for name, value in form.items() if name != "coverage_sha256"}
     return {**content, "coverage_sha256": canonical_sha256(content)}
@@ -365,6 +429,9 @@ def test_a_changed_file_is_refused() -> None:
         (lambda form: form.update(evidence="DECLARED"), "coverage.evidence"),
         (lambda form: form.update(tolerance_percent=0), "coverage.tolerance_percent"),
         (lambda form: form.update(tolerance_percent=101), "coverage.tolerance_percent"),
+        (lambda form: form.update(least_share_percent=-1), "coverage.least_share_percent"),
+        (lambda form: form.update(least_share_percent=101), "coverage.least_share_percent"),
+        (lambda form: form.update(least_share_percent=True), "coverage.least_share_percent"),
         (lambda form: form.update(parts=[]), "expected parts with different names"),
         (lambda form: form.update(parts=form["parts"][:1] * 2), "different names"),
         (lambda form: form.update(parts=form["parts"][1:]), "no part depends on the batch"),

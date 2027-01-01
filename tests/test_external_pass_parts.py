@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
@@ -171,6 +172,35 @@ def test_the_steps_of_the_coverages() -> None:
         coverage.evidence.value == "MEASURED-EXTERNAL" and coverage.device == "h200"
         for coverage in (decode, prefill, shared)
     )
+
+
+@pytest.mark.parametrize(
+    ("load", "met"),
+    [
+        ("power_law_1.01_eplb", 497),
+        ("power_law_1.01", 462),
+        ("power_law_1.2_eplb", 480),
+        ("power_law_1.2", 432),
+    ],
+)
+def test_a_load_is_interpolated_if_its_known_rows_meet_the_held_out_ones(load, met) -> None:
+    coverage = deepseek_v3_h200_coverage(
+        _database(), "decode", inventory_sha256=SHA, expert_load=load
+    )
+    assert coverage.held_out_passes == (met, 499)
+    assert coverage.service(8, 32, 4097).measured
+    # the corners around this pass are met with every load
+    assert not replace(coverage, least_share_percent=0).service(8, 24, 3000).measured
+    if met * 100 >= 95 * 499:
+        assert not coverage.service(8, 24, 3000).measured
+    else:
+        with pytest.raises(ServiceNotCovered, match=f"{met} of 499 held-out passes"):
+            coverage.service(8, 24, 3000)
+
+
+@pytest.mark.parametrize(("name", "passes"), [("deepseek-prefill", 70), ("qwen-prefill", 88)])
+def test_the_prefill_tables_meet_all_their_held_out_passes(name, passes) -> None:
+    assert _coverage(name).held_out_passes == (passes, passes)
 
 
 def test_256_gpus_are_answered_only_where_they_were_measured() -> None:

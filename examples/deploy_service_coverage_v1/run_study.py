@@ -18,6 +18,7 @@ import platform
 import statistics
 import sys
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from functools import cache
 from itertools import pairwise, product
 from pathlib import Path
@@ -105,11 +106,15 @@ MODELS = {
 
 
 def coverages() -> dict[str, ServiceCoverage]:
-    """The coverages that the code under test makes of the tables."""
+    """The coverages that the code under test makes of the tables, with the frozen rule.
+
+    The freeze lets the corners of a box decide. After the first scored run the coverages
+    got a second condition, which is switched off here.
+    """
 
     database = predict.database()
     deepseek, qwen = (MODELS[name].inventory_sha256 for name in ("deepseek", "qwen"))
-    return {
+    made = {
         "deepseek-decode": deepseek_v3_h200_coverage(
             database, "decode", inventory_sha256=deepseek
         ),
@@ -121,6 +126,7 @@ def coverages() -> dict[str, ServiceCoverage]:
         ),
         "qwen-prefill": qwen3_32b_h200_prefill_coverage(database, inventory_sha256=qwen),
     }
+    return {name: replace(coverage, least_share_percent=0) for name, coverage in made.items()}
 
 
 def landed_qwen_ps(cell: Cell) -> float:
