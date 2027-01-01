@@ -1087,7 +1087,7 @@ so its frozen bytes keep the name and no new task may take it.
   prefixes longer than one KV block (the 2026-08-04 smoke's shared prefix
   was shorter than the 16-token block, so hits were legitimately zero), and
   preemption behavior under KV pressure. Run only after the calibrated
-  compute table and CORE-3 are ready, since CORE-4 and CORE-5 have landed.
+  compute table is ready, since CORE-3, CORE-4 and CORE-5 have landed.
   Use the identical vLLM commit,
   model, parallel configuration, request trace, seed and warm-up policy in
   simulation and silicon. Stage the comparison as single-GPU compute,

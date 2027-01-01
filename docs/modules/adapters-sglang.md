@@ -253,6 +253,8 @@ as for vLLM. The observer tells it which waiting requests found no slots. SGLang
 waiting request without a word to its KV cache when its client gives up, so such a request
 counts as waiting until the end of the run. One worker on one GPU is covered, and SGL-39
 lists what is refused. Without the setting nothing stands around the scheduler's methods.
+[The study](../../examples/sglang_kv_lifecycle_cases_v1/RESULTS.md) compares the cache
+with that of vLLM for the same requests.
 
 The geometry reader accepts strict single-GPU routed-MoE projections for
 Granite MoE, Mixtral, Qwen3 MoE, Qwen2 MoE, GLM-4.5 and ERNIE 4.5. It maps global
@@ -526,18 +528,18 @@ this module's own task list.
   vLLM path uses. `request_id` reaches `StepRecord`, the record now carries
   exactly which requests produced a token, and `HtsimRequestMetricReducer`
   projects the sink's own per-step outcomes into per-request TTFT and TPOT
-  with the seven-component partition. What is still absent is a runtime
-  `CompletionEvent` path out of the adapter itself: the SGLang sink alias
-  takes one argument, so the two-argument observation sink cannot be
-  attached. SGL-13 owns that piece.
+  with the seven-component partition. `project_communicator` (SGL-13) and the
+  KV service (SGL-9) also give the sink what they observed in the step, and
+  the one runtime turns it into `CompletionEvent` and `StepResult`.
 - Per-token routing reaches traffic: demonstrated. An SGLang v2 trace projects
   through `RoutedExperts` into `RoutedMoeSupply`, drives the per-layer MoE
   all-to-alls, is emitted as GOAL, executed by `htsim_rnic` and reaches TTFT
   and TPOT. Before SGL-8 every routed study in this repository used a vLLM
   trace.
-- The observed schedule comes from the framework: absent. The only
-  `ExecutionObservations` producer in the repository is on the vLLM side, so
-  the lowering is serial. SGL-10 and SGL-17 own the SGLang equivalents.
+- The observed schedule comes from the framework: partial. The KV service
+  reports what the scheduler does with its slots, and when it retracts a
+  request. The kernels of a step are still lowered one after the other.
+  SGL-10 and SGL-17 own their observed order.
 
 One gap is worth naming because it is not visible from the task list.
 `configure()` is only reachable from an in-process scheduler driver, so a
@@ -751,6 +753,18 @@ communicator fixtures byte for byte (`6/6` fatal guards, `6/6` prospective
 relations, `8/8` refusal controls, `calibration_claim: false`); see
 [the communicator runtime-projection results](../../examples/communicator_runtime_projection_v1/RESULTS.md).
 
+SGL-9 is complete. `SIMLLM_SGLANG_KV_SERVICE=per-layer` gives the whole stream of the KV
+cache of a live SGLang engine. Every operation has its pool, pages, tokens, type, users,
+cause, request, step and epoch, and the reads and writes of every layer follow. In 133
+cells with 78,285 steps the 652,270 operations of the scheduler are the frozen ones, in
+the same order. A witness that shares no code with the observer finds the same pages in
+the allocator, the radix tree and the request pool after every pass and every step, and
+the engine's own counters agree. In seven cells a live vLLM engine has the same stream,
+and in 18 more the same one for every request. Without the setting, the records, the
+times, the answers and the rows of `SIMLLM_SGLANG_ORACLE_CAPTURE` keep their bytes; see
+[the study](../../examples/sglang_kv_lifecycle_cases_v1/RESULTS.md). Transfers went to
+SGL-39.
+
 ## Open tasks
 
 Closed this milestone: SGL-1 (the worker, this module). SGL-2 (upstream
@@ -770,7 +784,7 @@ SGLang's own per-step launch count remains registered as SGL-24.
   hits
   (repeated shared prefixes) and retraction under KV pressure, and a
   `launch_server` (HTTP) run in addition to the offline `Engine` smoke. Run
-  after the calibrated compute table and CORE-3, since CORE-4 and CORE-5
+  after the calibrated compute table, since CORE-3, CORE-4 and CORE-5
   have landed, using the same commit, model, parallel configuration,
   request trace, seed and warm-up policy on
   silicon and in simulation. Stage single-GPU compute, eight-GPU intra-node,
@@ -778,18 +792,6 @@ SGLang's own per-step launch count remains registered as SGL-24.
   mixed/bursty cases. Report p50 through p99.9 TTFT/TPOT and attributed queue,
   KV, kernel, collective, DMA, WQE/NIC, flow and control residuals. Calibrate
   early stages and reserve later stages as holdouts.
-- SGL-9 (Precision; P1; L) (remaining after the CPU-oracle lifecycle slice):
-  the v2 fallback now observes stock Radix prefix matching, token-slot
-  allocation, radix eviction and decode retraction with request and slot IDs.
-  Its current projection is slot IDs plus token counts. Extend it for CORE-3
-  with stable pool identity, token intervals, layer/dtype/bytes, epoch,
-  reference count, cause and correlation ID, prefix bind/touch, reads/writes,
-  release/free and transfer. The identifying observables are the owning
-  `RadixCache`, token-pool and request-pool objects. Acceptance requires exact
-  event cardinality, identity and cause agreement against those objects, a
-  direct comparison with the stream of the vLLM adapter, which VLLM-11 completed,
-  and byte preservation of the current v2 and
-  oracle-disabled paths.
 - SGL-15 (Precision; P1; L): complete the SGLang half of the communicator
   bottleneck study now that SGL-13 has made the call metric-live. The zero-time
   surrogate is the explicit baseline. Measure pinned-SGLang Python dispatch,
@@ -901,7 +903,10 @@ SGLang's own per-step launch count remains registered as SGL-24.
 
 
 - SGL-3 (Completeness; P2; M): RadixCache-aware studies: prefix-hit rate and
-  re-prefill traffic vs shared-prefix workload structure.
+  re-prefill traffic vs shared-prefix workload structure. For one engine on one
+  GPU [the KV study](../../examples/sglang_kv_lifecycle_cases_v1/RESULTS.md) has
+  the hit rate and the tokens computed again over the number of shared texts,
+  their length, the pool, the page size and the concurrency.
 
 - SGL-5 (Completeness; P2; M): logprobs, speculative decoding and the
   dLLM/hybrid modes are refused or unreachable rather than fabricated.

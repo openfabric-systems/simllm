@@ -283,8 +283,8 @@ references do not impose their original transient scope on later users.
   Tier B structural fixture, and completion reduction with seven-component
   attribution. Explicit KV lifecycle accounting and its HBM metric path are
   implemented, `SWAP` and `TRANSFER` take the links that carry them, and
-  `KvStatistics` reports what a pool and its requests did over time. CORE-3 still
-  owns the cases of a live SGLang engine.
+  `KvStatistics` reports what a pool and its requests did over time. The live
+  vLLM and SGLang engines both feed them (CORE-3).
   Dependency semantics are explicit per edge: `depends_on` waits for complete
   predecessor operations, while `participant_local_depends_on` lets
   distributed collective ranks arrive after their own predecessor frontiers.
