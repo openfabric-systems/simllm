@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import statistics
 import sys
+from collections.abc import Iterable
 from dataclasses import replace
 from functools import cache, partial
 from itertools import product
@@ -52,31 +53,28 @@ def decode(load: str) -> ServiceCoverage:
 
 
 @cache
-def coverages() -> dict[str, ServiceCoverage]:
-    return {
-        "deepseek-decode": decode("power_law_1.01_eplb"),
-        "deepseek-decode-skewed": decode("power_law_1.2"),
-        "deepseek-prefill": deepseek_v3_h200_coverage(
-            predict.database(), "prefill", inventory_sha256=MODEL
-        ),
-        "qwen-prefill": qwen3_32b_h200_prefill_coverage(
-            predict.database(), inventory_sha256=MODEL
-        ),
-    }
+def coverage(name: str) -> ServiceCoverage:
+    """The coverage that the study calls by this name."""
+
+    if name == "deepseek-prefill":
+        return deepseek_v3_h200_coverage(predict.database(), "prefill", inventory_sha256=MODEL)
+    if name == "qwen-prefill":
+        return qwen3_32b_h200_prefill_coverage(predict.database(), inventory_sha256=MODEL)
+    return decode("power_law_1.2" if name.endswith("skewed") else "power_law_1.01_eplb")
 
 
-def parts() -> dict[str, dict[str, float]]:
+def parts(names: Iterable[str] = tuple(predict.COVERAGES)) -> dict[str, dict[str, float]]:
     """How well the known rows of a part meet its held-out rows."""
 
     found = {}
-    for name, coverage in coverages().items():
-        for part in coverage.parts:
+    for name in names:
+        for part in coverage(name).parts:
             errors = []
             for row in part.rows:
                 held_out = any(
                     step in steps for step, steps in zip(row.place, part.held_out, strict=True)
                 )
-                said = coverage.part_ps(part.name, row.place, known_only=True)
+                said = coverage(name).part_ps(part.name, row.place, known_only=True)
                 if held_out and said is not None:
                     errors.append(said / row.duration_ps - 1)
             found[f"{name}, {part.name}"] = {
@@ -110,10 +108,13 @@ def falling_rows() -> dict[str, dict[str, float]]:
 
 
 def without_the_experts() -> dict[str, dict[str, int]]:
-    """The blind passes again, with the experts that the known rows predict as the truth."""
+    """The blind passes again, with the experts that the known rows predict as the truth.
+
+    Qwen3-32B has no experts, so its passes are counted as they are.
+    """
 
     found = {}
-    for name in ("deepseek-decode", "deepseek-decode-skewed", "deepseek-prefill"):
+    for name in predict.COVERAGES:
         near = met = 0
         blind = EXPECTED["predictions"][name]["blind"]
         for width, batch, length, *_ in blind:
@@ -163,14 +164,14 @@ def loads() -> dict[str, dict[str, object]]:
 
     found = {}
     for load in EXPERT_LOADS:
-        coverage = decode(load)
-        neighbours = replace(coverage, least_share_percent=0)
+        table = decode(load)
+        neighbours = replace(table, least_share_percent=0)
         worst: dict[tuple[int, int], float] = {}
         for (width, tokens), measured in experts_between(load).items():
             if tokens % width:
                 continue
-            said = coverage.part_ps("experts", (width, tokens))
-            for length in coverage.steps("length"):
+            said = table.part_ps("experts", (width, tokens))
+            for length in table.steps("length"):
                 try:
                     whole = neighbours.service(width, tokens // width, length).duration_ps
                 except ServiceNotCovered:
@@ -178,9 +179,9 @@ def loads() -> dict[str, dict[str, object]]:
                 one = (said - measured) / (whole - said + measured)
                 if abs(one) > abs(worst.get((width, tokens), 0.0)):
                     worst[width, tokens] = one
-        met, compared = coverage.held_out_passes
+        met, compared = table.held_out_passes
         try:
-            coverage.service(8, 24, 3000)
+            table.service(8, 24, 3000)
             interpolates = True
         except ServiceNotCovered:
             interpolates = False
@@ -206,7 +207,7 @@ def planner() -> dict[str, dict[int, tuple[int, int]]]:
             best = (0, 0)
             for requests in range(1, min(512, room) + 1):
                 try:
-                    step = coverages()[name].service(width, requests, CONTEXT).duration_ps
+                    step = coverage(name).service(width, requests, CONTEXT).duration_ps
                 except ServiceNotCovered:
                     continue
                 if step <= LIMIT_PS:
