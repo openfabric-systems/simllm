@@ -405,13 +405,17 @@ def test_the_sentences_about_the_load_and_the_flagship():
     after = study("after_the_run")
     shown = [balancedness for _, balancedness, _ in after.STEPS]
     fast = [100 * (one["rule"] / one["run"] - 1) for one in after.steps()]
+    own = [100 * (256e3 / after.decode_pass() / speed - 1) for _, _, speed in after.STEPS]
     assert (
         f"between {min(shown):.2f} and {max(shown):.2f}. Its mean is {fmean(shown):.3f}." in PAGE
     )
     assert (
         f"between {min(fast):.1f} and {max(fast):.1f} percent too fast in each of the {len(fast)} "
-        f"steps that can be read, and {fmean(fast):.1f} percent in the mean."
+        f"steps that can be read, and {fmean(fast):.1f} percent in the mean. With its own load it "
+        f"is between {min(own):.1f} and {max(own):.1f} percent too fast."
     ) in PAGE
+    mean = 8 * fmean(speed for _, _, speed in after.STEPS)
+    assert f"{mean:,.0f} tokens per second and node in the mean of its steps." in PAGE
     both, _ = after.busiest(fmean(shown))
     chance = study("rule").BUSIEST[256]
     assert f"In the run it had {100 * (both - 1):.0f} percent more to do than the mean." in PAGE

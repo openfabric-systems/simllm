@@ -52,13 +52,15 @@ the article were left closed for this comparison. `pictures.json` has what they 
 | outside of them | +2.5 | +6.6 |
 | published | 91.9 | 100.2 |
 
-**The load.** For one run the article shows, step by step, the tokens of a mean GPU over those of
-the busiest. The requests use the experts differently in every step, so this number moves
-between 0.78 and 0.91. Its mean is 0.875. The rule has 0.94 for the same number, because it
-took the statistics over all steps and added chance alone. With the load of the picture the
-rule is between 4.5 and 7.2 percent too fast in each of the 70 steps that can be read, and
-5.4 percent in the mean. So it follows the ups and downs of the run, and about half of the
-error is gone.
+**The load.** For one run the article shows, step by step, the throughput and the tokens of a mean
+GPU over those of the busiest. The run has the published throughput, 22,274 tokens per second and
+node in the mean of its steps. The requests use the experts differently in every step, so the
+second number moves between 0.78 and 0.91. Its mean is 0.875. The rule has 0.94 for the same number,
+because it took the statistics over all steps and added chance alone. With the load of each step
+the rule is between 4.5 and 7.2 percent too fast in each of the 70 steps that can be read, and
+5.4 percent in the mean. With its own load it is between 8.5 and 24.5 percent too fast. So the load
+explains the ups and downs of the run and about half of the error. The article has no such curve for
+the simulated MTP, and the table takes the same mean load there.
 
 **The layers.** This is one layer with experts, in ms for 256 tokens. With two batches an
 exchange counts only as long as the GPU works for it or waits:
@@ -104,7 +106,7 @@ too. Only the gains with 256 and with 32 were scored:
 | 256 | 22,320 | 24,847 | +11.3 % | 17,790 | 19,756 | +11.0 % | +25.5 % | +25.8 % |
 
 One batch of 64 is the worst of the eight, with 17.3 percent. There the rule also expects much more
-harm from the overlap than the run had. `S5` asked only for the sign.
+harm from the overlap than the run had. `S5` asked only whether the overlap pays.
 
 ## The other assumptions
 
@@ -124,12 +126,14 @@ The two that make the exchange easier are the furthest off.
 ## What follows
 
 - `P1` failed, so CORE-65 and CORE-66 stay open, as the frozen page says. The gap to explain is
-  now the one at 256 requests on each GPU: 82.4 ms against 91.9.
+  now the one at 256 requests on each GPU: 82.4 ms against 91.9. What becomes of the two tasks is
+  the maintainer's decision.
 - CORE-72 is done. It asked for both anchors at their own batch, scored by a rule that was fixed
   beforehand.
-- One sentence of the frozen page was wrong: that a capture with 32 requests on each GPU cannot be
-  compared with a published run. The picture above has this batch. So the capture of CORE-66 has
-  something to be compared with, 7,520 tokens per second and node, and not 22,282.
+- The frozen page says that a capture with 32 requests on each GPU cannot be compared with the
+  published run. That is right for the run with 256, but it is not all. The picture above has the
+  batch of 32 too. So the capture of CORE-66 has something to be compared with: 7,520 tokens per
+  second and node, and not 22,282.
 - The load of the busiest GPU cannot be worked out from statistics over all steps. A prediction for
   such a system needs the experts that its requests use in each step, or a measured balance.
 
@@ -150,7 +154,8 @@ were downloaded after that.
 
 ## What this does not show
 
-No engine ran, and no GPU was used. The published side is two numbers of an article and bars that were
-read from its pictures, to about one percent. The parts after the run explain the gap with data of the
-same article, so they are no test of the rule. A test would need another run. The result holds for
-DeepSeek-V3 on 72 H100 GPUs with about 2,000 tokens of context, and says nothing about first tokens.
+No engine ran, and no GPU was used. Only the tables were blind: whoever made the rule knew the two
+published numbers. The published side is these numbers and bars that were read from pictures, to
+about one percent. What was found after the run explains the gap with data of the same article, so it
+is no test of the rule. A test would need another run. The result holds for DeepSeek-V3 on 72 H100
+GPUs with about 2,000 tokens of context, and says nothing about first tokens.
