@@ -23,27 +23,21 @@ has a ``kv_service_rate_bps``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from simllm.adapters.layer_kv import (
+    KV_QUEUE,
+    KV_RANK,
+    KvRow,
+    KvServiceStepSink,
+    observe_layers,
+    require_same_pool,
+)
 from simllm.adapters.vllm.kv_bridge import VllmKvGeometry, VllmKvProjection, VllmKvStream
 from simllm.adapters.vllm.oracle import follow_oracle_rows
-from simllm.core import (
-    ExecutionObservations,
-    ExecutionOperation,
-    KvCacheAction,
-    KvCacheWork,
-    OperationCorrelation,
-    StepRecord,
-)
-
-if TYPE_CHECKING:
-    from simllm.adapters.vllm.executor import KvServiceStepSink
+from simllm.core import ExecutionObservations, ExecutionOperation, KvCacheAction, StepRecord
 
 __all__ = ["LayerKvObserver", "require_observable_engine"]
-
-#: The observer sees one worker, whose layers share one queue for their KV operations.
-_RANK = 0
-_QUEUE = f"cuda:{_RANK}:kv"
 
 
 def require_observable_engine(vllm_config: Any) -> None:
@@ -203,27 +197,23 @@ class LayerKvObserver:
             for decision in projection.reserve_decisions:
                 if decision.consequence == "deferred-waiting":
                     self._statistics.refuse(decision.request_id, record.virtual_time_ps)
-        return ExecutionObservations(
-            operations=(
-                *(
-                    ExecutionOperation(name, _RANK, _QUEUE, work)
-                    for name, work in projection.operations
-                ),
-                *self._accesses(record.step_index, spans),
-            )
+        return observe_layers(
+            (
+                ExecutionOperation(name, KV_RANK, KV_QUEUE, work)
+                for name, work in projection.operations
+            ),
+            record.step_index,
+            [self._row(*span) for span in spans],
+            self._pool,
+            self._num_layers,
+            self._dtype,
         )
 
     def check_pool(self) -> None:
         """Compare the pool in the runtime with the engine's, after a step has run."""
 
-        ours = self._sink.kv_blocks()
-        if self._engine_blocks is not None and ours != self._engine_blocks:
-            raise RuntimeError(
-                f"KV pool {self._pool.pool_id!r} has {ours[0]} live and {ours[1]} reclaimable "
-                f"blocks in the runtime, but {self._engine_blocks[0]} and "
-                f"{self._engine_blocks[1]} in the engine; something changed the engine's pool "
-                "that its KV observer does not record"
-            )
+        if self._engine_blocks is not None:
+            require_same_pool(self._sink, self._engine_blocks)
 
     def _check_size(self, projection: VllmKvProjection) -> None:
         usable = projection.usable_pool_spec.capacity_blocks
@@ -233,42 +223,7 @@ class LayerKvObserver:
                 f"{self._pool.pool_id!r} of the step sink has {self._pool.capacity_blocks}"
             )
 
-    def _accesses(
-        self, step_index: int, spans: list[tuple[str, int, int]]
-    ) -> list[ExecutionOperation]:
-        """Return the writes and then the reads of every layer, in the scheduler's order."""
-
-        size = self._pool.block_tokens
-        intervals = []
-        for action in (KvCacheAction.WRITE, KvCacheAction.READ):
-            for request_id, computed, count in spans:
-                start = computed if action is KvCacheAction.WRITE else 0
-                end = computed + count
-                held = self._requests[request_id].blocks[start // size : -(-end // size)]
-                intervals.append((action, request_id, start, end, tuple(map(str, held))))
-        token_bytes = self._pool.bytes_per_token_and_layer
-        return [
-            ExecutionOperation(
-                operation_id=(
-                    f"step-{step_index}:layer-{layer}:rank-{_RANK}:kv-{action.value}:{request_id}"
-                ),
-                rank=_RANK,
-                logical_queue=_QUEUE,
-                work=KvCacheWork(
-                    action=action,
-                    pool_id=self._pool.pool_id,
-                    request_id=request_id,
-                    block_ids=blocks,
-                    token_start=start,
-                    token_end=end,
-                    layer=layer,
-                    dtype=self._dtype,
-                    byte_count=(end - start) * token_bytes,
-                ),
-                correlation=OperationCorrelation(
-                    request_ids=(request_id,), batch_id=f"step-{step_index}", layer=layer
-                ),
-            )
-            for layer in range(self._num_layers)
-            for action, request_id, start, end, blocks in intervals
-        ]
+    def _row(self, request_id: str, computed: int, count: int) -> KvRow:
+        end = computed + count
+        blocks = self._requests[request_id].blocks[: -(-end // self._pool.block_tokens)]
+        return KvRow(request_id, computed, end, tuple(map(str, blocks)))

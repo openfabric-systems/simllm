@@ -41,8 +41,9 @@ class LayerTraffic:
         self._commits: dict[str, _Commit] = {}
         #: per block that is being written, the tokens that each layer has in it
         self._partial: dict[str, list[int]] = {}
-        #: the tokens that a request had when it gave blocks back in this step
-        self._given_back: dict[str, int] = {}
+        #: per request that gave blocks back in this step: the tokens that it had, and how many
+        #: blocks it has taken no others for
+        self._given_back: dict[str, tuple[int, int]] = {}
 
     def clone(self) -> LayerTraffic:
         """Return an independent copy."""
@@ -94,6 +95,7 @@ class LayerTraffic:
                     "another request still writes"
                 )
         self._held[request_id] = (block_ids, token_end)
+        self._given_back.pop(request_id, None)
         self._commits[request_id] = _Commit(
             token_start,
             token_end,
@@ -175,8 +177,8 @@ class LayerTraffic:
                     f"{block_id!r} that this layer has not written yet"
                 )
 
-    def release(self, request_id: str) -> None:
-        """Forget the blocks of a request that gives some of them back."""
+    def release(self, request_id: str, count: int) -> None:
+        """Forget the blocks of a request that gives ``count`` of them back."""
 
         if request_id in self._commits:
             raise ValueError(
@@ -185,32 +187,66 @@ class LayerTraffic:
             )
         held = self._held.pop(request_id, None)
         if held is not None:
-            self._given_back[request_id] = held[1]
+            self._given_back[request_id] = (held[1], count)
+        elif request_id in self._given_back:
+            tokens, missing = self._given_back[request_id]
+            self._given_back[request_id] = (tokens, missing + count)
+
+    def take(self, request_id: str, count: int) -> None:
+        """Let a request use ``count`` more blocks that hold tokens already.
+
+        If it gave blocks back in this step, these take their place: an engine exchanges a
+        block for another one with the same text. The next write names all blocks again.
+        """
+
+        given_back = self._given_back.get(request_id)
+        if given_back is None:
+            return
+        tokens, missing = given_back
+        if count < missing:
+            self._given_back[request_id] = (tokens, missing - count)
+        else:
+            del self._given_back[request_id]
+            self._held[request_id] = ((), tokens)
 
     def lose(self, request_id: str, token_start: int, token_end: int) -> None:
         """Accept that a request loses its tokens: all that it had, after its blocks went."""
 
-        tokens = self._given_back.get(request_id)
-        if tokens is None:
+        given_back = self._given_back.get(request_id)
+        if given_back is None:
             raise ValueError(
                 f"request {request_id!r} has to compute tokens again, but it has not given "
                 "its blocks back in this step"
             )
+        tokens, missing = given_back
         if (token_start, token_end) != (0, tokens):
             raise ValueError(
                 f"request {request_id!r} has to compute tokens [{token_start}, {token_end}) "
                 f"again, but it had [0, {tokens})"
             )
+        blocks = -(-tokens // self.block_tokens)
+        if missing < blocks:
+            raise ValueError(
+                f"request {request_id!r} has to compute tokens again, but it has given back "
+                f"only {missing} of its {blocks} blocks"
+            )
         del self._given_back[request_id]
 
     def require_complete(self) -> None:
-        """Refuse to end a step in which a layer left out tokens."""
+        """Refuse to end a step in which a layer left out tokens, or a request lacks blocks."""
 
         for request_id in self._commits:
             raise ValueError(
                 f"request {request_id!r} has new tokens that not every layer wrote; "
                 f"{self._progress(request_id)}"
             )
+        for request_id, (tokens, missing) in self._given_back.items():
+            blocks = -(-tokens // self.block_tokens)
+            if missing < blocks:
+                raise ValueError(
+                    f"request {request_id!r} gave back {missing} of the {blocks} blocks with its "
+                    f"{tokens} tokens and took no others for them"
+                )
         self._given_back.clear()
 
     def _progress(self, request_id: str) -> str:

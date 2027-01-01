@@ -195,7 +195,64 @@ tested against a stub scheduler.
 
 RadixCache prefix matching, eviction and the token/request pool accounting
 are scheduler-side index bookkeeping and stay real, so radix hit rates and
-vRAM pressure respond to the workload exactly as in production.
+vRAM pressure respond to the workload exactly as in production. With
+`--page-size` above one the worker takes SGLang's own allocator of pages
+(`paged_pool.py`). That allocator computes its slots with a kernel on the GPU, and the
+worker, which has none, uses the plain form of the same arithmetic that SGLang keeps
+beside it. Earlier versions gave out single slots for every page size.
+
+The KV cache by layers (`simllm/adapters/sglang/layer_kv.py`): by default the kernels of
+a step contain the reads of the KV cache, and nothing contains its writes.
+`SIMLLM_SGLANG_KV_SERVICE=per-layer` makes `SimTpModelWorker` report both, as
+[the vLLM adapter](adapters-vllm.md) does: every layer has one write of the new tokens and
+one read of the whole context for each request of a step. What the scheduler did to its
+slots comes before them. `SglangKvStream` (`kv_stream.py`) stands around the methods of
+the allocator, the radix tree and the request pool, and every call that changes something
+becomes operations with the pages that these objects name:
+
+| The scheduler | Operations |
+|---|---|
+| gives a request a row | `BIND_PREFIX` for what the tree has of its text, with `TOUCH` or `RETAIN` |
+| evicts a leaf of the tree | `EVICT` |
+| places new tokens | `RESERVE` and `ALLOCATE` for new pages, `WRITE` for the tokens |
+| finds in the tree what a request has just computed | `RELEASE` and `FREE` for the copy, `TOUCH` or `RETAIN` for the pages of the tree |
+| takes the slots of a request away | `RELEASE`, and `FREE` for the pages that the tree does not keep |
+| retracts a request | the same, and `RECOMPUTE` |
+
+Each operation has the tokens, the number of users of its pages and a cause. A block of
+the pool is a page of SGLang, so by default it is a single token:
+
+```python
+rate_bps = round(0.7 * gpu.mem_bandwidth * 8)  # the memory rate of the roofline
+pool = KvPoolSpec(
+    pool_id="kv",
+    block_bytes=page_size * layer_token_kv_bytes(dims) * dims.num_layers,
+    block_tokens=page_size,
+    capacity_blocks=max_total_tokens // page_size,
+    num_layers=dims.num_layers,
+)
+configure(
+    step_sink=DeviceRuntimeStepSink(
+        SerialStepLowererConfig(
+            dims=dims, gpu=gpu, tp_ranks=(0,), kv_service_rate_bps=rate_bps
+        ),
+        runtime=CoarseDeviceRuntime(
+            CoarseDeviceProfile(hbm_rate_bps=rate_bps), kv_pools=(pool,)
+        ),
+        kv_statistics=KvStatistics(pool),
+    ),
+    config=SimWorkerConfig(kv_service="per-layer"),
+)
+```
+
+The engine needs `--disable-overlap-schedule` and nothing else. After each step the pool
+in the runtime must hold as many live and as many reclaimable blocks as the engine's own.
+Requests give their slots back after their last step, and the next step brings that to the
+sink; `worker.drain()` does it at the end of a run. `kv_statistics` is optional and works
+as for vLLM. The observer tells it which waiting requests found no slots. SGLang drops a
+waiting request without a word to its KV cache when its client gives up, so such a request
+counts as waiting until the end of the run. One worker on one GPU is covered, and SGL-39
+lists what is refused. Without the setting nothing stands around the scheduler's methods.
 
 The geometry reader accepts strict single-GPU routed-MoE projections for
 Granite MoE, Mixtral, Qwen3 MoE, Qwen2 MoE, GLM-4.5 and ERNIE 4.5. It maps global
@@ -858,3 +915,17 @@ SGLang's own per-step launch count remains registered as SGL-24.
 - SGL-7 (Completeness; P2; L): mamba/hybrid-attention models need the
   auxiliary-state pool the stub does not build; the stub currently builds a
   plain `ReqToTokenPool` only.
+
+- SGL-39 (Completeness; P2; L): the KV service by layers beyond one worker on one GPU
+  with its radix tree. `SIMLLM_SGLANG_KV_SERVICE=per-layer` refuses steps that overlap,
+  which change the slots for the next step before this one has run; several
+  tensor-parallel, pipeline, data-parallel or context-parallel ranks, whose caches are
+  parts of the same slots; disaggregated prefill and decode, with the transfer between
+  them; HiCache, LMCache, FlexKV, HiSparse and unified memory, which keep slots in other
+  places; speculative decoding and diffusion models, which write tokens that they later
+  take back; sessions that stay open; `--strip-thinking-cache`; priorities that preempt; a
+  tree with the states of a sliding window or of a state-space model; and MLA. One case is
+  served and not exact: when a client gives up on a request that waits for slots, SGLang
+  drops it without a word to its KV cache, and the statistics count it as waiting until
+  the end of the run. Each case needs SGLang's own objects as its check, as the witness of
+  the KV study has them, and the refusal is the path to preserve until then.

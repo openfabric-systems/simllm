@@ -912,6 +912,8 @@ class KvLifecycleLedger:
                 )
             pool.add_owner(block_id, request_id)
         pool.touched_blocks += len(block_ids)
+        if pool.layers is not None:
+            pool.layers.take(request_id, len(block_ids))
 
     def _observe_retain(
         self,
@@ -931,6 +933,8 @@ class KvLifecycleLedger:
                 )
             pool.add_owner(block_id, request_id)
         pool.retained_blocks += len(block_ids)
+        if pool.layers is not None:
+            pool.layers.take(request_id, len(block_ids))
 
     def _observe_traffic(
         self,
@@ -1091,7 +1095,7 @@ class KvLifecycleLedger:
                 pool.freed_blocks += 1
         pool.released_references += len(block_ids)
         if pool.layers is not None:
-            pool.layers.release(request_id)
+            pool.layers.release(request_id, len(block_ids))
 
     def _observe_evict(
         self,
