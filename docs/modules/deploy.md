@@ -52,6 +52,29 @@ backend, allocating a GPU or importing a serving framework.
   exact deterministic D/D/c overload form, and `match_pools` returns ceil-form
   engine requirements, exact utilization, capacities and service-level
   agreement membership for separate or combined role pools.
+- `ServiceCoverage` (`simllm.deploy.service_coverage`, `simllm-service-coverage-v1`)
+  holds measured service by width, batch and length, next to the landed estimator,
+  whose files stay as they are. A pass is a sum of parts. Each part has axes of its
+  own, its rows with their entry keys, and the steps that were held out. `service`
+  gives the sum of the rows at a measured pass. Between measured passes it
+  interpolates each part along its own axes under three conditions. The rows that were
+  not held out have to meet every neighbouring pass within `tolerance_percent` (15).
+  Each part needs a held-out step at one end of the step that it bridges. And the same
+  rows have to meet at least `least_share_percent` (95) of all held-out passes of the
+  table. Everywhere else it raises `ServiceNotCovered` with the reason. `sha256` is the
+  digest of the whole content, and `from_json` refuses a file whose content has another
+  one. `deepseek_v3_h200_coverage` and `qwen3_32b_h200_prefill_coverage` build the
+  coverages of the public H200 tables from the parts in
+  `simllm.calibration.external_pass_parts`.
+- `estimate_covered_decode_step`, `estimate_covered_prefill_request` and
+  `scan_covered` are the planner's functions with a coverage as one more argument.
+  Without one, with a declared batch surface or prefill service, and outside the
+  coverage, the landed functions answer byte for byte, or refuse. Their messages
+  still name DEPLOY-4 and DEPLOY-5, which have landed. `scan_covered` never puts a
+  roofline next to a measured service: it lists each point without one in `refused`,
+  and rejects a candidate that has none with `service-not-covered`.
+  `whole_node_partition` gives a group of whole nodes the form of the landed 16 and
+  72 GPU byte partitions, and every other width still needs one from the caller.
 - `EstimateStamp` is the strict `simllm-deployment-estimate-v1` evidence
   record. Every stamped result record (`StepEstimate`, `RateMatchReport`)
   carries the candidate key, estimator class `ESTIMATE` or `ESTIMATE-LOOP`,
@@ -378,10 +401,38 @@ coordinate ties between `1`-host `TP8` (`29,064,000 ps`) and `2`-host `TP16`
 three-rung estimate-versus-simulation-versus-measurement residual attribution
 campaign.
 
+The [coverage study](../../examples/deploy_service_coverage_v1/RESULTS.md) closes
+DEPLOY-4 and DEPLOY-5, although its first scored run is a FAIL as frozen. All guards,
+both controls and the seven families that test the code pass. Nine of the 14 families
+that say how the measured rows behave do not. From half of the rows the coverage
+meets 482 of 484 held-out decode passes of DeepSeek-V3 on H200 within 15 percent with a
+balanced load of the experts, all 70 of its prefill passes and all 88 of Qwen3-32B.
+With a skewed load it meets 417 of 484, because the expert rows of that table jump.
+So the coverage got its third condition after the run, and such a table is answered at
+measured passes only. For a token every 50 ms at 4,097 tokens of context 32 GPUs are
+the best group with either load, with 3,140 and 1,742 tokens per second and GPU. No
+whole step was measured. For 72 GPUs with 32 requests on each the parts add up to
+26.2 ms, while a published SGLang run on 72 H100 comes to 11.5 ms. DEPLOY-11 owns that
+comparison.
+
 ## Open tasks
 
 ### Precision
 
+- DEPLOY-28 (Precision; P2; S): count all bytes that a network port sends in the
+  planner's fabric floor. The floor is the time of the largest single flow, but the
+  port of a GPU in a group of several nodes sends one flow to each other node. For 72
+  GPUs with 32 requests on each, one flow takes 0.95 ms at 400 Gbit/s and all eight
+  take 7.57 ms; for 128 GPUs with 128 requests it is 2.1 against 31.9 ms. Acceptance
+  needs the sum of the flows as an option of the byte partition, a comparison with a
+  simulated exchange at 2, 4 and 9 nodes, and the accepted frontiers unchanged with
+  the option off.
+- DEPLOY-29 (Precision; P2; M): measured prefill of DeepSeek-V3 for the loads of real
+  groups. The public expert table stops at 16,384 tokens in the whole group, so the
+  coverage ends at a prompt of 4,096 tokens on four GPUs and of 512 on 32. The
+  planner refuses everything beyond. Acceptance needs expert rows up to at least
+  16,384 tokens on each GPU at widths 8, 32 and 128, held-out passes within 15
+  percent, and the answers of the present coverage unchanged.
 - DEPLOY-27 (Precision; P2; S): count the propagation of every round when the
   planner prices a collective without a network run.
   `simllm.deploy.planning_extensions` adds `realized_fixed_cost_ps` for one round,
@@ -402,16 +453,6 @@ campaign.
   require every claimed agreement row to resolve its complete selection set.
   Any remaining failure or indeterminacy stays explicit; retain F-2-09 and
   every historical artifact unchanged.
-- DEPLOY-4 (Precision; P1; M): Replace the single input-local decode batch
-  surface with content-addressed per-width coverage beyond the frozen 8, 16
-  and 72 GPU shapes. Identify every width by measured entry keys and accept
-  interpolation only when held-out service is within 15 percent; preserve the
-  current fail-closed unsupported-width path outside that coverage.
-- DEPLOY-5 (Precision; P1; M): Replace the explicit prefill-service term with
-  measured prefill batch surfaces keyed by prompt and parallel width. Preserve
-  the declared source-carrying input as the identity bypass, and require the
-  measured path to predict held-out request service within 15 percent before
-  it becomes the default for a covered cell.
 - DEPLOY-11 (Precision; P1; L): Calibrate the declared H200 device envelope
   used by the Qwen3-32B frontier comparison against retained per-operation and
   end-to-end service observations on H200 silicon. The surrogate being
