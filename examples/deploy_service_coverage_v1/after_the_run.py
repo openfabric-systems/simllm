@@ -4,8 +4,8 @@
 
 It prints the numbers of RESULTS.md that are not part of the frozen checks: how well the
 held-out rows of each part are met, how even the expert rows are, what is left of the errors
-without the experts, what the coverages do with each load, and the widths that the planner
-prefers under the condition on all held-out passes.
+without the experts, what the coverages do with each load, the widths that the planner
+prefers under the condition on all held-out passes, and two published systems.
 """
 
 from __future__ import annotations
@@ -216,8 +216,28 @@ def planner() -> dict[str, dict[int, tuple[int, int]]]:
     return found
 
 
+def published_systems() -> dict[str, dict[str, float]]:
+    """Decode steps in ms: two published systems, and the parts of H200 at the same batch.
+
+    The systems are SGLang on 72 H100 with 256 requests on each GPU, and DeepSeek's own
+    profile of 128 GPUs with 128. The tokens per second are those of a node of 8 GPUs.
+    """
+
+    found = {}
+    for name, per_node, width, batch, length in (
+        ("SGLang", 22282, 64, 256, 2049),
+        ("DeepSeek", 18598, 128, 128, 4097),
+    ):
+        found[name] = {"published": round(8 * batch / per_node * 1000, 1)}
+        for load in EXPERT_LOADS:
+            step = decode(load).service(width, batch, length)
+            assert step.measured
+            found[name][load] = round(step.duration_ps / 1e9, 1)
+    return found
+
+
 def main() -> None:
-    shown = (parts, falling_rows, without_the_experts, loads, planner)
+    shown = (parts, falling_rows, without_the_experts, loads, planner, published_systems)
     print(json.dumps({one.__name__: one() for one in shown}, indent=1))
 
 

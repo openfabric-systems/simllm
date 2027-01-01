@@ -411,9 +411,9 @@ With a skewed load it meets 417 of 484, because the expert rows of that table ju
 So the coverage got its third condition after the run, and such a table is answered at
 measured passes only. For a token every 50 ms at 4,097 tokens of context 32 GPUs are
 the best group with either load, with 3,140 and 1,742 tokens per second and GPU. No
-whole step was measured. For 72 GPUs with 32 requests on each the parts add up to
-26.2 ms, while a published SGLang run on 72 H100 comes to 11.5 ms. DEPLOY-11 owns that
-comparison.
+whole step was measured. With 256 requests on each of 64 GPUs the parts add up to
+76.3 ms, and a published SGLang run with as many on each of 72 H100 comes to 91.9 ms.
+DEPLOY-11 owns the comparison with an engine.
 
 ## Open tasks
 

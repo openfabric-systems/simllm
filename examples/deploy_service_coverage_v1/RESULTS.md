@@ -180,13 +180,19 @@ GPU are a power of two.
 
 ## What it does not show
 
-- No whole step was measured. A pass is the sum of its parts without any overlap, and it can
-  be far from a running engine. DeepSeek-V3 in SGLang on 72 H100 serves 22,282 tokens per second
-  and node with the same 32 requests on each GPU
-  ([disclosures](../../docs/papers/deepseek-deployment-disclosures.md)). That is a step of
-  11.5 ms, less than half of the 26.2 ms that the parts of the faster H200 add up to. This study
-  did not look at where the difference comes from. DEPLOY-11 owns the comparison with an
-  engine.
+- No whole step was measured. A pass is the sum of its parts without any overlap, and a running
+  engine can be faster or slower. Two published systems give a rough idea. SGLang on 72 H100
+  needs 91.9 ms for a step with 256 requests of 2,000 tokens on each GPU, and the parts of 64
+  H200 add up to 76.3 ms. DeepSeek's own profile of 128 GPUs comes to 55.1 ms with 128
+  requests of 4,096 tokens on each, and the parts of 128 H200 add up to 77.3 ms. An H100 is not
+  an H200, and the profile does not name its GPU. With the other loads the sums are up to 1.7 times
+  as long. DEPLOY-11 owns the comparison with an engine.
+- These two steps follow from
+  [the published](https://www.lmsys.org/blog/2025-05-05-large-scale-ep/) 22,282 and 18,598
+  tokens per second and node. Our
+  [disclosures page](../../docs/papers/deepseek-deployment-disclosures.md) has the 256 requests
+  as the batch of a node, and that is wrong. The source counts them on each device, and it
+  reports about 100 ms for a token.
 - The exchange between the GPUs of a group is the planner's own floor. It counts the largest
   flow of a port and not all that the port sends. DEPLOY-28 in
   [the planner's tasks](../../docs/modules/deploy.md#open-tasks) owns that.

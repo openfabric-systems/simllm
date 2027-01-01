@@ -327,6 +327,29 @@ def test_the_page_says_how_well_the_decode_rows_are_met() -> None:
     ) in page
 
 
+def test_the_page_compares_the_parts_with_two_published_systems() -> None:
+    module = _after_the_run()
+    page = " ".join(_read("RESULTS.md").split())
+    found = module.published_systems()
+    sentences = {
+        "SGLang": ("SGLang on 72 H100 needs", "the parts of 64 H200 add up to"),
+        "DeepSeek": (
+            "DeepSeek's own profile of 128 GPUs comes to",
+            "the parts of 128 H200 add up to",
+        ),
+    }
+    assert found.keys() == sentences.keys()
+    longer = []
+    for name, (system, parts) in sentences.items():
+        steps = found[name]
+        balanced = steps["power_law_1.01_eplb"]
+        assert f"{system} {steps['published']} ms" in page
+        assert f"{parts} {balanced} ms" in page
+        longer += [steps[load] / balanced for load in module.EXPERT_LOADS]
+    assert min(longer) == 1
+    assert f"With the other loads the sums are up to {max(longer):.1f} times as long." in page
+
+
 def test_the_page_says_which_loads_are_interpolated() -> None:
     assert _table("load of the experts") == [
         [
