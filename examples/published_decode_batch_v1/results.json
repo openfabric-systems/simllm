@@ -1,0 +1,318 @@
+{
+  "anchors": {
+    "P1": {
+      "checks": {
+        "standard decode, 256 requests on each GPU, tokens per second and node": false
+      },
+      "error_percent": 11.51,
+      "found": 24846.8,
+      "passed": false,
+      "published": 22282
+    },
+    "P2": {
+      "checks": {
+        "simulated MTP, 128 requests on each GPU, tokens per second and node": false
+      },
+      "error_percent": 13.32,
+      "found": 19687.0,
+      "passed": false,
+      "published": 17373
+    }
+  },
+  "both_anchors_hold": false,
+  "calibration_claim": false,
+  "controls": {
+    "N1": {
+      "checks": {
+        "256 requests on a node: the faster form with 32 on each GPU misses P1 by more than 30 percent": true
+      },
+      "error_percent": -63.66,
+      "passed": true
+    },
+    "N2": {
+      "checks": {
+        "one token for each request in the simulated MTP misses P2 by more than 30 percent": true
+      },
+      "error_percent": -33.34,
+      "passed": true
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "freeze has the expectations and the rule only": true,
+        "freeze is an ancestor": true,
+        "frozen files are unchanged": true,
+        "tables are the registered ones": true,
+        "the tree is clean": true
+      },
+      "freeze_commit": "6dc40f0175c8add128b4083c5596b4e5e5e53078",
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "every time is positive": true,
+        "the rows are the registered ones": true
+      },
+      "passed": true,
+      "rows": 92
+    },
+    "G3": {
+      "checks": {
+        "both calculations agree": true
+      },
+      "passed": true
+    },
+    "G4": {
+      "checks": {
+        "checks of the rule": true,
+        "loads": true,
+        "the answer with public numbers": true
+      },
+      "passed": true
+    }
+  },
+  "overlap": {
+    "S1": {
+      "checks": {
+        "gain of the overlap with 256 tokens, percent": true
+      },
+      "error_points": 0.27,
+      "found": 25.77,
+      "passed": true,
+      "published": 25.5
+    },
+    "S2": {
+      "checks": {
+        "gain of the overlap in the simulated MTP, percent": true
+      },
+      "error_points": -3.73,
+      "found": 32.03,
+      "passed": true,
+      "published": 35.76
+    },
+    "S3": {
+      "checks": {
+        "the gain is larger in the simulated MTP than in the standard decode": true
+      },
+      "passed": true
+    },
+    "S4": {
+      "checks": {
+        "gain of the overlap with 32 tokens, percent: negative": true,
+        "negative": true
+      },
+      "error_points": -5.13,
+      "found": -32.13,
+      "passed": true,
+      "published": -27
+    },
+    "S5": {
+      "checks": {
+        "128 tokens": true,
+        "64 tokens": true
+      },
+      "found": {
+        "128 tokens": 17.8,
+        "64 tokens": -19.74
+      },
+      "passed": true
+    }
+  },
+  "predictions": {
+    "anchors": {
+      "simulated MTP, one batch": {
+        "pass_ms": 116.749,
+        "tokens_per_second_and_node": 14910.599
+      },
+      "simulated MTP, two batches": {
+        "pass_ms": 88.424,
+        "tokens_per_second_and_node": 19686.964
+      },
+      "standard, one batch": {
+        "pass_ms": 103.667,
+        "tokens_per_second_and_node": 19755.538
+      },
+      "standard, two batches": {
+        "pass_ms": 82.425,
+        "tokens_per_second_and_node": 24846.754
+      }
+    },
+    "gain_percent": {
+      "128 tokens": 17.801,
+      "256 tokens": 25.771,
+      "32 tokens": -32.128,
+      "64 tokens": -19.735,
+      "simulated MTP": 32.033
+    },
+    "other_assumptions": {
+      "NVLink inside the node, as DeepEP has it since 2025-05-23": {
+        "simulated MTP, one batch": {
+          "pass_ms": 111.419,
+          "tokens_per_second_and_node": 15623.857
+        },
+        "simulated MTP, two batches": {
+          "pass_ms": 86.066,
+          "tokens_per_second_and_node": 20226.422
+        },
+        "standard, one batch": {
+          "pass_ms": 98.337,
+          "tokens_per_second_and_node": 20826.273
+        },
+        "standard, two batches": {
+          "pass_ms": 76.341,
+          "tokens_per_second_and_node": 26827.084
+        }
+      },
+      "attention and experts of SGLang 0.5.10": {
+        "simulated MTP, one batch": {
+          "pass_ms": 116.254,
+          "tokens_per_second_and_node": 14974.14
+        },
+        "simulated MTP, two batches": {
+          "pass_ms": 88.0,
+          "tokens_per_second_and_node": 19781.738
+        },
+        "standard, one batch": {
+          "pass_ms": 103.332,
+          "tokens_per_second_and_node": 19819.646
+        },
+        "standard, two batches": {
+          "pass_ms": 82.008,
+          "tokens_per_second_and_node": 24973.08
+        }
+      },
+      "every GPU equally busy": {
+        "simulated MTP, one batch": {
+          "pass_ms": 112.079,
+          "tokens_per_second_and_node": 15531.935
+        },
+        "simulated MTP, two batches": {
+          "pass_ms": 84.212,
+          "tokens_per_second_and_node": 20671.642
+        },
+        "standard, one batch": {
+          "pass_ms": 98.997,
+          "tokens_per_second_and_node": 20687.552
+        },
+        "standard, two batches": {
+          "pass_ms": 75.571,
+          "tokens_per_second_and_node": 27100.214
+        }
+      },
+      "exchange from DeepEP's README": {
+        "simulated MTP, one batch": {
+          "pass_ms": 123.193,
+          "tokens_per_second_and_node": 14130.7
+        },
+        "simulated MTP, two batches": {
+          "pass_ms": 88.601,
+          "tokens_per_second_and_node": 19647.642
+        },
+        "standard, one batch": {
+          "pass_ms": 110.111,
+          "tokens_per_second_and_node": 18599.458
+        },
+        "standard, two batches": {
+          "pass_ms": 84.379,
+          "tokens_per_second_and_node": 24271.474
+        }
+      },
+      "exchange rows with the label 288 experts": {
+        "simulated MTP, one batch": {
+          "pass_ms": 118.207,
+          "tokens_per_second_and_node": 14726.667
+        },
+        "simulated MTP, two batches": {
+          "pass_ms": 87.767,
+          "tokens_per_second_and_node": 19834.242
+        },
+        "standard, one batch": {
+          "pass_ms": 105.125,
+          "tokens_per_second_and_node": 19481.513
+        },
+        "standard, two batches": {
+          "pass_ms": 81.626,
+          "tokens_per_second_and_node": 25090.151
+        }
+      }
+    },
+    "other_readings": {
+      "256 requests on a node": {
+        "one batch": 8096.652,
+        "one batch without any exchange": 12065.015,
+        "two batches": 5495.33
+      },
+      "one token for a request with MTP": 11580.567
+    },
+    "parts_us": {
+      "128 tokens": {
+        "combine": 344.398,
+        "core": 215.812,
+        "dispatch": 201.321,
+        "experts": 133.626,
+        "prepare": 68.454,
+        "rest": 5.0,
+        "router": 24.0,
+        "shared": 33.21
+      },
+      "16 tokens": {
+        "combine": 62.326,
+        "core": 103.656,
+        "dispatch": 55.526,
+        "experts": 93.712,
+        "prepare": 57.665,
+        "rest": 5.0,
+        "router": 24.0,
+        "shared": 33.187
+      },
+      "256 tokens": {
+        "combine": 657.234,
+        "core": 368.541,
+        "dispatch": 351.441,
+        "experts": 203.972,
+        "prepare": 90.71,
+        "rest": 5.0,
+        "router": 24.0,
+        "shared": 39.347
+      },
+      "32 tokens": {
+        "combine": 104.91,
+        "core": 120.67,
+        "dispatch": 74.394,
+        "experts": 95.26,
+        "prepare": 58.565,
+        "rest": 5.0,
+        "router": 24.0,
+        "shared": 31.994
+      },
+      "64 tokens": {
+        "combine": 169.584,
+        "core": 137.87,
+        "dispatch": 112.648,
+        "experts": 103.729,
+        "prepare": 60.418,
+        "rest": 5.0,
+        "router": 24.0,
+        "shared": 31.123
+      }
+    }
+  },
+  "provenance": {
+    "commit": "ac72ae521d03bd3e15c5061af0482d6323ffff0a",
+    "loads_repeated": true,
+    "python": "3.10.18"
+  },
+  "schema": "simllm-published-decode-batch-results-v1",
+  "status": "FAIL",
+  "study_id": "published_decode_batch_v1",
+  "summary": {
+    "anchors": "0/2",
+    "controls": "2/2",
+    "fatal_guards": "4/4",
+    "overlap": "5/5"
+  },
+  "tasks": [
+    "CORE-72"
+  ]
+}

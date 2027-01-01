@@ -145,3 +145,24 @@ def test_the_page_compares_the_batches_on_measured_parts() -> None:
         f"{max(estimates.values()):,.0f}."
     ) in _page()
     assert max(estimates.values()) < 22282 < balanced
+
+
+def test_the_page_gives_the_result_of_the_study_at_the_published_batch() -> None:
+    (standard, _) = _json("published_decode_batch_v1/results.json")["anchors"].values()
+    assert standard["published"] == 22282 and not standard["passed"]
+    assert (
+        f"With 256 requests on each GPU it gives {standard['found']:,.0f} tokens per second and "
+        f"node. That is {standard['error_percent']:.1f} percent more than the published run, and "
+        "its limit was 10."
+    ) in _page()
+    picture = _json("published_decode_batch_v1/pictures.json")["tbo-overall.png"]
+    two, one = (
+        picture["tokens_per_second_and_node"][form]["32"] for form in ("two batches", "one batch")
+    )
+    assert f"{one:,} tokens per second and node, and {two:,} with the overlap" in _page()
+    result = _json("deployment_curve_v1/core64_shape_result.json")["calibration_only"]
+    flagship = float(result["final_prediction_tokens_per_second_per_node"])
+    assert (
+        f"the flagship is {100 * (flagship / one - 1):.0f} percent too fast, and not "
+        f"{-float(result['final_signed_residual_percent']):.0f} percent too slow."
+    ) in _page()

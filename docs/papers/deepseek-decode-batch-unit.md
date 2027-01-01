@@ -10,12 +10,19 @@ the SGLang blog a "batch per node" of 256 and 128. The table of the blog has a r
 | the same passage, with simulated multi-token prediction | "35% speedup at 128 sequences/device, with throughput 17,552 tokens per second" |
 | [its instructions](https://github.com/sgl-project/sglang/issues/6017) to repeat the runs | the 72 GPUs start with `--max-running-requests 18432`, which are 256 on each, and "to ensure a batch size of 256 for 72 decode GPUs, it is reasonable to send 40000 requests" |
 | [DeepSeek's profile](https://github.com/deepseek-ai/profile-data), which has the 128 in the next column of the same row | "a batch size of 128 requests per GPU" |
+| a picture of the blog with the throughput for every batch | seven of them, from "2 bsz / device" to "256 bsz / device" |
 | the blog, on the latency | about 100 ms between two tokens |
 
 The table of the blog has 22,282 and 17,373 tokens per second and node for these two
 batches. The last line can be checked, and the flagship has it among its anchors. With 256
 requests on each of eight GPUs, 22,282 tokens per second and node are a token every 91.9 ms.
 With 256 requests on the whole node they would be a token every 11.5 ms.
+
+The 128 is not what the engine ran. It had no multi-token prediction, so the blog simulated
+it. There were 256 requests with 2,000 tokens of context on each GPU, the attention was made
+as slow as in DeepSeek's profile, and the result was counted as 128 requests with 4,000
+tokens that make 1.7 tokens in a step, because 70 percent of the second tokens are taken as
+right.
 
 The prefill table of the blog has the same row, with 16,384. There the disclosures page
 says "tokens per device", and that is right. But the 5.6 percent that it gives for the
@@ -55,5 +62,12 @@ requests to 26,853
 If the flagship gained as much from the batch as these sums do, it would predict 25,742
 tokens per second and node, and with the other loads of the experts in these tables 19,328
 to 21,252. The published run lies between them. That is an estimate from another GPU and
-from sums of parts, and no result. [CORE-72](../modules/core.md#open-tasks) owns the
-comparison, and names public tables of the H100 that could serve it.
+from sums of parts, and no result.
+
+[The study of CORE-72](../../examples/published_decode_batch_v1/RESULTS.md) made the
+comparison with public tables of the H100, by a rule that was frozen before they were read.
+With 256 requests on each GPU it gives 24,847 tokens per second and node. That is 11.5
+percent more than the published run, and its limit was 10. For 32 requests the picture of
+the blog has a number as well: 7,520 tokens per second and node, and 5,500 with the overlap
+of two batches. So at its own batch the flagship is 27 percent too fast, and not 57 percent
+too slow. Its decode has no exchange between the GPUs.

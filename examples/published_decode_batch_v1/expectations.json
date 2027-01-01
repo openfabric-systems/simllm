@@ -1,0 +1,484 @@
+{
+ "schema": "simllm-published-decode-batch-expectations-v1",
+ "study_id": "published_decode_batch_v1",
+ "tasks": [
+  "CORE-72"
+ ],
+ "calibration_claim": false,
+ "baseline_commit": "f30f977808124bde9c9da80105567c705967c785",
+ "frozen_files_lf_sha256": {
+  "before_the_run.py": "df5f77971995fd86603163008a239a67a2e3096dbfe38babd1d9704158e6e48c",
+  "loads.py": "eed8bd3182ddac17b347d4448d3eda46954c1d9c14e37a1796b39f3aed8b9151",
+  "rule.py": "dc1112ad8a58cc8f49323624750f30285c38b3adab5cf59f33e3601fd63f4edc"
+ },
+ "published": {
+  "source": "https://www.lmsys.org/blog/2025-05-05-large-scale-ep/",
+  "tokens_per_second_and_node": {
+   "standard, two batches": 22282,
+   "simulated MTP, two batches": 17373,
+   "simulated MTP, one batch": 12929
+  },
+  "second_run_tokens_per_second_and_node": {
+   "standard, two batches": 22310,
+   "simulated MTP, two batches": 17552
+  },
+  "gain_percent": {
+   "32 tokens": -27,
+   "256 tokens": 25.5,
+   "simulated MTP": 35.76
+  },
+  "threshold_tokens": [
+   64,
+   128
+  ]
+ },
+ "tables": {
+  "repository": "https://github.com/ai-dynamo/aiconfigurator",
+  "commit": "6cd6f9686ab7de6e8fb28171d6e350ee0aa4ed39",
+  "folder": "aic-core/src/aiconfigurator_core/systems/data/h100_sxm/",
+  "licence": "Apache-2.0, Copyright (c) NVIDIA CORPORATION & AFFILIATES",
+  "files": {
+   "exchange": {
+    "path": "comm/sglang/0.5.6.post2/wideep_deepep_ll_perf.parquet",
+    "bytes": 7137,
+    "git_blob_sha1": "3a0e3292f1ff1fa25199fa4789bd68b7f4f0849c",
+    "sha256": "49f8bce1866237556aee3d99a52a1a62453499dbc296318900d09937dd8cad3d"
+   },
+   "experts/0.5.6.post2": {
+    "path": "moe/sglang/0.5.6.post2/wideep_generation_moe_perf.parquet",
+    "bytes": 7453,
+    "git_blob_sha1": "4e7722702f429f90aaa27d00df2fcf5696edd326",
+    "sha256": "10a39284bf6ba4595bd2dab0d2642266e663276831cb3638360e579ac1557763"
+   },
+   "experts/0.5.10": {
+    "path": "moe/sglang/0.5.10/wideep_generation_moe_perf.parquet",
+    "bytes": 7245,
+    "git_blob_sha1": "6a916e672141ec2e44a608f7e96b886c6f28321d",
+    "sha256": "82bbaeb53049c508c60bdad262225ebce31ed97a27744fb185f33a3db12d4027"
+   },
+   "attention/0.5.9": {
+    "path": "mla/sglang/0.5.9/wideep_generation_mla_perf.parquet",
+    "bytes": 11873,
+    "git_blob_sha1": "9332c0054cd753b9cd2634efef28dffb42064487",
+    "sha256": "0e21d74814612ee81acb7e747fa41a67c0bee56651f3b062ddff936e11f5988f"
+   },
+   "attention/0.5.10": {
+    "path": "mla/sglang/0.5.10/wideep_generation_mla_perf.parquet",
+    "bytes": 12928,
+    "git_blob_sha1": "43855ff749db1fdf38dbcd2e5752307d35ad3153",
+    "sha256": "92124ca25f6c5314db443cfd7b207289260a5aaa9e50f0c6f716e20c6bf4aae4"
+   },
+   "shared experts": {
+    "path": "mlp/sglang/0.5.6.post2/wideep_generation_mlp_perf.parquet",
+    "bytes": 3419,
+    "git_blob_sha1": "e72da1fc8da1f185e82be05399a7f4e90bc704f6",
+    "sha256": "aa187e80789ed3ab683b10ca7ab907a11e8cf1f993c3fabf9f8c1a15a46a5f58"
+   },
+   "matrix": {
+    "path": "gemm/sglang/0.5.6.post2/gemm_perf.parquet",
+    "bytes": 222861,
+    "git_blob_sha1": "b14a37d2432c29219f405374088767d01e565d12",
+    "sha256": "2fd93bd612d04bebbf8afc8033ed9efaabb0f49b3f9ee926abf983405e5bb3d7"
+   }
+  },
+  "read_before_the_freeze": "names of the columns, the key columns, sizes and hashes",
+  "selection": {
+   "dispatch, combine": {
+    "fixed": {
+     "op_name": "ll",
+     "kernel_source": "deepep",
+     "hidden_size": 7168,
+     "num_topk": 8
+    },
+    "from_the_key": [
+     "node_num",
+     "num_experts",
+     "num_token"
+    ],
+    "value": [
+     "dispatch_avg_t_us",
+     "combine_avg_t_us"
+    ],
+    "unit": "us"
+   },
+   "experts": {
+    "fixed": {
+     "kernel_source": "deepepmoe",
+     "moe_dtype": "fp8_block",
+     "hidden_size": 7168,
+     "inter_size": 2048,
+     "topk": 8,
+     "num_experts": 256,
+     "moe_tp_size": 1,
+     "moe_ep_size": 64
+    },
+    "from_the_key": [
+     "distribution",
+     "num_tokens"
+    ],
+    "value": "latency",
+    "unit": "ms"
+   },
+   "attention": {
+    "fixed": {
+     "kernel_source": "fa3",
+     "mla_dtype": "fp8_block",
+     "kv_cache_dtype": "fp8",
+     "num_heads": 128,
+     "tp_size": 1,
+     "step": 0
+    },
+    "from_the_key": [
+     "batch_size",
+     "isl"
+    ],
+    "value": "latency",
+    "unit": "ms"
+   },
+   "shared experts": {
+    "fixed": {
+     "quant_type": "fp8_block",
+     "hidden_size": 7168,
+     "intermediate_size": 2048
+    },
+    "from_the_key": [
+     "num_token"
+    ],
+    "value": "avg_ms",
+    "unit": "ms"
+   },
+   "matrix": {
+    "fixed": {},
+    "from_the_key": [
+     "gemm_dtype",
+     "m",
+     "n",
+     "k"
+    ],
+    "value": "latency",
+    "unit": "ms"
+   }
+  }
+ },
+ "other_sources": {
+  "expert_statistics": {
+   "where": "attachment_ep_statistics.zip of sgl-project/sglang#6017",
+   "sha256": "f0ff64e2a0f03c92617fc9b34e5cd6a9264e281324f52970d5d42031c81613ec"
+  },
+  "published_code": {
+   "repository": "https://github.com/sgl-project/sglang",
+   "commit": "6fa2c029c23659615e2757aa6d10ac9d95d28f25",
+   "date": "2025-05-04"
+  },
+  "decode_trace": {
+   "repository": "https://github.com/deepseek-ai/profile-data",
+   "file": "decode.json",
+   "git_blob_sha1": "8fde78a8b4e7fed1a7ba13ebab01e8a8f26e7f2b",
+   "sha256": "6dd02bfb01ac2e0881f77003f8d8b20420c48d769df863e709623654e9ebfb62"
+  },
+  "exchange_without_nvlink": {
+   "repository": "https://github.com/deepseek-ai/DeepEP",
+   "file": "README.md",
+   "commit": "1a0c8f6425c60fb2433d017fc19cc01c3b24f2f8",
+   "date": "2025-04-27"
+  },
+  "exchange_with_nvlink": {
+   "repository": "https://github.com/deepseek-ai/DeepEP",
+   "file": "README.md",
+   "tag": "v1.2.1"
+  },
+  "nvlink_before_and_after": {
+   "where": "deepseek-ai/DeepEP#173",
+   "merged": "2025-05-23"
+  }
+ },
+ "constants": {
+  "DISPATCH_KERNELS": {
+   "us": 30.0,
+   "source": "the article: 0.06 ms a layer occupying SMs, for two batches"
+  },
+  "COMBINE_KERNELS": {
+   "us": 39.0,
+   "source": "the trace: 21 to send and 18 to receive"
+  },
+  "ROUTER": {
+   "us": 24.0,
+   "source": "the trace: from the norm after the attention to the end of the top-k"
+  },
+  "NORM": {
+   "us": 5.0,
+   "source": "the trace: one norm"
+  },
+  "REST": {
+   "us": 5.0,
+   "source": "the trace: 3 from the last sum to the next dispatch, and a gap of 1 after each of the two receives"
+  },
+  "CORE_LIKE_DEEPSEEK": {
+   "us": {
+    "128": 327.0,
+    "256": 583.0
+   },
+   "source": "the trace: attention kernel to output product, median of 114 batches, and the first layer"
+  },
+  "BEFORE_THE_KERNEL": {
+   "ratio": [
+    63,
+    148
+   ],
+   "source": "the trace: 68 before the kernel less the norm of 5, over that plus the 327 less the kernel of 242"
+  },
+  "LEAVING": {
+   "ratio": [
+    71,
+    72
+   ],
+   "source": "DeepEP without NVLink: every message to another GPU"
+  }
+ },
+ "loads": {
+  "runs": {
+   "layers": 58,
+   "busiest_by_placement_alone": 1.0262,
+   "16": {
+    "busiest_over_mean": 1.2096,
+    "standard_error": 0.0013,
+    "blocks_of_the_busiest": 4.0,
+    "blocks_of_a_mean_gpu": 4.0
+   },
+   "32": {
+    "busiest_over_mean": 1.1518,
+    "standard_error": 0.0009,
+    "blocks_of_the_busiest": 4.36,
+    "blocks_of_a_mean_gpu": 4.16
+   },
+   "64": {
+    "busiest_over_mean": 1.1111,
+    "standard_error": 0.0007,
+    "blocks_of_the_busiest": 6.33,
+    "blocks_of_a_mean_gpu": 5.98
+   },
+   "128": {
+    "busiest_over_mean": 1.0821,
+    "standard_error": 0.0005,
+    "blocks_of_the_busiest": 10.69,
+    "blocks_of_a_mean_gpu": 9.97
+   },
+   "256": {
+    "busiest_over_mean": 1.0633,
+    "standard_error": 0.0004,
+    "blocks_of_the_busiest": 19.02,
+    "blocks_of_a_mean_gpu": 17.99
+   }
+  },
+  "exchange_test": {
+   "16": 1.2043,
+   "32": 1.1445,
+   "64": 1.1021,
+   "128": 1.0722,
+   "256": 1.0511
+  },
+  "uneven_rows": {
+   "power_law_0.6": {
+    "busiest_over_mean": 2.27,
+    "blocks_of_the_busiest": 20.23,
+    "spread_of_a_mean_of_five": 0.9
+   },
+   "power_law_0.8": {
+    "busiest_over_mean": 2.82,
+    "blocks_of_the_busiest": 24.67,
+    "spread_of_a_mean_of_five": 1.38
+   }
+  }
+ },
+ "checks_us": {
+  "a layer of DeepSeek's trace, for one of its two batches": {
+   "rule": 715.0,
+   "measured": 711.0
+  },
+  "H800 dispatch": {
+   "rule": 188.75,
+   "measured": 186
+  },
+  "H800 combine": {
+   "rule": 349.88,
+   "measured": 353
+  },
+  "H20 dispatch": {
+   "rule": 192.62,
+   "measured": 203
+  },
+  "H20 combine": {
+   "rule": 351.25,
+   "measured": 351
+  }
+ },
+ "expected_with_public_numbers": {
+  "anchors": {
+   "standard, two batches": {
+    "pass_ms": 88.82,
+    "tokens_per_second_and_node": 23059
+   },
+   "standard, one batch": {
+    "pass_ms": 118.49,
+    "tokens_per_second_and_node": 17285
+   },
+   "simulated MTP, two batches": {
+    "pass_ms": 93.0,
+    "tokens_per_second_and_node": 18718
+   },
+   "simulated MTP, one batch": {
+    "pass_ms": 130.8,
+    "tokens_per_second_and_node": 13309
+   }
+  },
+  "gain_percent": {
+   "256 tokens": 33.4,
+   "simulated MTP": 40.6
+  }
+ },
+ "scored": {
+  "P1": {
+   "text": "standard decode, 256 requests on each GPU, tokens per second and node",
+   "published": 22282,
+   "within_percent": 10
+  },
+  "P2": {
+   "text": "simulated MTP, 128 requests on each GPU, tokens per second and node",
+   "published": 17373,
+   "within_percent": 10
+  },
+  "S1": {
+   "text": "gain of the overlap with 256 tokens, percent",
+   "published": 25.5,
+   "within_points": 10
+  },
+  "S2": {
+   "text": "gain of the overlap in the simulated MTP, percent",
+   "published": 35.76,
+   "within_points": 10
+  },
+  "S3": {
+   "text": "the gain is larger in the simulated MTP than in the standard decode"
+  },
+  "S4": {
+   "text": "gain of the overlap with 32 tokens, percent: negative",
+   "published": -27,
+   "within_points": 10
+  },
+  "S5": {
+   "text": "the threshold: the gain with 64 tokens is at most 5 percent, with 128 tokens above 0",
+   "at_most_with_64": 5,
+   "above_with_128": 0
+  }
+ },
+ "controls_that_have_to_miss": {
+  "N1": {
+   "text": "256 requests on a node: the faster form with 32 on each GPU misses P1 by more than",
+   "percent": 30
+  },
+  "N2": {
+   "text": "one token for each request in the simulated MTP misses P2 by more than",
+   "percent": 30
+  }
+ },
+ "fatal_guards": {
+  "G1": "the frozen files have the hashes above and the table files those of `tables`",
+  "G2": "every row that the rule asks for exists once and is a positive number",
+  "G3": "a second calculation, written apart from rule.py, gives every prediction within 1 part in 10^9",
+  "G4": "loads.py, rule.py --checks and before_the_run.py give what stands here"
+ },
+ "rows": [
+  "attention/0.5.10/128 requests/1 context",
+  "attention/0.5.10/128 requests/2048 context",
+  "attention/0.5.10/256 requests/1 context",
+  "attention/0.5.10/256 requests/1024 context",
+  "attention/0.5.10/256 requests/512 context",
+  "attention/0.5.9/128 requests/1 context",
+  "attention/0.5.9/128 requests/2048 context",
+  "attention/0.5.9/16 requests/1 context",
+  "attention/0.5.9/16 requests/2048 context",
+  "attention/0.5.9/256 requests/1 context",
+  "attention/0.5.9/256 requests/1024 context",
+  "attention/0.5.9/256 requests/512 context",
+  "attention/0.5.9/32 requests/1 context",
+  "attention/0.5.9/32 requests/2048 context",
+  "attention/0.5.9/64 requests/1 context",
+  "attention/0.5.9/64 requests/2048 context",
+  "combine/4 nodes/256 experts/128 tokens",
+  "combine/4 nodes/256 experts/16 tokens",
+  "combine/4 nodes/256 experts/160 tokens",
+  "combine/4 nodes/256 experts/24 tokens",
+  "combine/4 nodes/256 experts/256 tokens",
+  "combine/4 nodes/256 experts/32 tokens",
+  "combine/4 nodes/256 experts/48 tokens",
+  "combine/4 nodes/256 experts/64 tokens",
+  "combine/4 nodes/256 experts/96 tokens",
+  "combine/4 nodes/288 experts/128 tokens",
+  "combine/4 nodes/288 experts/160 tokens",
+  "combine/4 nodes/288 experts/256 tokens",
+  "combine/8 nodes/256 experts/128 tokens",
+  "combine/8 nodes/256 experts/16 tokens",
+  "combine/8 nodes/256 experts/160 tokens",
+  "combine/8 nodes/256 experts/24 tokens",
+  "combine/8 nodes/256 experts/256 tokens",
+  "combine/8 nodes/256 experts/32 tokens",
+  "combine/8 nodes/256 experts/48 tokens",
+  "combine/8 nodes/256 experts/64 tokens",
+  "combine/8 nodes/256 experts/96 tokens",
+  "combine/8 nodes/288 experts/128 tokens",
+  "combine/8 nodes/288 experts/160 tokens",
+  "combine/8 nodes/288 experts/256 tokens",
+  "dispatch/4 nodes/256 experts/128 tokens",
+  "dispatch/4 nodes/256 experts/16 tokens",
+  "dispatch/4 nodes/256 experts/160 tokens",
+  "dispatch/4 nodes/256 experts/24 tokens",
+  "dispatch/4 nodes/256 experts/256 tokens",
+  "dispatch/4 nodes/256 experts/32 tokens",
+  "dispatch/4 nodes/256 experts/48 tokens",
+  "dispatch/4 nodes/256 experts/64 tokens",
+  "dispatch/4 nodes/256 experts/96 tokens",
+  "dispatch/4 nodes/288 experts/128 tokens",
+  "dispatch/4 nodes/288 experts/160 tokens",
+  "dispatch/4 nodes/288 experts/256 tokens",
+  "dispatch/8 nodes/256 experts/128 tokens",
+  "dispatch/8 nodes/256 experts/16 tokens",
+  "dispatch/8 nodes/256 experts/160 tokens",
+  "dispatch/8 nodes/256 experts/24 tokens",
+  "dispatch/8 nodes/256 experts/256 tokens",
+  "dispatch/8 nodes/256 experts/32 tokens",
+  "dispatch/8 nodes/256 experts/48 tokens",
+  "dispatch/8 nodes/256 experts/64 tokens",
+  "dispatch/8 nodes/256 experts/96 tokens",
+  "dispatch/8 nodes/288 experts/128 tokens",
+  "dispatch/8 nodes/288 experts/160 tokens",
+  "dispatch/8 nodes/288 experts/256 tokens",
+  "experts/0.5.10/power_law_0.6/8192 tokens",
+  "experts/0.5.10/uniform/4096 tokens",
+  "experts/0.5.10/uniform/8192 tokens",
+  "experts/0.5.6.post2/power_law_0.6/8192 tokens",
+  "experts/0.5.6.post2/uniform/4096 tokens",
+  "experts/0.5.6.post2/uniform/8192 tokens",
+  "matrix/bfloat16/128 tokens/65536 from 7168",
+  "matrix/bfloat16/256 tokens/65536 from 7168",
+  "matrix/bfloat16/32 tokens/65536 from 7168",
+  "matrix/bfloat16/64 tokens/65536 from 7168",
+  "matrix/fp8_block/128 tokens/16384 from 7168",
+  "matrix/fp8_block/128 tokens/2048 from 7168",
+  "matrix/fp8_block/128 tokens/7168 from 16384",
+  "matrix/fp8_block/16 tokens/2048 from 7168",
+  "matrix/fp8_block/256 tokens/16384 from 7168",
+  "matrix/fp8_block/256 tokens/2048 from 7168",
+  "matrix/fp8_block/256 tokens/7168 from 16384",
+  "matrix/fp8_block/32 tokens/16384 from 7168",
+  "matrix/fp8_block/32 tokens/2048 from 7168",
+  "matrix/fp8_block/32 tokens/7168 from 16384",
+  "matrix/fp8_block/64 tokens/16384 from 7168",
+  "matrix/fp8_block/64 tokens/2048 from 7168",
+  "matrix/fp8_block/64 tokens/7168 from 16384",
+  "shared experts/128 tokens",
+  "shared experts/16 tokens",
+  "shared experts/256 tokens",
+  "shared experts/32 tokens",
+  "shared experts/64 tokens"
+ ]
+}

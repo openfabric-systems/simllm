@@ -1,0 +1,120 @@
+{
+ "schema": "simllm-published-decode-batch-pictures-v1",
+ "article": "https://www.lmsys.org/blog/2025-05-05-large-scale-ep/",
+ "pictures": "https://www.lmsys.org/images/blog/large_scale_ep/",
+ "read": "after the scored run, by measuring the ends of the bars and the height of the lines in pixels",
+ "profile-decode.png": {
+  "sha256": "2b64a475a4e451d0f0d23fae5a99de58bd70684fdd0cdbfb5dbd03aca0a888ab",
+  "what": "milliseconds of one layer for the 256 tokens of a GPU",
+  "pixel": 0.002,
+  "parts_ms": {
+   "DeepSeek's trace": {
+    "layer": 1.421,
+    "dispatch": 0.171,
+    "combine": 0.071,
+    "experts": 0.241,
+    "attention core": 0.5,
+    "matrix products": 0.289,
+    "other kernels": 0.082,
+    "launch overhead": 0.045
+   },
+   "two batches": {
+    "layer": 1.487,
+    "dispatch": 0.167,
+    "combine": 0.173,
+    "experts": 0.299,
+    "attention core": 0.357,
+    "matrix products": 0.285,
+    "other kernels": 0.134,
+    "launch overhead": 0.051
+   },
+   "two batches, simulated MTP": {
+    "layer": 1.549,
+    "dispatch": 0.163,
+    "combine": 0.084,
+    "experts": 0.299,
+    "attention core": 0.492,
+    "matrix products": 0.297,
+    "other kernels": 0.134,
+    "launch overhead": 0.057
+   }
+  }
+ },
+ "tbo-breakdown-decode.png": {
+  "sha256": "1106506a7d9b2a27272043e91163ba14fea5364b0f0c7ecd5cba3bd3576afe08",
+  "what": "the same in the study of the overlap",
+  "pixel": 0.003,
+  "parts_ms": {
+   "two batches": {
+    "layer": 1.493,
+    "dispatch": 0.175,
+    "combine": 0.193,
+    "experts": 0.298,
+    "attention core": 0.331,
+    "matrix products": 0.284,
+    "other kernels": 0.134,
+    "launch overhead": 0.049
+   },
+   "one batch": {
+    "layer": 1.931,
+    "dispatch": 0.396,
+    "combine": 0.707,
+    "experts": 0.234,
+    "attention core": 0.281,
+    "matrix products": 0.181,
+    "other kernels": 0.093,
+    "launch overhead": 0.028
+   },
+   "one batch of 128 tokens, times two": {
+    "layer": 2.243,
+    "dispatch": 0.404,
+    "combine": 0.737,
+    "experts": 0.298,
+    "attention core": 0.304,
+    "matrix products": 0.296,
+    "other kernels": 0.143,
+    "launch overhead": 0.046
+   }
+  }
+ },
+ "tbo-overall.png": {
+  "sha256": "69addfc4d4a2ac096d66ffc7011c10b9f8c685bcf3b6972215a40dc702364c29",
+  "what": "tokens per second and node by the requests on each GPU. Three bars whose numbers are in the text set the scale",
+  "pixel": 19,
+  "tokens_per_second_and_node": {
+   "two batches": {
+    "256": 22320,
+    "128": 17230,
+    "64": 10350,
+    "32": 5500
+   },
+   "one batch": {
+    "256": 17790,
+    "128": 15030,
+    "64": 11150,
+    "32": 7520
+   }
+  }
+ },
+ "eplb-throughput-vs-imbalance.png": {
+  "sha256": "c2c9d13f3cf7cbb9e52a0ba22cb126936477b24c1e52755301e1865d6e6fde96",
+  "what": "decode step, balancedness of its pass, tokens per second and GPU, for 1,800 tokens of input and 256 requests on each GPU. Steps where one line hides the other are left out",
+  "pixel": [0.0001, 0.3],
+  "steps": [
+   [13, 0.816, 2645], [14, 0.804, 2613], [15, 0.787, 2551], [16, 0.782, 2494], [17, 0.786, 2503],
+   [18, 0.803, 2573], [20, 0.829, 2632], [21, 0.839, 2677], [22, 0.84, 2704], [23, 0.851, 2732],
+   [24, 0.86, 2743], [25, 0.869, 2757], [26, 0.866, 2772], [27, 0.875, 2785], [28, 0.874, 2800],
+   [29, 0.882, 2793], [30, 0.887, 2812], [32, 0.894, 2830], [33, 0.896, 2832], [34, 0.9, 2851],
+   [35, 0.897, 2849], [36, 0.895, 2849], [38, 0.893, 2838], [40, 0.901, 2845], [41, 0.901, 2849],
+   [42, 0.903, 2859], [43, 0.903, 2857], [44, 0.904, 2853], [45, 0.904, 2860], [46, 0.907, 2863],
+   [47, 0.905, 2863], [48, 0.904, 2850], [49, 0.9, 2804], [50, 0.9, 2834], [51, 0.896, 2792],
+   [53, 0.897, 2862], [54, 0.899, 2847], [55, 0.902, 2849], [56, 0.9, 2837], [57, 0.901, 2847],
+   [58, 0.897, 2835], [59, 0.894, 2834], [60, 0.897, 2829], [61, 0.892, 2836], [62, 0.891, 2834],
+   [63, 0.888, 2824], [64, 0.887, 2809], [65, 0.89, 2805], [66, 0.887, 2813], [67, 0.885, 2820],
+   [68, 0.888, 2822], [69, 0.888, 2803], [70, 0.883, 2820], [71, 0.878, 2810], [72, 0.876, 2803],
+   [73, 0.874, 2796], [74, 0.874, 2793], [75, 0.876, 2795], [76, 0.872, 2784], [78, 0.866, 2773],
+   [79, 0.866, 2781], [80, 0.864, 2780], [81, 0.865, 2769], [82, 0.864, 2752], [83, 0.861, 2756],
+   [84, 0.864, 2759], [85, 0.864, 2766], [86, 0.863, 2769], [87, 0.863, 2764], [88, 0.858, 2755]
+  ]
+ }
+}

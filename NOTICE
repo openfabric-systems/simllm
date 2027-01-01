@@ -9,3 +9,8 @@ and aiconfigurator-core 0.11.0. Copyright (c) 2025-2026 NVIDIA CORPORATION &
 AFFILIATES. All rights reserved. Licensed under the Apache License, Version
 2.0. The artifact preserves the upstream notices and carries its own license
 and modified-file statement.
+
+examples/published_decode_batch_v1/rows.json has 92 rows out of seven tables of
+NVIDIA AIConfigurator, at the commit that it names. Copyright (c) 2025-2026
+NVIDIA CORPORATION & AFFILIATES. All rights reserved. Licensed under the Apache
+License, Version 2.0. The times were converted to microseconds.
