@@ -1,9 +1,10 @@
-"""The decode of DeepSeek-V3 on H100 with the exchange between its GPUs.
+"""The decode of DeepSeek-V3 on H100 or H200 with the exchange between its GPUs.
 
 :class:`DecodeWithExchange` prices a pass from operations that were measured one by one: what a
 GPU computes, and the two exchanges of every layer with experts. In the planner it takes the
 place of a :class:`~simllm.deploy.service_coverage.ServiceCoverage`. Its rule was frozen in
-``examples/decode_exchange_overlap_v1`` before most of its rows were read.
+``examples/decode_exchange_overlap_v1`` before most of its rows were read. It is the same for
+both GPUs, and ``examples/h200_decode_exchange_v1`` has what was expected of the rows of H200.
 
 The dispatch takes every token to the GPUs of its eight experts, and the combine brings the
 results back. In one batch a GPU waits for both. With two batches it computes for one of them
@@ -20,7 +21,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import ClassVar
 
-from simllm.calibration.external_decode_rows import H100DecodeRows
+from simllm.calibration.external_decode_rows import DecodeRows, H100DecodeRows, H200DecodeRows
 from simllm.core._wire import _boolean, _integer
 from simllm.deploy.estimator import EvidenceClass, TermEstimate, _sha256
 from simllm.deploy.service_coverage import PassService, ServiceNotCovered
@@ -33,7 +34,6 @@ SPREAD_OF_STEPS, SPREAD_OF_STATISTICS = 0.119, 0.031
 _SPARSE_LAYERS, _DENSE_LAYERS = 58, 3
 _EXPERTS_OF_A_TOKEN = 8
 _BLOCK = 128  # tokens that the experts' kernel computes at once
-_MOST_REQUESTS = 256
 #: Microseconds of DeepSeek's published decode trace and of SGLang's article
 _NORM, _ROUTER, _LAST_SUM = 5.0, 24.0, 5.0
 _DISPATCH_KERNELS, _COMBINE_KERNELS = 30.0, 39.0
@@ -107,18 +107,21 @@ def _overlapped(part: Mapping[str, float]) -> float:
 
 @dataclass(frozen=True)
 class DecodeWithExchange(PassService):
-    """A decode pass on 16, 32, 64 or 72 H100 with the experts spread over them.
+    """A decode pass on 16, 32, 64 or 72 GPUs with the experts spread over them.
 
-    ``two_batches`` splits the requests of a GPU into two halves that overlap. ``nvlink`` says
-    whether messages inside a node of eight GPUs stay off the network. ``spread`` is how far
-    the use of an expert is from what its placement assumed.
+    ``rows`` has the single operations of an H100 or of an H200. ``two_batches`` splits the
+    requests of a GPU into two halves that overlap. ``nvlink`` says whether messages inside a
+    node of eight GPUs stay off the network. ``spread`` is how far the use of an expert is from
+    what its placement assumed.
 
     The pass has no scheduler, no sampling and no multi-token prediction. It answers from 2
-    tokens in a batch to 256 requests on a GPU, and up to twice the longest context that was
-    measured for so many requests. Everywhere else it raises :class:`ServiceNotCovered`.
+    tokens in a batch to the 256 requests with which the attention was measured. Two batches
+    may have twice as many, if the products that run with all of them were measured that far,
+    as on H200. The context may have twice the longest that was measured for so many requests.
+    Everywhere else the pass raises :class:`ServiceNotCovered`.
     """
 
-    rows: H100DecodeRows
+    rows: DecodeRows
     inventory_sha256: str
     two_batches: bool
     nvlink: bool = True
@@ -126,16 +129,21 @@ class DecodeWithExchange(PassService):
 
     phase: ClassVar[str] = "decode"
     parallelism: ClassVar[str] = "expert"
-    device: ClassVar[str] = "h100"
 
     def __post_init__(self) -> None:
-        if not isinstance(self.rows, H100DecodeRows):
-            raise TypeError("decode.rows: expected H100DecodeRows")
+        if not isinstance(self.rows, (H100DecodeRows, H200DecodeRows)):
+            raise TypeError("decode.rows: expected H100DecodeRows or H200DecodeRows")
         _sha256(self.inventory_sha256, "decode.inventory_sha256")
         _boolean(self.two_batches, "decode.two_batches")
         _boolean(self.nvlink, "decode.nvlink")
         if not (isinstance(self.spread, (int, float)) and 0 <= self.spread < 1):
             raise ValueError("decode.spread: expected a number from 0 to less than 1")
+
+    @property
+    def device(self) -> str:
+        """The GPU whose operations these are, as the pools of the planner name it."""
+
+        return self.rows.device
 
     # The parts
 
@@ -209,12 +217,15 @@ class DecodeWithExchange(PassService):
             _integer(value, name, minimum=1)
         if width not in _GROUPS:
             raise ServiceNotCovered(f"width {width} is none of {', '.join(map(str, _GROUPS))}")
-        least = 4 if self.two_batches else 2
-        if not least <= batch <= _MOST_REQUESTS:
-            raise ServiceNotCovered(f"batch {batch} is outside {least} to {_MOST_REQUESTS}")
+        least, batches = (4, 2) if self.two_batches else (2, 1)
+        together = max(self.rows.attention)
+        # All requests run together only in the products of the other layers and the vocabulary.
+        most = min(batches * together, *map(max, self.rows.products.values()))
+        if not least <= batch <= most:
+            raise ServiceNotCovered(f"batch {batch} is outside {least} to {most}")
         if self.two_batches and batch % 2:
             raise ServiceNotCovered(f"batch {batch} does not split into two equal batches")
-        measured = min(n for n in self.rows.attention if n >= batch)
+        measured = min((n for n in self.rows.attention if n >= batch), default=together)
         longest = 2 * max(self.rows.attention[measured])
         if length > longest:
             raise ServiceNotCovered(
