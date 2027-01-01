@@ -247,6 +247,7 @@ class DecodeWithExchange(PassService):
     def term(self, width: int, batch: int, length: int) -> TermEstimate:
         """The pass as the planner's duration, with its evidence and source."""
 
+        shared = "; the source has the same exchange for H100" if self.device == "h200" else ""
         return TermEstimate(
             duration_ps=round(self.pass_us(width, batch, length) * 1e6),
             evidence=EvidenceClass.MEASURED_EXTERNAL,
@@ -255,7 +256,7 @@ class DecodeWithExchange(PassService):
                 f"batch {batch}, length {length} as the sum of its operations, with the exchange; "
                 f"{'two batches that overlap' if self.two_batches else 'one batch'}; "
                 f"{'NVLink inside a node' if self.nvlink else 'every message over the network'}; "
-                f"spread of the experts {self.spread}"
+                f"spread of the experts {self.spread}{shared}"
             ),
         )
 

@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 H100_DECODE_ROWS_SCHEMA = "simllm-h100-decode-rows-v1"
 H100_DECODE_ROWS_SHA256 = "cda7740c21e5e687c7737b1b97b7ea231ea23e9f383b7fa445b34dcc34ecb0e7"
 H200_DECODE_ROWS_SCHEMA = "simllm-h200-decode-rows-v1"
+H200_DECODE_ROWS_SHA256 = "aac16db5481c696b8113864aabdb703b049b8f640e18446512b59a077af8c0f5"
 
 _Rows = TypeVar("_Rows", bound="DecodeRows")
 
@@ -110,17 +111,32 @@ class H100DecodeRows(DecodeRows):
 
 
 class H200DecodeRows(DecodeRows):
-    """The rows of H200. Its products go on to 512 tokens, and those of H100 end at 256."""
+    """The rows of H200. Its products go on to 512 tokens, and those of H100 end at 256.
+
+    The source has the same exchange for both GPUs, to the last digit. So these times are no
+    measurement of H200, and a decode relies on the network to be as fast there as with H100.
+    ``examples/h200_decode_exchange_v1`` says how far off that may be.
+    """
 
     device: ClassVar[str] = "h200"
     schema: ClassVar[str] = H200_DECODE_ROWS_SCHEMA
 
 
+def _folder(sha256: str) -> Path:
+    root = Path(__file__).resolve().parents[2]
+    return root / "offline/calibration/external-databases" / sha256
+
+
 def default_h100_decode_rows_dir() -> Path:
     """The folder with the rows of H100 in this repository."""
 
-    root = Path(__file__).resolve().parents[2]
-    return root / "offline/calibration/external-databases" / H100_DECODE_ROWS_SHA256
+    return _folder(H100_DECODE_ROWS_SHA256)
+
+
+def default_h200_decode_rows_dir() -> Path:
+    """The folder with the rows of H200 in this repository."""
+
+    return _folder(H200_DECODE_ROWS_SHA256)
 
 
 def _load(kind: type[_Rows], path: Path) -> _Rows:
@@ -140,20 +156,22 @@ def load_h100_decode_rows(folder: str | os.PathLike[str] | None = None) -> H100D
     return _load(H100DecodeRows, default_h100_decode_rows_dir() if folder is None else Path(folder))
 
 
-def load_h200_decode_rows(folder: str | os.PathLike[str]) -> H200DecodeRows:
-    """Read the rows of H200 in a folder whose name is the SHA-256 of their file."""
+def load_h200_decode_rows(folder: str | os.PathLike[str] | None = None) -> H200DecodeRows:
+    """Read the rows of H200 in this repository, or in another folder with such a name."""
 
-    return _load(H200DecodeRows, Path(folder))
+    return _load(H200DecodeRows, default_h200_decode_rows_dir() if folder is None else Path(folder))
 
 
 __all__ = [
     "H100_DECODE_ROWS_SCHEMA",
     "H100_DECODE_ROWS_SHA256",
     "H200_DECODE_ROWS_SCHEMA",
+    "H200_DECODE_ROWS_SHA256",
     "DecodeRows",
     "H100DecodeRows",
     "H200DecodeRows",
     "default_h100_decode_rows_dir",
+    "default_h200_decode_rows_dir",
     "load_h100_decode_rows",
     "load_h200_decode_rows",
 ]

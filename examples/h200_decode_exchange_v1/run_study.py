@@ -1,10 +1,10 @@
 """Score the decode with its exchange on H200 (DEPLOY-30).
 
-    python run_study.py --rows FOLDER --output-root DIR [--check]
+    python run_study.py --output-root DIR [--check] [--rows FOLDER]
 
-FOLDER is what read_gpu_rows.py wrote for the H200. A run takes about a minute and a half, and it
-needs this repository with its history and a clean tree. Most of that time is the study of the
-decode on H100, which has to repeat (`L4`).
+The rows are those of this repository, or FOLDER is what read_gpu_rows.py wrote for the H200. A
+run takes about a minute and a half, and it needs this repository with its history and a clean
+tree. Most of that time is the study of the decode on H100, which has to repeat (`L4`).
 
 ``--check`` runs everything again and compares with the tracked `results.json`, except for
 ``provenance``.
@@ -52,6 +52,7 @@ from examples.vllm_adapter_completeness_v1.run_study import (
 from simllm.calibration.external_db import ExternalOperationDatabase, default_artifact_dir
 from simllm.calibration.external_decode_rows import (
     DecodeRows,
+    default_h200_decode_rows_dir,
     load_h100_decode_rows,
     load_h200_decode_rows,
 )
@@ -590,7 +591,7 @@ def judged(groups: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--rows", type=Path, required=True, help="what read_gpu_rows.py wrote")
+    parser.add_argument("--rows", type=Path, default=default_h200_decode_rows_dir())
     parser.add_argument("--output-root", type=Path, required=True, help="a new folder outside")
     parser.add_argument("--check", action="store_true", help="compare with results.json")
     arguments = parser.parse_args()

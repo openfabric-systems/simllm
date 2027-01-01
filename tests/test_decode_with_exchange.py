@@ -23,6 +23,7 @@ from simllm.calibration.external_decode_rows import (
     H100_DECODE_ROWS_SCHEMA,
     H100_DECODE_ROWS_SHA256,
     H200_DECODE_ROWS_SCHEMA,
+    H200_DECODE_ROWS_SHA256,
     DecodeRows,
     H100DecodeRows,
     H200DecodeRows,
@@ -340,6 +341,9 @@ def test_the_gpu_of_the_rows_reaches_the_time_between_two_tokens() -> None:
         }
         assert steps["h200"] == round(1e6 * _decode(two, H200_TABLE).pass_us(64, batch, 2048))
         assert steps["h200"] != steps["h100"] == round(1e6 * _decode(two).pass_us(64, batch, 2048))
+    # an exchange that was not measured on the GPU is named with every answer
+    sources = [_decode(rows=rows).term(64, 64, 2048).source for rows in (TABLE, H200_TABLE)]
+    assert ["the source has the same exchange for H100" in one for one in sources] == [False, True]
 
 
 def test_where_it_has_no_answer_the_planner_does_what_it_does_without() -> None:
@@ -447,6 +451,15 @@ def test_the_rows_of_this_repository_are_the_default() -> None:
         for two in (False, True)
     ]
     assert found == pytest.approx([18825, 23527], abs=1)
+
+    rows = load_h200_decode_rows()
+    assert rows.sha256 == H200_DECODE_ROWS_SHA256 and "h200_sxm" in rows.source
+    # the best passes of 16 and of 64 GPUs within 100 ms, as the page of the study has them
+    found = [
+        batch * 1e6 / _decode(True, rows).pass_us(width, batch, 2048)
+        for width, batch in ((16, 448), (64, 336))
+    ]
+    assert found == pytest.approx([4626, 3448], abs=1)
 
 
 def test_the_rows_are_in_order_and_positive() -> None:
