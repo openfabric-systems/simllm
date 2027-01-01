@@ -1,6 +1,7 @@
 """The rule for the two published decode runs, its second calculation and its reader.
 
-Everything here runs on made-up rows. The study has the measured ones in `rows.json`.
+They are tested on made-up rows. The last part holds the scored run as it ended: both anchors
+missed, and that may not turn into a pass. It also works out again what the page says.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import random
 import sys
 from functools import cache
 from pathlib import Path
+from statistics import fmean
 from types import ModuleType
 
 import pytest
@@ -295,3 +297,152 @@ def test_a_score_turns_at_its_registered_limit(path, inside, outside, name):
             place = place[step]
         place[path[-1]] = value
         assert (name not in missed(predictions)) is holds
+
+
+# The scored run and its page
+
+RESULTS = json.loads((STUDY / "results.json").read_text(encoding="utf-8"))
+TABLE = json.loads((STUDY / "rows.json").read_text(encoding="utf-8"))
+LINES = (STUDY / "RESULTS.md").read_text(encoding="utf-8").splitlines()
+PAGE = " ".join(" ".join(LINES).split())
+
+
+def test_the_tracked_rows_give_the_tracked_answers():
+    run_study, rows = study("run_study"), TABLE["rows_us"]
+    assert sorted(rows) == ROWS
+    assert TABLE["files_sha256"] == {
+        name: file["sha256"] for name, file in EXPECTED["tables"]["files"].items()
+    }
+    found = study("rule").predictions(rows.__getitem__)
+    assert json.loads(json.dumps(run_study.rounded(found, 3))) == RESULTS["predictions"]
+    for group, scores in run_study.scores(found).items():
+        assert json.loads(json.dumps(scores)) == RESULTS[group]
+    del found["parts_us"]
+    assert run_study.largest_difference(found, run_study.second_predictions(rows)) < 1e-9
+
+
+def test_the_scored_run_stays_as_it_ended():
+    groups = ("fatal_guards", "anchors", "overlap", "controls")
+    assert {
+        name for group in groups for name, one in RESULTS[group].items() if not one["passed"]
+    } == {"P1", "P2"}
+    assert RESULTS["status"] == "FAIL" and RESULTS["both_anchors_hold"] is False
+    assert RESULTS["summary"] == {
+        "fatal_guards": "4/4", "anchors": "0/2", "overlap": "5/5", "controls": "2/2"
+    }
+    for share in RESULTS["summary"].values():
+        assert f"`{share}`" in PAGE
+    assert set(RESULTS["fatal_guards"]["G4"]["checks"]) == {
+        "checks of the rule", "the answer with public numbers", "loads"
+    }
+
+
+def test_the_page_names_the_files_and_commits_of_the_scored_run():
+    frozen = study("run_study").FREEZE_LF_SHA256
+    for name in ("rule.py", "expectations.json", "expectations.md"):
+        assert frozen[name] in PAGE
+    tracked = (STUDY / "results.json").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(tracked).hexdigest() in PAGE
+    assert RESULTS["fatal_guards"]["G1"]["freeze_commit"] in PAGE
+    assert RESULTS["provenance"]["commit"] in PAGE
+
+
+def test_the_page_shows_the_scores():
+    for name in ("P1", "P2"):
+        one = RESULTS["anchors"][name]
+        (line,) = (line for line in LINES if line.startswith(f"| `{name}`"))
+        assert f"| {one['found']:,.0f} | {one['published']:,} |" in line
+        assert f"| {one['error_percent']:+.1f} % |" in line
+        assert line.endswith("| failed |")
+    for name in ("S1", "S2", "S4"):
+        one = RESULTS["overlap"][name]
+        (line,) = (line for line in LINES if line.startswith(f"| `{name}`"))
+        assert f"| {one['found']:+.1f} % |" in line
+        assert f"| {one['error_points']:+.1f} points |" in line and line.endswith("| passed |")
+    made = {"the rule": RESULTS["predictions"]["anchors"]}
+    made |= RESULTS["predictions"]["other_assumptions"]
+    for name, anchors in made.items():
+        found = (
+            f"{speed:,.0f} | {100 * (speed / published - 1):+.1f} %"
+            for speed, published in (
+                (anchors[f"{run}, two batches"]["tokens_per_second_and_node"], published)
+                for run, published in (("standard", 22282), ("simulated MTP", 17373))
+            )
+        )
+        assert f"| {name.split(', as')[0]} | {' | '.join(found)} |" in LINES
+
+
+def test_the_page_shows_what_was_found_after_the_run():
+    after = study("after_the_run")
+    times = [after.where_the_time_is()[run] for run in ("standard", "simulated MTP")]
+    for label, key, sign in (
+        ("the rule", "rule", ""),
+        ("the load of the busiest GPU", "load of the busiest GPU", "+"),
+        ("the rest of the 58 layers", "rest of the 58 layers", "+"),
+        ("outside of them", "outside them", "+"),
+        ("published", "run", ""),
+    ):
+        assert f"| {label} | " + " | ".join(f"{t[key]:{sign}.1f}" for t in times) + " |" in LINES
+    shown = [balancedness for _, balancedness, _ in after.STEPS]
+    order = ("dispatch", "combine", "experts", "everything else", "layer")
+    frozen, loaded = after.layers(), after.layers(fmean(shown))
+    for name in frozen:
+        for start, one in (
+            (f"| {name} | run |", frozen[name]["run"]),
+            ("| | rule |", frozen[name]["rule"]),
+            ("| | rule, load of the run |", loaded[name]["rule"]),
+        ):
+            assert f"{start} " + " | ".join(f"{one[part]:.3f}" for part in order) + " |" in LINES
+    for tokens, one in after.batches().items():
+        cells = [str(tokens)]
+        for form, error in one["error_percent"].items():
+            cells += [f"{one['run'][form]:,}", f"{one['rule'][form]:,.0f}", f"{error:+.1f} %"]
+        cells += [f"{one['gain_percent'][which]:+.1f} %" for which in ("run", "rule")]
+        assert f"| {' | '.join(cells)} |" in LINES
+
+
+def test_the_sentences_about_the_load_and_the_flagship():
+    after = study("after_the_run")
+    shown = [balancedness for _, balancedness, _ in after.STEPS]
+    fast = [100 * (one["rule"] / one["run"] - 1) for one in after.steps()]
+    assert (
+        f"between {min(shown):.2f} and {max(shown):.2f}. Its mean is {fmean(shown):.3f}." in PAGE
+    )
+    assert (
+        f"between {min(fast):.1f} and {max(fast):.1f} percent too fast in each of the {len(fast)} "
+        f"steps that can be read, and {fmean(fast):.1f} percent in the mean."
+    ) in PAGE
+    both, _ = after.busiest(fmean(shown))
+    chance = study("rule").BUSIEST[256]
+    assert f"In the run it had {100 * (both - 1):.0f} percent more to do than the mean." in PAGE
+    assert f"statistics and chance explain only {100 * (chance - 1):.0f}." in PAGE
+    # the picture's number for the frozen load: three of the 61 layers have no experts
+    assert f"The rule has {(58 / chance + 3) / 61:.2f} for the same number" in PAGE
+    flagship = after.flagship()
+    assert (
+        f"it shows {flagship['run']:,} tokens per second and node. The flagship has "
+        f"{flagship['flagship']:,.0f}, which is {flagship['error_percent']:.0f} percent too much."
+    ) in PAGE
+    assert (
+        f"it would have {flagship['flagship with the exchange of the tables']:,.0f}, which is "
+        f"{-flagship['error_percent_with_it']:.1f} percent too little."
+    ) in PAGE
+    core64 = STUDY.parent / "deployment_curve_v1" / "core64_shape_result.json"
+    record = json.loads(core64.read_text(encoding="utf-8"))["calibration_only"]
+    assert float(record["final_prediction_tokens_per_second_per_node"]) == after.FLAGSHIP
+
+
+def test_the_pictures_agree_with_the_numbers_in_the_text():
+    after = study("after_the_run")
+    two, one = (after.SPEED[form] for form in ("two batches", "one batch"))
+    assert two["256"] == pytest.approx(22310, abs=20)
+    assert 100 * (two["256"] / one["256"] - 1) == pytest.approx(25.5, abs=0.2)
+    assert 100 * (two["32"] / one["32"] - 1) == pytest.approx(-27, abs=0.5)
+    # the case study is the published run: its steps have the same throughput in the mean
+    assert 8 * fmean(speed for _, _, speed in after.STEPS) == pytest.approx(22282, rel=0.001)
+    for picture in (after.PROFILE, after.ABLATION):
+        for shown in picture.values():
+            parts = sum(shown.values()) - shown["layer"]
+            assert 0.98 * shown["layer"] < parts < shown["layer"]
+    # DeepSeek's layer is the one of its trace, with both batches
+    assert after.PROFILE["DeepSeek's trace"]["layer"] == pytest.approx(2 * 0.711, abs=0.002)
