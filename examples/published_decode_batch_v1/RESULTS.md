@@ -69,7 +69,7 @@ exchange counts only as long as the GPU works for it or waits:
 
 | | | dispatch | combine | experts | everything else | layer |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| two batches of 128 | run | 0.171 | 0.183 | 0.298 | 0.837 | 1.490 |
+| two batches of 128 | run | 0.171 | 0.183 | 0.298 | 0.838 | 1.490 |
 | | rule | 0.199 | 0.209 | 0.267 | 0.693 | 1.369 |
 | | rule, load of the run | 0.225 | 0.253 | 0.280 | 0.693 | 1.451 |
 | one batch of 256 | run | 0.396 | 0.707 | 0.234 | 0.594 | 1.931 |

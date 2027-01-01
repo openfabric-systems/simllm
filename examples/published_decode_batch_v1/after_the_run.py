@@ -101,7 +101,9 @@ def seen(one: dict[str, float]) -> dict[str, float]:
     """A layer of a picture in the same five numbers."""
 
     kept = {name: one[name] for name in ("layer", "dispatch", "combine", "experts")}
-    return {**kept, "everything else": 2 * one["layer"] - sum(kept.values())}
+    # fsum, because sum() adds in another way from Python 3.12 on, and a mean here ends in a 5
+    less = (-one[name] for name in ("dispatch", "combine", "experts"))
+    return {**kept, "everything else": math.fsum((one["layer"], *less))}
 
 
 def layers(balancedness: float | None = None) -> dict:
