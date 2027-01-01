@@ -52,7 +52,7 @@ this note stands beside it.
 ## What it means for the open gap
 
 The flagship predicts 9,545 tokens per second and node for the standard decode, 57 percent
-less than the published 22,282. CORE-65 and CORE-66 look for what is missing. But the
+less than the published 22,282. CORE-65 and CORE-66 were to find what is missing. But the
 prediction has 32 requests on each GPU where the published run had 256, and the batch alone
 can make such a difference. The public tables of the H200 have both. 64 GPUs with 32
 requests of 2,049 tokens on each come to 9,957 tokens per second and node, and with 256
@@ -71,3 +71,10 @@ percent more than the published run, and its limit was 10. For 32 requests the p
 the blog has a number as well: 7,520 tokens per second and node, and 5,500 with the overlap
 of two batches. So at its own batch the flagship is 27 percent too fast, and not 57 percent
 too slow. Its decode has no exchange between the GPUs.
+
+The planner has a decode with this exchange now, and with the overlap of two batches
+([the study of CORE-65](../../examples/decode_exchange_overlap_v1/RESULTS.md)). It also has
+the uneven load of the steps that the blog shows. For 32 requests in one batch it gives
+8,020 tokens per second and node, 7 percent more than the blog. For 256 in two batches it
+gives 23,527, and that is 5 percent more. The published results of the flagship stay as they
+are.

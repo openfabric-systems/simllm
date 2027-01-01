@@ -1483,6 +1483,18 @@ tokens/s/node without the overlap. The flagship's 9,544.657796 are 27 percent
 more than that. Its decode has no exchange, and with the one of these tables it
 would be 8.5 percent below.
 
+[The decode with its exchange](../../examples/decode_exchange_overlap_v1/RESULTS.md)
+completes CORE-65, with the target that the maintainer set on 2027-01-01. The planner
+prices a decode of DeepSeek-V3 on two, four, eight and nine nodes of H100 with the
+dispatch and the combine of every layer with experts, in one batch or in two that
+overlap. The rule was frozen with its predictions before 205 of its 277 measured times
+were read. The study is a FAIL as frozen, because most groups of these times were not
+predicted as well as registered. The guards, the library and the published run hold,
+and the frozen page asks for these. The run is met between 1 percent below and 14
+percent above over its eleven batches. With 256 requests on each GPU two batches gain
+24 to 28 percent on 32 to 72 GPUs and nothing on 16. With 64 or fewer they lose
+everywhere. The flagship and its published results stay as they are.
+
 The [CORE-66 feasible-capture result](../../examples/deployment_curve_v1/core66_capture_result.md)
 records no hardware submission. The registered 72-rank cell is impossible on
 the project's three four-GPU GH200 nodes, and the frozen EP12 replacement was
@@ -1552,24 +1564,22 @@ The -57.164268 percent compare 32 requests on each GPU with a published run that
 had 256, so they are not the gap to explain. The study of CORE-72 has the gaps at
 equal batches. Its freeze said beforehand what follows if it fails: CORE-65 and
 CORE-66 stay open, and the gap is the one at 256 requests. After that result the
-maintainer gave CORE-65 the target that it has now: the exchange and the overlap,
-which the flagship's decode lacks. CORE-66 keeps its own.
+maintainer gave CORE-65 another target, the exchange and the overlap, which the
+flagship's decode lacks. It is done. CORE-66 keeps its own target, and CORE-73 has
+the gap at 256 requests.
 
 ### Precision
 
-- CORE-65 (Precision; P0; L): give the decode of the planner the exchange between the
-  GPUs and the overlap of two batches, from public H100 tables and without hardware. The
-  maintainer set this target on 2027-01-01. Before that the task looked for the -57.164268
-  percent of the flagship, which compare 32 requests on each GPU with 256. Acceptance: a
-  decode step of DeepSeek-V3 on two, four, eight and nine nodes of H100 has the dispatch
-  and the combine of every layer with experts, at the tokens of the busiest GPU. With two
-  batches each of them takes the longer of its own time and the work below it.
-  `estimate_covered_decode_step` and `scan_covered` price the time between two tokens with
-  it, and without it every answer of the planner stays the same. The rule and what it
-  should give are frozen before any row is read that the study of CORE-72 did not publish,
-  and the result is published whatever it says. The published run is compared at each of
-  its batches, and nothing is fitted to it. Every earlier artifact stays as it is. The
-  held-out MTP value, the fifth scored run, other models and other GPUs are out of scope.
+- CORE-73 (Precision; P1; M): explain what is left of the published decode of
+  DeepSeek-V3 on 72 H100. `DecodeWithExchange` has the exchange, the overlap of two
+  batches and the uneven load of the steps. With 256 requests on each GPU it has 87.0 ms
+  between two tokens and the run 91.8. Over the eleven batches of the article it is
+  between 1.0 percent too slow and 14.2 too fast. The pictures of the article put 2.2 ms
+  of the 256 requests into the layers and 2.5 ms between two passes. Acceptance: the
+  kernels between the measured operations, the scheduler and the sampling get their times
+  from a public source or a measurement, and not from the eleven throughputs. The new rule
+  is frozen before it is compared, and it meets each of them within 5 percent. Without the
+  new terms every answer stays the same.
 
 - CORE-66 (Precision; P0; L): obtain the exact SGLang EP72 physical capture
   that CORE-65 found missing. Run the pinned DeepSeek-V3 standard-decode
