@@ -17,9 +17,13 @@ from examples.sglang_live_host_step_v1.run_study import (
     check_only,
 )
 from simllm.adapters.sglang.host import select_sglang_host_model
-from simllm.adapters.sglang.worker import _validate_host_model_selection
+from simllm.adapters.sglang.worker import (
+    SimTpModelWorker,
+    SimWorkerConfig,
+    _validate_host_model_selection,
+)
 from simllm.backends import HtsimStepSink, HtsimStepSinkConfig
-from simllm.compute import GPU_ENVELOPES, ModelDims, estimate_step_latency_ps
+from simllm.compute import GPU_ENVELOPES, ModelDims
 from simllm.core import (
     RequestPhase,
     ScheduledRequest,
@@ -66,46 +70,28 @@ def _prefill_batch4_record() -> StepRecord:
     )
 
 
-def _settle_like_worker(worker: SimpleNamespace, record: StepRecord, num_sampled: int) -> StepResult:
-    """Exercise SimTpModelWorker._settle's exact body when SGLang is absent in CI."""
-    from simllm.adapters.sglang import worker as worker_mod
+def _worker(selection, step_sink) -> SimpleNamespace:
+    """What the settlement reads from a worker, with the options at their defaults."""
+    config = SimWorkerConfig()
+    return SimpleNamespace(
+        dims=DIMS,
+        compute_provider=selection.provider,
+        sim_gpu=selection.gpu,
+        host_model=selection.host_model,
+        step_sink=step_sink,
+        step_records=[],
+        step_results=[],
+        clock=VirtualClock(),
+        sim_config=config,
+        require_tp_shard_match=config.require_tp_shard_match,
+        _layer_kv=None,
+        _record_stream=None,
+    )
 
-    if worker_mod.sglang_is_available():
-        return worker_mod.SimTpModelWorker._settle(worker, record, num_sampled)  # type: ignore[arg-type]
 
-    # When SGLang is not installed, verify the source AST/contract via the real
-    # HtsimStepSink + _validate_host_model_selection helpers.
-    _validate_host_model_selection(worker.host_model, worker.sim_gpu, worker.step_sink)
-    result = worker.step_sink(record) if worker.step_sink is not None else None
-    if result is None:
-        if not worker.host_model.is_ideal and worker.step_sink is not None:
-            fallback = getattr(worker.step_sink, "noncollective_step_latency_ps", None)
-            if not callable(fallback):
-                raise RuntimeError(
-                    "a nonideal step sink that returns None must implement "
-                    "noncollective_step_latency_ps"
-                )
-            latency_ps = fallback(record)
-        else:
-            latency_ps = estimate_step_latency_ps(
-                worker.dims,
-                record,
-                num_sampled,
-                worker.compute_provider,
-                worker.sim_gpu,
-                worker.host_model,
-            )
-            if worker.host_model.is_calibrated:
-                latency_ps = ((latency_ps + 999) // 1000) * 1000
-        result = StepResult(
-            step_index=record.step_index,
-            step_latency_ps=latency_ps,
-            completed_at_ps=worker.clock.now_ps + latency_ps,
-        )
-    worker.step_records.append(record)
-    worker.step_results.append(result)
-    worker.clock.advance_to(max(result.completed_at_ps, worker.clock.now_ps))
-    return result
+def _settle(worker: SimpleNamespace, record: StepRecord, num_sampled: int) -> StepResult:
+    """The worker's own settlement. It needs no SGLang, so CI runs the same code."""
+    return SimTpModelWorker._settle(worker, record, num_sampled)  # type: ignore[arg-type]
 
 
 def test_check_only_rederives_every_frozen_literal() -> None:
@@ -176,19 +162,7 @@ def test_single_rank_sink_and_nosink_settlement_agree_and_preserve_ideal(
         )
     )
     for step_sink in (ideal_sink, None):
-        worker = SimpleNamespace(
-            dims=DIMS,
-            compute_provider=ideal.provider,
-            sim_gpu=ideal.gpu,
-            host_model=ideal.host_model,
-            step_sink=step_sink,
-            step_records=[],
-            step_results=[],
-            _record_stream=None,
-            clock=VirtualClock(),
-            sim_config=SimpleNamespace(mode="virtual"),
-        )
-        res = _settle_like_worker(worker, record, 4)
+        res = _settle(_worker(ideal, step_sink), record, 4)
         assert res.step_latency_ps == 99_147_702
 
     # Calibrated profiles enclose identically across single-rank sink and sink-free
@@ -210,19 +184,7 @@ def test_single_rank_sink_and_nosink_settlement_agree_and_preserve_ideal(
             )
         )
         for step_sink in (sink, None):
-            worker = SimpleNamespace(
-                dims=DIMS,
-                compute_provider=sel.provider,
-                sim_gpu=sel.gpu,
-                host_model=sel.host_model,
-                step_sink=step_sink,
-                step_records=[],
-                step_results=[],
-                _record_stream=None,
-                clock=VirtualClock(),
-                sim_config=SimpleNamespace(mode="virtual"),
-            )
-            res = _settle_like_worker(worker, record, 4)
+            res = _settle(_worker(sel, step_sink), record, 4)
             assert res.step_latency_ps == expected_ps
 
 
@@ -258,17 +220,5 @@ def test_nonideal_settlement_refuses_mismatched_or_incomplete_sinks(
         def __call__(self, _record: StepRecord) -> None:
             return None
 
-    worker = SimpleNamespace(
-        dims=DIMS,
-        compute_provider=g440.provider,
-        sim_gpu=g440.gpu,
-        host_model=g440.host_model,
-        step_sink=_IncompleteSink(),
-        step_records=[],
-        step_results=[],
-        _record_stream=None,
-        clock=VirtualClock(),
-        sim_config=SimpleNamespace(mode="virtual"),
-    )
     with pytest.raises(RuntimeError, match="noncollective_step_latency_ps"):
-        _settle_like_worker(worker, record, 4)
+        _settle(_worker(g440, _IncompleteSink()), record, 4)
