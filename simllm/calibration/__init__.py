@@ -50,6 +50,8 @@ __all__ = [
     "ModelKernelInventory",
     "OfflineKernelSimulator",
     "OperationServiceResolver",
+    "PartRow",
+    "PassPart",
     "RootKind",
     "RootResolutionError",
     "RootSelection",
@@ -60,9 +62,11 @@ __all__ = [
     "compile_pool_local_batch_service_provider",
     "compile_profile_table",
     "compile_session_profile_provider",
+    "deepseek_v3_h200_parts",
     "external_artifact_licensing_findings",
     "import_external_database",
     "interpolate_batch_service_ps",
+    "qwen3_32b_h200_prefill_parts",
     "record_concurrent_replay",
     "resolve_registry_root",
     "resolve_suite_root",
@@ -77,6 +81,22 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "PartRow": (
+        "simllm.calibration.external_pass_parts",
+        "PartRow",
+    ),
+    "PassPart": (
+        "simllm.calibration.external_pass_parts",
+        "PassPart",
+    ),
+    "deepseek_v3_h200_parts": (
+        "simllm.calibration.external_pass_parts",
+        "deepseek_v3_h200_parts",
+    ),
+    "qwen3_32b_h200_prefill_parts": (
+        "simllm.calibration.external_pass_parts",
+        "qwen3_32b_h200_prefill_parts",
+    ),
     "GPU_CONCURRENT_INPUT_SCHEMA": (
         "simllm.compute.concurrent_records",
         "GPU_CONCURRENT_INPUT_SCHEMA",

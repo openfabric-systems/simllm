@@ -1,0 +1,1104 @@
+{
+  "calibration_claim": false,
+  "controls": {
+    "C1": {
+      "checks": {
+        "the limit refuses it": true
+      },
+      "passed": true,
+      "passes": 513,
+      "share_percent": 28.65,
+      "within_15_percent": 147
+    },
+    "C2": {
+      "checks": {
+        "the limit refuses it": true
+      },
+      "passed": true,
+      "passes": 360,
+      "share_percent": 34.72,
+      "within_15_percent": 125
+    }
+  },
+  "families": {
+    "F1": {
+      "checks": {
+        "rows": true,
+        "within 15 percent": false,
+        "within 5 percent": false
+      },
+      "largest_error_percent": 43.78,
+      "passed": false,
+      "rows": 168,
+      "within_15_percent": 154,
+      "within_5_percent": 89
+    },
+    "F2": {
+      "checks": {
+        "half of them within 3": true,
+        "passes": true,
+        "within 10 percent": true
+      },
+      "largest_error_percent": 5.84,
+      "median_error_percent": 0.73,
+      "passed": true,
+      "passes": 46
+    },
+    "H1": {
+      "checks": {
+        "enough passes": true
+      },
+      "largest_error_percent": 16.06,
+      "median_error_percent": 3.67,
+      "passed": true,
+      "passes": 484,
+      "share_percent": 99.59,
+      "within_15_percent": 482
+    },
+    "H2": {
+      "checks": {
+        "enough passes": false
+      },
+      "largest_error_percent": 36.79,
+      "median_error_percent": 4.21,
+      "passed": false,
+      "passes": 484,
+      "share_percent": 86.16,
+      "within_15_percent": 417
+    },
+    "H3": {
+      "checks": {
+        "enough passes": true
+      },
+      "largest_error_percent": 14.69,
+      "median_error_percent": 2.75,
+      "passed": true,
+      "passes": 70,
+      "share_percent": 100.0,
+      "within_15_percent": 70
+    },
+    "H4": {
+      "checks": {
+        "enough passes": true
+      },
+      "largest_error_percent": 13.67,
+      "median_error_percent": 2.79,
+      "passed": true,
+      "passes": 88,
+      "share_percent": 100.0,
+      "within_15_percent": 88
+    },
+    "H5": {
+      "checks": {
+        "enough passes": false
+      },
+      "passed": false,
+      "passes": 709,
+      "too_long": 558
+    },
+    "H6": {
+      "checks": {
+        "enough passes": false
+      },
+      "passed": false,
+      "passes": 1126,
+      "share_percent": 67.23,
+      "within_5_points": 757
+    },
+    "H7": {
+      "beyond_15_percent": {
+        "deepseek-decode": [
+          [
+            32,
+            64,
+            2049,
+            15.87
+          ],
+          [
+            64,
+            16,
+            8193,
+            16.06
+          ]
+        ],
+        "deepseek-decode-skewed": [
+          [
+            2,
+            16,
+            257,
+            18.08
+          ],
+          [
+            2,
+            16,
+            513,
+            18.14
+          ],
+          [
+            2,
+            16,
+            1025,
+            18.29
+          ],
+          [
+            2,
+            16,
+            2049,
+            18.34
+          ],
+          [
+            2,
+            16,
+            4097,
+            18.14
+          ],
+          [
+            2,
+            16,
+            8193,
+            19.12
+          ],
+          [
+            2,
+            16,
+            16385,
+            17.2
+          ],
+          [
+            2,
+            16,
+            32769,
+            17.51
+          ],
+          [
+            8,
+            4,
+            257,
+            19.08
+          ],
+          [
+            8,
+            4,
+            513,
+            18.75
+          ],
+          [
+            8,
+            4,
+            1025,
+            18.71
+          ],
+          [
+            8,
+            4,
+            2049,
+            18.43
+          ],
+          [
+            8,
+            4,
+            4097,
+            18.13
+          ],
+          [
+            8,
+            4,
+            8193,
+            18.45
+          ],
+          [
+            8,
+            4,
+            16385,
+            18.46
+          ],
+          [
+            8,
+            4,
+            32769,
+            19.91
+          ],
+          [
+            8,
+            4,
+            65537,
+            17.28
+          ],
+          [
+            16,
+            1,
+            257,
+            22.16
+          ],
+          [
+            16,
+            1,
+            513,
+            22.04
+          ],
+          [
+            16,
+            1,
+            1025,
+            22.12
+          ],
+          [
+            16,
+            1,
+            2049,
+            22.19
+          ],
+          [
+            16,
+            1,
+            4097,
+            21.64
+          ],
+          [
+            16,
+            1,
+            8193,
+            22.41
+          ],
+          [
+            16,
+            1,
+            16385,
+            21.13
+          ],
+          [
+            16,
+            1,
+            32769,
+            21.81
+          ],
+          [
+            16,
+            1,
+            65537,
+            19.73
+          ],
+          [
+            16,
+            64,
+            2049,
+            15.76
+          ],
+          [
+            16,
+            256,
+            257,
+            -19.6
+          ],
+          [
+            16,
+            256,
+            513,
+            -18.63
+          ],
+          [
+            16,
+            256,
+            1025,
+            -18.61
+          ],
+          [
+            16,
+            256,
+            2049,
+            -15.78
+          ],
+          [
+            16,
+            256,
+            4097,
+            -15.4
+          ],
+          [
+            32,
+            16,
+            257,
+            15.07
+          ],
+          [
+            32,
+            16,
+            513,
+            15.22
+          ],
+          [
+            32,
+            16,
+            1025,
+            15.57
+          ],
+          [
+            32,
+            16,
+            2049,
+            15.76
+          ],
+          [
+            32,
+            16,
+            4097,
+            15.41
+          ],
+          [
+            32,
+            16,
+            8193,
+            17.57
+          ],
+          [
+            32,
+            16,
+            32769,
+            15.24
+          ],
+          [
+            32,
+            64,
+            257,
+            36.04
+          ],
+          [
+            32,
+            64,
+            513,
+            36.79
+          ],
+          [
+            32,
+            64,
+            1025,
+            35.89
+          ],
+          [
+            32,
+            64,
+            2049,
+            36.52
+          ],
+          [
+            32,
+            64,
+            4097,
+            32.14
+          ],
+          [
+            32,
+            64,
+            8193,
+            30.47
+          ],
+          [
+            32,
+            64,
+            16385,
+            20.44
+          ],
+          [
+            32,
+            64,
+            32769,
+            17.18
+          ],
+          [
+            64,
+            16,
+            257,
+            17.49
+          ],
+          [
+            64,
+            16,
+            513,
+            17.61
+          ],
+          [
+            64,
+            16,
+            1025,
+            17.92
+          ],
+          [
+            64,
+            16,
+            2049,
+            18.04
+          ],
+          [
+            64,
+            16,
+            4097,
+            17.64
+          ],
+          [
+            64,
+            16,
+            8193,
+            19.53
+          ],
+          [
+            64,
+            16,
+            16385,
+            16.05
+          ],
+          [
+            64,
+            16,
+            32769,
+            16.77
+          ],
+          [
+            64,
+            64,
+            2049,
+            15.48
+          ],
+          [
+            64,
+            256,
+            257,
+            15.58
+          ],
+          [
+            64,
+            256,
+            513,
+            15.84
+          ],
+          [
+            64,
+            256,
+            2049,
+            15.49
+          ],
+          [
+            128,
+            64,
+            257,
+            23.62
+          ],
+          [
+            128,
+            64,
+            513,
+            24.14
+          ],
+          [
+            128,
+            64,
+            1025,
+            23.81
+          ],
+          [
+            128,
+            64,
+            2049,
+            24.54
+          ],
+          [
+            128,
+            64,
+            4097,
+            22.54
+          ],
+          [
+            128,
+            64,
+            8193,
+            22.44
+          ],
+          [
+            128,
+            64,
+            16385,
+            16.69
+          ],
+          [
+            128,
+            64,
+            32769,
+            15.05
+          ]
+        ],
+        "deepseek-prefill": [],
+        "qwen-prefill": []
+      },
+      "checks": {
+        "16 or 64 GPUs and 64 or more requests": false
+      },
+      "passed": false
+    },
+    "H8": {
+      "answered_of": {
+        "deepseek-decode": [
+          384,
+          400
+        ],
+        "deepseek-decode-skewed": [
+          212,
+          400
+        ],
+        "deepseek-prefill": [
+          20,
+          20
+        ],
+        "qwen-prefill": [
+          42,
+          42
+        ]
+      },
+      "checks": {
+        "deepseek-decode": true,
+        "deepseek-decode-skewed": false,
+        "deepseek-prefill": true,
+        "qwen-prefill": true
+      },
+      "passed": false
+    },
+    "I1": {
+      "checks": {
+        "every prediction": true,
+        "nothing for the others": true
+      },
+      "largest_difference_ps": 0,
+      "passed": true,
+      "predictions": 1364
+    },
+    "I2": {
+      "checks": {
+        "as the sum of its rows": true,
+        "deepseek-decode-skewed: every measured pass is served as measured": true,
+        "deepseek-decode-skewed: no other pass is called measured": true,
+        "deepseek-decode: every measured pass is served as measured": true,
+        "deepseek-decode: no other pass is called measured": true,
+        "deepseek-prefill: every measured pass is served as measured": true,
+        "deepseek-prefill: no other pass is called measured": true,
+        "qwen-prefill: every measured pass is served as measured": true,
+        "qwen-prefill: no other pass is called measured": true
+      },
+      "largest_difference_ps": 0,
+      "passed": true,
+      "passes": {
+        "deepseek-decode": 666,
+        "deepseek-decode-skewed": 666,
+        "deepseek-prefill": 80,
+        "qwen-prefill": 96
+      }
+    },
+    "I3": {
+      "checks": {
+        "every pass": true
+      },
+      "largest_difference_ps": 1.04,
+      "passed": true,
+      "passes": 96
+    },
+    "I4": {
+      "boxes": {
+        "deepseek-decode": 400,
+        "deepseek-decode-skewed": 400,
+        "deepseek-prefill": 20,
+        "qwen-prefill": 42
+      },
+      "checks": {
+        "deepseek-decode": true,
+        "deepseek-decode-skewed": true,
+        "deepseek-decode-skewed: the frozen program counts the same": true,
+        "deepseek-decode: the frozen program counts the same": true,
+        "deepseek-prefill": true,
+        "deepseek-prefill: the frozen program counts the same": true,
+        "qwen-prefill": true,
+        "qwen-prefill: the frozen program counts the same": true
+      },
+      "passed": true
+    },
+    "I5": {
+      "boxes_lost": {
+        "deepseek-decode, attention [256, 32769]": 18,
+        "deepseek-decode, experts [16, 1024]": 28,
+        "deepseek-decode-skewed, experts [64, 2048]": 0,
+        "deepseek-prefill, attention [2, 1024]": 4,
+        "qwen-prefill, tokens [4, 4096]": 24
+      },
+      "changed_values": 3044,
+      "checks": {
+        "deepseek-decode, attention [256, 32769]: all others stay": true,
+        "deepseek-decode, attention [256, 32769]: as an independent count says": true,
+        "deepseek-decode, attention [256, 32769]: the boxes at the row are lost": true,
+        "deepseek-decode, experts [16, 1024]: all others stay": true,
+        "deepseek-decode, experts [16, 1024]: as an independent count says": true,
+        "deepseek-decode, experts [16, 1024]: the boxes at the row are lost": true,
+        "deepseek-decode-skewed, experts [64, 2048]: all others stay": true,
+        "deepseek-decode-skewed, experts [64, 2048]: as an independent count says": true,
+        "deepseek-decode-skewed, experts [64, 2048]: the boxes at the row are lost": true,
+        "deepseek-decode-skewed: comes back": true,
+        "deepseek-decode-skewed: refuses every changed value": true,
+        "deepseek-decode: comes back": true,
+        "deepseek-decode: refuses every changed value": true,
+        "deepseek-prefill, attention [2, 1024]: all others stay": true,
+        "deepseek-prefill, attention [2, 1024]: as an independent count says": true,
+        "deepseek-prefill, attention [2, 1024]: the boxes at the row are lost": true,
+        "deepseek-prefill: comes back": true,
+        "deepseek-prefill: refuses every changed value": true,
+        "qwen-prefill, tokens [4, 4096]: all others stay": true,
+        "qwen-prefill, tokens [4, 4096]: as an independent count says": true,
+        "qwen-prefill, tokens [4, 4096]: the boxes at the row are lost": true,
+        "qwen-prefill: comes back": true,
+        "qwen-prefill: refuses every changed value": true
+      },
+      "passed": true
+    },
+    "I6": {
+      "calls": {
+        "a scan without a coverage": 2,
+        "decode outside the coverage": 58,
+        "decode with a declared surface": 16,
+        "decode without a coverage": 144,
+        "prefill outside the coverage": 4,
+        "prefill with a declared service": 6,
+        "prefill without a coverage": 12
+      },
+      "checks": {
+        "a scan without a coverage": true,
+        "decode outside the coverage": true,
+        "decode with a declared surface": true,
+        "decode without a coverage": true,
+        "prefill outside the coverage": true,
+        "prefill with a declared service": true,
+        "prefill without a coverage": true
+      },
+      "passed": true
+    },
+    "I7": {
+      "checks": {
+        "deepseek-decode: context above the last step": true,
+        "deepseek-decode: context below the first step": true,
+        "deepseek-decode: more than 16,384 tokens in the group": true,
+        "deepseek-decode: more than 512 requests": true,
+        "deepseek-decode: no group of one GPU was measured": true,
+        "deepseek-decode: no whole number of nodes": true,
+        "deepseek-decode: nothing was tested above 128 GPUs": true,
+        "deepseek-prefill: more than 16,384 tokens in the group": true,
+        "deepseek-prefill: prompt below the first step": true,
+        "qwen-prefill: more than 16 prompts": true,
+        "qwen-prefill: no 16 GPUs for one prompt were measured": true,
+        "qwen-prefill: prompt above the last tested step": true,
+        "qwen-prefill: prompt below the first step": true
+      },
+      "passed": true,
+      "reasons": {
+        "deepseek-decode: context above the last step": "coverage: length 70000 is outside the measured steps 257 to 65537",
+        "deepseek-decode: context below the first step": "coverage: length 200 is outside the measured steps 257 to 65537",
+        "deepseek-decode: more than 16,384 tokens in the group": "coverage: the neighbouring pass width 128, batch 256, length 4097 was not measured, or the known rows do not reach it",
+        "deepseek-decode: more than 512 requests": "coverage: batch 600 is outside the measured steps 1 to 512",
+        "deepseek-decode: no group of one GPU was measured": "coverage: width 1 is outside the measured steps 2 to 256",
+        "deepseek-decode: no whole number of nodes": "planner: pool.gpus_per_engine: no byte-partition source for width 12",
+        "deepseek-decode: nothing was tested above 128 GPUs": "coverage: the neighbouring pass width 256, batch 32, length 4097 was not measured, or the known rows do not reach it",
+        "deepseek-prefill: more than 16,384 tokens in the group": "coverage: the neighbouring pass width 32, batch 1, length 4096 was not measured, or the known rows do not reach it",
+        "deepseek-prefill: prompt below the first step": "coverage: length 100 is outside the measured steps 128 to 8192",
+        "qwen-prefill: more than 16 prompts": "coverage: batch 20 is outside the measured steps 1 to 16",
+        "qwen-prefill: no 16 GPUs for one prompt were measured": "coverage: width 16 is outside the measured steps 2 to 8",
+        "qwen-prefill: prompt above the last tested step": "coverage: length 9000 is outside the measured steps 128 to 8192",
+        "qwen-prefill: prompt below the first step": "coverage: length 100 is outside the measured steps 128 to 8192"
+      }
+    },
+    "N1": {
+      "best_width": {
+        "deepseek-decode": "32",
+        "deepseek-decode-skewed": "32"
+      },
+      "checks": {
+        "deepseek-decode, 128 GPUs": true,
+        "deepseek-decode, 16 GPUs": true,
+        "deepseek-decode, 32 GPUs": true,
+        "deepseek-decode, 64 GPUs": true,
+        "deepseek-decode, 8 GPUs": true,
+        "deepseek-decode, best width": true,
+        "deepseek-decode-skewed, 128 GPUs": true,
+        "deepseek-decode-skewed, 16 GPUs": true,
+        "deepseek-decode-skewed, 32 GPUs": false,
+        "deepseek-decode-skewed, 64 GPUs": true,
+        "deepseek-decode-skewed, 8 GPUs": false,
+        "deepseek-decode-skewed, best width": true
+      },
+      "passed": false,
+      "planner": {
+        "deepseek-decode": {
+          "128": {
+            "covered_batches": 128,
+            "refused_batches": 278,
+            "requests": 77,
+            "room_for_requests": 406,
+            "tokens_per_second_per_gpu": 1548
+          },
+          "16": {
+            "covered_batches": 282,
+            "refused_batches": 0,
+            "requests": 131,
+            "room_for_requests": 282,
+            "tokens_per_second_per_gpu": 2628
+          },
+          "32": {
+            "covered_batches": 353,
+            "refused_batches": 0,
+            "requests": 157,
+            "room_for_requests": 353,
+            "tokens_per_second_per_gpu": 3140
+          },
+          "64": {
+            "covered_batches": 256,
+            "refused_batches": 132,
+            "requests": 127,
+            "room_for_requests": 388,
+            "tokens_per_second_per_gpu": 2544
+          },
+          "8": {
+            "covered_batches": 140,
+            "refused_batches": 0,
+            "requests": 84,
+            "room_for_requests": 140,
+            "tokens_per_second_per_gpu": 1687
+          }
+        },
+        "deepseek-decode-skewed": {
+          "128": {
+            "covered_batches": 34,
+            "refused_batches": 372,
+            "requests": 32,
+            "room_for_requests": 406,
+            "tokens_per_second_per_gpu": 742
+          },
+          "16": {
+            "covered_batches": 129,
+            "refused_batches": 153,
+            "requests": 84,
+            "room_for_requests": 282,
+            "tokens_per_second_per_gpu": 1682
+          },
+          "32": {
+            "covered_batches": 237,
+            "refused_batches": 116,
+            "requests": 64,
+            "room_for_requests": 353,
+            "tokens_per_second_per_gpu": 1742
+          },
+          "64": {
+            "covered_batches": 234,
+            "refused_batches": 154,
+            "requests": 69,
+            "room_for_requests": 388,
+            "tokens_per_second_per_gpu": 1395
+          },
+          "8": {
+            "covered_batches": 136,
+            "refused_batches": 4,
+            "requests": 54,
+            "room_for_requests": 140,
+            "tokens_per_second_per_gpu": 1089
+          }
+        }
+      }
+    },
+    "N2": {
+      "checks": {
+        "between": true
+      },
+      "passed": true,
+      "ratio": 0.555
+    },
+    "N3": {
+      "checks": {
+        "the step": false,
+        "times the landed estimate": true
+      },
+      "landed_step_ps": 6655010633,
+      "passed": false,
+      "step_ps": 26214332001,
+      "times_the_landed_estimate": 3.939
+    },
+    "N4": {
+      "checks": {
+        "2 GPUs": true,
+        "4 GPUs": false,
+        "8 GPUs": true
+      },
+      "passed": false,
+      "prefill_ps": {
+        "2": 125786073001,
+        "4": 83197114131,
+        "8": 62356458847
+      }
+    }
+  },
+  "fatal_guards": {
+    "G1": {
+      "checks": {
+        "expectations are unchanged": true,
+        "freeze has expectations only": true,
+        "freeze is an ancestor": true,
+        "locked files are unchanged": true,
+        "the database is the registered one": true,
+        "the tree is clean": true
+      },
+      "freeze_commit": "7b8d33de5641e7a7b95d9c08b62c065115df76cd",
+      "locked_files": 8,
+      "passed": true
+    },
+    "G2": {
+      "checks": {
+        "deepseek-decode": true,
+        "deepseek-decode-skewed": true,
+        "deepseek-prefill": true,
+        "qwen-prefill": true
+      },
+      "passed": true
+    },
+    "G3": {
+      "checks": {
+        "known passes": true
+      },
+      "largest_difference_ps": 0,
+      "passed": true,
+      "passes": 208
+    },
+    "G4": {
+      "checks": {
+        "deepseek-decode": true,
+        "deepseek-decode-skewed": true,
+        "deepseek-prefill": true,
+        "qwen-prefill": true
+      },
+      "passed": true,
+      "smallest_ratio": {
+        "deepseek-decode": 1.894,
+        "deepseek-decode-skewed": 1.965,
+        "deepseek-prefill": 3.293,
+        "qwen-prefill": 2.333
+      }
+    }
+  },
+  "observed": {
+    "blind_passes_by_width": {
+      "deepseek-decode": {
+        "128": {
+          "highest_percent": 12.01,
+          "lowest_percent": -6.43,
+          "median_error_percent": 3.34,
+          "passes": 47,
+          "within_15_percent": 47
+        },
+        "16": {
+          "highest_percent": 7.39,
+          "lowest_percent": -1.05,
+          "median_error_percent": 2.99,
+          "passes": 90,
+          "within_15_percent": 90
+        },
+        "2": {
+          "highest_percent": 9.24,
+          "lowest_percent": -9.51,
+          "median_error_percent": 4.21,
+          "passes": 56,
+          "within_15_percent": 56
+        },
+        "32": {
+          "highest_percent": 15.87,
+          "lowest_percent": -0.13,
+          "median_error_percent": 4.37,
+          "passes": 60,
+          "within_15_percent": 59
+        },
+        "4": {
+          "highest_percent": 9.86,
+          "lowest_percent": -5.0,
+          "median_error_percent": 2.56,
+          "passes": 90,
+          "within_15_percent": 90
+        },
+        "64": {
+          "highest_percent": 16.06,
+          "lowest_percent": -1.71,
+          "median_error_percent": 9.68,
+          "passes": 81,
+          "within_15_percent": 80
+        },
+        "8": {
+          "highest_percent": 9.7,
+          "lowest_percent": -3.34,
+          "median_error_percent": 2.67,
+          "passes": 60,
+          "within_15_percent": 60
+        }
+      },
+      "deepseek-decode-skewed": {
+        "128": {
+          "highest_percent": 24.54,
+          "lowest_percent": -0.15,
+          "median_error_percent": 3.24,
+          "passes": 47,
+          "within_15_percent": 39
+        },
+        "16": {
+          "highest_percent": 22.41,
+          "lowest_percent": -19.6,
+          "median_error_percent": 4.09,
+          "passes": 90,
+          "within_15_percent": 75
+        },
+        "2": {
+          "highest_percent": 19.12,
+          "lowest_percent": -7.38,
+          "median_error_percent": 1.81,
+          "passes": 56,
+          "within_15_percent": 48
+        },
+        "32": {
+          "highest_percent": 36.79,
+          "lowest_percent": -8.56,
+          "median_error_percent": 3.43,
+          "passes": 60,
+          "within_15_percent": 45
+        },
+        "4": {
+          "highest_percent": 14.65,
+          "lowest_percent": -13.09,
+          "median_error_percent": 6.93,
+          "passes": 90,
+          "within_15_percent": 90
+        },
+        "64": {
+          "highest_percent": 19.53,
+          "lowest_percent": 1.04,
+          "median_error_percent": 5.49,
+          "passes": 81,
+          "within_15_percent": 69
+        },
+        "8": {
+          "highest_percent": 19.91,
+          "lowest_percent": -9.74,
+          "median_error_percent": 2.87,
+          "passes": 60,
+          "within_15_percent": 51
+        }
+      },
+      "deepseek-prefill": {
+        "16": {
+          "highest_percent": 8.04,
+          "lowest_percent": -1.83,
+          "median_error_percent": 3.46,
+          "passes": 10,
+          "within_15_percent": 10
+        },
+        "2": {
+          "highest_percent": 6.56,
+          "lowest_percent": -10.39,
+          "median_error_percent": 1.43,
+          "passes": 21,
+          "within_15_percent": 21
+        },
+        "32": {
+          "highest_percent": 11.91,
+          "lowest_percent": 0.0,
+          "median_error_percent": 6.93,
+          "passes": 4,
+          "within_15_percent": 4
+        },
+        "4": {
+          "highest_percent": 7.05,
+          "lowest_percent": -5.3,
+          "median_error_percent": 3.48,
+          "passes": 20,
+          "within_15_percent": 20
+        },
+        "64": {
+          "highest_percent": 14.69,
+          "lowest_percent": 11.39,
+          "median_error_percent": 14.25,
+          "passes": 3,
+          "within_15_percent": 3
+        },
+        "8": {
+          "highest_percent": 10.04,
+          "lowest_percent": 0.0,
+          "median_error_percent": 1.25,
+          "passes": 12,
+          "within_15_percent": 12
+        }
+      },
+      "qwen-prefill": {
+        "2": {
+          "highest_percent": 10.52,
+          "lowest_percent": -1.36,
+          "median_error_percent": 1.22,
+          "passes": 28,
+          "within_15_percent": 28
+        },
+        "4": {
+          "highest_percent": 13.67,
+          "lowest_percent": 2.96,
+          "median_error_percent": 7.52,
+          "passes": 32,
+          "within_15_percent": 32
+        },
+        "8": {
+          "highest_percent": 8.66,
+          "lowest_percent": -0.0,
+          "median_error_percent": 1.98,
+          "passes": 28,
+          "within_15_percent": 28
+        }
+      }
+    },
+    "coverage_sha256": {
+      "deepseek-decode": "f277d5ecba2fcff7ce51afa22c613a876812ad4a6cc449f0192de6056f07446e",
+      "deepseek-decode-skewed": "224cc4107eb513a77d684097b24a7724334e188451650c199020bd0c9e5ddca3",
+      "deepseek-prefill": "1f139576b57eb59d85f659d6640c1d375d575a83a7282c59e9a2b5c1617ead03",
+      "qwen-prefill": "ca84b991dd85a7b85bce500d4fb06943d4a7d45656fce2b285b22cb7072ada6e"
+    },
+    "rows": {
+      "deepseek-decode": {
+        "attention": 90,
+        "experts": 112,
+        "last token": 10,
+        "tokens": 10
+      },
+      "deepseek-decode-skewed": {
+        "attention": 90,
+        "experts": 112,
+        "last token": 10,
+        "tokens": 10
+      },
+      "deepseek-prefill": {
+        "attention": 35,
+        "experts": 56,
+        "last token": 6,
+        "tokens": 9
+      },
+      "qwen-prefill": {
+        "attention": 105,
+        "last token": 18,
+        "tokens": 27
+      }
+    }
+  },
+  "provenance": {
+    "python": "3.10.18"
+  },
+  "schema": "simllm-deploy-service-coverage-results-v1",
+  "status": "FAIL",
+  "study_id": "deploy_service_coverage_v1",
+  "summary": {
+    "controls": "2/2",
+    "families": "12/21",
+    "fatal_guards": "4/4"
+  },
+  "tasks": [
+    "DEPLOY-4",
+    "DEPLOY-5"
+  ]
+}
