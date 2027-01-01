@@ -1,11 +1,11 @@
 """Score the decode with its exchange (CORE-65).
 
-    python run_study.py --rows FOLDER --output-root DIR [--check]
+    python run_study.py --output-root DIR [--check] [--rows FOLDER]
 
-FOLDER is what read_rows.py wrote. `bars.json` beside this file has the throughputs of the
-article's picture that the study of CORE-72 did not write down. A run takes about a minute, and
-it needs this repository with its history and a clean tree. Most of that minute is the study of
-the planner's coverages, which has to repeat (`L4`).
+The rows are those of this repository, or FOLDER is what read_rows.py wrote. `bars.json` beside
+this file has the throughputs of the article's picture that the study of CORE-72 did not write
+down. A run takes about a minute, and it needs this repository with its history and a clean
+tree. Most of that minute is the study of the planner's coverages, which has to repeat (`L4`).
 
 ``--check`` runs everything again and compares with the tracked `results.json`, except for
 ``provenance``.
@@ -44,7 +44,11 @@ from examples.vllm_adapter_completeness_v1.run_study import (
     lf_sha256,
     verdict,
 )
-from simllm.calibration.external_decode_rows import H100DecodeRows, load_h100_decode_rows
+from simllm.calibration.external_decode_rows import (
+    H100DecodeRows,
+    default_h100_decode_rows_dir,
+    load_h100_decode_rows,
+)
 from simllm.deploy import (
     BudgetSpec,
     DecodeWithExchange,
@@ -613,7 +617,7 @@ def judged(groups: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--rows", type=Path, required=True, help="the folder of the rows")
+    parser.add_argument("--rows", type=Path, default=default_h100_decode_rows_dir())
     parser.add_argument("--output-root", type=Path, required=True, help="a new folder outside")
     parser.add_argument("--check", action="store_true", help="compare with results.json")
     arguments = parser.parse_args()

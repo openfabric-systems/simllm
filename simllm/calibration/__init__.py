@@ -68,6 +68,7 @@ __all__ = [
     "external_artifact_licensing_findings",
     "import_external_database",
     "interpolate_batch_service_ps",
+    "load_h100_decode_rows",
     "qwen3_32b_h200_prefill_parts",
     "record_concurrent_replay",
     "resolve_registry_root",
@@ -91,10 +92,7 @@ _EXPORTS = {
         "simllm.calibration.external_decode_rows",
         "H100DecodeRows",
     ),
-    "load_h100_decode_rows": (
-        "simllm.calibration.external_decode_rows",
-        "load_h100_decode_rows",
-    ),
+    "load_h100_decode_rows": ("simllm.calibration.external_decode_rows", "load_h100_decode_rows"),
     "PartRow": (
         "simllm.calibration.external_pass_parts",
         "PartRow",

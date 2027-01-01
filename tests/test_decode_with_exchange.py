@@ -1,7 +1,7 @@
 """The decode with its exchange: its rule, where it has no answer, and the planner with it.
 
-The rows here are the public ones of CORE-72 with a mechanism in the place of all others, as
-the frozen rule of the study has them. So these tests do not depend on the tables.
+Most rows here are the public ones of CORE-72 with a mechanism in the place of all others, as
+the frozen rule of the study has them. So these tests do not depend on the measured rows.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import pytest
 
 from simllm.calibration.external_decode_rows import (
     H100_DECODE_ROWS_SCHEMA,
+    H100_DECODE_ROWS_SHA256,
     H100DecodeRows,
     load_h100_decode_rows,
 )
@@ -333,6 +334,17 @@ def test_the_rows_are_read_from_a_folder_that_has_their_digest(tmp_path) -> None
         load_h100_decode_rows(place)
     with pytest.raises(ValueError, match="unknown schema"):
         load_h100_decode_rows(_stored(tmp_path, {**payload, "schema": "another"}))
+
+
+def test_the_rows_of_this_repository_are_the_default() -> None:
+    rows = load_h100_decode_rows()
+    assert rows.sha256 == H100_DECODE_ROWS_SHA256 and rows.source.startswith("NVIDIA")
+    # the two forms of the published run, as the page of the study has them
+    found = [
+        8 * 256e6 / _decode(two, rows, nvlink=False).pass_us(72, 256, 2048)
+        for two in (False, True)
+    ]
+    assert found == pytest.approx([18825, 23527], abs=1)
 
 
 def test_the_rows_are_in_order_and_positive() -> None:

@@ -10,7 +10,8 @@ Every row is one time in microseconds, and its key says what was measured:
 * the shared experts by tokens,
 * matrix products by number format, tokens, and the width of the result and of the input.
 
-The rows are a small part of the tables and are stored under the SHA-256 of their file.
+The rows are a small part of the tables. This repository has them with the licence and the
+notices of their source, in a folder whose name is the SHA-256 of their file.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 H100_DECODE_ROWS_SCHEMA = "simllm-h100-decode-rows-v1"
+H100_DECODE_ROWS_SHA256 = "cda7740c21e5e687c7737b1b97b7ea231ea23e9f383b7fa445b34dcc34ecb0e7"
 
 
 def _number(text: str) -> int:
@@ -92,10 +94,17 @@ class H100DecodeRows:
         return cls(*tables, source=source, sha256=sha256)
 
 
-def load_h100_decode_rows(folder: str | os.PathLike[str]) -> H100DecodeRows:
-    """Read the rows from their folder, whose name is the SHA-256 of ``rows.json``."""
+def default_h100_decode_rows_dir() -> Path:
+    """The folder with the rows in this repository."""
 
-    path = Path(folder)
+    root = Path(__file__).resolve().parents[2]
+    return root / "offline/calibration/external-databases" / H100_DECODE_ROWS_SHA256
+
+
+def load_h100_decode_rows(folder: str | os.PathLike[str] | None = None) -> H100DecodeRows:
+    """Read the rows of this repository, or of another folder with such a name."""
+
+    path = default_h100_decode_rows_dir() if folder is None else Path(folder)
     raw = (path / "rows.json").read_bytes()
     sha256 = hashlib.sha256(raw).hexdigest()
     if sha256 != path.name:
@@ -106,4 +115,10 @@ def load_h100_decode_rows(folder: str | os.PathLike[str]) -> H100DecodeRows:
     return H100DecodeRows.from_rows(payload["rows_us"], source=payload["source"], sha256=sha256)
 
 
-__all__ = ["H100_DECODE_ROWS_SCHEMA", "H100DecodeRows", "load_h100_decode_rows"]
+__all__ = [
+    "H100_DECODE_ROWS_SCHEMA",
+    "H100_DECODE_ROWS_SHA256",
+    "H100DecodeRows",
+    "default_h100_decode_rows_dir",
+    "load_h100_decode_rows",
+]

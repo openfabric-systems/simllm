@@ -14,3 +14,10 @@ examples/published_decode_batch_v1/rows.json has 92 rows out of seven tables of
 NVIDIA AIConfigurator, at the commit that it names. Copyright (c) 2025-2026
 NVIDIA CORPORATION & AFFILIATES. All rights reserved. Licensed under the Apache
 License, Version 2.0. The times were converted to microseconds.
+
+The folder cda7740c21e5... under offline/calibration/external-databases has 277
+rows out of five tables of NVIDIA AIConfigurator, at the commit that it names.
+Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+Licensed under the Apache License, Version 2.0. The times were converted to
+microseconds. The folder carries the license, the notices and a modified-file
+statement.
