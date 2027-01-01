@@ -1,0 +1,97 @@
+{
+ "repository": "https://github.com/ai-dynamo/aiconfigurator",
+ "commit": "6cd6f9686ab7de6e8fb28171d6e350ee0aa4ed39",
+ "folder": "aic-core/src/aiconfigurator_core/systems/data/",
+ "files_sha256": {
+  "h100_sxm/comm/sglang/0.5.6.post2/wideep_deepep_ll_perf.parquet": "49f8bce1866237556aee3d99a52a1a62453499dbc296318900d09937dd8cad3d",
+  "h200_sxm/comm/sglang/0.5.6.post2/wideep_deepep_ll_perf.parquet": "e3f0e2bde9396aa4a7f521a06766bbbcce648161fab32543e0f1381c1a751f42",
+  "h100_sxm/comm/sglang/0.5.12/wideep_deepep_ll_perf.parquet": "6a280dc2a174e2fa902632efc791caa74db8030c4ddee9eed668eb4acb739476",
+  "h200_sxm/comm/sglang/0.5.12/wideep_deepep_ll_perf.parquet": "72aa9bf9c8bea6822b0990c275e26d183f1a437a750e8bb26d48f397cd14de80"
+ },
+ "copyright": "Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.",
+ "licence": "Apache-2.0",
+ "changes": "Single rows of the files of release 0.5.12 and figures worked out from them.",
+ "exchange_of_the_study": {
+  "rows": 95,
+  "equal_but_for_the_name_of_the_gpu": true,
+  "nodes": [
+   1,
+   2,
+   4,
+   8
+  ]
+ },
+ "one_node": {
+  "cases": 176,
+  "h200_over_h100": {
+   "dispatch": {
+    "least": 0.833,
+    "median": 0.908,
+    "most": 0.999
+   },
+   "combine": {
+    "least": 0.825,
+    "median": 0.939,
+    "most": 1.029
+   }
+  },
+  "us_with_8_of_256_experts_and_7168_numbers": {
+   "dispatch": {
+    "h100": {
+     "1": 13.194,
+     "2": 13.654,
+     "4": 13.927,
+     "8": 14.786,
+     "16": 15.62,
+     "32": 17.999,
+     "64": 24.574,
+     "128": 36.721,
+     "256": 62.565,
+     "512": 115.522,
+     "1024": 224.057
+    },
+    "h200": {
+     "1": 11.905,
+     "2": 11.884,
+     "4": 12.016,
+     "8": 12.317,
+     "16": 14.245,
+     "32": 16.493,
+     "64": 22.994,
+     "128": 35.119,
+     "256": 60.522,
+     "512": 112.365,
+     "1024": 211.099
+    }
+   },
+   "combine": {
+    "h100": {
+     "1": 14.402,
+     "2": 14.173,
+     "4": 14.951,
+     "8": 16.487,
+     "16": 20.532,
+     "32": 26.261,
+     "64": 39.725,
+     "128": 66.981,
+     "256": 129.513,
+     "512": 259.23,
+     "1024": 489.434
+    },
+    "h200": {
+     "1": 12.557,
+     "2": 12.754,
+     "4": 13.092,
+     "8": 15.031,
+     "16": 18.275,
+     "32": 24.555,
+     "64": 38.757,
+     "128": 67.745,
+     "256": 124.475,
+     "512": 244.079,
+     "1024": 480.969
+    }
+   }
+  }
+ }
+}
