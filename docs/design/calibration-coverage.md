@@ -140,9 +140,9 @@ direction, 2026-08-24):
   while the Gated DeltaNet layers hold constant recurrent state, a
   measured hybrid signature. The decode shape vector carries the
   KV-length axis through the existing typed shape schema; no new
-  interface is required. The simulator-side paged KV management remains
-  owned by the registered CORE-3 and SGL-9 lifecycle tasks,
-  which this protocol's evidence feeds.
+  interface is required. The simulator-side paged KV management has
+  landed: the KV ledger follows the scheduler of a live engine (CORE-3 and
+  SGL-9), and this protocol's evidence feeds its service times.
 - **The memory split.** The component decomposition separates KV traffic
   from weight traffic inside the memory term: weight reads are constant
   per decode step while KV reads scale with length, so the two carry

@@ -58,7 +58,8 @@ def _init_sim_tp_model_worker(scheduler: Any) -> None:
     """Replacement for ``Scheduler.init_tp_model_worker``.
 
     Mirrors the original's ``worker_kwargs`` exactly (verified at the
-    pinned commit) and sets the one attribute the original sets.
+    pinned commit) and sets the one attribute the original sets. Only a
+    worker with a KV service by layers then follows the scheduler.
     """
     from simllm.adapters.sglang.worker import SimTpModelWorker
 
@@ -68,6 +69,7 @@ def _init_sim_tp_model_worker(scheduler: Any) -> None:
         ps=scheduler.ps,
         nccl_port=scheduler.nccl_port,
     )
+    scheduler.tp_worker.follow(scheduler)
 
 
 def enabled(env: Any = None) -> bool:

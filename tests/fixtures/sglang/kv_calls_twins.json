@@ -1,0 +1,31 @@
+{"source": "SGLang 0.5.19.dev345+gbfeae4e79 with SimTpModelWorker, tests/sglang_kv_recording.py",
+ "run": {"model": "tiny", "gpu": "h100", "engine": {"page_tokens": 4, "pool_tokens": 64, "radix_cache": true, "max_requests": 8, "max_prefill_tokens": 16384, "chunk_tokens": null, "mixed_chunk": false, "context_length": 4096}, "workload": {"kind": "listed", "requests": [{"name": "w00", "prompt": [[1000, 14]], "outputs": 7, "at_ps": 0}, {"name": "w01", "prompt": [[1000, 14]], "outputs": 7, "at_ps": 0}]}},
+ "cache": "UnifiedRadixCache",
+ "steps": [
+  [0,[["w00","prefill",14,14],["w01","prefill",14,14]],["w00","w01"]],
+  [1156116,[["w00","decode",1,15],["w01","decode",1,15]],["w00","w01"]],
+  [2308556,[["w00","decode",1,16],["w01","decode",1,16]],["w00","w01"]],
+  [3460996,[["w00","decode",1,17],["w01","decode",1,17]],["w00","w01"]],
+  [4613436,[["w00","decode",1,18],["w01","decode",1,18]],["w00","w01"]],
+  [5765876,[["w00","decode",1,19],["w01","decode",1,19]],["w00","w01"]],
+  [6920316,[["w00","decode",1,20],["w01","decode",1,20]],["w00","w01"]]
+ ],
+ "calls": [
+  {"w00":{"row":null,"slots":"","found":"","committed":0,"finished":false,"status":null},"w01":{"row":null,"slots":"","found":"","committed":0,"finished":false,"status":null},"pool":{"free":64,"kept":0}},
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[["policy.calc_priority",null,[],null],["tree.match_prefix","w00",[],null],["tree.match_prefix","w01",[],null],["table.alloc",["w00","w01"],[{"w00":{"row":7},"w01":{"row":8}}],[7,8]],["allocator.alloc_extend",null,[{"pool":{"free":32}}],"4-17 20-33"],{"w00":{"slots":"4-17","committed":14},"w01":{"slots":"20-33","committed":14}}],false]],["w00","w01"]],
+  ["tree.cache_unfinished_req",{"req":"w00","args":[]},[{"pool":{"kept":12}},["tree.match_prefix","w00",[],null],{"w00":{"found":"4-17"},"pool":{"kept":0}}],null],
+  ["tree.cache_unfinished_req",{"req":"w01","args":[]},[["allocator.free_segment","20-31",[],null],["tree.match_prefix","w01",[],null],{"w01":{"slots":"4-15 32-33","found":"4-15 32-33"}}],null],
+  {"pool":{"free":44}},
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false],["allocator.alloc_decode",null,[],"18 34"],{"w00":{"slots":"4-18","committed":15},"w01":{"slots":"4-15 32-34","committed":15}}],["w00","w01"]],
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false],["allocator.alloc_decode",null,[],"19 35"],{"w00":{"slots":"4-19","committed":16},"w01":{"slots":"4-15 32-35","committed":16}}],["w00","w01"]],
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false],["allocator.alloc_decode",null,[{"pool":{"free":36}}],"20 24"],{"w00":{"slots":"4-20","committed":17},"w01":{"slots":"4-15 32-35 24","committed":17}}],["w00","w01"]],
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false],["allocator.alloc_decode",null,[],"21 25"],{"w00":{"slots":"4-21","committed":18},"w01":{"slots":"4-15 32-35 24-25","committed":18}}],["w00","w01"]],
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false],["allocator.alloc_decode",null,[],"22 26"],{"w00":{"slots":"4-22","committed":19},"w01":{"slots":"4-15 32-35 24-26","committed":19}}],["w00","w01"]],
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false],["allocator.alloc_decode",null,[],"23 27"],{"w00":{"slots":"4-23","committed":20},"w01":{"slots":"4-15 32-35 24-27","committed":20}}],["w00","w01"]],
+  {"w00":{"finished":true}},
+  ["tree.cache_finished_req",{"req":"w00","args":[],"is_insert":true,"kv_len_to_handle":20},[{"pool":{"kept":8}}],null],
+  {"w00":{"row":null,"slots":""},"w01":{"finished":true}},
+  ["tree.cache_finished_req",{"req":"w01","args":[],"is_insert":true,"kv_len_to_handle":20},[["allocator.free_segment","32-35 24-27",[],null],{"pool":{"kept":20}}],null],
+  {"w01":{"row":null,"slots":""},"pool":{"free":44}},
+  ["scheduler.get_next_batch_to_run",null,[["scheduler.get_new_batch_prefill",null,[],false]],null]
+ ]}

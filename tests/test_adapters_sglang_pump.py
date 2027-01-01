@@ -154,6 +154,12 @@ def test_in_process_builder_skips_unused_tokenizer_initialization(monkeypatch):
 
     assert captured["skip_tokenizer_init"] is True
     assert captured["max_prefill_tokens"] == 16_384
+    # SGLang keeps its own default unless somebody asks for an engine without a radix tree
+    assert "disable_radix_cache" not in captured
+
+    build_in_process_scheduler(model_path="config-only-model", disable_radix_cache=True)
+
+    assert captured["disable_radix_cache"] is True
 
 
 def test_read_output_batch_projects_finished_rows_only():

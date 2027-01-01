@@ -16,12 +16,16 @@ Environment variables read by the worker (full table in
 ``SIMLLM_SGLANG_MEM_BANDWIDTH``, ``SIMLLM_SGLANG_EFFICIENCY``,
 ``SIMLLM_SGLANG_HOST_INIT_PS``, ``SIMLLM_SGLANG_TOKEN_ID``,
 ``SIMLLM_SGLANG_STEP_RECORDS``, ``SIMLLM_SGLANG_COMMUNICATOR_TP_SIZE``,
-``SIMLLM_SGLANG_COMMUNICATOR_EVENTS``.
+``SIMLLM_SGLANG_COMMUNICATOR_EVENTS``, ``SIMLLM_SGLANG_KV_SERVICE``.
 
 ``SimGroupCoordinator`` is the SGLang-shaped communication companion. It
 reuses VLLM-14's torch-optional shape and immutable event base, adds SGLang's
 ``output_tensor_list`` all-gather form, and emits zero-time semantic
 ``CollectiveWork`` through the COMP-15 compatibility stack.
+
+``LayerKvObserver`` follows the KV slots that the scheduler hands out, so that a
+step sink can serve the reads and writes of every layer.
+``SIMLLM_SGLANG_KV_SERVICE`` turns it on (:mod:`simllm.adapters.sglang.layer_kv`).
 
 :mod:`simllm.adapters.sglang.pump` is the in-process driver seam. It builds an
 SGLang ``Scheduler`` in the calling process and unrolls ``event_loop_normal``
@@ -47,6 +51,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         "GROUP_COORDINATOR_EVENT_SCHEMA",
     ),
     "INT32": ("communicator", "INT32"),
+    "LayerKvObserver": ("layer_kv", "LayerKvObserver"),
     "ORACLE_ENABLE_ENV": ("oracle", "ORACLE_ENABLE_ENV"),
     "ORACLE_LOG_ENV": ("oracle", "ORACLE_LOG_ENV"),
     "ORACLE_OBSERVATION_SCHEMA": ("oracle", "ORACLE_OBSERVATION_SCHEMA"),
@@ -62,6 +67,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     ),
     "SchedulerOutputCollector": ("pump", "SchedulerOutputCollector"),
     "SglangHostSelection": ("host", "SglangHostSelection"),
+    "SglangKvStream": ("kv_stream", "SglangKvStream"),
     "SglangSchedulerPump": ("pump", "SglangSchedulerPump"),
     "SglangTpCohortPump": ("pump", "SglangTpCohortPump"),
     "TpRankSnapshot": ("pump", "TpRankSnapshot"),
@@ -141,6 +147,7 @@ __all__ = [
     "GroupCoordinatorEvent",
     "GroupCoordinatorEventStream",
     "GroupCoordinatorObserver",
+    "LayerKvObserver",
     "ObservationStepSink",
     "PreparedSglangSubmission",
     "PumpCompletion",
@@ -152,6 +159,7 @@ __all__ = [
     "SglangDisaggregatedSession",
     "SglangHostSelection",
     "SglangHttpSubmitter",
+    "SglangKvStream",
     "SglangOpenLoopDriver",
     "SglangPdConcurrentResult",
     "SglangPdCurvePoint",
