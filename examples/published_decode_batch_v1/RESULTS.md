@@ -32,8 +32,10 @@ What the study means:
   requests on each GPU, and it shows 7,520 tokens per second and node. The flagship has 9,545,
   which is 27 percent too much. Its decode has no exchange between the GPUs. With the one of
   these tables it would have 6,878, which is 8.5 percent too little.
-- **The rule knows when two overlapping batches pay, and how much.** With 256 tokens on each GPU
-  the error is 0.3 points.
+- **The gain of two overlapping batches is right at the published batch.** With 256 tokens on each
+  GPU the error is 0.3 points, and 3.7 in the simulated MTP. The rule also has the overlap pay from
+  the same size on as the run. But with 64 tokens, where it does not pay yet, the rule is 12.6
+  points too low. No score asked for that one.
 - **Half of the missing 9.5 ms is the load of the busiest GPU.** In the run it had 15 percent
   more to do than the mean. The published statistics and chance explain only 6. The article
   shows this in a picture that was opened after the run.

@@ -399,6 +399,8 @@ def test_the_page_shows_what_was_found_after_the_run():
             cells += [f"{one['run'][form]:,}", f"{one['rule'][form]:,.0f}", f"{error:+.1f} %"]
         cells += [f"{one['gain_percent'][which]:+.1f} %" for which in ("run", "rule")]
         assert f"| {' | '.join(cells)} |" in LINES
+    gains = after.batches()[64]["gain_percent"]
+    assert f"the rule is {gains['run'] - gains['rule']:.1f} points too low." in PAGE
 
 
 def test_the_sentences_about_the_load_and_the_flagship():
