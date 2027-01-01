@@ -1,0 +1,705 @@
+{
+  "schema": "simllm-decode-exchange-overlap-expectations-v1",
+  "study_id": "decode_exchange_overlap_v1",
+  "tasks": [
+    "CORE-65"
+  ],
+  "calibration_claim": false,
+  "baseline_commit": "d2eed9dea5c5e391313c999e3d79063935c21457",
+  "frozen_files_lf_sha256": {
+    "decode_rule.py": "ec38b45b4b0de823a0e13ec9ba1668976a1a29ae256a2dab42adb4dad1a26f8e"
+  },
+  "tables": {
+    "registered_in": "examples/published_decode_batch_v1/expectations.json",
+    "registered_in_lf_sha256": "387ddc328cd49b6e0049c2a24fd979ea1039ee99270cb621574382f5084e4823",
+    "files": [
+      "exchange",
+      "experts/0.5.6.post2",
+      "attention/0.5.9",
+      "shared experts",
+      "matrix"
+    ],
+    "selection": "as registered there. The exchange has num_experts 256, and the experts have the GPUs of the key as moe_ep_size",
+    "rows": {
+      "exchange": 78,
+      "experts": 19,
+      "attention": 115,
+      "shared experts": 9,
+      "matrix": 56
+    },
+    "rows_known_before": 72,
+    "read_before_the_freeze": "the known rows, and of all others the key columns"
+  },
+  "published_run": {
+    "source": "examples/published_decode_batch_v1/pictures.json, tbo-overall.png",
+    "tokens_per_second_and_node": {
+      "two batches": {
+        "32": 5500,
+        "64": 10350,
+        "128": 17230,
+        "256": 22320
+      },
+      "one batch": {
+        "32": 7520,
+        "64": 11150,
+        "128": 15030,
+        "256": 17790
+      }
+    },
+    "gain_percent_with_32_requests": -27,
+    "measured_once_and_not_written_down": "the bars for 2 to 16 requests"
+  },
+  "scored": {
+    "blind_rows": {
+      "within_percent": 15,
+      "share_percent": 95,
+      "groups": {
+        "B1": "exchange on two nodes, from 16 tokens on",
+        "B2": "exchange with fewer than 16 tokens",
+        "B3": "experts of other widths and loads",
+        "B4": "attention of 16 to 256 requests",
+        "B5": "attention of 1 to 8 requests",
+        "B6": "shared experts and products"
+      }
+    },
+    "blind_passes": {
+      "within_percent": 10,
+      "P1": "16 GPUs, 16 to 256 requests",
+      "P2": "32 GPUs, 16 to 256 requests",
+      "P3": "64 and 72 GPUs, 64 requests, 512 to 8192 tokens of context without 2048"
+    },
+    "directions": {
+      "D4": {
+        "at_least_percent_on_32_64_72_gpus": 15,
+        "at_most_percent_on_16_gpus": 5
+      }
+    },
+    "library": {
+      "L1": {
+        "relative_difference": 1e-09,
+        "percent_from_core72": 0.5
+      }
+    },
+    "published_run": {
+      "K1": {
+        "within_percent": 15
+      },
+      "K2": {
+        "within_percent": 25
+      }
+    }
+  },
+  "controls_that_have_to_miss": {
+    "N1": {
+      "text": "no exchange, one batch of 256 requests: too fast by more than, in percent",
+      "percent": 50
+    },
+    "N2": {
+      "text": "the experts of 64 GPUs, two batches of 32 requests on 16 GPUs: shorter by more than, in percent",
+      "percent": 20
+    },
+    "N3": {
+      "text": "the longer of computing and exchange, 32 requests: a gain above, in percent",
+      "percent": 0
+    }
+  },
+  "predictions": {
+    "link": {
+      "fixed_us": 26.51,
+      "gigabytes_per_second": 46.52
+    },
+    "experts_us": {
+      "fixed": 41.13,
+      "weights": 13.15,
+      "block": 8.72
+    },
+    "rows_us": {
+      "exchange": {
+        "dispatch/2 nodes/2 tokens": 27.7,
+        "dispatch/2 nodes/4 tokens": 29.0,
+        "dispatch/2 nodes/8 tokens": 31.4,
+        "dispatch/2 nodes/12 tokens": 33.9,
+        "dispatch/2 nodes/16 tokens": 36.4,
+        "dispatch/2 nodes/24 tokens": 41.3,
+        "dispatch/2 nodes/32 tokens": 46.2,
+        "dispatch/2 nodes/48 tokens": 56.1,
+        "dispatch/2 nodes/64 tokens": 66.0,
+        "dispatch/2 nodes/96 tokens": 85.7,
+        "dispatch/2 nodes/128 tokens": 105.4,
+        "dispatch/2 nodes/160 tokens": 125.1,
+        "dispatch/2 nodes/256 tokens": 184.3,
+        "dispatch/4 nodes/2 tokens": 28.4,
+        "dispatch/4 nodes/4 tokens": 30.2,
+        "dispatch/4 nodes/8 tokens": 33.9,
+        "dispatch/4 nodes/12 tokens": 37.6,
+        "dispatch/8 nodes/2 tokens": 28.7,
+        "dispatch/8 nodes/4 tokens": 30.8,
+        "dispatch/8 nodes/8 tokens": 35.1,
+        "dispatch/8 nodes/12 tokens": 39.5,
+        "combine/2 nodes/2 tokens": 29.0,
+        "combine/2 nodes/4 tokens": 31.4,
+        "combine/2 nodes/8 tokens": 36.4,
+        "combine/2 nodes/12 tokens": 41.3,
+        "combine/2 nodes/16 tokens": 46.2,
+        "combine/2 nodes/24 tokens": 56.1,
+        "combine/2 nodes/32 tokens": 66.0,
+        "combine/2 nodes/48 tokens": 85.7,
+        "combine/2 nodes/64 tokens": 105.4,
+        "combine/2 nodes/96 tokens": 144.8,
+        "combine/2 nodes/128 tokens": 184.3,
+        "combine/2 nodes/160 tokens": 223.7,
+        "combine/2 nodes/256 tokens": 342.1,
+        "combine/4 nodes/2 tokens": 30.2,
+        "combine/4 nodes/4 tokens": 33.9,
+        "combine/4 nodes/8 tokens": 41.3,
+        "combine/4 nodes/12 tokens": 48.7,
+        "combine/8 nodes/2 tokens": 30.8,
+        "combine/8 nodes/4 tokens": 35.1,
+        "combine/8 nodes/8 tokens": 43.8,
+        "combine/8 nodes/12 tokens": 52.4
+      },
+      "experts": {
+        "experts/16 GPUs/uniform/2048 tokens": 251.5,
+        "experts/16 GPUs/power_law_0.6/2048 tokens": 251.5,
+        "experts/32 GPUs/uniform/4096 tokens": 146.3,
+        "experts/32 GPUs/power_law_0.6/2048 tokens": 146.3,
+        "experts/32 GPUs/power_law_0.6/4096 tokens": 202.2,
+        "experts/16 GPUs/uniform/1024 tokens": 251.5,
+        "experts/16 GPUs/power_law_0.6/1024 tokens": 251.5,
+        "experts/32 GPUs/uniform/2048 tokens": 146.3,
+        "experts/64 GPUs/uniform/1024 tokens": 93.7,
+        "experts/64 GPUs/uniform/2048 tokens": 93.7,
+        "experts/64 GPUs/power_law_0.6/4096 tokens": 138.1,
+        "experts/128 GPUs/uniform/2048 tokens": 67.4,
+        "experts/128 GPUs/uniform/8192 tokens": 76.0,
+        "experts/128 GPUs/uniform/16384 tokens": 110.9,
+        "experts/128 GPUs/power_law_0.6/8192 tokens": 154.3,
+        "experts/128 GPUs/power_law_0.6/16384 tokens": 259.8
+      },
+      "attention": {
+        "attention/1 requests/1 context": 104.5,
+        "attention/1 requests/4 context": 104.5,
+        "attention/1 requests/8 context": 104.6,
+        "attention/1 requests/16 context": 104.6,
+        "attention/1 requests/32 context": 104.8,
+        "attention/1 requests/64 context": 105.1,
+        "attention/1 requests/128 context": 105.6,
+        "attention/1 requests/256 context": 106.7,
+        "attention/1 requests/512 context": 108.9,
+        "attention/1 requests/1024 context": 113.4,
+        "attention/1 requests/2048 context": 122.3,
+        "attention/1 requests/4096 context": 140.1,
+        "attention/1 requests/8192 context": 175.7,
+        "attention/1 requests/16384 context": 246.9,
+        "attention/2 requests/1 context": 104.7,
+        "attention/2 requests/4 context": 104.7,
+        "attention/2 requests/8 context": 104.8,
+        "attention/2 requests/16 context": 104.9,
+        "attention/2 requests/32 context": 105.0,
+        "attention/2 requests/64 context": 105.3,
+        "attention/2 requests/128 context": 105.9,
+        "attention/2 requests/256 context": 107.1,
+        "attention/2 requests/512 context": 109.4,
+        "attention/2 requests/1024 context": 114.1,
+        "attention/2 requests/2048 context": 123.5,
+        "attention/2 requests/4096 context": 142.3,
+        "attention/2 requests/8192 context": 179.8,
+        "attention/2 requests/16384 context": 255.0,
+        "attention/4 requests/1 context": 105.1,
+        "attention/4 requests/4 context": 105.2,
+        "attention/4 requests/8 context": 105.2,
+        "attention/4 requests/16 context": 105.3,
+        "attention/4 requests/32 context": 105.4,
+        "attention/4 requests/64 context": 105.8,
+        "attention/4 requests/128 context": 106.4,
+        "attention/4 requests/256 context": 107.7,
+        "attention/4 requests/512 context": 110.3,
+        "attention/4 requests/1024 context": 115.5,
+        "attention/4 requests/2048 context": 125.9,
+        "attention/4 requests/4096 context": 146.6,
+        "attention/4 requests/8192 context": 188.2,
+        "attention/4 requests/16384 context": 271.2,
+        "attention/8 requests/1 context": 105.9,
+        "attention/8 requests/4 context": 106.0,
+        "attention/8 requests/8 context": 106.0,
+        "attention/8 requests/16 context": 106.1,
+        "attention/8 requests/32 context": 106.3,
+        "attention/8 requests/64 context": 106.7,
+        "attention/8 requests/128 context": 107.5,
+        "attention/8 requests/256 context": 109.0,
+        "attention/8 requests/512 context": 112.1,
+        "attention/8 requests/1024 context": 118.3,
+        "attention/8 requests/2048 context": 130.6,
+        "attention/8 requests/4096 context": 155.4,
+        "attention/8 requests/8192 context": 204.8,
+        "attention/8 requests/16384 context": 303.6,
+        "attention/16 requests/4 context": 107.6,
+        "attention/16 requests/8 context": 107.7,
+        "attention/16 requests/16 context": 107.8,
+        "attention/16 requests/32 context": 108.1,
+        "attention/16 requests/64 context": 108.6,
+        "attention/16 requests/128 context": 109.6,
+        "attention/16 requests/256 context": 111.7,
+        "attention/16 requests/512 context": 115.7,
+        "attention/16 requests/1024 context": 123.9,
+        "attention/16 requests/4096 context": 172.8,
+        "attention/16 requests/8192 context": 238.0,
+        "attention/16 requests/16384 context": 368.5,
+        "attention/32 requests/4 context": 111.0,
+        "attention/32 requests/8 context": 111.1,
+        "attention/32 requests/16 context": 111.3,
+        "attention/32 requests/32 context": 111.6,
+        "attention/32 requests/64 context": 112.4,
+        "attention/32 requests/128 context": 113.9,
+        "attention/32 requests/256 context": 116.9,
+        "attention/32 requests/512 context": 123.0,
+        "attention/32 requests/1024 context": 135.1,
+        "attention/32 requests/4096 context": 207.7,
+        "attention/64 requests/4 context": 118.4,
+        "attention/64 requests/8 context": 118.5,
+        "attention/64 requests/16 context": 118.8,
+        "attention/64 requests/32 context": 119.3,
+        "attention/64 requests/64 context": 120.2,
+        "attention/64 requests/128 context": 122.2,
+        "attention/64 requests/256 context": 126.2,
+        "attention/64 requests/512 context": 134.1,
+        "attention/64 requests/1024 context": 149.8,
+        "attention/64 requests/4096 context": 244.5,
+        "attention/128 requests/4 context": 136.5,
+        "attention/128 requests/8 context": 136.7,
+        "attention/128 requests/16 context": 137.3,
+        "attention/128 requests/32 context": 138.3,
+        "attention/128 requests/64 context": 140.3,
+        "attention/128 requests/128 context": 144.4,
+        "attention/128 requests/256 context": 152.5,
+        "attention/128 requests/512 context": 168.8,
+        "attention/128 requests/1024 context": 201.4,
+        "attention/256 requests/4 context": 186.4,
+        "attention/256 requests/8 context": 187.0,
+        "attention/256 requests/16 context": 188.3,
+        "attention/256 requests/32 context": 190.8,
+        "attention/256 requests/64 context": 195.8,
+        "attention/256 requests/128 context": 205.8,
+        "attention/256 requests/256 context": 225.9
+      },
+      "shared experts": {
+        "shared experts/1 tokens": 34.3,
+        "shared experts/2 tokens": 34.2,
+        "shared experts/4 tokens": 34.1,
+        "shared experts/8 tokens": 33.8
+      },
+      "matrix": {
+        "matrix/fp8_block/1 tokens/2048 from 7168": 16.7,
+        "matrix/fp8_block/2 tokens/2048 from 7168": 16.6,
+        "matrix/fp8_block/4 tokens/2048 from 7168": 16.5,
+        "matrix/fp8_block/8 tokens/2048 from 7168": 16.2,
+        "matrix/fp8_block/48 tokens/2048 from 7168": 13.0,
+        "matrix/fp8_block/80 tokens/2048 from 7168": 11.7,
+        "matrix/fp8_block/96 tokens/2048 from 7168": 12.0,
+        "matrix/fp8_block/160 tokens/2048 from 7168": 13.0,
+        "matrix/fp8_block/192 tokens/2048 from 7168": 13.7,
+        "matrix/fp8_block/1 tokens/16384 from 7168": 45.1,
+        "matrix/fp8_block/2 tokens/16384 from 7168": 45.1,
+        "matrix/fp8_block/4 tokens/16384 from 7168": 45.2,
+        "matrix/fp8_block/8 tokens/16384 from 7168": 45.3,
+        "matrix/fp8_block/16 tokens/16384 from 7168": 45.6,
+        "matrix/fp8_block/48 tokens/16384 from 7168": 46.6,
+        "matrix/fp8_block/80 tokens/16384 from 7168": 48.2,
+        "matrix/fp8_block/96 tokens/16384 from 7168": 49.2,
+        "matrix/fp8_block/160 tokens/16384 from 7168": 53.4,
+        "matrix/fp8_block/192 tokens/16384 from 7168": 55.6,
+        "matrix/fp8_block/1 tokens/7168 from 16384": 56.6,
+        "matrix/fp8_block/2 tokens/7168 from 16384": 56.5,
+        "matrix/fp8_block/4 tokens/7168 from 16384": 56.2,
+        "matrix/fp8_block/8 tokens/7168 from 16384": 55.8,
+        "matrix/fp8_block/16 tokens/7168 from 16384": 54.8,
+        "matrix/fp8_block/48 tokens/7168 from 16384": 51.0,
+        "matrix/fp8_block/80 tokens/7168 from 16384": 49.9,
+        "matrix/fp8_block/96 tokens/7168 from 16384": 50.7,
+        "matrix/fp8_block/160 tokens/7168 from 16384": 54.7,
+        "matrix/fp8_block/192 tokens/7168 from 16384": 57.1,
+        "matrix/bfloat16/1 tokens/65536 from 7168": 382.5,
+        "matrix/bfloat16/2 tokens/65536 from 7168": 381.9,
+        "matrix/bfloat16/4 tokens/65536 from 7168": 380.7,
+        "matrix/bfloat16/8 tokens/65536 from 7168": 378.2,
+        "matrix/bfloat16/16 tokens/65536 from 7168": 373.4,
+        "matrix/bfloat16/48 tokens/65536 from 7168": 354.0,
+        "matrix/bfloat16/80 tokens/65536 from 7168": 344.1,
+        "matrix/bfloat16/96 tokens/65536 from 7168": 343.9,
+        "matrix/bfloat16/160 tokens/65536 from 7168": 349.7,
+        "matrix/bfloat16/192 tokens/65536 from 7168": 356.1
+      }
+    },
+    "floor_ms": {
+      "16 GPUs": {
+        "one batch": {
+          "16": 14.6,
+          "32": 16.2,
+          "64": 19.3,
+          "128": 25.7,
+          "256": 38.5
+        },
+        "two batches": {
+          "16": 25.9,
+          "32": 25.9,
+          "64": 25.9,
+          "128": 25.9,
+          "256": 25.9
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "16": 9.3,
+          "32": 11.7,
+          "64": 16.4,
+          "128": 26.0,
+          "256": 45.2
+        },
+        "two batches": {
+          "16": 13.7,
+          "32": 13.7,
+          "64": 13.7,
+          "128": 19.2,
+          "256": 38.3
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "16": 6.6,
+          "32": 9.4,
+          "64": 15.0,
+          "128": 26.2,
+          "256": 48.5
+        },
+        "two batches": {
+          "16": 7.6,
+          "32": 7.6,
+          "64": 11.2,
+          "128": 22.4,
+          "256": 44.7
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "16": 6.7,
+          "32": 9.5,
+          "64": 15.2,
+          "128": 26.5,
+          "256": 49.2
+        },
+        "two batches": {
+          "16": 7.6,
+          "32": 7.6,
+          "64": 11.4,
+          "128": 22.7,
+          "256": 45.4
+        }
+      }
+    },
+    "pass_ms": {
+      "16 GPUs": {
+        "one batch": {
+          "16": 34.17,
+          "32": 36.95,
+          "64": 41.57,
+          "128": 54.08,
+          "256": 79.51
+        },
+        "two batches": {
+          "16": 63.86,
+          "32": 64.87,
+          "64": 66.84,
+          "128": 69.29,
+          "256": 80.29
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "16": 29.01,
+          "32": 32.7,
+          "64": 39.48,
+          "128": 56.18,
+          "256": 93.62
+        },
+        "two batches": {
+          "16": 51.66,
+          "32": 52.68,
+          "64": 54.66,
+          "128": 57.16,
+          "256": 72.17
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "16": 26.59,
+          "32": 30.97,
+          "64": 38.89,
+          "128": 60.14,
+          "256": 102.09
+        },
+        "two batches": {
+          "16": 45.57,
+          "32": 46.58,
+          "64": 48.78,
+          "128": 52.44,
+          "256": 79.57
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "16": 26.67,
+          "32": 31.1,
+          "64": 39.09,
+          "128": 60.68,
+          "256": 103.06
+        },
+        "two batches": {
+          "16": 45.57,
+          "32": 46.58,
+          "64": 48.79,
+          "128": 52.45,
+          "256": 80.65
+        }
+      }
+    },
+    "gain_percent": {
+      "16 GPUs": {
+        "16": -46.5,
+        "32": -43.0,
+        "64": -37.8,
+        "128": -22.0,
+        "256": -1.0
+      },
+      "32 GPUs": {
+        "16": -43.8,
+        "32": -37.9,
+        "64": -27.8,
+        "128": -1.7,
+        "256": 29.7
+      },
+      "64 GPUs": {
+        "16": -41.7,
+        "32": -33.5,
+        "64": -20.3,
+        "128": 14.7,
+        "256": 28.3
+      },
+      "72 GPUs": {
+        "16": -41.5,
+        "32": -33.2,
+        "64": -19.9,
+        "128": 15.7,
+        "256": 27.8
+      }
+    },
+    "pass_ms_without_nvlink": {
+      "16 GPUs": {
+        "one batch": {
+          "16": 35.78,
+          "32": 40.1,
+          "64": 47.02,
+          "128": 66.72,
+          "256": 103.85
+        },
+        "two batches": {
+          "16": 63.86,
+          "32": 64.88,
+          "64": 66.88,
+          "128": 69.39,
+          "256": 92.73
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "16": 29.91,
+          "32": 34.45,
+          "64": 41.65,
+          "128": 63.01,
+          "256": 105.81
+        },
+        "two batches": {
+          "16": 51.67,
+          "32": 52.68,
+          "64": 54.69,
+          "128": 57.2,
+          "256": 85.32
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "16": 27.08,
+          "32": 31.88,
+          "64": 40.14,
+          "128": 63.73,
+          "256": 108.53
+        },
+        "two batches": {
+          "16": 45.57,
+          "32": 46.59,
+          "64": 48.8,
+          "128": 52.46,
+          "256": 86.76
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "16": 27.1,
+          "32": 31.92,
+          "64": 40.21,
+          "128": 63.88,
+          "256": 108.79
+        },
+        "two batches": {
+          "16": 45.57,
+          "32": 46.59,
+          "64": 48.8,
+          "128": 52.47,
+          "256": 87.05
+        }
+      }
+    },
+    "pass_ms_of_64_requests_by_context": {
+      "16 GPUs": {
+        "one batch": {
+          "512": 38.68,
+          "1024": 39.64,
+          "2048": 41.57,
+          "4096": 45.42,
+          "8192": 53.12
+        },
+        "two batches": {
+          "512": 62.49,
+          "1024": 63.94,
+          "2048": 66.84,
+          "4096": 72.65,
+          "8192": 84.26
+        }
+      },
+      "32 GPUs": {
+        "one batch": {
+          "512": 36.59,
+          "1024": 37.55,
+          "2048": 39.48,
+          "4096": 43.33,
+          "8192": 51.03
+        },
+        "two batches": {
+          "512": 50.31,
+          "1024": 51.76,
+          "2048": 54.66,
+          "4096": 60.47,
+          "8192": 72.08
+        }
+      },
+      "64 GPUs": {
+        "one batch": {
+          "512": 36.0,
+          "1024": 36.96,
+          "2048": 38.89,
+          "4096": 42.74,
+          "8192": 50.44
+        },
+        "two batches": {
+          "512": 44.43,
+          "1024": 45.88,
+          "2048": 48.78,
+          "4096": 54.59,
+          "8192": 66.2
+        }
+      },
+      "72 GPUs": {
+        "one batch": {
+          "512": 36.2,
+          "1024": 37.17,
+          "2048": 39.09,
+          "4096": 42.94,
+          "8192": 50.64
+        },
+        "two batches": {
+          "512": 44.43,
+          "1024": 45.88,
+          "2048": 48.79,
+          "4096": 54.59,
+          "8192": 66.21
+        }
+      }
+    },
+    "most_requests": {
+      "16 GPUs": 78,
+      "32 GPUs": 218,
+      "64 GPUs": 286,
+      "72 GPUs": 286
+    },
+    "best": {
+      "16 GPUs": {
+        "50 ms": {
+          "tokens_per_second_and_gpu": 1540,
+          "requests": 64,
+          "form": "one batch"
+        },
+        "100 ms": {
+          "tokens_per_second_and_gpu": 1540,
+          "requests": 64,
+          "form": "one batch"
+        }
+      },
+      "32 GPUs": {
+        "50 ms": {
+          "tokens_per_second_and_gpu": 2030,
+          "requests": 96,
+          "form": "one batch"
+        },
+        "100 ms": {
+          "tokens_per_second_and_gpu": 3227,
+          "requests": 208,
+          "form": "two batches"
+        }
+      },
+      "64 GPUs": {
+        "50 ms": {
+          "tokens_per_second_and_gpu": 1938,
+          "requests": 96,
+          "form": "one batch"
+        },
+        "100 ms": {
+          "tokens_per_second_and_gpu": 3217,
+          "requests": 256,
+          "form": "two batches"
+        }
+      },
+      "72 GPUs": {
+        "50 ms": {
+          "tokens_per_second_and_gpu": 1922,
+          "requests": 96,
+          "form": "one batch"
+        },
+        "100 ms": {
+          "tokens_per_second_and_gpu": 3174,
+          "requests": 256,
+          "form": "two batches"
+        }
+      }
+    },
+    "published_run_tokens_per_second_and_node": {
+      "one batch": {
+        "2": 701,
+        "4": 1366,
+        "8": 2600,
+        "16": 4723,
+        "32": 8020,
+        "64": 12732,
+        "128": 16031,
+        "256": 18825
+      },
+      "two batches": {
+        "4": 714,
+        "8": 1420,
+        "16": 2809,
+        "32": 5495,
+        "64": 10491,
+        "128": 19517,
+        "256": 23527
+      }
+    }
+  }
+}
