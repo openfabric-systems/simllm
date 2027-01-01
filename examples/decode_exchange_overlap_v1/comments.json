@@ -1,0 +1,25 @@
+{
+ "schema": "simllm-decode-exchange-overlap-comments-v1",
+ "source": "https://github.com/sgl-project/sglang/issues/6017, 564 comments from 2025-05-05 to 2026-03-24",
+ "read": "after the scored run, for runs of a decode of DeepSeek-V3 or R1 with the exchange and a speed. No run on H100 has one",
+ "overlap_on_two_nodes": {
+  "comments": [2882718276, 2883498537],
+  "gpu": "H20",
+  "what": "2 prefill and 2 decode nodes, 1,000 tokens in and 1,000 out, at most 2,048 running requests, so 128 on each decode GPU",
+  "output_tokens_per_second": [
+   {"two batches": 4409.17, "one batch": 6370.16},
+   {"two batches": 4870.43, "one batch": 7913.53}
+  ]
+ },
+ "log_of_four_nodes": {
+  "comments": [3090551681, 3095928057],
+  "gpu": "H800",
+  "what": "4 prefill and 4 decode nodes, 2,000 tokens in. Three GPUs at one moment. On each of them 133 requests wait for their KV, and the author calls that transfer too slow",
+  "requests_and_tokens_per_second": [[89, 683.9], [85, 648.57], [95, 723.79]]
+ },
+ "from_four_to_six_nodes": {
+  "comments": [3051583044],
+  "gpu": "not named",
+  "what": "the output throughput drops by about 25 percent from 4 to 6 decode nodes. No batch is named, and not whether it is the throughput of a node"
+ }
+}
