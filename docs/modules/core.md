@@ -1421,7 +1421,8 @@ service term exists.
 The [CORE-64 per-rank shape result](../../examples/deployment_curve_v1/core64_shape_result.md)
 finds no deployment-shape mismatch in the retained standard-decode families.
 Nine eight-GPU decode nodes at attention DP72 turn the disclosed 256 requests
-per node into `9 * 256 / 72 = 32` requests per rank. KV 2,000 therefore gives
+per node into `9 * 256 / 72 = 32` requests per rank. The source counts the 256 on
+each GPU, and CORE-72 owns that. KV 2,000 therefore gives
 64,000 aggregate KV-token references per rank, exactly matching the TP1
 batch-32, KV-2,000 capture. MLA, attention, compressed-KV read, dense early
 MLP, router, shared expert and LM head all stay at scale one; the inherited
@@ -1533,8 +1534,31 @@ of one gap, the -57.164268 percent standard-decode undercorrection against the
 feasible capture path, and CORE-65 stays open for the derivation once that
 capture exists.
 
+The published run behind this anchor had 256 requests on each GPU, and CORE-65
+and CORE-66 compare it with 32. CORE-72 owns that and comes before them: a capture
+with 32 would have the wrong shape.
+
 ### Precision
 
+- CORE-72 (Precision; P0; M): compare the flagship with the published decode runs at
+  their own batch. The disclosures page reads the 256 and 128 requests of the SGLang
+  blog per node, and [the sources mean each GPU](../papers/deepseek-decode-batch-unit.md).
+  So the standard decode was predicted for 32 requests on each GPU and the simulated
+  multi-token prediction for 16, one eighth of what was measured, and the published
+  point of the frontier plots stands at 87.0 tokens per second and request in place of
+  10.9. The routed `1/9` scale of CORE-63 also counts the tokens of one node for the
+  expert slots of nine. This may need no hardware. The public database behind our H200
+  slice has SGLang tables of the H100 as well (`systems/data/h100_sxm` of
+  `aiconfigurator-core`): decode attention up to 1,024 requests and 16,384 tokens, the
+  experts on 2 to 256 GPUs, and the DeepEP exchange on 1 to 8 nodes. They have no row
+  for 72 GPUs on nine nodes and none for the experts with redundant copies, so a
+  prediction has to say beforehand how it gets there. Only their keys were read for this
+  task, so it can still be a blind one. Acceptance needs successor anchors with 256
+  requests of 2,000 tokens and 128 of 4,000 on each of 72 GPUs, service captured at these
+  shapes or derived from such tables by a rule that is fixed beforehand, both anchors
+  scored under a new freeze, and then a decision about CORE-65 and CORE-66, whose gap and
+  whose registered capture have 32 requests on each GPU. The published results stay as
+  they are.
 - CORE-65 (Precision; P0; L): resolve the exact remaining -12,737.342204
   tokens/s/node, or -57.164268 percent, standard-decode physical attribution
   gap after CORE-64 proves that every disclosed EP72 per-rank request, KV,
