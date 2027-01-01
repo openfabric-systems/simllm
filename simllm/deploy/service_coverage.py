@@ -74,6 +74,25 @@ class ServiceNotCovered(ValueError):
     """The coverage has no answer for a pass, and the message says why."""
 
 
+class PassService:
+    """Where the planner functions below take the service of a pass from.
+
+    ``phase``, ``parallelism``, ``inventory_sha256`` and ``device`` say what it is about.
+    :class:`ServiceCoverage` has measured passes. A class that works its passes out from
+    something else has the same answers.
+    """
+
+    phase: str
+    parallelism: str
+    inventory_sha256: str
+    device: str
+
+    def term(self, width: int, batch: int, length: int) -> TermEstimate:
+        """The service of a pass with its evidence, or :class:`ServiceNotCovered`."""
+
+        raise NotImplementedError
+
+
 @dataclass(frozen=True, slots=True)
 class CoveredService:
     """The service of one pass, and how it follows from measured rows."""
@@ -119,7 +138,7 @@ class _Table:
 
 
 @dataclass(frozen=True)
-class ServiceCoverage:
+class ServiceCoverage(PassService):
     """The measured parts of one model's passes on one device.
 
     ``parallelism`` is ``"expert"`` if the experts are spread over the GPUs and each GPU has
@@ -630,12 +649,12 @@ def whole_node_partition(width: int, *, gpus_per_node: int = 8) -> DeclaredByteP
 
 
 def _covered_pool(
-    candidate: DeploymentCandidate, coverage: ServiceCoverage, phase: str
+    candidate: DeploymentCandidate, coverage: PassService, phase: str
 ) -> PoolSpec:
     """The pool that the coverage should price, if the coverage is about this candidate."""
 
-    if not isinstance(coverage, ServiceCoverage):
-        raise TypeError("coverage: expected ServiceCoverage or None")
+    if not isinstance(coverage, PassService):
+        raise TypeError("coverage: expected PassService or None")
     if not isinstance(candidate, DeploymentCandidate):
         raise TypeError("candidate: expected DeploymentCandidate")
     candidate.__post_init__()
@@ -689,7 +708,7 @@ def _measured_decode_step(
     candidate: DeploymentCandidate,
     batch_per_gpu: int,
     inputs: EstimatorInputs,
-    coverage: ServiceCoverage,
+    coverage: PassService,
     profile_config: CollectiveProfilePricingConfig | None,
     declared_byte_partitions: Mapping[int, DeclaredBytePartition] | None,
 ) -> StepEstimate:
@@ -715,7 +734,7 @@ def estimate_covered_decode_step(
     candidate: DeploymentCandidate,
     batch_per_gpu: int,
     inputs: EstimatorInputs,
-    coverage: ServiceCoverage | None = None,
+    coverage: PassService | None = None,
     profile_config: CollectiveProfilePricingConfig | None = None,
     *,
     declared_byte_partitions: Mapping[int, DeclaredBytePartition] | None = None,
@@ -756,7 +775,7 @@ def estimate_covered_decode_step(
 def estimate_covered_prefill_request(
     candidate: DeploymentCandidate,
     inputs: EstimatorInputs,
-    coverage: ServiceCoverage | None = None,
+    coverage: PassService | None = None,
     *,
     prompts_per_pass: int = 1,
 ) -> StepEstimate:
@@ -806,7 +825,7 @@ def scan_covered(
     candidates: Iterable[DeploymentCandidate],
     batches: Iterable[int],
     inputs: ScanInputs,
-    coverage: ServiceCoverage | None = None,
+    coverage: PassService | None = None,
     profile_config: CollectiveProfilePricingConfig | None = None,
     *,
     declared_byte_partitions: Mapping[int, DeclaredBytePartition] | None = None,
@@ -902,6 +921,7 @@ __all__ = [
     "SERVICE_NOT_COVERED",
     "CoveredScan",
     "CoveredService",
+    "PassService",
     "RefusedPoint",
     "ServiceCoverage",
     "ServiceNotCovered",

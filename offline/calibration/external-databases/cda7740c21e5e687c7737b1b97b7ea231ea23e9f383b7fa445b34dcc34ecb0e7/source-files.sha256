@@ -1,0 +1,5 @@
+49f8bce1866237556aee3d99a52a1a62453499dbc296318900d09937dd8cad3d  comm/sglang/0.5.6.post2/wideep_deepep_ll_perf.parquet
+2fd93bd612d04bebbf8afc8033ed9efaabb0f49b3f9ee926abf983405e5bb3d7  gemm/sglang/0.5.6.post2/gemm_perf.parquet
+0e21d74814612ee81acb7e747fa41a67c0bee56651f3b062ddff936e11f5988f  mla/sglang/0.5.9/wideep_generation_mla_perf.parquet
+aa187e80789ed3ab683b10ca7ab907a11e8cf1f993c3fabf9f8c1a15a46a5f58  mlp/sglang/0.5.6.post2/wideep_generation_mlp_perf.parquet
+10a39284bf6ba4595bd2dab0d2642266e663276831cb3638360e579ac1557763  moe/sglang/0.5.6.post2/wideep_generation_moe_perf.parquet

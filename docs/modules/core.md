@@ -1483,6 +1483,37 @@ tokens/s/node without the overlap. The flagship's 9,544.657796 are 27 percent
 more than that. Its decode has no exchange, and with the one of these tables it
 would be 8.5 percent below.
 
+[The decode with its exchange](../../examples/decode_exchange_overlap_v1/RESULTS.md)
+completes CORE-65, with the target that the maintainer set on 2027-01-01. The planner
+prices a decode of DeepSeek-V3 on two, four, eight and nine nodes of H100 with the
+dispatch and the combine of every layer with experts, in one batch or in two that
+overlap. The rule was frozen with its predictions before 205 of its 277 measured times
+were read. The study is a FAIL as frozen, because most groups of these times were not
+predicted as well as registered. The guards, the library and the published run hold,
+and the frozen page asks for these. The run is met between 1 percent below and 14
+percent above over its eleven batches. With 256 requests on each GPU two batches gain
+24 to 28 percent on 32 to 72 GPUs and nothing on 16. With 64 or fewer they lose
+everywhere. The flagship and its published results stay as they are.
+
+Until that day CORE-65 had the entry below, and a published test of CORE-64 reads its
+first line. This target is given up, because it compares 32 requests on each GPU with a
+run that had 256. CORE-66 keeps the capture that it asks for, and CORE-73 has the gap at
+equal batches.
+
+```text
+- CORE-65 (Precision; P0; L): resolve the exact remaining -12,737.342204
+  tokens/s/node, or -57.164268 percent, standard-decode physical attribution
+  gap after CORE-64 proves that every disclosed EP72 per-rank request, KV,
+  MLA, shared-expert, dense, router and output shape matches the TP1 capture.
+  Bind the retained kernel stream totally to SGLang's EP72 physical operation
+  identities or obtain a matching EP72 per-rank capture, then derive any
+  component-specific service movement without fitting a calibration constant.
+  Preserve the inherited routed `1/9` scale, the 489 ps fixed term, every
+  prior artifact and the explicit family-locality ledger. The held-out MTP
+  value and fifth scored run remain out of scope, and decode-side overlap
+  remains deferred until a real decode communication service term exists.
+```
+
 The [CORE-66 feasible-capture result](../../examples/deployment_curve_v1/core66_capture_result.md)
 records no hardware submission. The registered 72-rank cell is impossible on
 the project's three four-GPU GH200 nodes, and the frozen EP12 replacement was
@@ -1545,33 +1576,32 @@ serialized/independent baselines byte-identical; see
 Folded 2026-09-07 (maintainer triage): CORE-64 into CORE-66. Both were slices
 of one gap, the -57.164268 percent standard-decode undercorrection against the
 22,282 tokens/s/node anchor; CORE-66 carries CORE-64's conclusion and the
-feasible capture path, and CORE-65 stays open for the derivation once that
+feasible capture path, and CORE-65 was left open for the derivation once that
 capture exists.
 
 The -57.164268 percent compare 32 requests on each GPU with a published run that
 had 256, so they are not the gap to explain. The study of CORE-72 has the gaps at
 equal batches. Its freeze said beforehand what follows if it fails: CORE-65 and
-CORE-66 stay open, and the gap is the one at 256 requests.
+CORE-66 stay open, and the gap is the one at 256 requests. After that result the
+maintainer gave CORE-65 another target, the exchange and the overlap, which the
+flagship's decode lacks. It is done. CORE-66 keeps its own target, and CORE-73 has
+the gap at 256 requests.
 
 ### Precision
 
-- CORE-65 (Precision; P0; L): resolve the exact remaining -12,737.342204
-  tokens/s/node, or -57.164268 percent, standard-decode physical attribution
-  gap after CORE-64 proves that every disclosed EP72 per-rank request, KV,
-  MLA, shared-expert, dense, router and output shape matches the TP1 capture.
-  Bind the retained kernel stream totally to SGLang's EP72 physical operation
-  identities or obtain a matching EP72 per-rank capture, then derive any
-  component-specific service movement without fitting a calibration constant.
-  Preserve the inherited routed `1/9` scale, the 489 ps fixed term, every
-  prior artifact and the explicit family-locality ledger. The held-out MTP
-  value and fifth scored run remain out of scope, and decode-side overlap
-  remains deferred until a real decode communication service term exists.
-  [The study of CORE-72](../../examples/published_decode_batch_v1/RESULTS.md) has
-  the gaps at equal batches: 82.4 ms for a pass against 91.9 with 256 requests on
-  each GPU, and with 32 the flagship is 27 percent above the published number.
+- CORE-73 (Precision; P1; M): explain what is left of the published decode of
+  DeepSeek-V3 on 72 H100. `DecodeWithExchange` has the exchange, the overlap of two
+  batches and the uneven load of the steps. With 256 requests on each GPU it has 87.0 ms
+  between two tokens and the run 91.8. Over the eleven batches of the article it is
+  between 1.0 percent too slow and 14.2 too fast. The pictures of the article put 2.2 ms
+  of the 256 requests into the layers and 2.5 ms between two passes. Acceptance: the
+  kernels between the measured operations, the scheduler and the sampling get their times
+  from a public source or a measurement, and not from the eleven throughputs. The new rule
+  is frozen before it is compared, and it meets each of them within 5 percent. Without the
+  new terms every answer stays the same.
 
 - CORE-66 (Precision; P0; L): obtain the exact SGLang EP72 physical capture
-  that CORE-65 proves is missing. Run the pinned DeepSeek-V3 standard-decode
+  that CORE-65 found missing. Run the pinned DeepSeek-V3 standard-decode
   cell on nine eight-GPU nodes at DP72/EP72, batch 32 and KV 2,000 per rank,
   MTP disabled, with DeepEP and the data-parallel LM head enabled. Capture all
   72 ranks, including both the four-logical-expert and three-plus-one-redundant
@@ -1640,8 +1670,8 @@ CORE-66 stay open, and the gap is the one at 256 requests.
   standard-decode gap without a fitted constant, and CORE-65's binding round
   established that every disclosed EP72 per-rank request, KV, MLA,
   shared-expert, dense, router and output shape matches the TP1 capture, so
-  the EP72 physical capture is the missing evidence and CORE-65 derives the
-  movement once it exists.
+  the EP72 physical capture is the missing evidence, and the movement is derived
+  here once it exists.
 
 - CORE-53 (Precision; P1; M): replace the first disaggregated session slice's
   roofline bootstrap with the accepted COMP-64 kernel-cycle lookup record.

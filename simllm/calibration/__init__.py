@@ -13,6 +13,7 @@ from typing import Any
 __all__ = [
     "GPU_CONCURRENT_INPUT_SCHEMA",
     "GPU_CONCURRENT_OUTPUT_SCHEMA",
+    "H100_DECODE_ROWS_SCHEMA",
     "IMPLEMENTATION_SELECTOR_SCHEMA",
     "KERNEL_CYCLE_INPUT_SCHEMA",
     "KERNEL_CYCLE_LUT_SCHEMA",
@@ -39,6 +40,7 @@ __all__ = [
     "GpuConcurrentInputRecord",
     "GpuConcurrentOutputRecord",
     "GpuConcurrentTaskVisitRecord",
+    "H100DecodeRows",
     "HardwareCollector",
     "ImplementationSelector",
     "ImplementationSelectorRule",
@@ -66,6 +68,7 @@ __all__ = [
     "external_artifact_licensing_findings",
     "import_external_database",
     "interpolate_batch_service_ps",
+    "load_h100_decode_rows",
     "qwen3_32b_h200_prefill_parts",
     "record_concurrent_replay",
     "resolve_registry_root",
@@ -81,6 +84,15 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "H100_DECODE_ROWS_SCHEMA": (
+        "simllm.calibration.external_decode_rows",
+        "H100_DECODE_ROWS_SCHEMA",
+    ),
+    "H100DecodeRows": (
+        "simllm.calibration.external_decode_rows",
+        "H100DecodeRows",
+    ),
+    "load_h100_decode_rows": ("simllm.calibration.external_decode_rows", "load_h100_decode_rows"),
     "PartRow": (
         "simllm.calibration.external_pass_parts",
         "PartRow",

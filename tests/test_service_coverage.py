@@ -645,7 +645,7 @@ def test_a_coverage_has_to_be_about_the_candidate() -> None:
         assert not isinstance(refusal.value, ServiceNotCovered)
     with pytest.raises(ValueError, match="'expert' needs"):
         estimate_covered_decode_step(_candidate(expert=False), 4, inputs, coverage)
-    with pytest.raises(TypeError, match="expected ServiceCoverage or None"):
+    with pytest.raises(TypeError, match="expected PassService or None"):
         estimate_covered_decode_step(_candidate(), 4, inputs, coverage.to_json())
     with pytest.raises(TypeError, match="expected EstimatorInputs"):
         estimate_covered_decode_step(_candidate(), 4, None, coverage)

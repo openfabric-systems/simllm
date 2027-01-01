@@ -1,0 +1,10 @@
+Third-party converted operation rows
+
+SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+
+Source: https://github.com/ai-dynamo/aiconfigurator
+Commit: 6cd6f9686ab7de6e8fb28171d6e350ee0aa4ed39
+The 2025-2026 line comes from systems/h100_sxm.yaml. The 2026 line comes from the
+collection_meta.yaml beside each of the five tables.

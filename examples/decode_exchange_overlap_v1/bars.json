@@ -1,0 +1,32 @@
+{
+ "schema": "simllm-decode-exchange-overlap-bars-v1",
+ "article": "https://www.lmsys.org/blog/2025-05-05-large-scale-ep/",
+ "picture": "https://www.lmsys.org/images/blog/large_scale_ep/tbo-overall.png",
+ "sha256": "69addfc4d4a2ac096d66ffc7011c10b9f8c685bcf3b6972215a40dc702364c29",
+ "read": "before the rows of this study were read. The scale is that of the eight bars in examples/published_decode_batch_v1/pictures.json, 19.42 tokens per second for a pixel and the zero at row 1745.1. The line of the axis is two pixels higher, and with it every bar would be 40 tokens per second shorter",
+ "not_as_registered": "The freeze counts seven bars, for 2, 4, 8 and 16 requests. The picture has bars for 2 and 8 requests only",
+ "top_row": {
+  "one batch": {
+   "2": 1712,
+   "8": 1621
+  },
+  "two batches": {
+   "2": 1725,
+   "8": 1671
+  }
+ },
+ "tokens_per_second_and_node": {
+  "one batch": {
+   "2": 640,
+   "8": 2410
+  },
+  "two batches": {
+   "8": 1440
+  }
+ },
+ "without_an_answer": {
+  "two batches": {
+   "2": 390
+  }
+ }
+}

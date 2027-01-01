@@ -1,0 +1,35 @@
+{
+ "schema": "simllm-decode-exchange-overlap-comments-v1",
+ "source": "https://github.com/sgl-project/sglang/issues/6017, 564 comments from 2025-05-05 to 2026-03-24",
+ "read": "after the scored run, for runs of a decode of DeepSeek-V3 or R1 with the exchange and a speed. None has the time of a pass on H100 with a known batch",
+ "overlap_on_two_nodes": {
+  "comments": [2882718276, 2883498537],
+  "gpu": "H20",
+  "what": "2 prefill and 2 decode nodes, 1,000 tokens in and 1,000 out, at most 2,048 running requests, so 128 on each decode GPU",
+  "output_tokens_per_second": [
+   {"two batches": 4409.17, "one batch": 6370.16},
+   {"two batches": 4870.43, "one batch": 7913.53}
+  ]
+ },
+ "nine_nodes": {
+  "comments": [3046492928, 3046021548],
+  "gpu": "DGX. Another comment of the author on that day speaks of a decode group of nine H100",
+  "what": "4 prefill and 9 decode nodes, 2,048 tokens in. The name P4D9 and a division in it say so, and one sentence has it the other way round. The benchmark divides all output tokens by the time from the first token of the last request to the end. The author asks what is missing",
+  "requests": 8192,
+  "tokens_out": 256,
+  "output_tokens_per_second": 53034.99,
+  "seconds": 2084.4698,
+  "seconds_with_5_tokens_out": 148.3666
+ },
+ "log_of_four_nodes": {
+  "comments": [3090551681, 3095928057],
+  "gpu": "H800",
+  "what": "4 prefill and 4 decode nodes, 2,000 tokens in. Three GPUs at one moment. On each of them 133 requests wait for their KV, and the author calls that transfer too slow",
+  "requests_and_tokens_per_second": [[89, 683.9], [85, 648.57], [95, 723.79]]
+ },
+ "from_four_to_six_nodes": {
+  "comments": [3051583044],
+  "gpu": "not named",
+  "what": "the output throughput drops by about 25 percent from 4 to 6 decode nodes. No batch is named, and not whether it is the throughput of a node"
+ }
+}
