@@ -13,6 +13,7 @@ from typing import Any
 __all__ = [
     "GPU_CONCURRENT_INPUT_SCHEMA",
     "GPU_CONCURRENT_OUTPUT_SCHEMA",
+    "H100_DECODE_ROWS_SCHEMA",
     "IMPLEMENTATION_SELECTOR_SCHEMA",
     "KERNEL_CYCLE_INPUT_SCHEMA",
     "KERNEL_CYCLE_LUT_SCHEMA",
@@ -39,6 +40,7 @@ __all__ = [
     "GpuConcurrentInputRecord",
     "GpuConcurrentOutputRecord",
     "GpuConcurrentTaskVisitRecord",
+    "H100DecodeRows",
     "HardwareCollector",
     "ImplementationSelector",
     "ImplementationSelectorRule",
@@ -81,6 +83,18 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "H100_DECODE_ROWS_SCHEMA": (
+        "simllm.calibration.external_decode_rows",
+        "H100_DECODE_ROWS_SCHEMA",
+    ),
+    "H100DecodeRows": (
+        "simllm.calibration.external_decode_rows",
+        "H100DecodeRows",
+    ),
+    "load_h100_decode_rows": (
+        "simllm.calibration.external_decode_rows",
+        "load_h100_decode_rows",
+    ),
     "PartRow": (
         "simllm.calibration.external_pass_parts",
         "PartRow",

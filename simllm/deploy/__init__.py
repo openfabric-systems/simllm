@@ -22,6 +22,11 @@ from simllm.deploy.candidate import (
     from_json,
     to_json,
 )
+from simllm.deploy.decode_with_exchange import (
+    SPREAD_OF_STATISTICS,
+    SPREAD_OF_STEPS,
+    DecodeWithExchange,
+)
 from simllm.deploy.estimator import (
     DEPLOYMENT_ESTIMATE_SCHEMA,
     PICOSECONDS_PER_SECOND,
@@ -182,6 +187,7 @@ from simllm.deploy.service_coverage import (
     SERVICE_NOT_COVERED,
     CoveredScan,
     CoveredService,
+    PassService,
     RefusedPoint,
     ServiceCoverage,
     ServiceNotCovered,
@@ -231,6 +237,8 @@ __all__ = [
     "PLOT_CONTRACT_V3_SCHEMA",
     "SERVICE_COVERAGE_SCHEMA",
     "SERVICE_NOT_COVERED",
+    "SPREAD_OF_STATISTICS",
+    "SPREAD_OF_STEPS",
     "STRUCTURAL_PLACEMENT_INFEASIBLE",
     "SURROGATE_BLOCK_TOKENS",
     "SURROGATE_LOOP_SCHEMA",
@@ -244,6 +252,7 @@ __all__ = [
     "DeclaredBatchFamily",
     "DeclaredBytePartition",
     "DeclaredWidthFamily",
+    "DecodeWithExchange",
     "DeploymentCandidate",
     "EnvelopeSpec",
     "EstimateStamp",
@@ -276,6 +285,7 @@ __all__ = [
     "ModelWork",
     "MultiprocessScanConfig",
     "NamedTermEstimate",
+    "PassService",
     "PointClass",
     "PoolHostPacking",
     "PoolRateMatch",
