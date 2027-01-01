@@ -65,7 +65,13 @@ VLLM_INVENTORY_PATH = (
 )
 
 
-def test_deploy3_sglang_candidate_construction_and_refusals() -> None:
+def test_deploy3_sglang_candidate_construction_and_refusals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An earlier test may have imported SGLang, where it is installed.
+    for name in [name for name in sys.modules if name.partition(".")[0] == "sglang"]:
+        monkeypatch.delitem(sys.modules, name)
+
     sgl_inv = json.loads(SGLANG_INVENTORY_PATH.read_text(encoding="utf-8"))
     vllm_inv = json.loads(VLLM_INVENTORY_PATH.read_text(encoding="utf-8"))
 

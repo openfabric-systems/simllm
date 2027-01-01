@@ -4,6 +4,8 @@ import pytest
 
 pytest.importorskip("vllm")
 
+from vllm.v1.request import RequestStatus
+
 from simllm.adapters.vllm.pd_connector import (
     PD_KV_PARAMS_SCHEMA,
     SimPdConnector,
@@ -62,10 +64,10 @@ def test_consumer_refuses_request_or_bootstrap_identity_loss():
         _params_for_consumer(_decode_request(prompt_token_ids=[1] * 9))
 
 
-def test_producer_returns_scheduler_visible_params_without_tensor_claim():
-    connector = _connector("kv_producer")
-    request = SimpleNamespace(
+def _prefill_request(status):
+    return SimpleNamespace(
         request_id="request-0",
+        status=status,
         num_prompt_tokens=8,
         output_token_ids=[512],
         kv_transfer_params={
@@ -73,6 +75,12 @@ def test_producer_returns_scheduler_visible_params_without_tensor_claim():
             "session_request_id": "request-0",
         },
     )
+
+
+def test_producer_returns_scheduler_visible_params_without_tensor_claim():
+    connector = _connector("kv_producer")
+    # The prefill engine asks for one token, so its length ends the request.
+    request = _prefill_request(RequestStatus.FINISHED_LENGTH_CAPPED)
 
     delay_free, params = connector.request_finished(request, [1])
 
@@ -89,3 +97,12 @@ def test_producer_returns_scheduler_visible_params_without_tensor_claim():
         "worker_tensor_transfer": False,
         "timing_authority": "simllm-declared-kv-handoff-v1",
     }
+
+
+@pytest.mark.parametrize("ended", ["FINISHED_ABORTED", "FINISHED_ERROR"])
+def test_producer_hands_nothing_over_for_a_request_that_failed(ended):
+    connector = _connector("kv_producer")
+
+    answer = connector.request_finished(_prefill_request(RequestStatus[ended]), [1])
+
+    assert answer == (False, None)

@@ -485,6 +485,7 @@ def test_missing_sglang_dependency_rejects_before_trace_writer_opens(
         assert name == "sglang"
         raise ModuleNotFoundError("No module named 'sglang'")
 
+    monkeypatch.delitem(framework_runner.sys.modules, "sglang", raising=False)
     monkeypatch.setattr(framework_runner.importlib, "import_module", missing_dependency)
     with pytest.raises(ModuleNotFoundError, match="sglang"):
         runner.capture(

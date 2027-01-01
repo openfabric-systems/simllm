@@ -152,6 +152,7 @@ def fake_vllm_config():
             data_parallel_size=1,
             world_size=1,
             rank=0,
+            enable_fault_tolerance=False,
         ),
         scheduler_config=SimpleNamespace(),
         device_config=SimpleNamespace(device="cuda"),
